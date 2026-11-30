@@ -3,9 +3,9 @@
   "id": "orca-video-studio",
   "name": "Orca Video Studio",
   "version": "0.1.0",
-  "description": "A sidebar panel and the worker that answers it.",
+  "description": "AI video production cockpit inside Orca: multi-model shot batches, timeline & LUT controls, OTIO preview, and local MCP bridge.",
   "engines": {
-    "orca": ">=1.4.246"
+    "orca": ">=1.4.276"
   },
   "execution": "trusted-worker",
   "pluginApi": 1,
@@ -19,11 +19,75 @@
         "entry": "src/panel.tsx",
         "ui": "components"
       }
+    ],
+    "commands": [
+      {
+        "id": "studio.openSidebar",
+        "title": "Orca Video Studio: Toggle Studio Sidebar",
+        "action": "sidebar.right.toggle"
+      },
+      {
+        "id": "studio.resetTrialProject",
+        "title": "Orca Video Studio: Reset Trial Project"
+      },
+      {
+        "id": "studio.exportOtioSummary",
+        "title": "Orca Video Studio: Export OTIO Summary"
+      }
+    ],
+    "settings": [
+      {
+        "key": "workbenchUrl",
+        "title": "Video Studio Core Workbench URL",
+        "description": "Local loopback URL for video-studio-core live bridge mode.",
+        "type": "string",
+        "default": "http://127.0.0.1:4173",
+        "placeholder": "http://127.0.0.1:4173"
+      },
+      {
+        "key": "enableLiveBridge",
+        "title": "Enable Live Core Bridge",
+        "description": "Proxy AI shot batches to the configured local video-studio-core workbench when running. Falls back to Standalone Trial Mode if unreachable.",
+        "type": "boolean",
+        "default": false
+      },
+      {
+        "key": "defaultFps",
+        "title": "Default Timeline FPS",
+        "description": "Default frame rate used when initializing or resetting a project.",
+        "type": "integer",
+        "default": 24,
+        "minimum": 12,
+        "maximum": 120
+      },
+      {
+        "key": "preferredModels",
+        "title": "Preferred AI Models",
+        "description": "Comma-separated default AI models for multi-model shot batches (veo,kling,runway,flux,comfyui).",
+        "type": "string",
+        "default": "veo,kling,runway,flux,comfyui",
+        "placeholder": "veo,kling,runway,flux,comfyui"
+      }
+    ],
+    "mcpServers": [
+      {
+        "name": "video-studio",
+        "command": "node",
+        "args": [
+          "src/mcp-server.mjs"
+        ],
+        "env": {
+          "OVS_STATE_FILE": ".ovs/studio-state.json"
+        }
+      }
     ]
   },
   "capabilities": [
     {
       "kind": "storage:own"
+    },
+    {
+      "kind": "settings:own"
     }
   ]
 }

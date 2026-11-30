@@ -1,14 +1,21 @@
-# Orca Video Studio
+# Orca Video Studio Plugin
 
-A right-sidebar panel (`src/panel.tsx`) and the plugin's own worker (`src/worker.ts`). The panel asks with `plugin.request`, the worker answers with `orca.panels.handle`, keeps the total in `orca.storage` and tells every open panel with `orca.panels.post`; `src/protocol.ts` types both sides. Orca transpiles both files when they load, so there is no build step: save and the panel or worker reloads (a worker reload drops its in-memory state, so keep what must last in storage). `orca plugin test .` runs `src/panel.test.tsx` and `src/worker.test.ts` in Node with `orca/testing`, and `orca plugin check .` renders the panel with the worker in each `src/panel.check.ts` scenario; `npx tsc -p .` type-checks against the typings `orca plugin types .` writes to `.orca/types/`. With the folder loaded, `orca plugin dev request . counter.add --data '{"by":1}'` calls the worker as the panel does.
+Open-source Orca plugin shell for AI video production (`ovs.bridge.v1`), combining:
 
-## Develop
+- **Sidebar Components Panel (`src/panel.tsx`)** — Sandboxed Orca `components` cockpit with multi-model AI shot batching (`Veo`, `Kling`, `Runway`, `Flux`, `ComfyUI`), `candidate_take` → `saved_clip` promotion, `V1`/`V2`/`A1`/`S1` timeline & 3D LUT controls (`Rec.709`, `Teal & Orange`, `Film Kodak 2383`, `B&W Contrast`), and OpenTimelineIO (`OTIO v0.16.0`) export preview.
+- **Trusted Worker (`src/worker.ts`)** — Persists project state to `orca.storage`, reads plugin settings (`workbenchUrl`, `enableLiveBridge`, `defaultFps`, `preferredModels`), enforces `expectedRevision` optimistic concurrency, broadcasts `studio.stateChanged` to open panels, and optionally proxies batches to a local loopback `video-studio-core` workbench with graceful Standalone Trial fallback.
+- **Zero-Dependency Stdio MCP Server (`src/mcp-server.mjs`)** — Registered via `contributes.mcpServers` (`video-studio`), exposing 5 JSON-RPC 2.0 tools (`ovs_get_project_state`, `ovs_dispatch_ai_batch`, `ovs_promote_take_to_timeline`, `ovs_apply_lut_or_grade`, `ovs_export_otio_summary`) backed by atomic JSON persistence.
+
+See [`docs/design-ovs-8-orca-plugin.md`](docs/design-ovs-8-orca-plugin.md) for the architecture and frozen `ovs.bridge.v1` contract.
+
+## Verify Locally
 
 ```sh
-orca plugin validate .
-orca plugin dev watch .    # loads this folder into Orca and prints its logs and reloads; Ctrl-C unloads it
+orca plugin types . --json
+npx tsc -p .
+orca plugin validate . --json
+orca plugin test . --json
+node --test src/mcp-server.test.mjs
+orca plugin check . --json
+orca plugin inspect . --json
 ```
-
-Orca names the publisher after where the plugin is installed from: the GitHub or GitLab owner of
-its repository, or `local` for a folder. See
-https://github.com/stablyai/orca/blob/main/docs/reference/plugin-authoring.md.
