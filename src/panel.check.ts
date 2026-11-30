@@ -9,7 +9,11 @@ import {
   setGradePresetState
 } from './bridge-contract'
 
-const baseState = createDefaultTrialProject({ now: 1764517200000 })
+const baseState = createDefaultTrialProject({
+  now: 1764517200000,
+  projectEpoch: 'check_fixture',
+  projectId: 'proj_ai_product_launch_15s_check_fixture'
+})
 const withBatchResult = dispatchBatchState(
   baseState,
   {

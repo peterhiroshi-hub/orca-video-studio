@@ -81,15 +81,21 @@ test('dispatches multi-model batch, promotes take, applies LUT preset, and expor
   await activePanel.type({ label: 'Shot Prompt' }, 'Titanium lens orbit in rain', { replace: true })
   await activePanel.press({ text: 'Generate Takes' })
 
+  const latestBatch = harness.getState().batches[0]
+  assert.ok(latestBatch)
+  const veoTake = latestBatch.takes.find((t) => t.model === 'veo')
+  const fluxTake = latestBatch.takes.find((t) => t.model === 'flux')
+  assert.ok(veoTake && fluxTake)
+
   assert.ok(activePanel.find({ text: 'rev 2' }))
-  assert.ok(activePanel.find({ testId: 'promote-take_batch_001_veo' }))
-  assert.ok(activePanel.find({ testId: 'promote-take_batch_001_flux' }))
+  assert.ok(activePanel.find({ testId: `promote-${veoTake.takeId}` }))
+  assert.ok(activePanel.find({ testId: `promote-${fluxTake.takeId}` }))
   assert.ok(activePanel.find({ text: /Flux \(Black Forest Labs\)/ }))
 
   // Promote Veo take onto V1 Main.
-  await activePanel.press({ testId: 'promote-take_batch_001_veo' })
+  await activePanel.press({ testId: `promote-${veoTake.takeId}` })
   assert.ok(activePanel.find({ text: 'rev 3' }))
-  assert.equal(activePanel.find({ testId: 'promote-take_batch_001_veo' })?.disabled, true)
+  assert.equal(activePanel.find({ testId: `promote-${veoTake.takeId}` })?.disabled, true)
 
   // Switch LUT preset via quick button.
   await activePanel.press({ testId: 'lut-btn-kodak_2383' })
@@ -119,6 +125,8 @@ test('recovers cleanly when worker rejects stale expectedRevision with conflict'
 
   await activePanel.press({ text: 'Generate Takes' })
   assert.ok(activePanel.find({ text: 'rev 2' }))
+  const veoTake = harness.getState().batches[0].takes.find((t) => t.model === 'veo')
+  assert.ok(veoTake)
 
   // Simulate an out-of-band MCP bot advancing the state to rev 3 before the panel clicks Promote.
   const outOfBand = setGradePresetState(harness.getState(), {
@@ -127,7 +135,7 @@ test('recovers cleanly when worker rejects stale expectedRevision with conflict'
   })
   harness.setState(outOfBand.state)
 
-  await activePanel.press({ testId: 'promote-take_batch_001_veo' })
+  await activePanel.press({ testId: `promote-${veoTake.takeId}` })
 
   // Panel surfaces conflict warning and refreshes to the latest revision (rev 3).
   assert.ok(activePanel.find({ text: /Revision conflict detected/ }))

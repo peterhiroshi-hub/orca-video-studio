@@ -74,12 +74,16 @@ Both `peterhiroshi-hub/orca-video-studio` (plugin worker + panel + MCP server) a
 ### 3.1 Identity & Concurrency Rules
 
 1. **Schema Version:** Every project state payload carries `schemaVersion: "ovs.bridge.v1"`.
-2. **Monotonic Revision:** `revision` is a positive integer starting at `1` and incremented by `+1` on every committed mutation (`dispatchBatch`, `promoteTake`, `setGradePreset`, `resetTrialProject`).
-3. **Optimistic Concurrency (`expectedRevision`):**
-   - `promoteTake` and `setGradePreset` MUST include `expectedRevision: number`.
+2. **Project Epoch & Non-Colliding IDs:** Every project initialization and `resetTrialProject` generates a fresh unique `projectEpoch` and `projectId` (`proj_ai_product_launch_15s_<epoch>`), and every `batchId`/`takeId` embeds `projectEpoch`. Pre-reset `(batchId, takeId)` references cannot collide with post-reset replacement batches even if they reach the same revision number.
+3. **Monotonic Revision & Serialization:** `revision` is a positive integer starting at `1` and incremented by `+1` on every committed mutation (`dispatchBatch`, `promoteTake`, `setGradePreset`).
+   - `src/worker.ts` serializes all state transitions through an in-process async mutex around read → validate → mutate → `orca.storage.set` → `orca.panels.post`.
+   - `src/mcp-server.mjs` serializes cross-process state transitions through an atomic POSIX `wx` lockfile (`<OVS_STATE_FILE>.lock`) with stale-lock recovery around read → validate → mutate → atomic `tmp` + `rename`.
+4. **Optimistic Concurrency (`expectedRevision`) & Idempotency:**
+   - `promoteTake` and `setGradePreset` MUST include `expectedRevision: number` (and optionally `expectedProjectId`).
    - If `expectedRevision !== state.revision`, the mutation MUST be rejected with error code `"conflict"` (no partial write) and report both `expectedRevision` and `actualRevision`.
-   - This prevents stale panel views or concurrent Orca bot MCP calls from silently overwriting newer timeline edits.
-4. **Explicit Entity Separation (`candidate_take` vs `saved_clip`):**
+   - Promoting a `candidate_take` whose `status === "promoted"` or `promotedClipId !== null` MUST be rejected with `code: "conflict"` and `reason: "take_already_promoted"` — never duplicating clips or overwriting provenance.
+5. **Strict Live Bridge Take Validation:** `validateRemoteTakes` in the shared `src/bridge-core.mjs` core (reused by both `src/worker.ts` and `src/mcp-server.mjs` with zero duplicated logic) strictly validates every field of remote live-bridge takes before committing; malformed payloads (e.g. HTTP 200 `{ takes: [{}] }`) are rejected and fall back safely to Standalone Trial Mode instead of persisting broken candidates.
+6. **Explicit Entity Separation (`candidate_take` vs `saved_clip`):**
    - **`candidate_take`** (`entityKind: "candidate_take"`): Unadopted AI generation output inside a `GenerationBatch`, uniquely identified by `(batchId, takeId)`. Cannot be exported as timeline media until promoted.
    - **`saved_clip`** (`entityKind: "saved_clip"`): Committed timeline clip inside a `TimelineTrack`, uniquely identified by `(trackId, clipId)`. When created from a take promotion, it retains provenance (`sourceBatchId`, `sourceTakeId`, `model`), while the originating `candidate_take` transitions to `status: "promoted"` with `promotedClipId`.
    - Who may apply choices: Either the human user in the Orca sidebar panel (`trusted-worker`) or an authorized Orca bot via the `video-studio` MCP server, both strictly gated by `expectedRevision`.

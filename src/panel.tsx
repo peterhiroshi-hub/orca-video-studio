@@ -152,7 +152,8 @@ async function handlePromoteTake(batchId: string, takeId: string): Promise<void>
       batchId,
       takeId,
       targetTrackId: trackId,
-      expectedRevision: current.revision
+      expectedRevision: current.revision,
+      expectedProjectId: current.projectId
     })
     set(projectState, result.state)
     set(otioSummary, null)
@@ -183,6 +184,7 @@ async function handleApplyGrade(gradePreset: GradePresetId): Promise<void> {
     const result = await plugin.request('studio.setGradePreset', {
       gradePreset,
       expectedRevision: current.revision,
+      expectedProjectId: current.projectId,
       clipId
     })
     set(projectState, result.state)
