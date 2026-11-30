@@ -1,15 +1,53 @@
-// The panel <-> worker contract, declared once: src/panel.tsx and src/worker.ts both read it.
+// Typed panel <-> trusted-worker RPC and event contract (`ovs.bridge.v1`).
+import type {
+  DispatchBatchInput,
+  GenerationBatch,
+  OtioExportSummary,
+  PromoteTakeInput,
+  SavedClip,
+  SetGradePresetInput,
+  StudioProjectState
+} from './bridge-contract'
+
 export {}
 
 declare module 'orca' {
   interface PluginRequests {
-    /** The total the worker keeps in storage. */
-    'counter.get': { output: { total: number } }
-    /** Adds `by` to the stored total and answers the new total. */
-    'counter.add': { input: { by: number }; output: { total: number } }
+    /** Reads the current StudioProjectState (with optional bridge status probe). */
+    'studio.getState': {
+      input: { refreshBridge?: boolean } | undefined
+      output: StudioProjectState
+    }
+    /** Dispatches a multi-model AI generation batch (Standalone Trial or Live Core Bridge). */
+    'studio.dispatchBatch': {
+      input: DispatchBatchInput
+      output: { state: StudioProjectState; batch: GenerationBatch }
+    }
+    /** Promotes an unadopted candidate_take to a saved_clip on V1/V2 with expectedRevision guard. */
+    'studio.promoteTake': {
+      input: PromoteTakeInput
+      output: { state: StudioProjectState; clip: SavedClip }
+    }
+    /** Updates primary grade / 3D LUT preset on a clip or across video tracks with expectedRevision guard. */
+    'studio.setGradePreset': {
+      input: SetGradePresetInput
+      output: { state: StudioProjectState }
+    }
+    /** Generates an OTIO v0.16+ JSON snapshot and track/clip summary. */
+    'studio.exportOtioSummary': {
+      output: OtioExportSummary
+    }
+    /** Resets the project back to the clean demo commercial spot ("AI Product Launch 15s"). */
+    'studio.resetTrialProject': {
+      output: StudioProjectState
+    }
   }
+
   interface PluginPanelEvents {
-    /** Posted to every open panel after the total changes. */
-    'counter.changed': { total: number }
+    /** Broadcast to every open Orca Video Studio panel after any committed state mutation. */
+    'studio.stateChanged': {
+      state: StudioProjectState
+      reason: string
+    }
   }
 }
