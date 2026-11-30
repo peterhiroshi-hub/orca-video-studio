@@ -1,7 +1,9 @@
 // Trusted worker for Orca Video Studio (`ovs.bridge.v1`).
 // Runs in Node on the Orca host; manages persistent project state in `orca.storage`,
+// serializes all state transitions via an async mutex (preventing lost updates),
 // reads plugin settings (`settings:own`), broadcasts updates to open panels, and optionally
-// proxies AI batch requests to a local loopback `video-studio-core` workbench when enabled.
+// proxies AI batch requests to a local loopback `video-studio-core` workbench with strict
+// payload validation and graceful Standalone Trial fallback.
 import type { OrcaWorkerApi } from 'orca/worker'
 import {
   buildOtioSummary,
@@ -15,6 +17,7 @@ import {
   parsePreferredModels,
   promoteTakeState,
   setGradePresetState,
+  validateRemoteTakes,
   type AiModelId,
   type BridgeStatus,
   type CandidateTake,
@@ -31,6 +34,23 @@ type StudioSettings = {
 }
 
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]'])
+
+function createAsyncMutex() {
+  let queue: Promise<void> = Promise.resolve()
+  return async function runExclusive<T>(fn: () => Promise<T>): Promise<T> {
+    const previous = queue
+    let release!: () => void
+    queue = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    await previous
+    try {
+      return await fn()
+    } finally {
+      release()
+    }
+  }
+}
 
 async function readStudioSettings(orca: OrcaWorkerApi): Promise<StudioSettings> {
   try {
@@ -150,9 +170,11 @@ async function resolveBridgeStatus(settings: StudioSettings, probeLive: boolean)
 }
 
 async function tryRemoteDispatch(
+  orca: OrcaWorkerApi,
   settings: StudioSettings,
   state: StudioProjectState,
-  input: DispatchBatchInput
+  input: DispatchBatchInput,
+  batchId: string
 ): Promise<{ bridge: BridgeStatus; remoteTakes?: CandidateTake[] }> {
   const now = Date.now()
   if (!settings.enableLiveBridge) {
@@ -197,7 +219,8 @@ async function tryRemoteDispatch(
     )
     if (res.ok && res.body && typeof res.body === 'object') {
       const payload = res.body as { takes?: unknown }
-      if (Array.isArray(payload.takes) && payload.takes.length > 0) {
+      try {
+        const validatedTakes = validateRemoteTakes(payload.takes, batchId)
         return {
           bridge: {
             mode: 'core-linked',
@@ -206,7 +229,20 @@ async function tryRemoteDispatch(
             lastCheckedAt: now,
             note: 'Batch dispatched via local video-studio-core workbench'
           },
-          remoteTakes: payload.takes as CandidateTake[]
+          remoteTakes: validatedTakes
+        }
+      } catch (validationErr) {
+        const detail =
+          validationErr instanceof Error ? validationErr.message : 'invalid candidate takes'
+        orca.log(`Rejected malformed live bridge payload: ${detail}`)
+        return {
+          bridge: {
+            mode: 'standalone',
+            workbenchUrl: settings.workbenchUrl,
+            reachable: false,
+            lastCheckedAt: now,
+            note: `Rejected malformed live bridge payload (${detail}); dispatched in standalone fallback`
+          }
         }
       }
     }
@@ -281,90 +317,111 @@ async function persistAndBroadcast(
 }
 
 export default function activate(orca: OrcaWorkerApi): void {
-  orca.panels.handle('studio.getState', async (input) => {
-    const settings = await readStudioSettings(orca)
-    return loadProjectState(orca, settings, { refreshBridge: Boolean(input?.refreshBridge) })
-  })
+  const withStateLock = createAsyncMutex()
 
-  orca.panels.handle('studio.dispatchBatch', async (input) => {
-    const settings = await readStudioSettings(orca)
-    const current = await loadProjectState(orca, settings)
-    const models =
-      Array.isArray(input.models) && input.models.length > 0
-        ? input.models
-        : settings.preferredModels
-
-    const remote = await tryRemoteDispatch(settings, current, { ...input, models })
-    const bridgedState: StudioProjectState = { ...current, bridge: remote.bridge }
-    const { state, batch } = dispatchBatchState(
-      bridgedState,
-      { ...input, models },
-      { mode: remote.bridge.mode, remoteTakes: remote.remoteTakes }
-    )
-    await persistAndBroadcast(orca, state, 'batch.dispatched')
-    orca.log(
-      `Dispatched batch ${batch.batchId} (${batch.models.join(', ')}) in ${batch.mode} mode -> rev ${state.revision}`
-    )
-    return { state, batch }
-  })
-
-  orca.panels.handle('studio.promoteTake', async (input) => {
-    const settings = await readStudioSettings(orca)
-    const current = await loadProjectState(orca, settings)
-    const { state, clip } = promoteTakeState(current, input)
-    await persistAndBroadcast(orca, state, 'take.promoted')
-    orca.log(
-      `Promoted take ${input.takeId} -> saved clip ${clip.clipId} on ${clip.trackId} (rev ${state.revision})`
-    )
-    return { state, clip }
-  })
-
-  orca.panels.handle('studio.setGradePreset', async (input) => {
-    const settings = await readStudioSettings(orca)
-    const current = await loadProjectState(orca, settings)
-    const { state } = setGradePresetState(current, input)
-    await persistAndBroadcast(orca, state, 'grade.updated')
-    orca.log(
-      `Applied grade preset ${input.gradePreset}${input.clipId ? ` on ${input.clipId}` : ' on sequence'} -> rev ${state.revision}`
-    )
-    return { state }
-  })
-
-  orca.panels.handle('studio.exportOtioSummary', async () => {
-    const settings = await readStudioSettings(orca)
-    const current = await loadProjectState(orca, settings)
-    return buildOtioSummary(current)
-  })
-
-  orca.panels.handle('studio.resetTrialProject', async () => {
-    const settings = await readStudioSettings(orca)
-    const fresh = createDefaultTrialProject({
-      fps: settings.defaultFps,
-      workbenchUrl: settings.workbenchUrl
+  orca.panels.handle('studio.getState', (input) =>
+    withStateLock(async () => {
+      const settings = await readStudioSettings(orca)
+      return loadProjectState(orca, settings, { refreshBridge: Boolean(input?.refreshBridge) })
     })
-    const bridge = await resolveBridgeStatus(settings, settings.enableLiveBridge)
-    const state: StudioProjectState = { ...fresh, bridge }
-    await persistAndBroadcast(orca, state, 'project.reset')
-    orca.log(`Reset trial project "${state.projectName}" -> rev ${state.revision}`)
-    return state
-  })
+  )
 
-  orca.commands.register('studio.resetTrialProject', async () => {
-    const settings = await readStudioSettings(orca)
-    const fresh = createDefaultTrialProject({
-      fps: settings.defaultFps,
-      workbenchUrl: settings.workbenchUrl
+  orca.panels.handle('studio.dispatchBatch', (input) =>
+    withStateLock(async () => {
+      const settings = await readStudioSettings(orca)
+      const current = await loadProjectState(orca, settings)
+      const models =
+        Array.isArray(input.models) && input.models.length > 0
+          ? input.models
+          : settings.preferredModels
+      const nextBatchId = `batch_${current.projectEpoch}_${String(current.batches.length + 1).padStart(3, '0')}`
+
+      const remote = await tryRemoteDispatch(orca, settings, current, { ...input, models }, nextBatchId)
+      const bridgedState: StudioProjectState = { ...current, bridge: remote.bridge }
+      const { state, batch } = dispatchBatchState(
+        bridgedState,
+        { ...input, models },
+        { mode: remote.bridge.mode, batchId: nextBatchId, remoteTakes: remote.remoteTakes }
+      )
+      await persistAndBroadcast(orca, state, 'batch.dispatched')
+      orca.log(
+        `Dispatched batch ${batch.batchId} (${batch.models.join(', ')}) in ${batch.mode} mode -> rev ${state.revision}`
+      )
+      return { state, batch }
     })
-    const bridge = await resolveBridgeStatus(settings, settings.enableLiveBridge)
-    const state: StudioProjectState = { ...fresh, bridge }
-    await persistAndBroadcast(orca, state, 'project.reset')
-    return `Reset "${state.projectName}" (${state.fps} fps, rev ${state.revision})`
-  })
+  )
 
-  orca.commands.register('studio.exportOtioSummary', async () => {
-    const settings = await readStudioSettings(orca)
-    const current = await loadProjectState(orca, settings)
-    const summary = buildOtioSummary(current)
-    return summary.otioJson
-  })
+  orca.panels.handle('studio.promoteTake', (input) =>
+    withStateLock(async () => {
+      const settings = await readStudioSettings(orca)
+      const current = await loadProjectState(orca, settings)
+      const { state, clip } = promoteTakeState(current, input)
+      await persistAndBroadcast(orca, state, 'take.promoted')
+      orca.log(
+        `Promoted take ${input.takeId} -> saved clip ${clip.clipId} on ${clip.trackId} (rev ${state.revision})`
+      )
+      return { state, clip }
+    })
+  )
+
+  orca.panels.handle('studio.setGradePreset', (input) =>
+    withStateLock(async () => {
+      const settings = await readStudioSettings(orca)
+      const current = await loadProjectState(orca, settings)
+      const { state } = setGradePresetState(current, input)
+      await persistAndBroadcast(orca, state, 'grade.updated')
+      orca.log(
+        `Applied grade preset ${input.gradePreset}${input.clipId ? ` on ${input.clipId}` : ' on sequence'} -> rev ${state.revision}`
+      )
+      return { state }
+    })
+  )
+
+  orca.panels.handle('studio.exportOtioSummary', () =>
+    withStateLock(async () => {
+      const settings = await readStudioSettings(orca)
+      const current = await loadProjectState(orca, settings)
+      return buildOtioSummary(current)
+    })
+  )
+
+  orca.panels.handle('studio.resetTrialProject', () =>
+    withStateLock(async () => {
+      const settings = await readStudioSettings(orca)
+      const fresh = createDefaultTrialProject({
+        fps: settings.defaultFps,
+        workbenchUrl: settings.workbenchUrl
+      })
+      const bridge = await resolveBridgeStatus(settings, settings.enableLiveBridge)
+      const state: StudioProjectState = { ...fresh, bridge }
+      await persistAndBroadcast(orca, state, 'project.reset')
+      orca.log(
+        `Reset trial project "${state.projectName}" (${state.projectId}) -> rev ${state.revision}`
+      )
+      return state
+    })
+  )
+
+  orca.commands.register('studio.resetTrialProject', () =>
+    withStateLock(async () => {
+      const settings = await readStudioSettings(orca)
+      const fresh = createDefaultTrialProject({
+        fps: settings.defaultFps,
+        workbenchUrl: settings.workbenchUrl
+      })
+      const bridge = await resolveBridgeStatus(settings, settings.enableLiveBridge)
+      const state: StudioProjectState = { ...fresh, bridge }
+      await persistAndBroadcast(orca, state, 'project.reset')
+      return `Reset "${state.projectName}" (${state.fps} fps, rev ${state.revision}, epoch ${state.projectEpoch})`
+    })
+  )
+
+  orca.commands.register('studio.exportOtioSummary', () =>
+    withStateLock(async () => {
+      const settings = await readStudioSettings(orca)
+      const current = await loadProjectState(orca, settings)
+      const summary = buildOtioSummary(current)
+      return summary.otioJson
+    })
+  )
 }

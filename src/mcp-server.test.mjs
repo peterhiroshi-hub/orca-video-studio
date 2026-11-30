@@ -1,4 +1,4 @@
-// End-to-end stdio JSON-RPC 2.0 tests for `src/mcp-server.mjs`.
+// End-to-end stdio JSON-RPC 2.0 tests & P1 concurrency/duplicate-promotion regressions for `src/mcp-server.mjs`.
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import fs from 'node:fs'
@@ -76,7 +76,7 @@ function startMcpClient(stateFile) {
   return { request, notify, close, getStderr: () => stderrText }
 }
 
-test('MCP server supports initialize, tools/list, all 5 tools, atomic persistence, and stale revision conflicts', async () => {
+test('MCP server supports initialize, tools/list, all 5 tools, atomic persistence, stale revision conflicts, and P1-3 duplicate promotion rejection', async () => {
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ovs-mcp-test-'))
   const stateFile = path.join(tempDir, '.ovs', 'studio-state.json')
   const client = startMcpClient(stateFile)
@@ -162,6 +162,21 @@ test('MCP server supports initialize, tools/list, all 5 tools, atomic persistenc
     assert.equal(clip.trackId, 'V1')
     assert.equal(clip.sourceTakeId, batch.takes[0].takeId)
 
+    // 5c. P1-3 regression: promoting the SAME (batchId, takeId) again at NEW revision (3) must fail!
+    const dupPromoteRes = await client.request('tools/call', {
+      name: 'ovs_promote_take_to_timeline',
+      arguments: {
+        batchId: batch.batchId,
+        takeId: batch.takes[0].takeId,
+        targetTrackId: 'V1',
+        expectedRevision: 3
+      }
+    })
+    assert.equal(dupPromoteRes.result.isError, true)
+    assert.equal(dupPromoteRes.result.structuredContent.code, 'conflict')
+    assert.equal(dupPromoteRes.result.structuredContent.reason, 'take_already_promoted')
+    assert.equal(dupPromoteRes.result.structuredContent.existingClipId, clip.clipId)
+
     // 6a. ovs_apply_lut_or_grade with STALE expectedRevision (2 instead of 3) -> conflict error
     const staleGradeRes = await client.request('tools/call', {
       name: 'ovs_apply_lut_or_grade',
@@ -200,14 +215,121 @@ test('MCP server supports initialize, tools/list, all 5 tools, atomic persistenc
     assert.equal(parsedOtio.OTIO_SCHEMA, 'Timeline.1')
     assert.equal(parsedOtio.metadata.ovs.activeGradePreset, 'kodak_2383')
 
-    // 8. Verify atomic persistence on disk & no leftover temp files.
+    // 8. Verify atomic persistence on disk & no leftover temp or lock files.
     const persisted = JSON.parse(fs.readFileSync(stateFile, 'utf8'))
     assert.equal(persisted.revision, 4)
     assert.equal(persisted.activeGradePreset, 'kodak_2383')
+    assert.equal(persisted.tracks.find((t) => t.trackId === 'V1').clips.length, 4)
     const dirEntries = fs.readdirSync(path.dirname(stateFile))
     assert.deepEqual(dirEntries, ['studio-state.json'])
   } finally {
     await client.close()
+    fs.rmSync(tempDir, { recursive: true, force: true })
+  }
+})
+
+test('P1-2 regression: two concurrent MCP processes sharing OVS_STATE_FILE serialize via file lock with zero lost updates', async () => {
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ovs-mcp-race-'))
+  const stateFile = path.join(tempDir, '.ovs', 'studio-state.json')
+  const clientA = startMcpClient(stateFile)
+  const clientB = startMcpClient(stateFile)
+
+  try {
+    await Promise.all([
+      clientA.request('initialize', {
+        protocolVersion: '2024-11-05',
+        capabilities: {},
+        clientInfo: { name: 'bot-a', version: '1.0.0' }
+      }),
+      clientB.request('initialize', {
+        protocolVersion: '2024-11-05',
+        capabilities: {},
+        clientInfo: { name: 'bot-b', version: '1.0.0' }
+      })
+    ])
+
+    // Seed initial state + batch via clientA (reaches rev 2).
+    await clientA.request('tools/call', { name: 'ovs_get_project_state', arguments: {} })
+    const batchRes = await clientA.request('tools/call', {
+      name: 'ovs_dispatch_ai_batch',
+      arguments: { prompt: 'Cross-process lock stress test', models: ['veo', 'kling'] }
+    })
+    const batch = batchRes.result.structuredContent.batch
+    let currentRev = batchRes.result.structuredContent.state.revision
+    assert.equal(currentRev, 2)
+
+    // Run 5 back-to-back concurrent cross-process grade races at the same expectedRevision.
+    const presetPairs = [
+      ['teal_orange', 'kodak_2383'],
+      ['bw_contrast', 'rec709'],
+      ['kodak_2383', 'teal_orange'],
+      ['rec709', 'bw_contrast'],
+      ['teal_orange', 'bw_contrast']
+    ]
+
+    for (const [presetA, presetB] of presetPairs) {
+      const [resA, resB] = await Promise.all([
+        clientA.request('tools/call', {
+          name: 'ovs_apply_lut_or_grade',
+          arguments: { gradePreset: presetA, expectedRevision: currentRev }
+        }),
+        clientB.request('tools/call', {
+          name: 'ovs_apply_lut_or_grade',
+          arguments: { gradePreset: presetB, expectedRevision: currentRev }
+        })
+      ])
+
+      const results = [resA.result, resB.result]
+      const winners = results.filter((r) => r.isError === false)
+      const losers = results.filter((r) => r.isError === true)
+
+      assert.equal(winners.length, 1, `Expected exactly 1 winner at rev ${currentRev}`)
+      assert.equal(losers.length, 1, `Expected exactly 1 conflict loser at rev ${currentRev}`)
+      assert.equal(losers[0].structuredContent.code, 'conflict')
+      assert.equal(losers[0].structuredContent.expectedRevision, currentRev)
+      assert.equal(losers[0].structuredContent.actualRevision, currentRev + 1)
+
+      const persisted = JSON.parse(fs.readFileSync(stateFile, 'utf8'))
+      assert.equal(persisted.revision, currentRev + 1)
+      assert.equal(persisted.activeGradePreset, winners[0].structuredContent.state.activeGradePreset)
+      currentRev += 1
+    }
+
+    // Also test a cross-process concurrent promoteTake race targeting two takes at the same revision.
+    const [promA, promB] = await Promise.all([
+      clientA.request('tools/call', {
+        name: 'ovs_promote_take_to_timeline',
+        arguments: {
+          batchId: batch.batchId,
+          takeId: batch.takes[0].takeId,
+          targetTrackId: 'V1',
+          expectedRevision: currentRev
+        }
+      }),
+      clientB.request('tools/call', {
+        name: 'ovs_promote_take_to_timeline',
+        arguments: {
+          batchId: batch.batchId,
+          takeId: batch.takes[1].takeId,
+          targetTrackId: 'V1',
+          expectedRevision: currentRev
+        }
+      })
+    ])
+
+    const promResults = [promA.result, promB.result]
+    assert.equal(promResults.filter((r) => !r.isError).length, 1)
+    assert.equal(promResults.filter((r) => r.isError).length, 1)
+    assert.equal(promResults.find((r) => r.isError).structuredContent.code, 'conflict')
+
+    const finalOnDisk = JSON.parse(fs.readFileSync(stateFile, 'utf8'))
+    assert.equal(finalOnDisk.revision, currentRev + 1)
+    assert.equal(finalOnDisk.tracks.find((t) => t.trackId === 'V1').clips.length, 4)
+
+    // Ensure lockfile and temp files are completely cleaned up.
+    assert.deepEqual(fs.readdirSync(path.dirname(stateFile)), ['studio-state.json'])
+  } finally {
+    await Promise.all([clientA.close(), clientB.close()])
     fs.rmSync(tempDir, { recursive: true, force: true })
   }
 })
