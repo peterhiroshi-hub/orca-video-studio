@@ -21,6 +21,7 @@ import { createOrcaWorkbenchHostAdapter } from './host-adapter'
 import {
   decodeEditorContent,
   encodeEditorDocument,
+  mergeEditorDocuments,
   startEditorSession,
   type OvsEditorDocument
 } from './sync'
@@ -290,4 +291,151 @@ test('OVS-18 customEditor: WorkbenchHostAdapter bridges orca.plugin.request <-> 
     host.dispose()
     await worker.deactivate()
   }
+})
+
+test('R1 P2-2 regression: three-way mergeScalar preserves untouched remote & local edits for playhead, selectionAnchor, bridge, fps, and clip sourceTakeId', () => {
+  const baseState = createDefaultTrialProject({
+    now: 1764517200000,
+    projectEpoch: 'ed_3way',
+    projectId: 'proj_3way_merge'
+  })
+  const baseDoc = decodeEditorContent({
+    kind: 'text',
+    text: JSON.stringify(baseState)
+  })
+
+  // Case A: Local edits ONLY projectName and clip duration; Remote concurrently updates playhead, selectionAnchor, bridge, fps, and clip sourceTakeId.
+  const localDocA: OvsEditorDocument = {
+    ...baseDoc,
+    state: {
+      ...baseDoc.state,
+      projectName: 'Local Renamed Spot',
+      tracks: baseDoc.state.tracks.map((tr) =>
+        tr.trackId === 'V1'
+          ? {
+              ...tr,
+              clips: tr.clips.map((c) =>
+                c.clipId === 'clip_v1_intro_01' ? { ...c, durationSec: 5.5 } : c
+              )
+            }
+          : tr
+      )
+    }
+  }
+
+  const remoteSelectionAnchor = {
+    anchorKind: 'saved_clip' as const,
+    trackId: 'V1',
+    clipId: 'clip_v1_hero_02',
+    timelineRange: {
+      startTime: { value: 96, rate: 30 },
+      duration: { value: 180, rate: 30 }
+    }
+  }
+  const remoteBridge = {
+    ...baseDoc.state.bridge,
+    mode: 'core-linked' as const,
+    reachable: true,
+    note: 'Connected to live workbench'
+  }
+  const remoteDocA: OvsEditorDocument = {
+    ...baseDoc,
+    state: {
+      ...baseDoc.state,
+      fps: 30,
+      playhead: { value: 120, rate: 30 },
+      selectionAnchor: remoteSelectionAnchor,
+      bridge: remoteBridge,
+      tracks: baseDoc.state.tracks.map((tr) =>
+        tr.trackId === 'V1'
+          ? {
+              ...tr,
+              clips: tr.clips.map((c) =>
+                c.clipId === 'clip_v1_intro_01'
+                  ? { ...c, sourceTakeId: 'take_remote_veo_01', sourceBatchId: 'batch_remote_01' }
+                  : c
+              )
+            }
+          : tr
+      )
+    }
+  }
+
+  const mergedA = mergeEditorDocuments(baseDoc, remoteDocA, localDocA)
+  assert.equal(mergedA.state.projectName, 'Local Renamed Spot')
+  assert.equal(mergedA.state.fps, 30, 'Untouched local fps must NOT clobber remote fps update')
+  assert.deepEqual(
+    mergedA.state.playhead,
+    { value: 120, rate: 30 },
+    'Untouched local playhead must NOT clobber remote playhead update'
+  )
+  assert.deepEqual(
+    mergedA.state.selectionAnchor,
+    remoteSelectionAnchor,
+    'Untouched local selectionAnchor must NOT clobber remote selectionAnchor update'
+  )
+  assert.deepEqual(
+    mergedA.state.bridge,
+    remoteBridge,
+    'Untouched local bridge must NOT clobber remote bridge update'
+  )
+  const mergedIntroA = mergedA.state.tracks[0].clips.find((c) => c.clipId === 'clip_v1_intro_01')!
+  assert.equal(mergedIntroA.durationSec, 5.5)
+  assert.equal(
+    mergedIntroA.sourceTakeId,
+    'take_remote_veo_01',
+    'Untouched local sourceTakeId must NOT clobber remote sourceTakeId update'
+  )
+  assert.equal(mergedA.state.activeTakes.clip_v1_intro_01, 'take_remote_veo_01')
+
+  // Case B: Local intentionally edits playhead, selectionAnchor, bridge, fps, and sourceTakeId; Remote only edits projectName.
+  const localSelectionAnchor = {
+    anchorKind: 'saved_range' as const,
+    trackId: 'V1',
+    timelineRange: {
+      startTime: { value: 24, rate: 60 },
+      duration: { value: 120, rate: 60 }
+    }
+  }
+  const localBridge = {
+    ...baseDoc.state.bridge,
+    note: 'Local bridge override'
+  }
+  const localDocB: OvsEditorDocument = {
+    ...baseDoc,
+    state: {
+      ...baseDoc.state,
+      fps: 60,
+      playhead: { value: 48, rate: 60 },
+      selectionAnchor: localSelectionAnchor,
+      bridge: localBridge,
+      tracks: baseDoc.state.tracks.map((tr) =>
+        tr.trackId === 'V1'
+          ? {
+              ...tr,
+              clips: tr.clips.map((c) =>
+                c.clipId === 'clip_v1_intro_01' ? { ...c, sourceTakeId: 'take_local_kling_02' } : c
+              )
+            }
+          : tr
+      )
+    }
+  }
+  const remoteDocB: OvsEditorDocument = {
+    ...baseDoc,
+    state: {
+      ...baseDoc.state,
+      projectName: 'Remote Renamed Spot'
+    }
+  }
+
+  const mergedB = mergeEditorDocuments(baseDoc, remoteDocB, localDocB)
+  assert.equal(mergedB.state.projectName, 'Remote Renamed Spot')
+  assert.equal(mergedB.state.fps, 60)
+  assert.deepEqual(mergedB.state.playhead, { value: 48, rate: 60 })
+  assert.deepEqual(mergedB.state.selectionAnchor, localSelectionAnchor)
+  assert.deepEqual(mergedB.state.bridge, localBridge)
+  const mergedIntroB = mergedB.state.tracks[0].clips.find((c) => c.clipId === 'clip_v1_intro_01')!
+  assert.equal(mergedIntroB.sourceTakeId, 'take_local_kling_02')
+  assert.equal(mergedB.state.activeTakes.clip_v1_intro_01, 'take_local_kling_02')
 })

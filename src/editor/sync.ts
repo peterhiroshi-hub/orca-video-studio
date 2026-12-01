@@ -439,11 +439,17 @@ function mergeClip(base: SavedClip | undefined, outside: SavedClip, mine: SavedC
   return {
     ...outside,
     ...mine,
-    name: mine.name !== b.name ? mine.name : outside.name,
-    startSec: mine.startSec !== b.startSec ? mine.startSec : outside.startSec,
-    durationSec: mine.durationSec !== b.durationSec ? mine.durationSec : outside.durationSec,
-    gradePreset: mine.gradePreset !== b.gradePreset ? mine.gradePreset : outside.gradePreset,
-    lutIntensity: mine.lutIntensity !== b.lutIntensity ? mine.lutIntensity : outside.lutIntensity
+    name: mergeScalar(b.name, outside.name, mine.name),
+    startSec: mergeScalar(b.startSec, outside.startSec, mine.startSec),
+    durationSec: mergeScalar(b.durationSec, outside.durationSec, mine.durationSec),
+    sourceBatchId: mergeScalar(b.sourceBatchId, outside.sourceBatchId, mine.sourceBatchId),
+    sourceTakeId: mergeScalar(b.sourceTakeId, outside.sourceTakeId, mine.sourceTakeId),
+    model: mergeScalar(b.model, outside.model, mine.model),
+    ...(b.modelName !== undefined || outside.modelName !== undefined || mine.modelName !== undefined
+      ? { modelName: mergeScalar(b.modelName ?? null, outside.modelName ?? null, mine.modelName ?? null) }
+      : {}),
+    gradePreset: mergeScalar(b.gradePreset, outside.gradePreset, mine.gradePreset),
+    lutIntensity: mergeScalar(b.lutIntensity, outside.lutIntensity, mine.lutIntensity)
   }
 }
 
@@ -560,6 +566,14 @@ export function mergeEditorDocuments(
     ...outside.state,
     ...mine.state,
     projectName: mergeScalar(base.state.projectName, outside.state.projectName, mine.state.projectName),
+    fps: mergeScalar(base.state.fps, outside.state.fps, mine.state.fps),
+    playhead: mergeScalar(base.state.playhead, outside.state.playhead, mine.state.playhead),
+    selectionAnchor: mergeScalar(
+      base.state.selectionAnchor,
+      outside.state.selectionAnchor,
+      mine.state.selectionAnchor
+    ),
+    bridge: mergeScalar(base.state.bridge, outside.state.bridge, mine.state.bridge),
     activeGradePreset: mergeScalar(
       base.state.activeGradePreset,
       outside.state.activeGradePreset,

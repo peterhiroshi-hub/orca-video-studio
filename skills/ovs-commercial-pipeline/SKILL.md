@@ -1,6 +1,6 @@
 ---
 name: ovs-commercial-pipeline
-description: End-to-end 3-stage commercial video production orchestrator (One-Click Production -> AI Rough-Cut -> Pro Finishing & Export) in Orca Video Studio with 0-MCP builtin_baseline default and progressive external_enhanced upgrade.
+description: End-to-end 3-stage commercial video production orchestrator (One-Click Production -> Guided Rough-Cut -> Pro Finishing & Export) in Orca Video Studio with 0-MCP builtin_baseline default and progressive external_enhanced upgrade.
 ---
 
 # OVS Commercial Pipeline Orchestrator
@@ -29,7 +29,7 @@ Orchestrate a full commercial spot from a 4-field creative brief to an AI rough 
    - `ovs_upsert_voice_profile` (narrator timbre, `-14 LUFS`, `-12 dB` ducking)
    - `ovs_propose_generation` (multi-model shot batch across `veo`, `kling`, `runway`, `flux`, `comfyui`)
 
-### Stage 2: AI Rough-Cut Review
+### Stage 2: Guided Rough-Cut Review
 1. Inspect candidate takes in `ovs_get_state` and current anchor in `ovs_get_selection`.
 2. Propose top-scoring candidate takes for human promotion via `ovs_promote_take` (`expectedRevision`, `targetTrackId: "V1"`, `applyMode: "propose_only"`).
 3. Propose beat-snapped rhythm & lip-sync via `ovs_propose_av_sync` (`expectedRevision`, `beatBpm`, `lipSyncMode`, `applyMode: "propose_only"`).

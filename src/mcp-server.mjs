@@ -23,6 +23,7 @@ import {
   createDefaultTrialProject,
   DEFAULT_WORKBENCH_URL,
   EXPORT_FORMATS,
+  formatUntrustedValue,
   getSelectionState,
   GRADE_PRESET_IDS,
   invokeExternalConnectorState,
@@ -35,6 +36,8 @@ import {
   promoteTakeState,
   proposeAvSyncState,
   proposeGenerationState,
+  redactSensitiveText,
+  redactSensitiveValue,
   resolveActorAndApplyMode,
   updateGradeState,
   upsertAssetLockState,
@@ -424,7 +427,7 @@ async function readOrInitializeStateLocked(filePath, lockContext, workbenchUrl) 
   return fresh
 }
 
-const MAX_SAFE_REVISION_SCHEMA = Number.MAX_SAFE_INTEGER
+const MAX_SAFE_REVISION_SCHEMA = Number.MAX_SAFE_INTEGER - 1
 
 export const TOOLS = [
   {
@@ -718,16 +721,46 @@ function sendResult(id, result) {
 }
 
 function sendError(id, code, message, data) {
-  const error = { code, message }
-  if (data !== undefined) error.data = data
+  const error = {
+    code,
+    message: redactSensitiveText(
+      typeof message === 'string' ? message : formatUntrustedValue(message)
+    )
+  }
+  if (data !== undefined) error.data = redactSensitiveValue(data)
   writeJsonRpc({ jsonrpc: '2.0', id, error })
+}
+
+function sanitizeToolResult(result) {
+  if (
+    result &&
+    typeof result === 'object' &&
+    result.proposal &&
+    typeof result.proposal === 'object' &&
+    typeof result.proposal.reason === 'string'
+  ) {
+    return {
+      ...result,
+      proposal: {
+        ...result.proposal,
+        reason: redactSensitiveText(result.proposal.reason)
+      }
+    }
+  }
+  return result
 }
 
 async function tryLiveBridgeToolCall(name, args, workbenchUrl) {
   assertProtocolVersion(args)
-  // Host identity is hard-locked to "orca-plugin"; reject impersonation before any HTTP request.
+  // Host identity is hard-locked to "orca-plugin" and applyMode to "propose_only";
+  // reject impersonation, direct commits, or invalid applyMode BEFORE any HTTP request.
   const actor = assertLockedHostActor(args, { surface: 'MCP' })
-  const applyMode = args?.applyMode ?? 'propose_only'
+  const { applyMode } = resolveActorAndApplyMode(
+    { actor: LOCKED_HOST_ACTOR, applyMode: args?.applyMode },
+    { surface: 'MCP' }
+  )
+  const sanitizedReason =
+    typeof args?.reason === 'string' ? redactSensitiveText(args.reason) : undefined
 
   switch (name) {
     case 'ovs_get_state': {
@@ -764,7 +797,7 @@ async function tryLiveBridgeToolCall(name, args, workbenchUrl) {
         ...(args?.durationSec !== undefined ? { durationSec: args.durationSec } : {}),
         ...(args?.targetTrackId ? { targetTrackId: args.targetTrackId } : {}),
         ...(args?.targetClipId ? { targetClipId: args.targetClipId } : {}),
-        ...(args?.reason !== undefined ? { reason: args.reason } : {})
+        ...(sanitizedReason !== undefined ? { reason: sanitizedReason } : {})
       }
       const live = await postLiveProposeGeneration(
         workbenchUrl,
@@ -773,8 +806,7 @@ async function tryLiveBridgeToolCall(name, args, workbenchUrl) {
         1500
       )
       if (live.reachable && live.body) {
-        resolveActorAndApplyMode({ actor: LOCKED_HOST_ACTOR, applyMode }, { surface: 'MCP' })
-        return { handled: true, result: live.body }
+        return { handled: true, result: sanitizeToolResult(live.body) }
       }
       return { handled: false }
     }
@@ -792,12 +824,11 @@ async function tryLiveBridgeToolCall(name, args, workbenchUrl) {
         targetTrackId: args?.targetTrackId ?? 'V1',
         ...(args?.targetAnchor !== undefined ? { targetAnchor: args.targetAnchor } : {}),
         ...(args?.clipName ? { clipName: args.clipName } : {}),
-        ...(args?.reason !== undefined ? { reason: args.reason } : {})
+        ...(sanitizedReason !== undefined ? { reason: sanitizedReason } : {})
       }
       const live = await postLivePromoteTake(workbenchUrl, payload, 1500)
       if (live.reachable && live.body) {
-        resolveActorAndApplyMode({ actor: LOCKED_HOST_ACTOR, applyMode }, { surface: 'MCP' })
-        return { handled: true, result: live.body }
+        return { handled: true, result: sanitizeToolResult(live.body) }
       }
       return { handled: false }
     }
@@ -814,12 +845,11 @@ async function tryLiveBridgeToolCall(name, args, workbenchUrl) {
         ...(args?.lutIntensity !== undefined ? { lutIntensity: args.lutIntensity } : {}),
         ...(targetClipId ? { targetClipId } : {}),
         ...(args?.gradeParams !== undefined ? { gradeParams: args.gradeParams } : {}),
-        ...(args?.reason !== undefined ? { reason: args.reason } : {})
+        ...(sanitizedReason !== undefined ? { reason: sanitizedReason } : {})
       }
       const live = await postLiveUpdateGrade(workbenchUrl, payload, 1500)
       if (live.reachable && live.body) {
-        resolveActorAndApplyMode({ actor: LOCKED_HOST_ACTOR, applyMode }, { surface: 'MCP' })
-        return { handled: true, result: live.body }
+        return { handled: true, result: sanitizeToolResult(live.body) }
       }
       return { handled: false }
     }
@@ -843,12 +873,17 @@ async function tryLiveBridgeToolCall(name, args, workbenchUrl) {
     case 'ovs_upsert_asset_lock': {
       const live = await postLiveUpsertAssetLock(
         workbenchUrl,
-        { ...args, schemaVersion: OVS_BRIDGE_SCHEMA_VERSION, actor, applyMode },
+        {
+          ...args,
+          schemaVersion: OVS_BRIDGE_SCHEMA_VERSION,
+          actor,
+          applyMode,
+          ...(sanitizedReason !== undefined ? { reason: sanitizedReason } : {})
+        },
         1500
       )
       if (live.reachable && live.body) {
-        resolveActorAndApplyMode({ actor: LOCKED_HOST_ACTOR, applyMode }, { surface: 'MCP' })
-        return { handled: true, result: live.body }
+        return { handled: true, result: sanitizeToolResult(live.body) }
       }
       return { handled: false }
     }
@@ -856,12 +891,17 @@ async function tryLiveBridgeToolCall(name, args, workbenchUrl) {
     case 'ovs_upsert_voice_profile': {
       const live = await postLiveUpsertVoiceProfile(
         workbenchUrl,
-        { ...args, schemaVersion: OVS_BRIDGE_SCHEMA_VERSION, actor, applyMode },
+        {
+          ...args,
+          schemaVersion: OVS_BRIDGE_SCHEMA_VERSION,
+          actor,
+          applyMode,
+          ...(sanitizedReason !== undefined ? { reason: sanitizedReason } : {})
+        },
         1500
       )
       if (live.reachable && live.body) {
-        resolveActorAndApplyMode({ actor: LOCKED_HOST_ACTOR, applyMode }, { surface: 'MCP' })
-        return { handled: true, result: live.body }
+        return { handled: true, result: sanitizeToolResult(live.body) }
       }
       return { handled: false }
     }
@@ -869,12 +909,17 @@ async function tryLiveBridgeToolCall(name, args, workbenchUrl) {
     case 'ovs_propose_av_sync': {
       const live = await postLiveProposeAvSync(
         workbenchUrl,
-        { ...args, schemaVersion: OVS_BRIDGE_SCHEMA_VERSION, actor, applyMode },
+        {
+          ...args,
+          schemaVersion: OVS_BRIDGE_SCHEMA_VERSION,
+          actor,
+          applyMode,
+          ...(sanitizedReason !== undefined ? { reason: sanitizedReason } : {})
+        },
         1500
       )
       if (live.reachable && live.body) {
-        resolveActorAndApplyMode({ actor: LOCKED_HOST_ACTOR, applyMode }, { surface: 'MCP' })
-        return { handled: true, result: live.body }
+        return { handled: true, result: sanitizeToolResult(live.body) }
       }
       return { handled: false }
     }
@@ -890,12 +935,17 @@ async function tryLiveBridgeToolCall(name, args, workbenchUrl) {
     case 'ovs_invoke_external_connector': {
       const live = await postLiveInvokeExternalConnector(
         workbenchUrl,
-        { ...args, schemaVersion: OVS_BRIDGE_SCHEMA_VERSION, actor, applyMode },
+        {
+          ...args,
+          schemaVersion: OVS_BRIDGE_SCHEMA_VERSION,
+          actor,
+          applyMode,
+          ...(sanitizedReason !== undefined ? { reason: sanitizedReason } : {})
+        },
         1500
       )
       if (live.reachable && live.body) {
-        resolveActorAndApplyMode({ actor: LOCKED_HOST_ACTOR, applyMode }, { surface: 'MCP' })
-        return { handled: true, result: live.body }
+        return { handled: true, result: sanitizeToolResult(live.body) }
       }
       return { handled: false }
     }
@@ -911,16 +961,21 @@ async function handleToolCall(name, args) {
     return { ok: false, unknownTool: true }
   }
 
-  // Enforce protocol version & locked host identity ("orca-plugin") BEFORE any HTTP request or disk I/O.
+  // Enforce protocol version, locked host identity ("orca-plugin"), and applyMode ("propose_only")
+  // across ALL 11 MCP tools BEFORE any live-bridge HTTP request or local disk I/O.
   assertProtocolVersion(args)
   assertLockedHostActor(args, { surface: 'MCP' })
+  resolveActorAndApplyMode(
+    { actor: LOCKED_HOST_ACTOR, applyMode: args?.applyMode },
+    { surface: 'MCP' }
+  )
 
   const bridgeConfig = resolveLiveBridgeConfig()
   if (await shouldUseLiveBridge(bridgeConfig)) {
     // Propagates HTTP 400/403/409/422, 5xx, and malformed-JSON BridgeContractErrors directly without silent fallback!
     const liveOutcome = await tryLiveBridgeToolCall(name, args, bridgeConfig.workbenchUrl)
     if (liveOutcome.handled) {
-      return { ok: true, result: liveOutcome.result }
+      return { ok: true, result: sanitizeToolResult(liveOutcome.result) }
     }
   }
 
@@ -1111,7 +1166,7 @@ async function handleRequest(msg) {
         }
       } catch (err) {
         if (err instanceof BridgeContractError) {
-          const errorPayload = err.toPayload()
+          const errorPayload = redactSensitiveValue(err.toPayload())
           if (hasId) {
             sendResult(id, {
               isError: true,
@@ -1122,7 +1177,11 @@ async function handleRequest(msg) {
           return
         }
         if (hasId) {
-          sendError(id, -32603, err instanceof Error ? err.message : 'Internal server error')
+          sendError(
+            id,
+            -32603,
+            err instanceof Error ? redactSensitiveText(err.message) : 'Internal server error'
+          )
         }
       }
       return

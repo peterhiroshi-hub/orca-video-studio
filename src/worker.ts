@@ -283,7 +283,7 @@ export default function activate(orca: OrcaWorkerApi): void {
   orca.panels.handle('studio.get_state', (input) =>
     withStateLock(async () => {
       assertProtocolVersion(input)
-      assertLockedHostActor(input, { surface: 'Plugin RPC' })
+      resolveActorAndApplyMode(input, { surface: 'Plugin RPC' })
       const settings = await readStudioSettings(orca)
       return loadProjectState(orca, settings, { refreshBridge: Boolean(input?.refreshBridge) })
     })
@@ -292,7 +292,7 @@ export default function activate(orca: OrcaWorkerApi): void {
   orca.panels.handle('studio.get_selection', (input) =>
     withStateLock(async (): Promise<SelectionSnapshot> => {
       assertProtocolVersion(input)
-      assertLockedHostActor(input, { surface: 'Plugin RPC' })
+      resolveActorAndApplyMode(input, { surface: 'Plugin RPC' })
       const settings = await readStudioSettings(orca)
       if (settings.enableLiveBridge) {
         const live = await fetchLiveBridgeSelection(settings.workbenchUrl, 1200)
@@ -322,9 +322,8 @@ export default function activate(orca: OrcaWorkerApi): void {
   orca.panels.handle('studio.propose_generation', (input: ProposeGenerationInput) =>
     withStateLock(async (): Promise<ProposeGenerationResult> => {
       assertProtocolVersion(input)
-      // Hard-lock plugin RPC identity to "orca-plugin" before any live HTTP request or local state read.
-      const actor = assertLockedHostActor(input, { surface: 'Plugin RPC' })
-      const applyMode = input?.applyMode ?? 'propose_only'
+      // Hard-lock plugin RPC identity to "orca-plugin" and applyMode to "propose_only" before any live HTTP request or local state read.
+      const { actor, applyMode } = resolveActorAndApplyMode(input, { surface: 'Plugin RPC' })
       const settings = await readStudioSettings(orca)
       const current = await loadLocalProjectState(orca, settings, { refreshBridge: false })
       const models =
@@ -436,9 +435,8 @@ export default function activate(orca: OrcaWorkerApi): void {
   orca.panels.handle('studio.promote_take', (input: PromoteTakeInput) =>
     withStateLock(async (): Promise<PromoteTakeResult> => {
       assertProtocolVersion(input)
-      // Hard-lock plugin RPC identity to "orca-plugin" before any live HTTP request or local state read.
-      const actor = assertLockedHostActor(input, { surface: 'Plugin RPC' })
-      const applyMode = input?.applyMode ?? 'propose_only'
+      // Hard-lock plugin RPC identity to "orca-plugin" and applyMode to "propose_only" before any live HTTP request or local state read.
+      const { actor, applyMode } = resolveActorAndApplyMode(input, { surface: 'Plugin RPC' })
       const settings = await readStudioSettings(orca)
       const current = await loadLocalProjectState(orca, settings, { refreshBridge: false })
 
@@ -507,9 +505,8 @@ export default function activate(orca: OrcaWorkerApi): void {
   orca.panels.handle('studio.update_grade', (input: UpdateGradeInput) =>
     withStateLock(async (): Promise<UpdateGradeResult> => {
       assertProtocolVersion(input)
-      // Hard-lock plugin RPC identity to "orca-plugin" before any live HTTP request or local state read.
-      const actor = assertLockedHostActor(input, { surface: 'Plugin RPC' })
-      const applyMode = input?.applyMode ?? 'propose_only'
+      // Hard-lock plugin RPC identity to "orca-plugin" and applyMode to "propose_only" before any live HTTP request or local state read.
+      const { actor, applyMode } = resolveActorAndApplyMode(input, { surface: 'Plugin RPC' })
       const settings = await readStudioSettings(orca)
       const current = await loadLocalProjectState(orca, settings, { refreshBridge: false })
       const targetClipId = input?.targetClipId ?? input?.clipId ?? null
@@ -576,7 +573,7 @@ export default function activate(orca: OrcaWorkerApi): void {
   orca.panels.handle('studio.export_plan', (input?: ExportPlanInput) =>
     withStateLock(async (): Promise<OtioExportSummary> => {
       assertProtocolVersion(input)
-      const actor = assertLockedHostActor(input, { surface: 'Plugin RPC' })
+      const { actor } = resolveActorAndApplyMode(input, { surface: 'Plugin RPC' })
       const settings = await readStudioSettings(orca)
       const current = await loadLocalProjectState(orca, settings, { refreshBridge: false })
       const format = input?.format ?? 'otio'
@@ -667,8 +664,7 @@ export default function activate(orca: OrcaWorkerApi): void {
   orca.panels.handle('studio.upsert_asset_lock', (input: UpsertAssetLockInput) =>
     withStateLock(async (): Promise<UpsertAssetLockResult> => {
       assertProtocolVersion(input)
-      const actor = assertLockedHostActor(input, { surface: 'Plugin RPC' })
-      const applyMode = input?.applyMode ?? 'propose_only'
+      const { actor, applyMode } = resolveActorAndApplyMode(input, { surface: 'Plugin RPC' })
       const settings = await readStudioSettings(orca)
       const current = await loadLocalProjectState(orca, settings, { refreshBridge: false })
 
@@ -712,8 +708,7 @@ export default function activate(orca: OrcaWorkerApi): void {
   orca.panels.handle('studio.upsert_voice_profile', (input: UpsertVoiceProfileInput) =>
     withStateLock(async (): Promise<UpsertVoiceProfileResult> => {
       assertProtocolVersion(input)
-      const actor = assertLockedHostActor(input, { surface: 'Plugin RPC' })
-      const applyMode = input?.applyMode ?? 'propose_only'
+      const { actor, applyMode } = resolveActorAndApplyMode(input, { surface: 'Plugin RPC' })
       const settings = await readStudioSettings(orca)
       const current = await loadLocalProjectState(orca, settings, { refreshBridge: false })
 
@@ -757,8 +752,7 @@ export default function activate(orca: OrcaWorkerApi): void {
   orca.panels.handle('studio.propose_av_sync', (input: ProposeAvSyncInput) =>
     withStateLock(async (): Promise<ProposeAvSyncResult> => {
       assertProtocolVersion(input)
-      const actor = assertLockedHostActor(input, { surface: 'Plugin RPC' })
-      const applyMode = input?.applyMode ?? 'propose_only'
+      const { actor, applyMode } = resolveActorAndApplyMode(input, { surface: 'Plugin RPC' })
       const settings = await readStudioSettings(orca)
       const current = await loadLocalProjectState(orca, settings, { refreshBridge: false })
 
@@ -802,7 +796,7 @@ export default function activate(orca: OrcaWorkerApi): void {
   orca.panels.handle('studio.list_external_connectors', (input?: ListExternalConnectorsInput) =>
     withStateLock(async (): Promise<ListExternalConnectorsResult> => {
       assertProtocolVersion(input)
-      assertLockedHostActor(input, { surface: 'Plugin RPC' })
+      resolveActorAndApplyMode(input, { surface: 'Plugin RPC' })
       const settings = await readStudioSettings(orca)
       const current = await loadLocalProjectState(orca, settings, { refreshBridge: false })
 
@@ -824,8 +818,7 @@ export default function activate(orca: OrcaWorkerApi): void {
   orca.panels.handle('studio.invoke_external_connector', (input: InvokeExternalConnectorInput) =>
     withStateLock(async (): Promise<InvokeExternalConnectorResult> => {
       assertProtocolVersion(input)
-      const actor = assertLockedHostActor(input, { surface: 'Plugin RPC' })
-      const applyMode = input?.applyMode ?? 'propose_only'
+      const { actor, applyMode } = resolveActorAndApplyMode(input, { surface: 'Plugin RPC' })
       const settings = await readStudioSettings(orca)
       const current = await loadLocalProjectState(orca, settings, { refreshBridge: false })
 

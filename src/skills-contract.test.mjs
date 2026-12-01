@@ -144,4 +144,22 @@ test('OVS-17/19 skills contract: all 5 skills exist with valid frontmatter and 1
   assert.match(cloneSkill, /Phase D:/)
   assert.match(cloneSkill, /ffprobe/)
   assert.match(cloneSkill, /ebur128/)
+
+  // Verify R1 P2-1 Stage 2 terminology alignment with PRD-OVS-12 v1.3.1 ("Guided Rough-Cut")
+  const editorMain = fs.readFileSync(path.join(REPO_ROOT, 'src', 'editor', 'main.ts'), 'utf8')
+  const pipelineSkill = fs.readFileSync(
+    path.join(SKILLS_DIR, 'ovs-commercial-pipeline', 'SKILL.md'),
+    'utf8'
+  )
+  assert.match(editorMain, /Guided Rough-Cut/, 'src/editor/main.ts Stage 2 copy must use "Guided Rough-Cut"')
+  assert.match(
+    pipelineSkill,
+    /Guided Rough-Cut/,
+    'skills/ovs-commercial-pipeline/SKILL.md Stage 2 copy must use "Guided Rough-Cut"'
+  )
+  assert.match(
+    cloneSkill,
+    /Guided Rough-Cut/,
+    'skills/ovs-brand-video-clone/SKILL.md Stage 2 copy must use "Guided Rough-Cut"'
+  )
 })

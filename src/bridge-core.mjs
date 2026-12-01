@@ -111,7 +111,63 @@ export const EXTERNAL_CONNECTOR_CATALOG = [
 
 const SENSITIVE_KEY_PATTERN =
   /(api[_-]?key|token|secret|password|passwd|auth|authorization|bearer|cookie|credential|private[_-]?key)/i
-const SENSITIVE_VALUE_PATTERN = /\b(Bearer\s+[A-Za-z0-9._-]+|sk-[A-Za-z0-9_-]{8,}|ghp_[A-Za-z0-9]{10,})\b/gi
+const SENSITIVE_VALUE_PATTERN =
+  /(?<![A-Za-z0-9])(Bearer\s+[A-Za-z0-9._~+/=-]+|sk-[A-Za-z0-9_-]{6,}|gh[pousr]_[A-Za-z0-9_]{10,}|github_pat_[A-Za-z0-9_]{10,})/gi
+const SENSITIVE_ASSIGNMENT_PATTERN =
+  /\b((?:api[_-]?key|access[_-]?token|refresh[_-]?token|auth[_-]?token|token|secret|password|passwd|authorization|cookie|credential|private[_-]?key)\s*[:=]\s*)("[^"\r\n]*"|'[^'\r\n]*'|[^\s,;'"`)}>\]]+)/gi
+
+function getConfiguredSecretEnvValues() {
+  const env =
+    typeof globalThis !== 'undefined' &&
+    globalThis &&
+    typeof globalThis.process === 'object' &&
+    globalThis.process &&
+    typeof globalThis.process.env === 'object' &&
+    globalThis.process.env
+      ? globalThis.process.env
+      : null
+  if (!env) return []
+  const values = []
+  for (const [k, v] of Object.entries(env)) {
+    if (!SENSITIVE_KEY_PATTERN.test(k)) continue
+    if (typeof v !== 'string') continue
+    const trimmed = v.trim()
+    if (trimmed.length < 6) continue
+    const lower = trimmed.toLowerCase()
+    if (lower === 'true' || lower === 'false' || lower === 'enabled' || lower === 'disabled') {
+      continue
+    }
+    values.push(trimmed)
+  }
+  values.sort((a, b) => b.length - a.length)
+  return values
+}
+
+export function redactSensitiveText(text) {
+  if (typeof text !== 'string') return ''
+  let redacted = text
+    .replace(SENSITIVE_ASSIGNMENT_PATTERN, '$1[REDACTED]')
+    .replace(SENSITIVE_VALUE_PATTERN, '[REDACTED]')
+  const envSecrets = getConfiguredSecretEnvValues()
+  for (const secret of envSecrets) {
+    if (redacted.includes(secret)) {
+      redacted = redacted.split(secret).join('[REDACTED]')
+    }
+  }
+  return redacted
+}
+
+export function formatUntrustedValue(value) {
+  if (typeof value === 'string') return redactSensitiveText(value)
+  if (value === null) return 'null'
+  if (value === undefined) return 'undefined'
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value)
+  try {
+    return Object.prototype.toString.call(value)
+  } catch {
+    return typeof value
+  }
+}
 
 export const BRIDGE_ERROR_CODES = [
   'REVISION_CONFLICT',
@@ -259,7 +315,8 @@ export function isLoopbackWorkbenchUrl(rawUrl) {
 
 export class BridgeContractError extends Error {
   constructor(code, message, details = {}) {
-    super(message)
+    const safeMessage = redactSensitiveText(formatUntrustedValue(message))
+    super(safeMessage)
     this.name = 'BridgeContractError'
     this.code = isBridgeErrorCode(code) ? code : 'INVARIANT_VIOLATION'
     this.committed =
@@ -272,24 +329,32 @@ export class BridgeContractError extends Error {
       typeof details.currentRevision === 'number' ? details.currentRevision : undefined
     this.expectedRevision =
       typeof details.expectedRevision === 'number' ? details.expectedRevision : undefined
-    this.reason = details.reason
-    this.existingClipId = details.existingClipId
+    this.reason =
+      typeof details.reason === 'string'
+        ? redactSensitiveText(details.reason)
+        : details.reason !== undefined
+          ? redactSensitiveValue(details.reason)
+          : undefined
+    this.existingClipId =
+      typeof details.existingClipId === 'string'
+        ? redactSensitiveText(details.existingClipId)
+        : details.existingClipId
     this.upstreamStatus =
       typeof details.upstreamStatus === 'number' ? details.upstreamStatus : undefined
   }
 
   toPayload() {
-    return {
+    return redactSensitiveValue({
       ok: false,
       code: this.code,
       ...(this.committed !== undefined ? { committed: this.committed } : {}),
-      message: this.message,
+      message: redactSensitiveText(this.message),
       ...(this.currentRevision !== undefined ? { currentRevision: this.currentRevision } : {}),
       ...(this.expectedRevision !== undefined ? { expectedRevision: this.expectedRevision } : {}),
       ...(this.reason !== undefined ? { reason: this.reason } : {}),
       ...(this.existingClipId !== undefined ? { existingClipId: this.existingClipId } : {}),
       ...(this.upstreamStatus !== undefined ? { upstreamStatus: this.upstreamStatus } : {})
-    }
+    })
   }
 }
 
@@ -306,7 +371,7 @@ function assertNextSafeRevision(currentRevision) {
   if (!isSafeRevision(currentRevision) || !isSafeRevision(currentRevision + 1)) {
     throw new BridgeContractError(
       'INVARIANT_VIOLATION',
-      `Cannot increment revision ${String(currentRevision)}: next revision must remain strictly below Number.MAX_SAFE_INTEGER.`
+      `Cannot increment revision ${formatUntrustedValue(currentRevision)}: next revision must remain strictly below Number.MAX_SAFE_INTEGER.`
     )
   }
 }
@@ -316,7 +381,7 @@ export function assertProtocolVersion(input) {
   if (input.schemaVersion !== undefined && input.schemaVersion !== OVS_BRIDGE_SCHEMA_VERSION) {
     throw new BridgeContractError(
       'UNSUPPORTED_PROTOCOL_VERSION',
-      `Unsupported schemaVersion "${String(input.schemaVersion)}". Expected "${OVS_BRIDGE_SCHEMA_VERSION}".`
+      `Unsupported schemaVersion "${formatUntrustedValue(input.schemaVersion)}". Expected "${OVS_BRIDGE_SCHEMA_VERSION}".`
     )
   }
   if (
@@ -325,7 +390,7 @@ export function assertProtocolVersion(input) {
   ) {
     throw new BridgeContractError(
       'UNSUPPORTED_PROTOCOL_VERSION',
-      `Unsupported bridgeProtocolVersion "${String(input.bridgeProtocolVersion)}". Expected one of: ${SUPPORTED_BRIDGE_PROTOCOL_VERSIONS.join(', ')}.`
+      `Unsupported bridgeProtocolVersion "${formatUntrustedValue(input.bridgeProtocolVersion)}". Expected one of: ${SUPPORTED_BRIDGE_PROTOCOL_VERSIONS.join(', ')}.`
     )
   }
 }
@@ -344,7 +409,7 @@ export function assertLockedHostActor(input, options = {}) {
       if (typeof input.actor !== 'string' || !BRIDGE_ACTORS.includes(input.actor)) {
         throw new BridgeContractError(
           'UNAUTHORIZED_APPLY',
-          `${surface} callers cannot impersonate actor "${String(input.actor)}"; host actor is locked to "${hostActor}".`,
+          `${surface} callers cannot impersonate actor "${formatUntrustedValue(input.actor)}"; host actor is locked to "${hostActor}".`,
           { committed: false, reason: 'actor_impersonation' }
         )
       }
@@ -354,7 +419,7 @@ export function assertLockedHostActor(input, options = {}) {
     if (input.actor !== LOCKED_HOST_ACTOR) {
       throw new BridgeContractError(
         'UNAUTHORIZED_APPLY',
-        `${surface} callers cannot impersonate actor "${String(input.actor)}"; host actor is locked to "${LOCKED_HOST_ACTOR}".`,
+        `${surface} callers cannot impersonate actor "${formatUntrustedValue(input.actor)}"; host actor is locked to "${LOCKED_HOST_ACTOR}".`,
         { committed: false, reason: 'actor_impersonation' }
       )
     }
@@ -378,7 +443,8 @@ export function resolveActorAndApplyMode(input, options = {}) {
   if (typeof applyMode !== 'string' || !BRIDGE_APPLY_MODES.includes(applyMode)) {
     throw new BridgeContractError(
       'INVARIANT_VIOLATION',
-      `Unsupported applyMode "${String(applyMode)}". Allowed: ${BRIDGE_APPLY_MODES.join(', ')}.`
+      `Unsupported applyMode "${formatUntrustedValue(applyMode)}". Allowed: ${BRIDGE_APPLY_MODES.join(', ')}.`,
+      { committed: false, reason: 'invalid_apply_mode' }
     )
   }
   if (actor === 'orca-plugin' && applyMode === 'commit') {
@@ -573,7 +639,7 @@ export function validateRemoteTakes(rawTakes, batchId, projectId = 'proj_live') 
     if (!isAiModelId(model)) {
       throw new BridgeContractError(
         'INVARIANT_VIOLATION',
-        `Malformed live bridge take "${takeId}": invalid model "${String(item.model)}".`,
+        `Malformed live bridge take "${takeId}": invalid model "${formatUntrustedValue(item.model)}".`,
         { reason: 'malformed_bridge_takes' }
       )
     }
@@ -587,7 +653,7 @@ export function validateRemoteTakes(rawTakes, batchId, projectId = 'proj_live') 
     if (!isProviderId(rawProvider)) {
       throw new BridgeContractError(
         'INVARIANT_VIOLATION',
-        `Malformed live bridge take "${takeId}": invalid providerId "${String(item.providerId)}".`,
+        `Malformed live bridge take "${takeId}": invalid providerId "${formatUntrustedValue(item.providerId)}".`,
         { reason: 'malformed_bridge_takes' }
       )
     }
@@ -610,7 +676,7 @@ export function validateRemoteTakes(rawTakes, batchId, projectId = 'proj_live') 
     if (!VALID_TAKE_STATUSES.has(status)) {
       throw new BridgeContractError(
         'INVARIANT_VIOLATION',
-        `Malformed live bridge take "${takeId}": invalid status "${String(item.status)}".`,
+        `Malformed live bridge take "${takeId}": invalid status "${formatUntrustedValue(item.status)}".`,
         { reason: 'malformed_bridge_takes' }
       )
     }
@@ -1111,8 +1177,9 @@ export function normalizeStudioState(raw, fallbackOptions = {}) {
 
 export function getSelectionState(state, input = {}, options = {}) {
   assertProtocolVersion(input)
-  assertLockedHostActor(input, {
+  resolveActorAndApplyMode(input, {
     trustedHostActor: options.trustedHostActor,
+    defaultApplyMode: 'propose_only',
     surface: options.surface ?? 'Bridge'
   })
   return {
@@ -1171,7 +1238,7 @@ export function proposeGenerationState(state, input, options = {}) {
     if (!isAiModelId(model)) {
       throw new BridgeContractError(
         'INVARIANT_VIOLATION',
-        `Unsupported model "${String(rawModel)}". Allowed: ${AI_MODEL_IDS.join(', ')}.`
+        `Unsupported model "${formatUntrustedValue(rawModel)}". Allowed: ${AI_MODEL_IDS.join(', ')}.`
       )
     }
     if (!seen.has(model)) {
@@ -1285,7 +1352,7 @@ export function proposeGenerationState(state, input, options = {}) {
         durationSec: takes[0]?.durationSec ?? 4,
         ...(targetTrackId ? { targetTrackId } : {}),
         ...(targetClipId ? { targetClipId } : {}),
-        ...(typeof input?.reason === 'string' ? { reason: input.reason } : {}),
+        ...(typeof input?.reason === 'string' ? { reason: redactSensitiveText(input.reason) } : {}),
         takes
       },
       batch,
@@ -1359,13 +1426,13 @@ export function promoteTakeState(state, input, options = {}) {
   ) {
     throw new BridgeContractError(
       'ANCHOR_KIND_MISMATCH',
-      `Target track "${String(targetTrackId)}" is not a saved video timeline track.`
+      `Target track "${formatUntrustedValue(targetTrackId)}" is not a saved video timeline track.`
     )
   }
   if (targetTrackId !== 'V1' && targetTrackId !== 'V2') {
     throw new BridgeContractError(
       'INVARIANT_VIOLATION',
-      `targetTrackId must be "V1" or "V2", received "${String(targetTrackId)}".`
+      `targetTrackId must be "V1" or "V2", received "${formatUntrustedValue(targetTrackId)}".`
     )
   }
 
@@ -1373,7 +1440,7 @@ export function promoteTakeState(state, input, options = {}) {
   if (!batch) {
     throw new BridgeContractError(
       'INVARIANT_VIOLATION',
-      `not_found: Batch "${String(input?.batchId)}" not found.`,
+      `not_found: Batch "${formatUntrustedValue(input?.batchId)}" not found.`,
       { reason: 'not_found' }
     )
   }
@@ -1385,7 +1452,7 @@ export function promoteTakeState(state, input, options = {}) {
   if (!take) {
     throw new BridgeContractError(
       'INVARIANT_VIOLATION',
-      `not_found: Candidate take "${String(input?.takeId)}" not found in batch "${batch.batchId}".`,
+      `not_found: Candidate take "${formatUntrustedValue(input?.takeId)}" not found in batch "${batch.batchId}".`,
       { reason: 'not_found' }
     )
   }
@@ -1463,7 +1530,7 @@ export function promoteTakeState(state, input, options = {}) {
         targetAnchor,
         candidateRef,
         clipName,
-        ...(typeof input?.reason === 'string' ? { reason: input.reason } : {})
+        ...(typeof input?.reason === 'string' ? { reason: redactSensitiveText(input.reason) } : {})
       },
       state
     }
@@ -1568,7 +1635,7 @@ export function updateGradeState(state, input, options = {}) {
   if (!isGradePresetId(input?.gradePreset)) {
     throw new BridgeContractError(
       'INVARIANT_VIOLATION',
-      `Unsupported gradePreset "${String(input?.gradePreset)}". Allowed: ${GRADE_PRESET_IDS.join(', ')}.`
+      `Unsupported gradePreset "${formatUntrustedValue(input?.gradePreset)}". Allowed: ${GRADE_PRESET_IDS.join(', ')}.`
     )
   }
 
@@ -1620,7 +1687,7 @@ export function updateGradeState(state, input, options = {}) {
         lutIntensity: intensity,
         targetClipId: rawClipId,
         ...(input.gradeParams !== undefined ? { gradeParams: input.gradeParams } : {}),
-        ...(typeof input?.reason === 'string' ? { reason: input.reason } : {})
+        ...(typeof input?.reason === 'string' ? { reason: redactSensitiveText(input.reason) } : {})
       },
       state
     }
@@ -1795,8 +1862,9 @@ export function buildOtioSummary(state) {
 
 export function buildExportPlan(state, input = {}, options = {}) {
   assertProtocolVersion(input)
-  assertLockedHostActor(input, {
+  resolveActorAndApplyMode(input, {
     trustedHostActor: options.trustedHostActor,
+    defaultApplyMode: 'propose_only',
     surface: options.surface ?? 'Bridge'
   })
   if (input?.expectedRevision !== undefined) {
@@ -1816,7 +1884,7 @@ export function buildExportPlan(state, input = {}, options = {}) {
   if (typeof format !== 'string' || !EXPORT_FORMATS.includes(format)) {
     throw new BridgeContractError(
       'INVARIANT_VIOLATION',
-      `Unsupported export format "${String(format)}". Allowed: ${EXPORT_FORMATS.join(', ')}.`
+      `Unsupported export format "${formatUntrustedValue(format)}". Allowed: ${EXPORT_FORMATS.join(', ')}.`
     )
   }
   const summary = buildOtioSummary(state)
@@ -1841,7 +1909,7 @@ export function isLipSyncMode(value) {
 export function redactSensitiveValue(value, depth = 0) {
   if (depth > 8) return '[TRUNCATED]'
   if (typeof value === 'string') {
-    return value.replace(SENSITIVE_VALUE_PATTERN, '[REDACTED]')
+    return redactSensitiveText(value)
   }
   if (Array.isArray(value)) {
     return value.map((item) => redactSensitiveValue(item, depth + 1))
@@ -2056,7 +2124,7 @@ export function upsertAssetLockState(state, input, options = {}) {
   if (!isAssetLockKind(assetKind)) {
     throw new BridgeContractError(
       'INVARIANT_VIOLATION',
-      `Unsupported assetKind "${String(assetKind)}". Allowed: ${ASSET_LOCK_KINDS.join(', ')}.`
+      `Unsupported assetKind "${formatUntrustedValue(assetKind)}". Allowed: ${ASSET_LOCK_KINDS.join(', ')}.`
     )
   }
   if (input?.strength !== undefined && !isNormalizedScore(input.strength)) {
@@ -2117,7 +2185,7 @@ export function upsertAssetLockState(state, input, options = {}) {
         projectId: state.projectId,
         expectedRevision: state.revision,
         assetLock,
-        ...(typeof input?.reason === 'string' ? { reason: input.reason } : {})
+        ...(typeof input?.reason === 'string' ? { reason: redactSensitiveText(input.reason) } : {})
       },
       assetLock,
       state
@@ -2164,7 +2232,7 @@ export function upsertVoiceProfileState(state, input, options = {}) {
   if (!isConnectorTier(provider)) {
     throw new BridgeContractError(
       'INVARIANT_VIOLATION',
-      `Unsupported provider "${String(provider)}". Allowed: ${CONNECTOR_TIERS.join(', ')}.`
+      `Unsupported provider "${formatUntrustedValue(provider)}". Allowed: ${CONNECTOR_TIERS.join(', ')}.`
     )
   }
   if (
@@ -2253,7 +2321,7 @@ export function upsertVoiceProfileState(state, input, options = {}) {
         projectId: state.projectId,
         expectedRevision: state.revision,
         voiceProfile,
-        ...(typeof input?.reason === 'string' ? { reason: input.reason } : {})
+        ...(typeof input?.reason === 'string' ? { reason: redactSensitiveText(input.reason) } : {})
       },
       voiceProfile,
       state
@@ -2361,7 +2429,7 @@ export function proposeAvSyncState(state, input, options = {}) {
   if (!isLipSyncMode(lipSyncMode)) {
     throw new BridgeContractError(
       'INVARIANT_VIOLATION',
-      `Unsupported lipSyncMode "${String(lipSyncMode)}". Allowed: ${LIP_SYNC_MODES.join(', ')}.`
+      `Unsupported lipSyncMode "${formatUntrustedValue(lipSyncMode)}". Allowed: ${LIP_SYNC_MODES.join(', ')}.`
     )
   }
 
@@ -2450,7 +2518,7 @@ export function proposeAvSyncState(state, input, options = {}) {
         projectId: state.projectId,
         expectedRevision: state.revision,
         syncAnchor,
-        ...(typeof input?.reason === 'string' ? { reason: input.reason } : {})
+        ...(typeof input?.reason === 'string' ? { reason: redactSensitiveText(input.reason) } : {})
       },
       syncAnchor,
       state
@@ -2478,8 +2546,9 @@ export function proposeAvSyncState(state, input, options = {}) {
 
 export function listExternalConnectorsState(state, input = {}, options = {}) {
   assertProtocolVersion(input)
-  assertLockedHostActor(input, {
+  resolveActorAndApplyMode(input, {
     trustedHostActor: options.trustedHostActor,
+    defaultApplyMode: 'propose_only',
     surface: options.surface ?? 'Bridge'
   })
 
@@ -2582,7 +2651,7 @@ export function invokeExternalConnectorState(state, input, options = {}) {
   if (connectorId.toLowerCase() === 'mock' || connectorId.toLowerCase().startsWith('mock-')) {
     throw new BridgeContractError(
       'INVARIANT_VIOLATION',
-      `Connector "${connectorId}" is forbidden because forbidMockForProductionOutput=true.`,
+      `Connector "${formatUntrustedValue(connectorId)}" is forbidden because forbidMockForProductionOutput=true.`,
       { committed: false, reason: 'mock_production_forbidden' }
     )
   }
@@ -2598,7 +2667,7 @@ export function invokeExternalConnectorState(state, input, options = {}) {
   if (!catalogEntry) {
     throw new BridgeContractError(
       'INVARIANT_VIOLATION',
-      `Unknown connectorId "${connectorId}". Call ovs_list_external_connectors to inspect available connectors.`,
+      `Unknown connectorId "${formatUntrustedValue(connectorId)}". Call ovs_list_external_connectors to inspect available connectors.`,
       { reason: 'unknown_connector' }
     )
   }
@@ -2668,7 +2737,7 @@ export function invokeExternalConnectorState(state, input, options = {}) {
         projectId: state.projectId,
         expectedRevision: state.revision,
         execution,
-        ...(typeof input?.reason === 'string' ? { reason: input.reason } : {})
+        ...(typeof input?.reason === 'string' ? { reason: redactSensitiveText(input.reason) } : {})
       },
       execution,
       state

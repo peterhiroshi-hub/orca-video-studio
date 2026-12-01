@@ -665,6 +665,8 @@ export type InvokeExternalConnectorResult = {
 export declare function isAssetLockKind(value: unknown): value is AssetLockKind
 export declare function isConnectorTier(value: unknown): value is ConnectorTier
 export declare function isLipSyncMode(value: unknown): value is LipSyncMode
+export declare function redactSensitiveText(text: string): string
+export declare function formatUntrustedValue(value: unknown): string
 export declare function redactSensitiveValue<T>(value: T, depth?: number): T
 
 export declare function upsertAssetLockState(

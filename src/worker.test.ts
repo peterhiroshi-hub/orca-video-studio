@@ -1132,3 +1132,81 @@ test('OVS-17/18 v1.1 Worker RPCs: 5 additive tools, locked actor="orca-plugin", 
     await liveServer.close()
   }
 })
+
+test('R1 P1-4 & P1-2 regression: exotic actor values return UNAUTHORIZED_APPLY + committed:false without TypeError, and error/proposal payloads redact secrets', async () => {
+  const host = mockHost({
+    settings: {
+      workbenchUrl: 'http://127.0.0.1:5178',
+      enableLiveBridge: false,
+      defaultFps: 24
+    }
+  })
+  const worker = await mountWorker(main, { host })
+
+  try {
+    const nullProtoActor = Object.create(null)
+    const throwingPrimitiveActor = {
+      [Symbol.toPrimitive]() {
+        throw new Error('boom')
+      }
+    }
+    const exoticActors: unknown[] = [{ toString: 'x' }, nullProtoActor, throwingPrimitiveActor]
+
+    for (const exoticActor of exoticActors) {
+      assert.throws(
+        () =>
+          proposeGenerationState(createDefaultTrialProject(), {
+            prompt: 'Exotic actor guardrail check',
+            models: ['veo'],
+            actor: exoticActor as never,
+            applyMode: 'commit'
+          }),
+        (err: unknown) => {
+          const e = err as { code?: string; committed?: boolean }
+          return e?.code === 'UNAUTHORIZED_APPLY' && e?.committed === false
+        }
+      )
+
+      await assert.rejects(
+        () =>
+          worker.request('studio.promote_take', {
+            batchId: 'b1',
+            takeId: 't1',
+            expectedRevision: 1,
+            actor: exoticActor as never,
+            applyMode: 'commit'
+          }),
+        (err: unknown) => {
+          const e = err as { code?: string; committed?: boolean }
+          return e?.code === 'UNAUTHORIZED_APPLY' && e?.committed === false
+        }
+      )
+    }
+
+    // Secret redaction in proposal.reason and BridgeContractError.toPayload()
+    const secretReason =
+      'debug sk-live-secret-1234567890 ghp_abcdefghijklmnopqrstuvwxyz123456 Bearer secret-token-9999 apiKey=raw-key-007'
+    const prop = await worker.request('studio.update_grade', {
+      gradePreset: 'teal_orange',
+      expectedRevision: 1,
+      reason: secretReason
+    })
+    const propText = JSON.stringify(prop)
+    assert.equal(propText.includes('sk-live-secret-1234567890'), false)
+    assert.equal(propText.includes('ghp_abcdefghijklmnopqrstuvwxyz123456'), false)
+    assert.equal(propText.includes('Bearer secret-token-9999'), false)
+    assert.equal(propText.includes('raw-key-007'), false)
+
+    const err = new main.BridgeContractError(
+      'INVARIANT_VIOLATION',
+      `Failed with sk-live-secret-1234567890 and Bearer secret-token-9999`,
+      { reason: 'ghp_abcdefghijklmnopqrstuvwxyz123456' }
+    )
+    const payloadText = JSON.stringify(err.toPayload())
+    assert.equal(payloadText.includes('sk-live-secret-1234567890'), false)
+    assert.equal(payloadText.includes('Bearer secret-token-9999'), false)
+    assert.equal(payloadText.includes('ghp_abcdefghijklmnopqrstuvwxyz123456'), false)
+  } finally {
+    await worker.deactivate()
+  }
+})

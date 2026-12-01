@@ -695,7 +695,7 @@ export async function mountCustomEditor(options?: {
         el(
           'div',
           { className: 'ovs-card-head' },
-          el('h2', { className: 'ovs-card-title' }, 'Stage 2 · Storyboard Clip Strip (V1 Main)'),
+          el('h2', { className: 'ovs-card-title' }, 'Stage 2 · Guided Rough-Cut Storyboard (V1 Main)'),
           el('span', { className: 'ovs-muted' }, `${v1Clips.length} saved clip(s)`)
         ),
         strip
@@ -927,7 +927,7 @@ export async function mountCustomEditor(options?: {
 
     const stageDefs: readonly { num: 1 | 2 | 3; title: string; sub: string }[] = [
       { num: 1, title: 'One-Click Production', sub: 'Brief · Asset Pack · Voice · LUT' },
-      { num: 2, title: 'AI Rough-Cut', sub: 'Storyboard · Bot Proposals · Beat-Snap' },
+      { num: 2, title: 'Guided Rough-Cut', sub: 'Storyboard · Bot Proposals · Beat-Snap' },
       { num: 3, title: 'Pro Finishing & Export', sub: 'Timeline · Sliders · MP4 / OTIO' }
     ]
 

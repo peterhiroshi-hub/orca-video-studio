@@ -5,7 +5,7 @@
   "version": "0.1.0",
   "description": "AI video production cockpit inside Orca: multi-model shot batches, timeline & LUT controls, OTIO preview, and local MCP bridge.",
   "engines": {
-    "orca": ">=1.4.276"
+    "orca": ">=1.4.283"
   },
   "execution": "trusted-worker",
   "pluginApi": 1,

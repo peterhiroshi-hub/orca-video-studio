@@ -127,7 +127,7 @@ test('OVS-7 Round 1 + Round 2 (P1-1 & P2-2): MCP tools/list safe-integer bounds,
     assert.equal(initRes.result.serverInfo.name, 'orca-video-studio')
     client.notify('notifications/initialized', {})
 
-    // 2. tools/list -> exact 11 aligned tool names (6 Phase 1 + 5 Phase 2 v1.1) + P2-2 safe-integer schema bounds (0 .. 9007199254740991) + locked actor enum
+    // 2. tools/list -> exact 11 aligned tool names (6 Phase 1 + 5 Phase 2 v1.1) + P2-3 safe-integer schema bounds (0 .. 9007199254740990) + locked actor enum
     const listRes = await client.request('tools/list', {})
     const tools = listRes.result.tools
     const toolNames = tools.map((t) => t.name)
@@ -162,8 +162,8 @@ test('OVS-7 Round 1 + Round 2 (P1-1 & P2-2): MCP tools/list safe-integer bounds,
       assert.equal(tool.inputSchema.properties.expectedRevision.minimum, 0)
       assert.equal(
         tool.inputSchema.properties.expectedRevision.maximum,
-        9007199254740991,
-        `${name}.expectedRevision.maximum must equal Number.MAX_SAFE_INTEGER`
+        9007199254740990,
+        `${name}.expectedRevision.maximum must equal Number.MAX_SAFE_INTEGER - 1`
       )
       assert.deepEqual(tool.inputSchema.properties.actor.enum, ['orca-plugin'])
     }
@@ -644,7 +644,8 @@ test('Finding #10 + P1-1 + P2-3: MCP live bridge blocks actor spoofing BEFORE HT
     assert.equal(genRes.result.isError, false)
     assert.equal(genRes.result.structuredContent.committed, false)
 
-    // HTTP 403 UNAUTHORIZED_APPLY MUST propagate directly without standalone fallback!
+    // P1-3: actor="orca-plugin" + applyMode="commit" MUST be blocked locally BEFORE any HTTP call!
+    const hitsBeforeLocalCommitBlock = routesHit.length
     const unauthRes = await client.request('tools/call', {
       name: 'ovs_promote_take',
       arguments: {
@@ -658,7 +659,46 @@ test('Finding #10 + P1-1 + P2-3: MCP live bridge blocks actor spoofing BEFORE HT
     assert.equal(unauthRes.result.isError, true)
     assert.equal(unauthRes.result.structuredContent.code, 'UNAUTHORIZED_APPLY')
     assert.equal(unauthRes.result.structuredContent.committed, false)
-    assert.match(unauthRes.result.structuredContent.message, /Core rejected/)
+    assert.equal(
+      routesHit.length,
+      hitsBeforeLocalCommitBlock,
+      'Must block orca-plugin + applyMode="commit" locally before any live HTTP call'
+    )
+
+    // Valid propose_only promote_take proxies to POST /api/bridge/v1/promote_take
+    const livePromoteRes = await client.request('tools/call', {
+      name: 'ovs_promote_take',
+      arguments: {
+        batchId: 'b1',
+        takeId: 't1',
+        expectedRevision: 1,
+        actor: 'orca-plugin',
+        applyMode: 'propose_only'
+      }
+    })
+    assert.equal(livePromoteRes.result.isError, false)
+    assert.equal(livePromoteRes.result.structuredContent.committed, false)
+
+    // Direct live-bridge.mjs HTTP 403 propagation check (verifies upstream 403 never falls back silently)
+    await assert.rejects(
+      () =>
+        postLivePromoteTake(
+          baseUrl,
+          {
+            batchId: 'b1',
+            takeId: 't1',
+            expectedRevision: 1,
+            actor: 'orca-plugin',
+            applyMode: 'commit'
+          },
+          1000
+        ),
+      (err) =>
+        err instanceof BridgeContractError &&
+        err.code === 'UNAUTHORIZED_APPLY' &&
+        err.committed === false &&
+        /Core rejected/.test(err.message)
+    )
 
     // HTTP 409 REVISION_CONFLICT + currentRevision MUST propagate directly!
     const conflictRes = await client.request('tools/call', {
@@ -1179,6 +1219,284 @@ test('OVS-17/18 v1.1 MCP tools: all 5 additive tools enforce locked actor="orca-
     assert.equal(persisted.assetLocks.length, 0)
     assert.equal(persisted.voiceProfiles.length, 0)
     assert.equal(persisted.syncAnchors.length, 0)
+  } finally {
+    await client.close()
+    fs.rmSync(tempDir, { recursive: true, force: true })
+  }
+})
+
+test('R1 P1-1 regression: pre-validates applyMode across ALL 11 MCP tools including read-only tools', async () => {
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ovs-mcp-p1-1-'))
+  const stateFile = path.join(tempDir, '.ovs', 'studio-state.json')
+  const client = startMcpClient(stateFile)
+
+  try {
+    const readOnlyTools = [
+      'ovs_get_state',
+      'ovs_get_selection',
+      'ovs_export_plan',
+      'ovs_list_external_connectors'
+    ]
+    for (const toolName of readOnlyTools) {
+      const commitRes = await client.request('tools/call', {
+        name: toolName,
+        arguments: { applyMode: 'commit' }
+      })
+      assert.equal(commitRes.error, undefined, `${toolName} must not return JSON-RPC -32603`)
+      assert.equal(commitRes.result.isError, true, `${toolName} with applyMode="commit" must error`)
+      assert.equal(commitRes.result.structuredContent.ok, false)
+      assert.equal(commitRes.result.structuredContent.code, 'UNAUTHORIZED_APPLY')
+      assert.equal(commitRes.result.structuredContent.committed, false)
+
+      const invalidRes = await client.request('tools/call', {
+        name: toolName,
+        arguments: { applyMode: 'force' }
+      })
+      assert.equal(invalidRes.error, undefined, `${toolName} must not return JSON-RPC -32603`)
+      assert.equal(invalidRes.result.isError, true, `${toolName} with applyMode="force" must error`)
+      assert.equal(invalidRes.result.structuredContent.ok, false)
+      assert.equal(invalidRes.result.structuredContent.code, 'INVARIANT_VIOLATION')
+      assert.equal(invalidRes.result.structuredContent.committed, false)
+    }
+
+    // Mutating tools with invalid applyMode="force" also return INVARIANT_VIOLATION + committed: false
+    const invalidMutatingRes = await client.request('tools/call', {
+      name: 'ovs_update_grade',
+      arguments: { gradePreset: 'teal_orange', expectedRevision: 1, applyMode: 'force' }
+    })
+    assert.equal(invalidMutatingRes.result.isError, true)
+    assert.equal(invalidMutatingRes.result.structuredContent.code, 'INVARIANT_VIOLATION')
+    assert.equal(invalidMutatingRes.result.structuredContent.committed, false)
+  } finally {
+    await client.close()
+    fs.rmSync(tempDir, { recursive: true, force: true })
+  }
+})
+
+test('R1 P1-2 regression: redacts secrets across proposal.reason and error payloads for reason, actor, schemaVersion, connectorId, and configured secret env vars', async () => {
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ovs-mcp-p1-2-'))
+  const stateFile = path.join(tempDir, '.ovs', 'studio-state.json')
+  const envSecret = 'env-configured-secret-token-778899'
+  const secrets = [
+    'sk-live-secret-1234567890',
+    'ghp_abcdefghijklmnopqrstuvwxyz123456',
+    'Bearer secret-token-9999',
+    'inline-api-key-val-5566',
+    envSecret
+  ]
+  const client = startMcpClient(stateFile, {
+    OVS_TEST_API_SECRET: envSecret
+  })
+
+  const assertZeroSecrets = (label, responseObj) => {
+    const serialized = JSON.stringify(responseObj)
+    for (const secret of secrets) {
+      assert.equal(
+        serialized.includes(secret),
+        false,
+        `${label} leaked raw secret substring "${secret}" in payload: ${serialized}`
+      )
+    }
+  }
+
+  try {
+    // 1. proposal.reason on mutating tools must redact all secrets
+    const reasonText = `Using sk-live-secret-1234567890 and ghp_abcdefghijklmnopqrstuvwxyz123456 and Bearer secret-token-9999 and apiKey=inline-api-key-val-5566 and ${envSecret}`
+    const genRes = await client.request('tools/call', {
+      name: 'ovs_propose_generation',
+      arguments: {
+        prompt: 'Clean commercial product spin',
+        models: ['veo'],
+        reason: reasonText
+      }
+    })
+    assert.equal(genRes.result.isError, false)
+    assert.ok(genRes.result.structuredContent.proposal.reason.includes('[REDACTED]'))
+    assertZeroSecrets('ovs_propose_generation proposal.reason', genRes)
+
+    const gradeRes = await client.request('tools/call', {
+      name: 'ovs_update_grade',
+      arguments: {
+        gradePreset: 'teal_orange',
+        expectedRevision: 1,
+        reason: reasonText
+      }
+    })
+    assert.equal(gradeRes.result.isError, false)
+    assert.ok(gradeRes.result.structuredContent.proposal.reason.includes('[REDACTED]'))
+    assertZeroSecrets('ovs_update_grade proposal.reason', gradeRes)
+
+    const connPropRes = await client.request('tools/call', {
+      name: 'ovs_invoke_external_connector',
+      arguments: {
+        expectedRevision: 1,
+        connectorId: 'heygen-lipsync',
+        operation: 'align_phonemes',
+        reason: reasonText
+      }
+    })
+    assert.equal(connPropRes.result.isError, false)
+    assert.ok(connPropRes.result.structuredContent.proposal.reason.includes('[REDACTED]'))
+    assertZeroSecrets('ovs_invoke_external_connector proposal.reason', connPropRes)
+
+    // 2. Secrets passed in actor -> UNAUTHORIZED_APPLY error payload must NOT echo raw secrets
+    for (const secretActor of [
+      'sk-live-secret-1234567890',
+      'ghp_abcdefghijklmnopqrstuvwxyz123456',
+      'Bearer secret-token-9999',
+      `apiKey=inline-api-key-val-5566`,
+      envSecret
+    ]) {
+      const res = await client.request('tools/call', {
+        name: 'ovs_get_state',
+        arguments: { actor: secretActor }
+      })
+      assert.equal(res.result.isError, true)
+      assert.equal(res.result.structuredContent.code, 'UNAUTHORIZED_APPLY')
+      assertZeroSecrets(`actor=${secretActor}`, res)
+    }
+
+    // 3. Secrets passed in schemaVersion -> UNSUPPORTED_PROTOCOL_VERSION error payload must NOT echo raw secrets
+    for (const secretVer of [
+      'sk-live-secret-1234567890',
+      'ghp_abcdefghijklmnopqrstuvwxyz123456',
+      'Bearer secret-token-9999',
+      envSecret
+    ]) {
+      const res = await client.request('tools/call', {
+        name: 'ovs_get_state',
+        arguments: { schemaVersion: secretVer }
+      })
+      assert.equal(res.result.isError, true)
+      assert.equal(res.result.structuredContent.code, 'UNSUPPORTED_PROTOCOL_VERSION')
+      assertZeroSecrets(`schemaVersion=${secretVer}`, res)
+    }
+
+    // 4. Secrets passed in connectorId -> INVARIANT_VIOLATION error payload must NOT echo raw secrets
+    for (const secretConn of [
+      'sk-live-secret-1234567890',
+      'ghp_abcdefghijklmnopqrstuvwxyz123456',
+      'Bearer secret-token-9999',
+      'apiKey=inline-api-key-val-5566',
+      envSecret
+    ]) {
+      const res = await client.request('tools/call', {
+        name: 'ovs_invoke_external_connector',
+        arguments: {
+          expectedRevision: 1,
+          connectorId: secretConn,
+          operation: 'run'
+        }
+      })
+      assert.equal(res.result.isError, true)
+      assert.equal(res.result.structuredContent.code, 'INVARIANT_VIOLATION')
+      assertZeroSecrets(`connectorId=${secretConn}`, res)
+    }
+  } finally {
+    await client.close()
+    fs.rmSync(tempDir, { recursive: true, force: true })
+  }
+})
+
+test('R1 P1-3 regression: live-bridge spy verifies ZERO outbound HTTP requests when actor/applyMode guardrail rejects locally', async () => {
+  let httpRequestCount = 0
+  const spyServer = http.createServer((_req, res) => {
+    httpRequestCount += 1
+    res.writeHead(200, { 'content-type': 'application/json' })
+    res.end(JSON.stringify({ ok: true }))
+  })
+  await new Promise((resolve) => spyServer.listen(0, '127.0.0.1', resolve))
+  const port = spyServer.address().port
+  const baseUrl = `http://127.0.0.1:${port}`
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ovs-mcp-p1-3-'))
+  const stateFile = path.join(tempDir, '.ovs', 'studio-state.json')
+  const client = startMcpClient(stateFile, {
+    OVS_ENABLE_LIVE_BRIDGE: '1',
+    OVS_WORKBENCH_URL: baseUrl
+  })
+
+  try {
+    const promoteCommitRes = await client.request('tools/call', {
+      name: 'ovs_promote_take',
+      arguments: {
+        batchId: 'b1',
+        takeId: 't1',
+        expectedRevision: 1,
+        actor: 'orca-plugin',
+        applyMode: 'commit'
+      }
+    })
+    assert.equal(promoteCommitRes.result.isError, true)
+    assert.equal(promoteCommitRes.result.structuredContent.code, 'UNAUTHORIZED_APPLY')
+    assert.equal(promoteCommitRes.result.structuredContent.committed, false)
+    assert.equal(httpRequestCount, 0, 'ovs_promote_take with applyMode="commit" must issue ZERO HTTP requests')
+
+    const stateCommitRes = await client.request('tools/call', {
+      name: 'ovs_get_state',
+      arguments: { applyMode: 'commit' }
+    })
+    assert.equal(stateCommitRes.result.isError, true)
+    assert.equal(stateCommitRes.result.structuredContent.code, 'UNAUTHORIZED_APPLY')
+    assert.equal(stateCommitRes.result.structuredContent.committed, false)
+    assert.equal(httpRequestCount, 0, 'ovs_get_state with applyMode="commit" must issue ZERO HTTP requests')
+
+    const invalidModeRes = await client.request('tools/call', {
+      name: 'ovs_get_state',
+      arguments: { applyMode: 'force' }
+    })
+    assert.equal(invalidModeRes.result.isError, true)
+    assert.equal(invalidModeRes.result.structuredContent.code, 'INVARIANT_VIOLATION')
+    assert.equal(invalidModeRes.result.structuredContent.committed, false)
+    assert.equal(httpRequestCount, 0, 'ovs_get_state with invalid applyMode must issue ZERO HTTP requests')
+  } finally {
+    await client.close()
+    await new Promise((resolve) => spyServer.close(resolve))
+    fs.rmSync(tempDir, { recursive: true, force: true })
+  }
+})
+
+test('R1 P1-4 regression: exotic actor and applyMode objects never crash with JSON-RPC -32603', async () => {
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ovs-mcp-p1-4-'))
+  const stateFile = path.join(tempDir, '.ovs', 'studio-state.json')
+  const client = startMcpClient(stateFile)
+
+  try {
+    const exoticActorRes = await client.request('tools/call', {
+      name: 'ovs_promote_take',
+      arguments: {
+        batchId: 'b1',
+        takeId: 't1',
+        expectedRevision: 1,
+        actor: { toString: 'x' },
+        applyMode: 'commit'
+      }
+    })
+    assert.equal(exoticActorRes.error, undefined, 'Exotic actor must never trigger JSON-RPC -32603')
+    assert.equal(exoticActorRes.result.isError, true)
+    assert.equal(exoticActorRes.result.structuredContent.ok, false)
+    assert.equal(exoticActorRes.result.structuredContent.code, 'UNAUTHORIZED_APPLY')
+    assert.equal(exoticActorRes.result.structuredContent.committed, false)
+
+    const exoticApplyModeRes = await client.request('tools/call', {
+      name: 'ovs_get_state',
+      arguments: {
+        applyMode: { toString: 'x' }
+      }
+    })
+    assert.equal(exoticApplyModeRes.error, undefined, 'Exotic applyMode must never trigger JSON-RPC -32603')
+    assert.equal(exoticApplyModeRes.result.isError, true)
+    assert.equal(exoticApplyModeRes.result.structuredContent.code, 'INVARIANT_VIOLATION')
+    assert.equal(exoticApplyModeRes.result.structuredContent.committed, false)
+
+    const exoticSchemaRes = await client.request('tools/call', {
+      name: 'ovs_get_state',
+      arguments: {
+        schemaVersion: { toString: 'x' }
+      }
+    })
+    assert.equal(exoticSchemaRes.error, undefined, 'Exotic schemaVersion must never trigger JSON-RPC -32603')
+    assert.equal(exoticSchemaRes.result.isError, true)
+    assert.equal(exoticSchemaRes.result.structuredContent.code, 'UNSUPPORTED_PROTOCOL_VERSION')
   } finally {
     await client.close()
     fs.rmSync(tempDir, { recursive: true, force: true })

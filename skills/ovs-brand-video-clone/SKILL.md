@@ -33,7 +33,7 @@ Fan out three focused specialist bots in parallel, each strictly emitting `propo
 
 ### Phase C: Human Review & Finishing in Orca `customEditor` / macOS Desktop `.app`
 1. Human editor opens the project `.ovs.json` / `.otio` file directly inside Orca's native isolated `customEditor` (or the macOS Desktop `.app` workbench).
-2. In **Stage 2 (AI Rough-Cut)**, review all bot proposals side by side, click **Approve Take** (corresponding to `ovs_promote_take`) or **Reshoot**, toggle beat-snap, and adjust subtitles (`S1`) with full `Cmd/Ctrl+Z` Undo/Redo.
+2. In **Stage 2 (Guided Rough-Cut)**, review all bot proposals side by side, click **Approve Take** (corresponding to `ovs_promote_take`) or **Reshoot**, toggle beat-snap, and adjust subtitles (`S1`) with full `Cmd/Ctrl+Z` Undo/Redo.
 3. In **Stage 3 (Pro Finishing & Export)**, tune slider-only LUT/Color/AE controls (`ovs_update_grade` proposals or direct human adjustments) — zero node graphs.
 
 ### Phase D: Frame-Locked MP4 + DaVinci OTIO/FCPXML Export & `ffprobe`/`ebur128` QC
