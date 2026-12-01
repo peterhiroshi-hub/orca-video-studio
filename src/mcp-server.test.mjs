@@ -470,3 +470,91 @@ test('P1 lock-fence regression: live PID lock is never stolen past stale mtime, 
     fs.rmSync(tempDir, { recursive: true, force: true })
   }
 })
+
+test('P1 Round 3 regression: live reclaim lock with token is never evicted past staleLockMs and prevents double-commit during dead-lock recovery', async () => {
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ovs-mcp-reclaim-'))
+  const stateDir = path.join(tempDir, '.ovs')
+  const stateFile = path.join(stateDir, 'studio-state.json')
+  const lockFile = `${stateFile}.lock`
+  const reclaimLockFile = `${lockFile}.reclaim.lock`
+  fs.mkdirSync(stateDir, { recursive: true })
+
+  // Seed initial state at rev 1.
+  const seedClient = startMcpClient(stateFile)
+  try {
+    const init = await seedClient.request('tools/call', {
+      name: 'ovs_get_project_state',
+      arguments: {}
+    })
+    assert.equal(init.result.structuredContent.revision, 1)
+  } finally {
+    await seedClient.close()
+  }
+
+  // Seed a dead-PID primary lockfile.
+  const deadPid = 99999999
+  assert.throws(() => process.kill(deadPid, 0), { code: 'ESRCH' })
+  fs.writeFileSync(
+    lockFile,
+    `${JSON.stringify({ pid: deadPid, token: 'dead-primary-token', acquiredAt: Date.now() - 60_000 })}\n`,
+    'utf8'
+  )
+
+  // Writer A enters tryReclaimDeadLock and pauses 300ms (6x longer than OVS_STALE_LOCK_MS=50).
+  const writerA = startMcpClient(stateFile, {
+    OVS_STALE_LOCK_MS: '50',
+    OVS_LOCK_TIMEOUT_MS: '2500',
+    OVS_TEST_DELAY_BEFORE_RECLAIM_UNLINK_MS: '300'
+  })
+  const writerB = startMcpClient(stateFile, {
+    OVS_STALE_LOCK_MS: '50',
+    OVS_LOCK_TIMEOUT_MS: '2500'
+  })
+
+  try {
+    const promiseA = writerA.request('tools/call', {
+      name: 'ovs_apply_lut_or_grade',
+      arguments: { gradePreset: 'teal_orange', expectedRevision: 1 }
+    })
+
+    // Confirm Writer A holds reclaimLockFile with BOTH pid and non-empty token.
+    await waitForFile(reclaimLockFile)
+    const reclaimRec = JSON.parse(fs.readFileSync(reclaimLockFile, 'utf8'))
+    assert.equal(reclaimRec.pid, writerA.pid)
+    assert.equal(typeof reclaimRec.token, 'string')
+    assert.ok(reclaimRec.token.length > 0)
+
+    // Wait past OVS_STALE_LOCK_MS (50ms) while Writer A is still paused inside reclaim, then launch Writer B.
+    await new Promise((r) => setTimeout(r, 90))
+    const promiseB = writerB.request('tools/call', {
+      name: 'ovs_apply_lut_or_grade',
+      arguments: { gradePreset: 'kodak_2383', expectedRevision: 1 }
+    })
+
+    // Verify Writer B did NOT evict Writer A's live reclaim lock while Writer A is still paused.
+    await new Promise((r) => setTimeout(r, 80))
+    const reclaimRecDuringB = JSON.parse(fs.readFileSync(reclaimLockFile, 'utf8'))
+    assert.equal(reclaimRecDuringB.token, reclaimRec.token)
+    assert.equal(reclaimRecDuringB.pid, writerA.pid)
+
+    const [resA, resB] = await Promise.all([promiseA, promiseB])
+    const results = [resA.result, resB.result]
+    const winners = results.filter((r) => r.isError === false)
+    const losers = results.filter((r) => r.isError === true)
+
+    assert.equal(winners.length, 1, 'Expected exactly one writer to commit rev 2')
+    assert.equal(losers.length, 1, 'Expected the other writer to fail with revision conflict')
+    assert.equal(losers[0].structuredContent.code, 'conflict')
+    assert.equal(losers[0].structuredContent.expectedRevision, 1)
+    assert.equal(losers[0].structuredContent.actualRevision, 2)
+
+    // On-disk state matches the sole acknowledged winner and zero lock/reclaim/tmp files remain.
+    const persisted = JSON.parse(fs.readFileSync(stateFile, 'utf8'))
+    assert.equal(persisted.revision, 2)
+    assert.equal(persisted.activeGradePreset, winners[0].structuredContent.state.activeGradePreset)
+    assert.deepEqual(fs.readdirSync(stateDir), ['studio-state.json'])
+  } finally {
+    await Promise.all([writerA.close(), writerB.close()])
+    fs.rmSync(tempDir, { recursive: true, force: true })
+  }
+})

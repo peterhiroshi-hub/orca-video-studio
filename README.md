@@ -11,10 +11,10 @@ See [`docs/design-ovs-8-orca-plugin.md`](docs/design-ovs-8-orca-plugin.md) for t
 
 ## Verify Locally
 
+> **Note (Orca `1.4.283` bundle inspection hygiene):** Orca `1.4.283` does not honor `.orcaignore` during `orca plugin inspect`, and rejects any symlink inside the plugin folder (including `node_modules/.bin/tsc`). Install pinned TypeScript only for the type-check step (or into a temporary `--prefix`), then ensure `node_modules/` is absent before running `orca plugin inspect`.
+
 ```sh
 orca plugin types . --json
-# Install pinned TypeScript temporarily to type-check (remove node_modules before Orca plugin validate/inspect,
-# since Orca refuses symlinks such as node_modules/.bin/tsc inside a plugin folder):
 npm ci --ignore-scripts --prefer-offline
 ./node_modules/.bin/tsc -p .
 rm -rf node_modules
