@@ -1,0 +1,172 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Fast Verify (Docs Fast-Path + TS + MCP + Plugin Limits)
+    runs-on: ${{ vars.OVS_CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Detect docs-only change fast path
+        id: changes
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "docs_only=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            BASE_REF="${{ github.event.pull_request.base.sha }}"
+          else
+            BASE_REF="${{ github.event.before }}"
+            if [ -z "$BASE_REF" ] || [ "$BASE_REF" = "0000000000000000000000000000000000000000" ]; then
+              echo "docs_only=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
+
+          CHANGED=$(git diff --name-only "$BASE_REF" HEAD || true)
+          if [ -z "$CHANGED" ]; then
+            echo "docs_only=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          NON_DOCS=$(printf '%s\n' "$CHANGED" | grep -Ev '^(docs/.*|.*\.md)$' || true)
+          if [ -z "$NON_DOCS" ]; then
+            echo "Docs-only change detected; skipping Node setup and tests."
+            echo "docs_only=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "docs_only=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Setup Node.js 20
+        if: steps.changes.outputs.docs_only != 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install pinned devDependencies
+        if: steps.changes.outputs.docs_only != 'true'
+        run: npm ci --ignore-scripts --prefer-offline
+
+      - name: TypeScript & ESM syntax check
+        if: steps.changes.outputs.docs_only != 'true'
+        shell: bash
+        run: |
+          node --check src/bridge-core.mjs
+          node --check src/mcp-server.mjs
+          if [ -f .orca/types/tsconfig.json ]; then
+            ./node_modules/.bin/tsc -p .
+          elif command -v orca >/dev/null 2>&1; then
+            orca plugin types . --json
+            ./node_modules/.bin/tsc -p .
+          else
+            ./node_modules/.bin/tsc \
+              --noEmit \
+              --strict \
+              --skipLibCheck \
+              --target ES2022 \
+              --module ESNext \
+              --moduleResolution Bundler \
+              --isolatedModules \
+              src/bridge-contract.ts
+          fi
+
+      - name: Run MCP server stdio & lock-fence test suite
+        if: steps.changes.outputs.docs_only != 'true'
+        run: node --test src/mcp-server.test.mjs
+
+      - name: Verify orca-plugin.json manifest & plugin size budgets
+        if: steps.changes.outputs.docs_only != 'true'
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const path = require("node:path");
+
+            const manifest = JSON.parse(fs.readFileSync("orca-plugin.json", "utf8"));
+            if (manifest.manifestVersion !== 2) {
+              throw new Error(`Expected manifestVersion === 2, got ${manifest.manifestVersion}`);
+            }
+            if (!manifest.id || !manifest.name || !manifest.version || !manifest.engines?.orca) {
+              throw new Error("Missing required top-level manifest fields");
+            }
+            if (manifest.execution !== "trusted-worker" || !manifest.main) {
+              throw new Error("Expected trusted-worker execution with main entry");
+            }
+            if (!Array.isArray(manifest.contributes?.mcpServers) || manifest.contributes.mcpServers.length === 0) {
+              throw new Error("Expected contributes.mcpServers entry");
+            }
+
+            const SKIP_DIRS = new Set([".git", "node_modules", ".orca", ".ovs"]);
+            let fileCount = 0;
+            let totalBytes = 0;
+            let maxFileBytes = 0;
+            let maxFilePath = "";
+
+            function walk(dir) {
+              for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+                if (SKIP_DIRS.has(entry.name)) continue;
+                const full = path.join(dir, entry.name);
+                if (entry.isSymbolicLink()) {
+                  throw new Error(`Symlink not allowed in plugin content: ${full}`);
+                }
+                if (entry.isDirectory()) {
+                  walk(full);
+                } else if (entry.isFile()) {
+                  const size = fs.statSync(full).size;
+                  fileCount += 1;
+                  totalBytes += size;
+                  if (size > maxFileBytes) {
+                    maxFileBytes = size;
+                    maxFilePath = full;
+                  }
+                }
+              }
+            }
+
+            walk(".");
+            const MAX_FILES = 2000;
+            const MAX_TOTAL = 50 * 1024 * 1024;
+            const MAX_SINGLE = 1024 * 1024;
+
+            if (fileCount > MAX_FILES) {
+              throw new Error(`Plugin fileCount ${fileCount} exceeds limit ${MAX_FILES}`);
+            }
+            if (totalBytes > MAX_TOTAL) {
+              throw new Error(`Plugin totalBytes ${totalBytes} exceeds 50 MiB limit`);
+            }
+            if (maxFileBytes > MAX_SINGLE) {
+              throw new Error(`File ${maxFilePath} (${maxFileBytes} bytes) exceeds 1 MiB limit`);
+            }
+
+            console.log(JSON.stringify({
+              ok: true,
+              manifestVersion: manifest.manifestVersion,
+              id: manifest.id,
+              execution: manifest.execution,
+              fileCount,
+              totalBytes,
+              maxFilePath,
+              maxFileBytes
+            }, null, 2));
+          '
