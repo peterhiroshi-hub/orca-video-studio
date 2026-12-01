@@ -13,7 +13,12 @@ See [`docs/design-ovs-8-orca-plugin.md`](docs/design-ovs-8-orca-plugin.md) for t
 
 ```sh
 orca plugin types . --json
-tsc -p . # or: npx --package typescript tsc -p . (TypeScript pinned in package.json devDependencies)
+# Install pinned TypeScript temporarily to type-check (remove node_modules before Orca plugin validate/inspect,
+# since Orca refuses symlinks such as node_modules/.bin/tsc inside a plugin folder):
+npm ci --ignore-scripts --prefer-offline
+./node_modules/.bin/tsc -p .
+rm -rf node_modules
+
 orca plugin validate . --json
 orca plugin test . --json
 node --test src/mcp-server.test.mjs

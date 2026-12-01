@@ -2,7 +2,7 @@
 // Zero-dependency stdio MCP server for Orca Video Studio (`ovs.bridge.v1`).
 // Speaks JSON-RPC 2.0 over newline-delimited stdio; reuses the exact pure contract in
 // `src/bridge-core.mjs` (zero duplicated domain logic) and wraps read-modify-atomic-rename
-// persistence in an inter-process exclusive file lock to prevent lost updates across processes.
+// persistence in a PID-checked, token-fenced inter-process exclusive file lock.
 
 import crypto from 'node:crypto'
 import fs from 'node:fs'
@@ -24,8 +24,21 @@ import {
 
 const SERVER_INFO = { name: 'orca-video-studio', version: '0.1.0' }
 const PROTOCOL_VERSION = '2024-11-05'
-const LOCK_TIMEOUT_MS = 5000
-const STALE_LOCK_MS = 10000
+
+function envPositiveMs(name, fallback) {
+  const raw = process.env[name]
+  if (!raw) return fallback
+  const parsed = Number(raw)
+  return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : fallback
+}
+
+function getLockTimeoutMs() {
+  return envPositiveMs('OVS_LOCK_TIMEOUT_MS', 5000)
+}
+
+function getStaleLockMs() {
+  return envPositiveMs('OVS_STALE_LOCK_MS', 10000)
+}
 
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms))
@@ -37,30 +50,199 @@ function resolveStateFilePath() {
   )
 }
 
-function writeStateAtomic(filePath, state) {
+function isPidAlive(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return false
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (err) {
+    // EPERM means the process exists under another user/permission boundary.
+    if (err && err.code === 'EPERM') return true
+    // ESRCH means no such process.
+    return false
+  }
+}
+
+function readLockRecord(lockPath) {
+  try {
+    const raw = fs.readFileSync(lockPath, 'utf8')
+    if (!raw.trim()) return null
+    const parsed = JSON.parse(raw)
+    if (
+      parsed &&
+      typeof parsed === 'object' &&
+      typeof parsed.token === 'string' &&
+      parsed.token.length > 0 &&
+      typeof parsed.pid === 'number' &&
+      Number.isInteger(parsed.pid)
+    ) {
+      return parsed
+    }
+    return null
+  } catch {
+    return null
+  }
+}
+
+function verifyLockOwnership(lockPath, myToken) {
+  const record = readLockRecord(lockPath)
+  return Boolean(record && record.token === myToken && record.pid === process.pid)
+}
+
+/**
+ * Safely reclaims a dead lockfile under an exclusive secondary reclaim lock so two waiting
+ * processes can never unlink a successor's newly acquired lock.
+ */
+function tryReclaimDeadLock(lockPath, staleLockMs) {
+  const reclaimLockPath = `${lockPath}.reclaim.lock`
+  let reclaimAcquired = false
+
+  try {
+    const fd = fs.openSync(reclaimLockPath, 'wx')
+    try {
+      fs.writeFileSync(
+        fd,
+        JSON.stringify({ pid: process.pid, acquiredAt: Date.now() }) + '\n',
+        'utf8'
+      )
+    } finally {
+      fs.closeSync(fd)
+    }
+    reclaimAcquired = true
+  } catch (err) {
+    if (err && err.code === 'EEXIST') {
+      // Clean up reclaim lock itself only if its holder PID is dead and stale.
+      try {
+        const reclaimRec = readLockRecord(reclaimLockPath)
+        const stat = fs.statSync(reclaimLockPath)
+        const deadHolder = reclaimRec ? !isPidAlive(reclaimRec.pid) : Date.now() - stat.mtimeMs > staleLockMs
+        if (deadHolder && Date.now() - stat.mtimeMs > staleLockMs) {
+          fs.unlinkSync(reclaimLockPath)
+        }
+      } catch {
+        // Ignore concurrent reclaim release.
+      }
+      return false
+    }
+    throw err
+  }
+
+  try {
+    let stat
+    try {
+      stat = fs.statSync(lockPath)
+    } catch (err) {
+      if (err && err.code === 'ENOENT') return true
+      throw err
+    }
+
+    const holder = readLockRecord(lockPath)
+    if (holder) {
+      // NEVER steal a lock while the holding PID is still alive, regardless of mtime age.
+      if (isPidAlive(holder.pid)) {
+        return false
+      }
+      // Holder PID is confirmed dead (ESRCH). Re-verify token matches before unlinking.
+      const recheck = readLockRecord(lockPath)
+      if (recheck && recheck.token === holder.token && !isPidAlive(recheck.pid)) {
+        try {
+          fs.unlinkSync(lockPath)
+          return true
+        } catch (unlinkErr) {
+          if (unlinkErr && unlinkErr.code === 'ENOENT') return true
+          throw unlinkErr
+        }
+      }
+      return false
+    }
+
+    // Unparseable or empty lockfile: only reclaim if older than staleLockMs (creator crashed mid-write).
+    if (Date.now() - stat.mtimeMs > staleLockMs) {
+      try {
+        fs.unlinkSync(lockPath)
+        return true
+      } catch (unlinkErr) {
+        if (unlinkErr && unlinkErr.code === 'ENOENT') return true
+        throw unlinkErr
+      }
+    }
+    return false
+  } finally {
+    if (reclaimAcquired) {
+      try {
+        fs.unlinkSync(reclaimLockPath)
+      } catch (err) {
+        if (err && err.code !== 'ENOENT') {
+          process.stderr.write(`[ovs-mcp] Failed releasing reclaim lock: ${err.message}\n`)
+        }
+      }
+    }
+  }
+}
+
+/**
+ * Writes state atomically via temp + rename, fenced by lock ownership right before renameSync.
+ * If lock ownership was lost, deletes tmpPath and throws `conflict` (`lock_lost`) without renaming.
+ */
+async function writeStateAtomic(filePath, state, lockContext) {
   const dir = path.dirname(filePath)
   fs.mkdirSync(dir, { recursive: true })
   const tmpPath = `${filePath}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`
   fs.writeFileSync(tmpPath, `${JSON.stringify(state, null, 2)}\n`, 'utf8')
-  fs.renameSync(tmpPath, filePath)
+
+  const testDelayMs = envPositiveMs('OVS_TEST_DELAY_BEFORE_RENAME_MS', 0)
+  if (testDelayMs > 0) {
+    await sleep(testDelayMs)
+  }
+
+  if (lockContext && !verifyLockOwnership(lockContext.lockPath, lockContext.token)) {
+    try {
+      fs.unlinkSync(tmpPath)
+    } catch {
+      // Ignore cleanup error if already removed.
+    }
+    throw new BridgeContractError(
+      'conflict',
+      'lock_lost: Lock ownership lost before commit; aborted atomic rename to preserve successor state.',
+      { reason: 'lock_lost' }
+    )
+  }
+
+  try {
+    fs.renameSync(tmpPath, filePath)
+  } catch (err) {
+    try {
+      fs.unlinkSync(tmpPath)
+    } catch {
+      // Ignore cleanup error.
+    }
+    throw err
+  }
 }
 
 /**
- * Inter-process exclusive file lock around read -> validate -> mutate -> atomic rename.
- * Uses atomic POSIX O_CREAT|O_EXCL (`wx`) lockfile with stale-lock recovery and jittered backoff.
+ * Inter-process exclusive file lock around read -> validate -> mutate -> fenced atomic rename.
+ * - Writes `{ pid, token, acquiredAt }` atomically (`wx`).
+ * - Never steals a lock while holder PID is alive (`process.kill(pid, 0)`).
+ * - Only unlinks dead-PID locks via secondary reclaim lock + token recheck.
+ * - Verifies lock token before `unlinkSync` in `finally` so a displaced writer never deletes a successor's lock.
  */
 async function withStateFileLock(filePath, fn) {
   const dir = path.dirname(filePath)
   fs.mkdirSync(dir, { recursive: true })
   const lockPath = `${filePath}.lock`
-  const deadline = Date.now() + LOCK_TIMEOUT_MS
+  const myToken = crypto.randomUUID()
+  const lockTimeoutMs = getLockTimeoutMs()
+  const staleLockMs = getStaleLockMs()
+  const deadline = Date.now() + lockTimeoutMs
   let acquired = false
 
   while (!acquired) {
     try {
       const fd = fs.openSync(lockPath, 'wx')
       try {
-        fs.writeFileSync(fd, `${process.pid}:${Date.now()}\n`, 'utf8')
+        const record = { pid: process.pid, token: myToken, acquiredAt: Date.now() }
+        fs.writeFileSync(fd, `${JSON.stringify(record)}\n`, 'utf8')
       } finally {
         fs.closeSync(fd)
       }
@@ -69,19 +251,27 @@ async function withStateFileLock(filePath, fn) {
       if (!err || err.code !== 'EEXIST') {
         throw err
       }
-      // Recover stale lockfiles left by crashed processes.
-      try {
-        const stat = fs.statSync(lockPath)
-        if (Date.now() - stat.mtimeMs > STALE_LOCK_MS) {
-          try {
-            fs.unlinkSync(lockPath)
+
+      const holder = readLockRecord(lockPath)
+      if (holder) {
+        if (!isPidAlive(holder.pid)) {
+          if (tryReclaimDeadLock(lockPath, staleLockMs)) {
             continue
-          } catch (unlinkErr) {
-            if (unlinkErr && unlinkErr.code !== 'ENOENT') throw unlinkErr
           }
         }
-      } catch (statErr) {
-        if (statErr && statErr.code === 'ENOENT') continue
+        // If holder.pid is alive, DO NOT steal regardless of lock age.
+      } else {
+        // Corrupt/empty lockfile; only reclaim if stale past staleLockMs.
+        try {
+          const stat = fs.statSync(lockPath)
+          if (Date.now() - stat.mtimeMs > staleLockMs) {
+            if (tryReclaimDeadLock(lockPath, staleLockMs)) {
+              continue
+            }
+          }
+        } catch (statErr) {
+          if (statErr && statErr.code === 'ENOENT') continue
+        }
       }
 
       if (Date.now() >= deadline) {
@@ -95,20 +285,24 @@ async function withStateFileLock(filePath, fn) {
     }
   }
 
+  const lockContext = { lockPath, token: myToken }
   try {
-    return await fn()
+    return await fn(lockContext)
   } finally {
-    try {
-      fs.unlinkSync(lockPath)
-    } catch (err) {
-      if (err && err.code !== 'ENOENT') {
-        process.stderr.write(`[ovs-mcp] Failed releasing lock ${lockPath}: ${err.message}\n`)
+    // Ownership fence before unlink: NEVER delete a successor's lockfile.
+    if (verifyLockOwnership(lockPath, myToken)) {
+      try {
+        fs.unlinkSync(lockPath)
+      } catch (err) {
+        if (err && err.code !== 'ENOENT') {
+          process.stderr.write(`[ovs-mcp] Failed releasing lock ${lockPath}: ${err.message}\n`)
+        }
       }
     }
   }
 }
 
-function readOrInitializeStateLocked(filePath) {
+async function readOrInitializeStateLocked(filePath, lockContext) {
   const workbenchUrl = (process.env.OVS_WORKBENCH_URL || DEFAULT_WORKBENCH_URL).trim()
   try {
     const raw = fs.readFileSync(filePath, 'utf8')
@@ -136,7 +330,7 @@ function readOrInitializeStateLocked(filePath) {
     workbenchUrl,
     bridgeNote: 'MCP standalone state store'
   })
-  writeStateAtomic(filePath, fresh)
+  await writeStateAtomic(filePath, fresh, lockContext)
   return fresh
 }
 
@@ -234,8 +428,8 @@ function sendError(id, code, message, data) {
 async function handleToolCall(name, args) {
   const filePath = resolveStateFilePath()
 
-  return withStateFileLock(filePath, async () => {
-    const state = readOrInitializeStateLocked(filePath)
+  return withStateFileLock(filePath, async (lockContext) => {
+    const state = await readOrInitializeStateLocked(filePath, lockContext)
 
     switch (name) {
       case 'ovs_get_project_state':
@@ -251,19 +445,19 @@ async function handleToolCall(name, args) {
           models,
           durationSec: args?.durationSec
         })
-        writeStateAtomic(filePath, nextState)
+        await writeStateAtomic(filePath, nextState, lockContext)
         return { ok: true, result: { state: nextState, batch } }
       }
 
       case 'ovs_promote_take_to_timeline': {
         const { state: nextState, clip } = promoteTakeState(state, args)
-        writeStateAtomic(filePath, nextState)
+        await writeStateAtomic(filePath, nextState, lockContext)
         return { ok: true, result: { state: nextState, clip } }
       }
 
       case 'ovs_apply_lut_or_grade': {
         const { state: nextState } = setGradePresetState(state, args)
-        writeStateAtomic(filePath, nextState)
+        await writeStateAtomic(filePath, nextState, lockContext)
         return { ok: true, result: { state: nextState } }
       }
 

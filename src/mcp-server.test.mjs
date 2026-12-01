@@ -1,4 +1,4 @@
-// End-to-end stdio JSON-RPC 2.0 tests & P1 concurrency/duplicate-promotion regressions for `src/mcp-server.mjs`.
+// End-to-end stdio JSON-RPC 2.0 tests & P1 lock-fence/concurrency/duplicate-promotion regressions for `src/mcp-server.mjs`.
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import fs from 'node:fs'
@@ -11,9 +11,9 @@ import { fileURLToPath } from 'node:url'
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const SERVER_PATH = path.resolve(__dirname, 'mcp-server.mjs')
 
-function startMcpClient(stateFile) {
+function startMcpClient(stateFile, extraEnv = {}) {
   const child = spawn(process.execPath, [SERVER_PATH], {
-    env: { ...process.env, OVS_STATE_FILE: stateFile },
+    env: { ...process.env, OVS_STATE_FILE: stateFile, ...extraEnv },
     stdio: ['pipe', 'pipe', 'pipe']
   })
 
@@ -73,7 +73,16 @@ function startMcpClient(stateFile) {
     })
   }
 
-  return { request, notify, close, getStderr: () => stderrText }
+  return { request, notify, close, pid: child.pid, getStderr: () => stderrText }
+}
+
+async function waitForFile(filePath, timeoutMs = 2000) {
+  const deadline = Date.now() + timeoutMs
+  while (Date.now() < deadline) {
+    if (fs.existsSync(filePath)) return
+    await new Promise((r) => setTimeout(r, 10))
+  }
+  throw new Error(`Timed out waiting for file ${filePath}`)
 }
 
 test('MCP server supports initialize, tools/list, all 5 tools, atomic persistence, stale revision conflicts, and P1-3 duplicate promotion rejection', async () => {
@@ -330,6 +339,134 @@ test('P1-2 regression: two concurrent MCP processes sharing OVS_STATE_FILE seria
     assert.deepEqual(fs.readdirSync(path.dirname(stateFile)), ['studio-state.json'])
   } finally {
     await Promise.all([clientA.close(), clientB.close()])
+    fs.rmSync(tempDir, { recursive: true, force: true })
+  }
+})
+
+test('P1 lock-fence regression: live PID lock is never stolen past stale mtime, dead PID lock is reclaimed, and displaced writer aborts rename & preserves successor lock', async () => {
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ovs-mcp-fence-'))
+  const stateDir = path.join(tempDir, '.ovs')
+  const stateFile = path.join(stateDir, 'studio-state.json')
+  const lockFile = `${stateFile}.lock`
+  fs.mkdirSync(stateDir, { recursive: true })
+
+  // Part 1: Seed state rev 1, then create an aged lockfile held by a LIVE PID (this test process).
+  const seedClient = startMcpClient(stateFile)
+  try {
+    const init = await seedClient.request('tools/call', {
+      name: 'ovs_get_project_state',
+      arguments: {}
+    })
+    assert.equal(init.result.structuredContent.revision, 1)
+  } finally {
+    await seedClient.close()
+  }
+
+  const liveLockRecord = {
+    pid: process.pid,
+    token: 'live-holder-token-001',
+    acquiredAt: Date.now() - 60_000
+  }
+  fs.writeFileSync(lockFile, `${JSON.stringify(liveLockRecord)}\n`, 'utf8')
+  const pastTime = new Date(Date.now() - 60_000)
+  fs.utimesSync(lockFile, pastTime, pastTime)
+
+  const waiterClient = startMcpClient(stateFile, {
+    OVS_STALE_LOCK_MS: '50',
+    OVS_LOCK_TIMEOUT_MS: '250'
+  })
+  try {
+    const blockedRes = await waiterClient.request('tools/call', {
+      name: 'ovs_apply_lut_or_grade',
+      arguments: { gradePreset: 'teal_orange', expectedRevision: 1 }
+    })
+    assert.equal(blockedRes.result.isError, true)
+    assert.equal(blockedRes.result.structuredContent.code, 'unavailable')
+    assert.equal(blockedRes.result.structuredContent.reason, 'lock_timeout')
+
+    // Live holder's lockfile MUST NOT have been stolen or unlinked, and state stays at rev 1.
+    const intactLock = JSON.parse(fs.readFileSync(lockFile, 'utf8'))
+    assert.equal(intactLock.token, 'live-holder-token-001')
+    assert.equal(intactLock.pid, process.pid)
+    const stateAfterBlocked = JSON.parse(fs.readFileSync(stateFile, 'utf8'))
+    assert.equal(stateAfterBlocked.revision, 1)
+    assert.equal(stateAfterBlocked.activeGradePreset, 'rec709')
+  } finally {
+    await waiterClient.close()
+  }
+
+  // Part 2: Replace lockfile with a guaranteed-dead PID (ESRCH) and confirm safe reclaim succeeds.
+  const deadPid = 99999999
+  assert.throws(() => process.kill(deadPid, 0), { code: 'ESRCH' })
+  fs.writeFileSync(
+    lockFile,
+    `${JSON.stringify({ pid: deadPid, token: 'dead-holder-token', acquiredAt: Date.now() - 60_000 })}\n`,
+    'utf8'
+  )
+  const reclaimClient = startMcpClient(stateFile, { OVS_STALE_LOCK_MS: '50' })
+  try {
+    const reclaimedRes = await reclaimClient.request('tools/call', {
+      name: 'ovs_apply_lut_or_grade',
+      arguments: { gradePreset: 'teal_orange', expectedRevision: 1 }
+    })
+    assert.equal(reclaimedRes.result.isError, false)
+    assert.equal(reclaimedRes.result.structuredContent.state.revision, 2)
+    assert.equal(reclaimedRes.result.structuredContent.state.activeGradePreset, 'teal_orange')
+    assert.deepEqual(fs.readdirSync(stateDir), ['studio-state.json'])
+  } finally {
+    await reclaimClient.close()
+  }
+
+  // Part 3: Delayed Writer A loses lock ownership before renameSync; ownership fence MUST abort
+  // rename, clean up tmp, return lock_lost conflict, preserve Writer B's committed state AND lock.
+  const delayedWriterA = startMcpClient(stateFile, {
+    OVS_TEST_DELAY_BEFORE_RENAME_MS: '350'
+  })
+  try {
+    const writerAPromise = delayedWriterA.request('tools/call', {
+      name: 'ovs_apply_lut_or_grade',
+      arguments: { gradePreset: 'bw_contrast', expectedRevision: 2 }
+    })
+
+    // Wait until Writer A has acquired the lock and written its .tmp file, then displace lock + commit Writer B.
+    await waitForFile(lockFile)
+    const lockHeldByA = JSON.parse(fs.readFileSync(lockFile, 'utf8'))
+    assert.equal(lockHeldByA.pid, delayedWriterA.pid)
+
+    const successorLock = {
+      pid: process.pid,
+      token: 'successor-writer-b-token',
+      acquiredAt: Date.now()
+    }
+    fs.writeFileSync(lockFile, `${JSON.stringify(successorLock)}\n`, 'utf8')
+
+    // Simulate Writer B committing revision 3 (`kodak_2383`) while Writer A is paused before rename.
+    const currentOnDisk = JSON.parse(fs.readFileSync(stateFile, 'utf8'))
+    const committedByB = {
+      ...currentOnDisk,
+      revision: 3,
+      activeGradePreset: 'kodak_2383'
+    }
+    fs.writeFileSync(stateFile, `${JSON.stringify(committedByB, null, 2)}\n`, 'utf8')
+
+    // Writer A resumes, hits ownership fence -> MUST abort rename and report lock_lost conflict.
+    const writerARes = await writerAPromise
+    assert.equal(writerARes.result.isError, true)
+    assert.equal(writerARes.result.structuredContent.code, 'conflict')
+    assert.equal(writerARes.result.structuredContent.reason, 'lock_lost')
+
+    // Writer B's committed state MUST NOT be overwritten by Writer A.
+    const finalState = JSON.parse(fs.readFileSync(stateFile, 'utf8'))
+    assert.equal(finalState.revision, 3)
+    assert.equal(finalState.activeGradePreset, 'kodak_2383')
+
+    // Writer B's lockfile MUST NOT be unlinked by Writer A's finally block, and no .tmp files left!
+    const remainingFiles = fs.readdirSync(stateDir).sort()
+    assert.deepEqual(remainingFiles, ['studio-state.json', 'studio-state.json.lock'])
+    const stillHeldByB = JSON.parse(fs.readFileSync(lockFile, 'utf8'))
+    assert.equal(stillHeldByB.token, 'successor-writer-b-token')
+  } finally {
+    await delayedWriterA.close()
     fs.rmSync(tempDir, { recursive: true, force: true })
   }
 })
