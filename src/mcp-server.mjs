@@ -12,8 +12,8 @@ import path from 'node:path'
 import readline from 'node:readline'
 import {
   AI_MODEL_IDS,
+  assertLockedHostActor,
   assertProtocolVersion,
-  BRIDGE_ACTORS,
   BRIDGE_APPLY_MODES,
   BridgeContractError,
   buildExportPlan,
@@ -23,6 +23,7 @@ import {
   getSelectionState,
   GRADE_PRESET_IDS,
   isLoopbackWorkbenchUrl,
+  LOCKED_HOST_ACTOR,
   normalizeStudioState,
   OVS_BRIDGE_SCHEMA_VERSION,
   promoteTakeState,
@@ -409,6 +410,8 @@ async function readOrInitializeStateLocked(filePath, lockContext, workbenchUrl) 
   return fresh
 }
 
+const MAX_SAFE_REVISION_SCHEMA = Number.MAX_SAFE_INTEGER
+
 const TOOLS = [
   {
     name: 'ovs_get_state',
@@ -438,7 +441,7 @@ const TOOLS = [
   {
     name: 'ovs_propose_generation',
     description:
-      'Propose a multi-model AI generation batch producing unadopted candidate_take entries across selected models (veo, kling, runway, flux, comfyui). Defaults to actor="orca-plugin" and applyMode="propose_only"; actor="orca-plugin" cannot commit.',
+      'Propose a multi-model AI generation batch producing unadopted candidate_take entries across selected models (veo, kling, runway, flux, comfyui). Host actor is hard-locked to "orca-plugin" with applyMode="propose_only"; actor impersonation or direct commit rejects with UNAUTHORIZED_APPLY.',
     inputSchema: {
       type: 'object',
       required: ['prompt'],
@@ -451,11 +454,15 @@ const TOOLS = [
           description: 'Models to invoke (defaults to veo, kling, runway).'
         },
         durationSec: { type: 'number', minimum: 1, maximum: 30 },
-        expectedRevision: { type: 'integer', minimum: 0 },
+        expectedRevision: { type: 'integer', minimum: 0, maximum: MAX_SAFE_REVISION_SCHEMA },
         expectedProjectId: { type: 'string' },
         targetTrackId: { type: 'string' },
         targetClipId: { type: 'string' },
-        actor: { type: 'string', enum: BRIDGE_ACTORS },
+        actor: {
+          type: 'string',
+          enum: [LOCKED_HOST_ACTOR],
+          description: 'Host actor identity (hard-locked to "orca-plugin").'
+        },
         applyMode: { type: 'string', enum: BRIDGE_APPLY_MODES },
         reason: { type: 'string' }
       },
@@ -465,7 +472,7 @@ const TOOLS = [
   {
     name: 'ovs_promote_take',
     description:
-      'Propose promotion of an unadopted candidate_take into a saved_clip on V1 or V2. Defaults to actor="orca-plugin" and applyMode="propose_only"; rejects actor="orca-plugin" with applyMode="commit" (UNAUTHORIZED_APPLY), enforces expectedRevision (REVISION_CONFLICT), and rejects already promoted/discarded takes (ANCHOR_KIND_MISMATCH).',
+      'Propose promotion of an unadopted candidate_take into a saved_clip on V1 or V2. Host actor is hard-locked to "orca-plugin" with applyMode="propose_only"; rejects actor impersonation or applyMode="commit" (UNAUTHORIZED_APPLY), enforces expectedRevision (REVISION_CONFLICT), and rejects already promoted/discarded takes (ANCHOR_KIND_MISMATCH).',
     inputSchema: {
       type: 'object',
       required: ['batchId', 'takeId', 'expectedRevision'],
@@ -474,12 +481,16 @@ const TOOLS = [
         batchId: { type: 'string' },
         takeId: { type: 'string' },
         variantId: { type: 'string' },
-        expectedRevision: { type: 'integer', minimum: 0 },
+        expectedRevision: { type: 'integer', minimum: 0, maximum: MAX_SAFE_REVISION_SCHEMA },
         expectedProjectId: { type: 'string' },
         targetTrackId: { type: 'string' },
         targetAnchor: { type: 'object' },
         clipName: { type: 'string' },
-        actor: { type: 'string', enum: BRIDGE_ACTORS },
+        actor: {
+          type: 'string',
+          enum: [LOCKED_HOST_ACTOR],
+          description: 'Host actor identity (hard-locked to "orca-plugin").'
+        },
         applyMode: { type: 'string', enum: BRIDGE_APPLY_MODES },
         reason: { type: 'string' }
       },
@@ -489,21 +500,25 @@ const TOOLS = [
   {
     name: 'ovs_update_grade',
     description:
-      'Propose a primary LUT / grade preset update (rec709, teal_orange, kodak_2383, bw_contrast) on a saved_clip or across video tracks. Defaults to actor="orca-plugin" and applyMode="propose_only"; rejects direct commit from orca-plugin (UNAUTHORIZED_APPLY).',
+      'Propose a primary LUT / grade preset update (rec709, teal_orange, kodak_2383, bw_contrast) on a saved_clip or across video tracks. Host actor is hard-locked to "orca-plugin" with applyMode="propose_only"; rejects actor impersonation or direct commit (UNAUTHORIZED_APPLY).',
     inputSchema: {
       type: 'object',
       required: ['gradePreset', 'expectedRevision'],
       properties: {
         schemaVersion: { type: 'string' },
         gradePreset: { type: 'string', enum: GRADE_PRESET_IDS },
-        expectedRevision: { type: 'integer', minimum: 0 },
+        expectedRevision: { type: 'integer', minimum: 0, maximum: MAX_SAFE_REVISION_SCHEMA },
         expectedProjectId: { type: 'string' },
         targetClipId: { type: 'string' },
         clipId: { type: 'string' },
         targetAnchor: { type: 'object' },
         lutIntensity: { type: 'number', minimum: 0, maximum: 1 },
         gradeParams: { type: 'object' },
-        actor: { type: 'string', enum: BRIDGE_ACTORS },
+        actor: {
+          type: 'string',
+          enum: [LOCKED_HOST_ACTOR],
+          description: 'Host actor identity (hard-locked to "orca-plugin").'
+        },
         applyMode: { type: 'string', enum: BRIDGE_APPLY_MODES },
         reason: { type: 'string' }
       },
@@ -519,8 +534,12 @@ const TOOLS = [
       properties: {
         schemaVersion: { type: 'string' },
         format: { type: 'string', enum: EXPORT_FORMATS },
-        expectedRevision: { type: 'integer', minimum: 0 },
-        actor: { type: 'string', enum: BRIDGE_ACTORS }
+        expectedRevision: { type: 'integer', minimum: 0, maximum: MAX_SAFE_REVISION_SCHEMA },
+        actor: {
+          type: 'string',
+          enum: [LOCKED_HOST_ACTOR],
+          description: 'Host actor identity (hard-locked to "orca-plugin").'
+        }
       },
       additionalProperties: false
     }
@@ -543,7 +562,8 @@ function sendError(id, code, message, data) {
 
 async function tryLiveBridgeToolCall(name, args, workbenchUrl) {
   assertProtocolVersion(args)
-  const actor = args?.actor ?? 'orca-plugin'
+  // Host identity is hard-locked to "orca-plugin"; reject impersonation before any HTTP request.
+  const actor = assertLockedHostActor(args, { surface: 'MCP' })
   const applyMode = args?.applyMode ?? 'propose_only'
 
   switch (name) {
@@ -590,7 +610,7 @@ async function tryLiveBridgeToolCall(name, args, workbenchUrl) {
         1500
       )
       if (live.reachable && live.body) {
-        resolveActorAndApplyMode({ actor, applyMode })
+        resolveActorAndApplyMode({ actor: LOCKED_HOST_ACTOR, applyMode }, { surface: 'MCP' })
         return { handled: true, result: live.body }
       }
       return { handled: false }
@@ -613,7 +633,7 @@ async function tryLiveBridgeToolCall(name, args, workbenchUrl) {
       }
       const live = await postLivePromoteTake(workbenchUrl, payload, 1500)
       if (live.reachable && live.body) {
-        resolveActorAndApplyMode({ actor, applyMode })
+        resolveActorAndApplyMode({ actor: LOCKED_HOST_ACTOR, applyMode }, { surface: 'MCP' })
         return { handled: true, result: live.body }
       }
       return { handled: false }
@@ -635,7 +655,7 @@ async function tryLiveBridgeToolCall(name, args, workbenchUrl) {
       }
       const live = await postLiveUpdateGrade(workbenchUrl, payload, 1500)
       if (live.reachable && live.body) {
-        resolveActorAndApplyMode({ actor, applyMode })
+        resolveActorAndApplyMode({ actor: LOCKED_HOST_ACTOR, applyMode }, { surface: 'MCP' })
         return { handled: true, result: live.body }
       }
       return { handled: false }
@@ -668,9 +688,13 @@ async function handleToolCall(name, args) {
     return { ok: false, unknownTool: true }
   }
 
+  // Enforce protocol version & locked host identity ("orca-plugin") BEFORE any HTTP request or disk I/O.
+  assertProtocolVersion(args)
+  assertLockedHostActor(args, { surface: 'MCP' })
+
   const bridgeConfig = resolveLiveBridgeConfig()
   if (await shouldUseLiveBridge(bridgeConfig)) {
-    // Propagates HTTP 400/403/409/422 BridgeContractErrors directly without silent fallback!
+    // Propagates HTTP 400/403/409/422, 5xx, and malformed-JSON BridgeContractErrors directly without silent fallback!
     const liveOutcome = await tryLiveBridgeToolCall(name, args, bridgeConfig.workbenchUrl)
     if (liveOutcome.handled) {
       return { ok: true, result: liveOutcome.result }
@@ -688,21 +712,25 @@ async function handleToolCall(name, args) {
 
     switch (name) {
       case 'ovs_get_state':
-        assertProtocolVersion(args)
         return { ok: true, result: state }
 
       case 'ovs_get_selection':
-        return { ok: true, result: getSelectionState(state, args) }
+        return { ok: true, result: getSelectionState(state, args, { surface: 'MCP' }) }
 
       case 'ovs_propose_generation': {
         const models =
           Array.isArray(args?.models) && args.models.length > 0
             ? args.models
             : ['veo', 'kling', 'runway']
-        const outcome = proposeGenerationState(state, {
-          ...args,
-          models
-        })
+        const outcome = proposeGenerationState(
+          state,
+          {
+            ...args,
+            actor: LOCKED_HOST_ACTOR,
+            models
+          },
+          { surface: 'MCP' }
+        )
         if (outcome.committed) {
           await writeStateAtomic(filePath, outcome.state, lockContext)
         }
@@ -710,7 +738,11 @@ async function handleToolCall(name, args) {
       }
 
       case 'ovs_promote_take': {
-        const outcome = promoteTakeState(state, args)
+        const outcome = promoteTakeState(
+          state,
+          { ...args, actor: LOCKED_HOST_ACTOR },
+          { surface: 'MCP' }
+        )
         if (outcome.committed) {
           await writeStateAtomic(filePath, outcome.state, lockContext)
         }
@@ -718,7 +750,11 @@ async function handleToolCall(name, args) {
       }
 
       case 'ovs_update_grade': {
-        const outcome = updateGradeState(state, args)
+        const outcome = updateGradeState(
+          state,
+          { ...args, actor: LOCKED_HOST_ACTOR },
+          { surface: 'MCP' }
+        )
         if (outcome.committed) {
           await writeStateAtomic(filePath, outcome.state, lockContext)
         }
@@ -726,7 +762,14 @@ async function handleToolCall(name, args) {
       }
 
       case 'ovs_export_plan':
-        return { ok: true, result: buildExportPlan(state, args) }
+        return {
+          ok: true,
+          result: buildExportPlan(
+            state,
+            { ...args, actor: LOCKED_HOST_ACTOR },
+            { surface: 'MCP' }
+          )
+        }
 
       default:
         return { ok: false, unknownTool: true }

@@ -1,13 +1,16 @@
-// Worker unit & OVS-7 Round 1 contract alignment regression tests for `src/worker.ts`.
+// Worker unit & OVS-7 Round 1/2 contract alignment and security regression tests for `src/worker.ts`.
 // Run via `orca plugin test . --json`.
 import { assert, mockHost, mountWorker, test } from 'orca/testing'
 import {
+  buildExportPlan,
   createDefaultTrialProject,
   DEFAULT_WORKBENCH_URL,
   OVS_BRIDGE_SCHEMA_VERSION,
   OVS_CORE_SCHEMA_VERSION,
   OVS_STORAGE_KEY,
+  promoteTakeState,
   proposeGenerationState,
+  updateGradeState,
   type StudioProjectState
 } from './bridge-contract'
 import { startMockLiveBridgeServer } from './mock-live-bridge.mjs'
@@ -71,14 +74,35 @@ function assertCompleteOvsBridgeV1State(state: StudioProjectState) {
   assert.ok(Number.isInteger(state.updatedAt) && state.updatedAt >= 0)
 }
 
+function seedCommittedBatchState(
+  prompt = 'Orbital shot around sleek wearable camera in neon rain',
+  models: ('veo' | 'kling' | 'runway' | 'flux' | 'comfyui')[] = ['veo', 'kling', 'comfyui']
+) {
+  const base = createDefaultTrialProject({ now: 1764517200000 })
+  return proposeGenerationState(
+    base,
+    {
+      prompt,
+      models,
+      actor: 'human-workbench',
+      applyMode: 'commit'
+    },
+    { now: 1764517210000, trustedHostActor: 'human-workbench' }
+  )
+}
+
 test('Finding #7/#8/#9: all 6 Worker RPC names, full OvsBridgeV1State fields, normalized [0,1] scores, and default port 5178', async () => {
   assert.equal(DEFAULT_WORKBENCH_URL, 'http://127.0.0.1:5178')
+  const seeded = seedCommittedBatchState()
   const host = mockHost({
     settings: {
       workbenchUrl: 'http://127.0.0.1:5178',
       enableLiveBridge: false,
       defaultFps: 24,
       preferredModels: 'veo,kling,flux'
+    },
+    storage: {
+      [OVS_STORAGE_KEY]: seeded.state
     }
   })
   const worker = await mountWorker(main, { host })
@@ -86,7 +110,7 @@ test('Finding #7/#8/#9: all 6 Worker RPC names, full OvsBridgeV1State fields, no
   const initial = await worker.request('studio.get_state')
   assertCompleteOvsBridgeV1State(initial)
   assert.equal(initial.projectName, 'AI Product Launch 15s')
-  assert.equal(initial.revision, 1)
+  assert.equal(initial.revision, 2)
   assert.equal(initial.bridge.workbenchUrl, 'http://127.0.0.1:5178')
   assert.deepEqual(
     initial.tracks.map((t) => t.trackId),
@@ -107,34 +131,19 @@ test('Finding #7/#8/#9: all 6 Worker RPC names, full OvsBridgeV1State fields, no
   assert.equal(proposed.ok, true)
   assert.equal(proposed.committed, false)
   assert.ok(proposed.proposal)
-  assert.equal(proposed.state.revision, 1)
-  assert.equal(proposed.state.batches.length, 0)
+  assert.equal(proposed.state.revision, 2)
+  assert.equal(proposed.state.batches.length, 1)
   for (const take of proposed.batch?.takes ?? []) {
     assert.ok(take.score >= 0 && take.score <= 1)
-  }
-
-  // Explicit human-workbench commit creates batch and bumps revision to 2.
-  const dispatched = await worker.request('studio.propose_generation', {
-    prompt: 'Orbital shot around sleek wearable camera in neon rain',
-    models: ['veo', 'kling', 'comfyui'],
-    actor: 'human-workbench',
-    applyMode: 'commit'
-  })
-  assert.equal(dispatched.ok, true)
-  assert.equal(dispatched.committed, true)
-  assertCompleteOvsBridgeV1State(dispatched.state)
-  assert.equal(dispatched.state.revision, 2)
-  assert.equal(dispatched.batch?.takes.length, 3)
-  for (const take of dispatched.batch!.takes) {
-    assert.ok(take.score >= 0 && take.score <= 1, `Score ${take.score} must be in [0, 1]`)
     assert.ok(take.variantId.length > 0)
     assert.equal(take.providerId, take.model)
   }
 
   // Default promote_take (orca-plugin + propose_only) returns proposal without mutating V1 or revision.
+  const batch = seeded.batch!
   const promoteProposal = await worker.request('studio.promote_take', {
-    batchId: dispatched.batch!.batchId,
-    takeId: dispatched.batch!.takes[0].takeId,
+    batchId: batch.batchId,
+    takeId: batch.takes[0].takeId,
     targetTrackId: 'V1',
     expectedRevision: 2
   })
@@ -148,12 +157,10 @@ test('Finding #7/#8/#9: all 6 Worker RPC names, full OvsBridgeV1State fields, no
   await assert.rejects(
     () =>
       worker.request('studio.promote_take', {
-        batchId: dispatched.batch!.batchId,
-        takeId: dispatched.batch!.takes[0].takeId,
+        batchId: batch.batchId,
+        takeId: batch.takes[0].takeId,
         targetTrackId: 'V1',
-        expectedRevision: 1,
-        actor: 'human-workbench',
-        applyMode: 'commit'
+        expectedRevision: 1
       }),
     (err: unknown) => {
       const e = err as { code?: string; currentRevision?: number }
@@ -161,80 +168,129 @@ test('Finding #7/#8/#9: all 6 Worker RPC names, full OvsBridgeV1State fields, no
     }
   )
 
-  // Explicit human-workbench commit promotes take onto V1 and bumps revision to 3.
-  const promoted = await worker.request('studio.promote_take', {
-    batchId: dispatched.batch!.batchId,
-    takeId: dispatched.batch!.takes[0].takeId,
-    targetTrackId: 'V1',
-    expectedRevision: 2,
-    actor: 'human-workbench',
-    applyMode: 'commit'
-  })
-  assert.equal(promoted.committed, true)
-  assertCompleteOvsBridgeV1State(promoted.state)
-  assert.equal(promoted.state.revision, 3)
-  assert.equal(promoted.clip?.entityKind, 'saved_clip')
-  assert.equal(promoted.clip?.trackId, 'V1')
-  assert.equal(promoted.state.activeTakes[promoted.clip!.clipId], dispatched.batch!.takes[0].takeId)
-
   // Stale expectedRevision on update_grade returns REVISION_CONFLICT + currentRevision.
   await assert.rejects(
     () =>
       worker.request('studio.update_grade', {
         gradePreset: 'kodak_2383',
-        expectedRevision: 2,
-        actor: 'human-workbench',
-        applyMode: 'commit'
+        expectedRevision: 1
       }),
     (err: unknown) => {
       const e = err as { code?: string; currentRevision?: number }
-      return e?.code === 'REVISION_CONFLICT' && e?.currentRevision === 3
+      return e?.code === 'REVISION_CONFLICT' && e?.currentRevision === 2
     }
   )
 
-  const graded = await worker.request('studio.update_grade', {
+  const gradeProposal = await worker.request('studio.update_grade', {
     gradePreset: 'kodak_2383',
-    expectedRevision: 3,
-    actor: 'human-workbench',
-    applyMode: 'commit'
+    expectedRevision: 2
   })
-  assert.equal(graded.committed, true)
-  assert.equal(graded.state.revision, 4)
-  assert.equal(graded.state.activeGradePreset, 'kodak_2383')
+  assert.equal(gradeProposal.ok, true)
+  assert.equal(gradeProposal.committed, false)
+  assert.ok(gradeProposal.proposal)
+  assert.equal(gradeProposal.state.revision, 2)
 
   const plan = await worker.request('studio.export_plan', {
     format: 'otio',
-    expectedRevision: 4
+    expectedRevision: 2
   })
   assert.equal(plan.ok, true)
   assert.equal(plan.schemaVersion, OVS_BRIDGE_SCHEMA_VERSION)
   assert.equal(plan.coreSchemaVersion, OVS_CORE_SCHEMA_VERSION)
   assert.equal(plan.otioVersion, '0.16.0')
-  assert.equal(plan.revision, 4)
-  assert.equal(plan.clipCount, 7)
+  assert.equal(plan.revision, 2)
+  assert.equal(plan.clipCount, 6)
 
-  assert.equal(worker.posts.length, 3)
+  assert.equal(worker.posts.length, 0)
   assert.ok(host.data().storage[OVS_STORAGE_KEY])
   assert.deepEqual(worker.refusals, [])
   await worker.deactivate()
 })
 
-test('Finding #5 [P0 Guardrail Bypass]: actor="orca-plugin" + applyMode="commit" immediately rejects with UNAUTHORIZED_APPLY and zero mutation', async () => {
-  const host = mockHost({ settings: { enableLiveBridge: false, defaultFps: 24 } })
-  const worker = await mountWorker(main, { host })
-
-  // Seed one committed batch via human-workbench so we have a ready candidate take.
-  const seeded = await worker.request('studio.propose_generation', {
-    prompt: 'Guardrail test batch',
-    models: ['veo', 'kling'],
-    actor: 'human-workbench',
-    applyMode: 'commit'
-  })
-  assert.equal(seeded.state.revision, 2)
+test('P1-1 Security & Finding #5: hard-locks actor="orca-plugin", rejects actor="human-workbench" spoofing and orca-plugin commit across Worker RPC, live bridge, and bridge-core with ZERO mutation', async () => {
+  const seeded = seedCommittedBatchState('Guardrail test batch', ['veo', 'kling'])
   const batch = seeded.batch!
   const v1Before = seeded.state.tracks.find((t) => t.trackId === 'V1')!.clips.length
 
-  // 1. orca-plugin + commit on studio.promote_take MUST reject immediately with UNAUTHORIZED_APPLY.
+  const host = mockHost({
+    settings: { enableLiveBridge: false, defaultFps: 24 },
+    storage: { [OVS_STORAGE_KEY]: seeded.state }
+  })
+  const worker = await mountWorker(main, { host })
+
+  // 1. actor="human-workbench" + applyMode="commit" spoofing on studio.promote_take -> UNAUTHORIZED_APPLY!
+  await assert.rejects(
+    () =>
+      worker.request('studio.promote_take', {
+        batchId: batch.batchId,
+        takeId: batch.takes[0].takeId,
+        targetTrackId: 'V1',
+        expectedRevision: 2,
+        actor: 'human-workbench',
+        applyMode: 'commit'
+      }),
+    (err: unknown) => {
+      const e = err as { code?: string; committed?: boolean; message?: string }
+      return (
+        e?.code === 'UNAUTHORIZED_APPLY' &&
+        e?.committed === false &&
+        /cannot impersonate actor "human-workbench"/i.test(e?.message ?? '')
+      )
+    }
+  )
+
+  // 2. actor="human-workbench" + applyMode="commit" spoofing on studio.update_grade -> UNAUTHORIZED_APPLY!
+  await assert.rejects(
+    () =>
+      worker.request('studio.update_grade', {
+        gradePreset: 'teal_orange',
+        expectedRevision: 2,
+        actor: 'human-workbench',
+        applyMode: 'commit'
+      }),
+    (err: unknown) => {
+      const e = err as { code?: string; committed?: boolean }
+      return e?.code === 'UNAUTHORIZED_APPLY' && e?.committed === false
+    }
+  )
+
+  // 3. actor="human-workbench" spoofing on studio.propose_generation, studio.export_plan, studio.get_state, studio.get_selection -> UNAUTHORIZED_APPLY!
+  await assert.rejects(
+    () =>
+      worker.request('studio.propose_generation', {
+        prompt: 'Spoofed generation commit',
+        models: ['veo'],
+        actor: 'human-workbench',
+        applyMode: 'commit'
+      }),
+    (err: unknown) => {
+      const e = err as { code?: string; committed?: boolean }
+      return e?.code === 'UNAUTHORIZED_APPLY' && e?.committed === false
+    }
+  )
+  await assert.rejects(
+    () => worker.request('studio.export_plan', { format: 'otio', actor: 'human-workbench' }),
+    (err: unknown) => {
+      const e = err as { code?: string; committed?: boolean }
+      return e?.code === 'UNAUTHORIZED_APPLY' && e?.committed === false
+    }
+  )
+  await assert.rejects(
+    () => worker.request('studio.get_state', { actor: 'human-workbench' }),
+    (err: unknown) => {
+      const e = err as { code?: string; committed?: boolean }
+      return e?.code === 'UNAUTHORIZED_APPLY' && e?.committed === false
+    }
+  )
+  await assert.rejects(
+    () => worker.request('studio.get_selection', { actor: 'human-workbench' }),
+    (err: unknown) => {
+      const e = err as { code?: string; committed?: boolean }
+      return e?.code === 'UNAUTHORIZED_APPLY' && e?.committed === false
+    }
+  )
+
+  // 4. actor="orca-plugin" + applyMode="commit" MUST still reject immediately with UNAUTHORIZED_APPLY!
   await assert.rejects(
     () =>
       worker.request('studio.promote_take', {
@@ -250,8 +306,6 @@ test('Finding #5 [P0 Guardrail Bypass]: actor="orca-plugin" + applyMode="commit"
       return e?.code === 'UNAUTHORIZED_APPLY' && e?.committed === false
     }
   )
-
-  // 2. orca-plugin + commit on studio.propose_generation MUST reject immediately.
   await assert.rejects(
     () =>
       worker.request('studio.propose_generation', {
@@ -265,8 +319,6 @@ test('Finding #5 [P0 Guardrail Bypass]: actor="orca-plugin" + applyMode="commit"
       return e?.code === 'UNAUTHORIZED_APPLY' && e?.committed === false
     }
   )
-
-  // 3. orca-plugin + commit on studio.update_grade MUST reject immediately.
   await assert.rejects(
     () =>
       worker.request('studio.update_grade', {
@@ -281,39 +333,145 @@ test('Finding #5 [P0 Guardrail Bypass]: actor="orca-plugin" + applyMode="commit"
     }
   )
 
-  // Verify V1 untouched, take still ready, revision still 2, grade still rec709, no extra broadcast.
+  // Verify V1 untouched, take still ready, revision still 2, grade still rec709, zero broadcasts.
   const after = await worker.request('studio.get_state')
   assert.equal(after.revision, 2)
   assert.equal(after.activeGradePreset, 'rec709')
   assert.equal(after.tracks.find((t) => t.trackId === 'V1')!.clips.length, v1Before)
   assert.equal(after.batches[0].takes[0].status, 'ready')
   assert.equal(after.batches[0].takes[0].promotedClipId, null)
-  assert.equal(worker.posts.length, 1)
+  assert.equal(worker.posts.length, 0)
   await worker.deactivate()
+
+  // 5. Direct bridge-core.mjs calls WITHOUT { trustedHostActor: 'human-workbench' } MUST reject actor spoofing!
+  assert.throws(
+    () =>
+      proposeGenerationState(seeded.state, {
+        prompt: 'Spoofed direct bridge-core call',
+        models: ['veo'],
+        actor: 'human-workbench',
+        applyMode: 'commit'
+      }),
+    (err: unknown) => {
+      const e = err as { code?: string; committed?: boolean }
+      return e?.code === 'UNAUTHORIZED_APPLY' && e?.committed === false
+    }
+  )
+  assert.throws(
+    () =>
+      promoteTakeState(seeded.state, {
+        batchId: batch.batchId,
+        takeId: batch.takes[0].takeId,
+        targetTrackId: 'V1',
+        expectedRevision: 2,
+        actor: 'human-workbench',
+        applyMode: 'commit'
+      }),
+    (err: unknown) => {
+      const e = err as { code?: string; committed?: boolean }
+      return e?.code === 'UNAUTHORIZED_APPLY' && e?.committed === false
+    }
+  )
+  assert.throws(
+    () =>
+      updateGradeState(seeded.state, {
+        gradePreset: 'kodak_2383',
+        expectedRevision: 2,
+        actor: 'human-workbench',
+        applyMode: 'commit'
+      }),
+    (err: unknown) => {
+      const e = err as { code?: string; committed?: boolean }
+      return e?.code === 'UNAUTHORIZED_APPLY' && e?.committed === false
+    }
+  )
+  assert.throws(
+    () => buildExportPlan(seeded.state, { format: 'otio', actor: 'human-workbench' }),
+    (err: unknown) => {
+      const e = err as { code?: string; committed?: boolean }
+      return e?.code === 'UNAUTHORIZED_APPLY' && e?.committed === false
+    }
+  )
+
+  // 6. Live bridge mode: actor="human-workbench" MUST reject BEFORE making ANY HTTP request!
+  const liveServer = await startMockLiveBridgeServer()
+  try {
+    const liveHost = mockHost({
+      settings: {
+        workbenchUrl: liveServer.url,
+        enableLiveBridge: true,
+        defaultFps: 24
+      }
+    })
+    const liveWorker = await mountWorker(main, { host: liveHost })
+    await assert.rejects(
+      () =>
+        liveWorker.request('studio.promote_take', {
+          batchId: 'batch_live_1',
+          takeId: 'take_1',
+          expectedRevision: 1,
+          actor: 'human-workbench',
+          applyMode: 'commit'
+        }),
+      (err: unknown) => {
+        const e = err as { code?: string; committed?: boolean }
+        return e?.code === 'UNAUTHORIZED_APPLY' && e?.committed === false
+      }
+    )
+    await assert.rejects(
+      () =>
+        liveWorker.request('studio.update_grade', {
+          gradePreset: 'teal_orange',
+          expectedRevision: 1,
+          actor: 'human-workbench',
+          applyMode: 'commit'
+        }),
+      (err: unknown) => {
+        const e = err as { code?: string; committed?: boolean }
+        return e?.code === 'UNAUTHORIZED_APPLY' && e?.committed === false
+      }
+    )
+    assert.equal(
+      liveServer.calls.length,
+      0,
+      'Actor spoofing MUST reject before issuing any live HTTP request'
+    )
+    await liveWorker.deactivate()
+  } finally {
+    await liveServer.close()
+  }
 })
 
 test('Finding #6 & P2: ANCHOR_KIND_MISMATCH on duplicate promote/take-candidates, UNSUPPORTED_PROTOCOL_VERSION, and safe-revision bound (< MAX_SAFE_INTEGER)', async () => {
-  const host = mockHost({ settings: { enableLiveBridge: false, defaultFps: 24 } })
-  const worker = await mountWorker(main, { host })
+  const seeded = seedCommittedBatchState('Single winner take', ['veo', 'kling'])
+  const targetTake = seeded.batch!.takes[0]
+  const promotedFixture = promoteTakeState(
+    seeded.state,
+    {
+      batchId: seeded.batch!.batchId,
+      takeId: targetTake.takeId,
+      targetTrackId: 'V1',
+      expectedRevision: 2,
+      actor: 'human-workbench',
+      applyMode: 'commit'
+    },
+    { now: 1764517220000, trustedHostActor: 'human-workbench' }
+  )
 
-  const dispatched = await worker.request('studio.propose_generation', {
-    prompt: 'Single winner take',
-    models: ['veo', 'kling'],
-    actor: 'human-workbench',
-    applyMode: 'commit'
+  const host = mockHost({
+    settings: { enableLiveBridge: false, defaultFps: 24 },
+    storage: { [OVS_STORAGE_KEY]: promotedFixture.state }
   })
-  const targetTake = dispatched.batch!.takes[0]
+  const worker = await mountWorker(main, { host })
 
   // Targeting take-candidates track -> ANCHOR_KIND_MISMATCH.
   await assert.rejects(
     () =>
       worker.request('studio.promote_take', {
-        batchId: dispatched.batch!.batchId,
-        takeId: targetTake.takeId,
+        batchId: seeded.batch!.batchId,
+        takeId: seeded.batch!.takes[1].takeId,
         targetTrackId: 'take-candidates',
-        expectedRevision: 2,
-        actor: 'human-workbench',
-        applyMode: 'commit'
+        expectedRevision: 3
       }),
     (err: unknown) => (err as { code?: string })?.code === 'ANCHOR_KIND_MISMATCH'
   )
@@ -333,35 +491,20 @@ test('Finding #6 & P2: ANCHOR_KIND_MISMATCH on duplicate promote/take-candidates
       () =>
         worker.request('studio.update_grade', {
           gradePreset: 'teal_orange',
-          expectedRevision: badRev,
-          actor: 'human-workbench',
-          applyMode: 'commit'
+          expectedRevision: badRev
         }),
       (err: unknown) => (err as { code?: string })?.code === 'INVARIANT_VIOLATION'
     )
   }
 
-  // First promote succeeds (rev 3).
-  const firstPromote = await worker.request('studio.promote_take', {
-    batchId: dispatched.batch!.batchId,
-    takeId: targetTake.takeId,
-    targetTrackId: 'V1',
-    expectedRevision: 2,
-    actor: 'human-workbench',
-    applyMode: 'commit'
-  })
-  assert.equal(firstPromote.state.revision, 3)
-
-  // Duplicate promotion at NEW revision (3) -> ANCHOR_KIND_MISMATCH!
+  // Duplicate promotion of already-promoted take at rev 3 -> ANCHOR_KIND_MISMATCH!
   await assert.rejects(
     () =>
       worker.request('studio.promote_take', {
-        batchId: dispatched.batch!.batchId,
+        batchId: seeded.batch!.batchId,
         takeId: targetTake.takeId,
         targetTrackId: 'V1',
-        expectedRevision: 3,
-        actor: 'human-workbench',
-        applyMode: 'commit'
+        expectedRevision: 3
       }),
     (err: unknown) => (err as { code?: string })?.code === 'ANCHOR_KIND_MISMATCH'
   )
@@ -372,7 +515,7 @@ test('Finding #6 & P2: ANCHOR_KIND_MISMATCH on duplicate promote/take-candidates
   await worker.deactivate()
 })
 
-test('P1-1 regression: serializes concurrent mutations at the same expectedRevision without lost updates', async () => {
+test('P1-1 mutex regression: serializes concurrent worker RPCs cleanly without storage races', async () => {
   const backingStorage: Record<string, unknown> = {}
   const host = mockHost({
     settings: { enableLiveBridge: false, defaultFps: 24 },
@@ -390,36 +533,21 @@ test('P1-1 regression: serializes concurrent mutations at the same expectedRevis
   })
   const worker = await mountWorker(main, { host })
 
-  const initial = await worker.request('studio.get_state')
-  assert.equal(initial.revision, 1)
-
-  const [firstGrade, secondGrade] = await Promise.allSettled([
-    worker.request('studio.update_grade', {
-      gradePreset: 'teal_orange',
-      expectedRevision: 1,
-      actor: 'human-workbench',
-      applyMode: 'commit'
-    }),
-    worker.request('studio.update_grade', {
-      gradePreset: 'kodak_2383',
-      expectedRevision: 1,
-      actor: 'human-workbench',
-      applyMode: 'commit'
-    })
+  const [first, second] = await Promise.all([
+    worker.request('studio.get_state'),
+    worker.request('studio.resetTrialProject', { confirmStandaloneReset: true })
   ])
 
-  assert.equal(firstGrade.status, 'fulfilled')
-  assert.equal(secondGrade.status, 'rejected')
-  assert.equal((secondGrade.reason as { code?: string })?.code, 'REVISION_CONFLICT')
-  assert.equal((secondGrade.reason as { currentRevision?: number })?.currentRevision, 2)
+  assert.equal(first.revision, 1)
+  assert.equal(second.revision, 1)
+  assert.notEqual(first.projectId, second.projectId)
 
-  const afterGrade = await worker.request('studio.get_state')
-  assert.equal(afterGrade.revision, 2)
-  assert.equal(afterGrade.activeGradePreset, 'teal_orange')
+  const after = await worker.request('studio.get_state')
+  assert.equal(after.projectId, second.projectId)
   await worker.deactivate()
 })
 
-test('Finding #8 & P1-4 regression: rejects out-of-range score (>1) and malformed HTTP 200 takes:[{}] without persisting empty candidates', async () => {
+test('Finding #8 & P2-3 regression: rejects out-of-range score (>1), HTTP 500, malformed JSON, and malformed HTTP 200 takes:[{}] with structured UPSTREAM_ERROR / INVARIANT_VIOLATION instead of silent fallback', async () => {
   const base = createDefaultTrialProject()
   // Score 94 (legacy [72,99]) MUST be rejected with INVARIANT_VIOLATION!
   assert.throws(
@@ -434,6 +562,7 @@ test('Finding #8 & P1-4 regression: rejects out-of-range score (>1) and malforme
         },
         {
           mode: 'core-linked',
+          trustedHostActor: 'human-workbench',
           remoteTakes: [
             {
               takeId: 't1',
@@ -452,14 +581,23 @@ test('Finding #8 & P1-4 regression: rejects out-of-range score (>1) and malforme
     (err: unknown) => (err as { code?: string })?.code === 'INVARIANT_VIOLATION'
   )
 
-  // Live bridge HTTP 200 `{ takes: [{}] }` rejects malformed payload and falls back safely.
   const originalFetch = globalThis.fetch
+  let mode: 'malformed_takes' | 'http_500' | 'non_json' | 'offline' = 'malformed_takes'
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     const url = String(input)
-    if (url.endsWith('/api/bridge/v1/health')) {
-      return new Response(JSON.stringify({ ok: true }), {
-        status: 200,
+    if (mode === 'offline') {
+      throw new TypeError('fetch failed: ECONNREFUSED')
+    }
+    if (mode === 'http_500') {
+      return new Response(JSON.stringify({ message: 'Core GPU worker crashed' }), {
+        status: 500,
         headers: { 'content-type': 'application/json' }
+      })
+    }
+    if (mode === 'non_json') {
+      return new Response('<html><body>502 Bad Gateway</body></html>', {
+        status: 200,
+        headers: { 'content-type': 'text/html' }
       })
     }
     if (url.endsWith('/api/bridge/v1/propose_generation')) {
@@ -481,20 +619,56 @@ test('Finding #8 & P1-4 regression: rejects out-of-range score (>1) and malforme
     })
     const worker = await mountWorker(main, { host })
 
-    const result = await worker.request('studio.propose_generation', {
-      prompt: 'Live bridge malformed take check',
-      models: ['veo', 'flux'],
-      actor: 'human-workbench',
-      applyMode: 'commit'
-    })
+    // 1. HTTP 200 `{ takes: [{}] }` -> structured INVARIANT_VIOLATION (never silent fallback).
+    mode = 'malformed_takes'
+    await assert.rejects(
+      () =>
+        worker.request('studio.propose_generation', {
+          prompt: 'Live bridge malformed take check',
+          models: ['veo', 'flux']
+        }),
+      (err: unknown) => {
+        const e = err as { code?: string; committed?: boolean; upstreamStatus?: number }
+        return e?.code === 'INVARIANT_VIOLATION' && e?.committed === false && e?.upstreamStatus === 200
+      }
+    )
 
-    assert.equal(result.state.bridge.mode, 'standalone')
-    assert.equal(result.state.bridge.reachable, false)
-    assert.match(result.state.bridge.note, /malformed/i)
-    assert.equal(result.batch?.takes.length, 2)
-    for (const take of result.batch!.takes) {
-      assert.ok(take.score >= 0 && take.score <= 1)
-    }
+    // 2. Upstream HTTP 500 -> structured UPSTREAM_ERROR with upstreamStatus: 500 (never silent fallback).
+    mode = 'http_500'
+    await assert.rejects(
+      () =>
+        worker.request('studio.update_grade', {
+          gradePreset: 'teal_orange',
+          expectedRevision: 1
+        }),
+      (err: unknown) => {
+        const e = err as { code?: string; committed?: boolean; upstreamStatus?: number; message?: string }
+        return (
+          e?.code === 'UPSTREAM_ERROR' &&
+          e?.committed === false &&
+          e?.upstreamStatus === 500 &&
+          /Core GPU worker crashed/.test(e?.message ?? '')
+        )
+      }
+    )
+
+    // 3. Upstream HTTP 200 malformed/non-JSON body -> structured UPSTREAM_ERROR with upstreamStatus: 200.
+    mode = 'non_json'
+    await assert.rejects(
+      () => worker.request('studio.get_state'),
+      (err: unknown) => {
+        const e = err as { code?: string; committed?: boolean; upstreamStatus?: number }
+        return e?.code === 'UPSTREAM_ERROR' && e?.committed === false && e?.upstreamStatus === 200
+      }
+    )
+
+    // 4. Connection refused / offline -> falls back cleanly to standalone mode.
+    mode = 'offline'
+    const offlineState = await worker.request('studio.get_state')
+    assert.equal(offlineState.bridge.mode, 'standalone')
+    assert.equal(offlineState.bridge.reachable, false)
+    assert.match(offlineState.bridge.note, /offline/i)
+
     await worker.deactivate()
   } finally {
     globalThis.fetch = originalFetch
@@ -609,53 +783,124 @@ test('Finding #10: live HTTP bridge proxies all /api/bridge/v1/* routes and prop
     assert.ok(routesHit.has('POST /api/bridge/v1/update_grade'))
     assert.ok(routesHit.has('POST /api/bridge/v1/export_plan'))
 
+    // Every proxied POST payload MUST have actor === "orca-plugin".
+    for (const call of liveServer.calls) {
+      if (call.method === 'POST' && call.body && typeof call.body === 'object') {
+        assert.equal((call.body as Record<string, unknown>).actor, 'orca-plugin')
+      }
+    }
+
     await worker.deactivate()
   } finally {
     await liveServer.close()
   }
 })
 
-test('P1-5 regression: pre-reset (batchId, takeId) cannot commit a post-reset replacement batch take', async () => {
-  const host = mockHost({ settings: { enableLiveBridge: false, defaultFps: 24 } })
-  const worker = await mountWorker(main, { host })
-
-  const beforeReset = await worker.request('studio.propose_generation', {
-    prompt: 'Pre-reset shot',
-    models: ['veo'],
-    actor: 'human-workbench',
-    applyMode: 'commit'
-  })
+test('P1-5 & P2-1 regression: studio.resetTrialProject requires confirmStandaloneReset, forbids core-linked wipes, and isolates post-reset epoch', async () => {
+  const beforeReset = seedCommittedBatchState('Pre-reset shot', ['veo'])
   const staleBatchId = beforeReset.batch!.batchId
   const staleTakeId = beforeReset.batch!.takes[0].takeId
-  const staleRevision = beforeReset.state.revision
 
-  const resetState = await worker.request('studio.resetTrialProject')
+  const host = mockHost({
+    settings: { enableLiveBridge: false, defaultFps: 24 },
+    storage: { [OVS_STORAGE_KEY]: beforeReset.state }
+  })
+  const worker = await mountWorker(main, { host })
+
+  // 1. Calling studio.resetTrialProject without confirmStandaloneReset=true rejects with UNAUTHORIZED_APPLY!
+  await assert.rejects(
+    () => worker.request('studio.resetTrialProject'),
+    (err: unknown) => {
+      const e = err as { code?: string; committed?: boolean; reason?: string }
+      return (
+        e?.code === 'UNAUTHORIZED_APPLY' &&
+        e?.committed === false &&
+        e?.reason === 'reset_confirmation_required'
+      )
+    }
+  )
+
+  // 2. Spoofing actor="human-workbench" on studio.resetTrialProject rejects with UNAUTHORIZED_APPLY!
+  await assert.rejects(
+    () =>
+      worker.request('studio.resetTrialProject', {
+        actor: 'human-workbench',
+        confirmStandaloneReset: true
+      }),
+    (err: unknown) => {
+      const e = err as { code?: string; committed?: boolean }
+      return e?.code === 'UNAUTHORIZED_APPLY' && e?.committed === false
+    }
+  )
+
+  // 3. Confirmed reset in standalone trial mode succeeds and rotates projectEpoch/projectId.
+  const resetState = await worker.request('studio.resetTrialProject', {
+    confirmStandaloneReset: true
+  })
   assert.notEqual(resetState.projectId, beforeReset.state.projectId)
   assert.equal(resetState.revision, 1)
 
-  const replacement = await worker.request('studio.propose_generation', {
-    prompt: 'Post-reset replacement shot',
-    models: ['veo'],
-    actor: 'human-workbench',
-    applyMode: 'commit'
-  })
-  assert.equal(replacement.state.revision, staleRevision)
-  assert.notEqual(replacement.batch!.batchId, staleBatchId)
-
+  // Stale (batchId, takeId) from pre-reset epoch MUST reject with INVARIANT_VIOLATION.
   await assert.rejects(
     () =>
       worker.request('studio.promote_take', {
         batchId: staleBatchId,
         takeId: staleTakeId,
         targetTrackId: 'V1',
-        expectedRevision: staleRevision,
-        actor: 'human-workbench',
-        applyMode: 'commit'
+        expectedRevision: 1
       }),
     (err: unknown) => (err as { code?: string })?.code === 'INVARIANT_VIOLATION'
   )
 
   await worker.deactivate()
+
+  // 4. While core-linked to a live workbench, BOTH RPC and command studio.resetTrialProject MUST reject!
+  const liveServer = await startMockLiveBridgeServer()
+  try {
+    const liveHost = mockHost({
+      settings: {
+        workbenchUrl: liveServer.url,
+        enableLiveBridge: true,
+        defaultFps: 24
+      }
+    })
+    const liveWorker = await mountWorker(main, { host: liveHost })
+    const liveState = await liveWorker.request('studio.get_state', { refreshBridge: true })
+    assert.equal(liveState.bridge.mode, 'core-linked')
+
+    await assert.rejects(
+      () =>
+        liveWorker.request('studio.resetTrialProject', {
+          confirmStandaloneReset: true
+        }),
+      (err: unknown) => {
+        const e = err as { code?: string; committed?: boolean; reason?: string }
+        return (
+          e?.code === 'UNAUTHORIZED_APPLY' &&
+          e?.committed === false &&
+          e?.reason === 'core_linked_reset_forbidden'
+        )
+      }
+    )
+
+    await assert.rejects(
+      () => liveWorker.command('studio.resetTrialProject'),
+      (err: unknown) => {
+        const e = err as { code?: string; committed?: boolean; reason?: string }
+        return (
+          e?.code === 'UNAUTHORIZED_APPLY' &&
+          e?.committed === false &&
+          e?.reason === 'core_linked_reset_forbidden'
+        )
+      }
+    )
+
+    const stillLive = await liveWorker.request('studio.get_state')
+    assert.equal(stillLive.projectId, 'proj_live_core_01')
+    await liveWorker.deactivate()
+  } finally {
+    await liveServer.close()
+  }
 })
 
 test('supports palette commands, project reset, and refuses non-loopback workbenchUrl (5178 default)', async () => {

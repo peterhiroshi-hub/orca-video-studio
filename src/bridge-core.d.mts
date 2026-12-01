@@ -18,12 +18,14 @@ export declare const BRIDGE_ERROR_CODES: readonly [
   'ANCHOR_KIND_MISMATCH',
   'UNAUTHORIZED_APPLY',
   'INVARIANT_VIOLATION',
-  'UNSUPPORTED_PROTOCOL_VERSION'
+  'UNSUPPORTED_PROTOCOL_VERSION',
+  'UPSTREAM_ERROR'
 ]
 export type BridgeErrorCode = (typeof BRIDGE_ERROR_CODES)[number]
 
 export declare const BRIDGE_ACTORS: readonly ['human-workbench', 'orca-plugin']
 export type BridgeActor = (typeof BRIDGE_ACTORS)[number]
+export declare const LOCKED_HOST_ACTOR: 'orca-plugin'
 
 export declare const BRIDGE_APPLY_MODES: readonly ['propose_only', 'commit']
 export type BridgeApplyMode = (typeof BRIDGE_APPLY_MODES)[number]
@@ -302,6 +304,7 @@ export type BridgeErrorPayload = {
   expectedRevision?: number
   reason?: string
   existingClipId?: string
+  upstreamStatus?: number
 }
 
 export declare class BridgeContractError extends Error {
@@ -311,6 +314,7 @@ export declare class BridgeContractError extends Error {
   readonly expectedRevision?: number
   readonly reason?: string
   readonly existingClipId?: string
+  readonly upstreamStatus?: number
   constructor(
     code: BridgeErrorCode,
     message: string,
@@ -320,6 +324,7 @@ export declare class BridgeContractError extends Error {
       expectedRevision?: number
       reason?: string
       existingClipId?: string
+      upstreamStatus?: number
     }
   )
   toPayload(): BridgeErrorPayload
@@ -332,9 +337,21 @@ export declare function isNormalizedScore(value: unknown): value is number
 export declare function isLoopbackWorkbenchUrl(rawUrl: string): boolean
 export declare function assertSafeRevision(value: unknown, fieldName?: string): void
 export declare function assertProtocolVersion(input: unknown): void
+export declare function assertLockedHostActor(
+  input: unknown,
+  options?: {
+    trustedHostActor?: 'human-workbench'
+    surface?: string
+  }
+): BridgeActor
 export declare function resolveActorAndApplyMode(
   input: { actor?: unknown; applyMode?: unknown } | undefined,
-  defaults?: { actor: BridgeActor; applyMode: BridgeApplyMode }
+  options?: {
+    trustedHostActor?: 'human-workbench'
+    defaultApplyMode?: BridgeApplyMode
+    applyMode?: BridgeApplyMode
+    surface?: string
+  }
 ): { actor: BridgeActor; applyMode: BridgeApplyMode }
 export declare function isAiModelId(value: unknown): value is AiModelId
 export declare function isProviderId(value: unknown): value is ProviderId
@@ -369,7 +386,11 @@ export declare function normalizeStudioState(
 
 export declare function getSelectionState(
   state: StudioProjectState,
-  input?: { schemaVersion?: string; bridgeProtocolVersion?: string }
+  input?: { schemaVersion?: string; bridgeProtocolVersion?: string; actor?: BridgeActor },
+  options?: {
+    trustedHostActor?: 'human-workbench'
+    surface?: string
+  }
 ): SelectionSnapshot
 
 export declare function proposeGenerationState(
@@ -380,8 +401,9 @@ export declare function proposeGenerationState(
     mode?: StudioBridgeMode
     batchId?: string
     remoteTakes?: unknown
-    defaultActor?: BridgeActor
+    trustedHostActor?: 'human-workbench'
     defaultApplyMode?: BridgeApplyMode
+    surface?: string
   }
 ): ProposeGenerationResult
 
@@ -392,8 +414,9 @@ export declare function promoteTakeState(
   input: PromoteTakeInput,
   options?: {
     now?: number
-    defaultActor?: BridgeActor
+    trustedHostActor?: 'human-workbench'
     defaultApplyMode?: BridgeApplyMode
+    surface?: string
   }
 ): PromoteTakeResult
 
@@ -402,8 +425,9 @@ export declare function updateGradeState(
   input: UpdateGradeInput,
   options?: {
     now?: number
-    defaultActor?: BridgeActor
+    trustedHostActor?: 'human-workbench'
     defaultApplyMode?: BridgeApplyMode
+    surface?: string
   }
 ): UpdateGradeResult
 
@@ -412,5 +436,9 @@ export declare const setGradePresetState: typeof updateGradeState
 export declare function buildOtioSummary(state: StudioProjectState): OtioExportSummary
 export declare function buildExportPlan(
   state: StudioProjectState,
-  input?: ExportPlanInput
+  input?: ExportPlanInput,
+  options?: {
+    trustedHostActor?: 'human-workbench'
+    surface?: string
+  }
 ): OtioExportSummary

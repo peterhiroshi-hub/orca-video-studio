@@ -31,7 +31,9 @@ import {
   AI_MODEL_IDS,
   GRADE_PRESET_CATALOG,
   GRADE_PRESET_IDS,
+  LOCKED_HOST_ACTOR,
   type AiModelId,
+  type GenerationBatch,
   type GradePresetId,
   type OtioExportSummary,
   type SavedClip,
@@ -60,6 +62,7 @@ const PROMPT_PRESETS: readonly { id: string; label: string; prompt: string }[] =
 const SEQUENCE_SCOPE = '__sequence__'
 
 const projectState = atom<StudioProjectState | null>(null)
+const proposedBatch = atom<GenerationBatch | null>(null)
 const promptDraft = atom('promptDraft', PROMPT_PRESETS[0].prompt, { persist: 'plugin' })
 const selectedModels = atom<AiModelId[]>('selectedModels', ['veo', 'kling', 'runway'], {
   persist: 'plugin'
@@ -147,17 +150,21 @@ async function handleDispatchBatch(): Promise<void> {
       models,
       expectedRevision: current?.revision,
       expectedProjectId: current?.projectId,
-      actor: 'human-workbench',
-      applyMode: 'commit'
+      actor: LOCKED_HOST_ACTOR,
+      applyMode: 'propose_only'
     })
     set(projectState, result.state)
     if (result.committed && result.batch) {
+      set(proposedBatch, null)
       set(notice, {
         tone: 'success',
         title: `Batch ${result.batch.batchId} ready`,
         text: `Generated ${result.batch.takes.length} candidate take(s) in ${result.batch.mode} mode (rev ${result.state.revision}).`
       })
     } else {
+      if (result.batch) {
+        set(proposedBatch, result.batch)
+      }
       set(notice, {
         tone: 'neutral',
         title: 'Generation proposal ready',
@@ -188,8 +195,8 @@ async function handlePromoteTake(batchId: string, takeId: string): Promise<void>
       targetTrackId: trackId,
       expectedRevision: current.revision,
       expectedProjectId: current.projectId,
-      actor: 'human-workbench',
-      applyMode: 'commit'
+      actor: LOCKED_HOST_ACTOR,
+      applyMode: 'propose_only'
     })
     set(projectState, result.state)
     set(otioSummary, null)
@@ -230,8 +237,8 @@ async function handleApplyGrade(gradePreset: GradePresetId): Promise<void> {
       expectedRevision: current.revision,
       expectedProjectId: current.projectId,
       targetClipId,
-      actor: 'human-workbench',
-      applyMode: 'commit'
+      actor: LOCKED_HOST_ACTOR,
+      applyMode: 'propose_only'
     })
     set(projectState, result.state)
     set(otioSummary, null)
@@ -268,7 +275,7 @@ async function handleExportOtio(): Promise<void> {
   try {
     const summary = await plugin.request('studio.export_plan', {
       format: 'otio',
-      actor: 'human-workbench'
+      actor: LOCKED_HOST_ACTOR
     })
     set(otioSummary, summary)
     set(notice, {
@@ -287,8 +294,12 @@ async function handleResetProject(): Promise<void> {
   set(busyAction, 'reset')
   set(notice, null)
   try {
-    const fresh = await plugin.request('studio.resetTrialProject')
+    const fresh = await plugin.request('studio.resetTrialProject', {
+      actor: LOCKED_HOST_ACTOR,
+      confirmStandaloneReset: true
+    })
     set(projectState, fresh)
+    set(proposedBatch, null)
     set(gradeScope, SEQUENCE_SCOPE)
     set(otioSummary, null)
     set(notice, {
@@ -307,6 +318,9 @@ export function setup(ctx: PanelContext): void {
   ctx.subscriptions.push(
     plugin.on('studio.stateChanged', (payload) => {
       set(projectState, payload.state)
+      if (payload.state.batches.length > 0) {
+        set(proposedBatch, null)
+      }
     })
   )
   void refreshState(false)
@@ -326,6 +340,7 @@ function listVideoClips(state: StudioProjectState): SavedClip[] {
 
 export default function Panel() {
   const state = read(projectState)
+  const pendingProposalBatch = read(proposedBatch)
   const prompt = read(promptDraft)
   const models = read(selectedModels)
   const trackChoice = read(targetTrack)
@@ -344,7 +359,8 @@ export default function Panel() {
   }
 
   const isCoreLinked = state.bridge.mode === 'core-linked' && state.bridge.reachable
-  const latestBatch = state.batches.length > 0 ? state.batches[0] : null
+  const isProposalOnlyBatch = state.batches.length === 0 && pendingProposalBatch !== null
+  const latestBatch = state.batches.length > 0 ? state.batches[0] : pendingProposalBatch
   const videoClips = listVideoClips(state)
   const validScope =
     currentScope === SEQUENCE_SCOPE || videoClips.some((clip) => clip.clipId === currentScope)
@@ -375,7 +391,7 @@ export default function Panel() {
             variant="outline"
             size="xs"
             icon="refresh"
-            disabled={busy !== null}
+            disabled={busy !== null || isCoreLinked}
             onPress={handleResetProject}
           >
             Reset
@@ -525,10 +541,14 @@ export default function Panel() {
                         tone={promoted ? 'success' : 'accent'}
                         size="xs"
                         icon={promoted ? 'check' : 'add'}
-                        disabled={promoted || busy !== null}
+                        disabled={promoted || isProposalOnlyBatch || busy !== null}
                         onPress={() => void handlePromoteTake(latestBatch.batchId, take.takeId)}
                       >
-                        {promoted ? 'Promoted' : 'Promote to Timeline'}
+                        {promoted
+                          ? 'Promoted'
+                          : isProposalOnlyBatch
+                            ? 'Awaiting Workbench'
+                            : 'Propose Promote'}
                       </Button>
                     </Row>
                   </Box>

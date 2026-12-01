@@ -18,10 +18,12 @@ export const BRIDGE_ERROR_CODES = [
   'ANCHOR_KIND_MISMATCH',
   'UNAUTHORIZED_APPLY',
   'INVARIANT_VIOLATION',
-  'UNSUPPORTED_PROTOCOL_VERSION'
+  'UNSUPPORTED_PROTOCOL_VERSION',
+  'UPSTREAM_ERROR'
 ]
 
 export const BRIDGE_ACTORS = ['human-workbench', 'orca-plugin']
+export const LOCKED_HOST_ACTOR = 'orca-plugin'
 export const BRIDGE_APPLY_MODES = ['propose_only', 'commit']
 export const EXPORT_FORMATS = ['otio', 'fcpxml', 'edl', 'mp4']
 
@@ -172,6 +174,8 @@ export class BridgeContractError extends Error {
       typeof details.expectedRevision === 'number' ? details.expectedRevision : undefined
     this.reason = details.reason
     this.existingClipId = details.existingClipId
+    this.upstreamStatus =
+      typeof details.upstreamStatus === 'number' ? details.upstreamStatus : undefined
   }
 
   toPayload() {
@@ -183,7 +187,8 @@ export class BridgeContractError extends Error {
       ...(this.currentRevision !== undefined ? { currentRevision: this.currentRevision } : {}),
       ...(this.expectedRevision !== undefined ? { expectedRevision: this.expectedRevision } : {}),
       ...(this.reason !== undefined ? { reason: this.reason } : {}),
-      ...(this.existingClipId !== undefined ? { existingClipId: this.existingClipId } : {})
+      ...(this.existingClipId !== undefined ? { existingClipId: this.existingClipId } : {}),
+      ...(this.upstreamStatus !== undefined ? { upstreamStatus: this.upstreamStatus } : {})
     }
   }
 }
@@ -225,19 +230,51 @@ export function assertProtocolVersion(input) {
   }
 }
 
-export function resolveActorAndApplyMode(
-  input,
-  defaults = { actor: 'orca-plugin', applyMode: 'propose_only' }
-) {
-  const actor = input?.actor === undefined ? defaults.actor : input.actor
-  const applyMode = input?.applyMode === undefined ? defaults.applyMode : input.applyMode
+export function assertLockedHostActor(input, options = {}) {
+  const trustedHostActor =
+    options?.trustedHostActor === 'human-workbench' ? 'human-workbench' : undefined
+  const hostActor = trustedHostActor ?? LOCKED_HOST_ACTOR
+  const surface =
+    typeof options?.surface === 'string' && options.surface.trim()
+      ? options.surface.trim()
+      : 'Bridge'
 
-  if (typeof actor !== 'string' || !BRIDGE_ACTORS.includes(actor)) {
-    throw new BridgeContractError(
-      'INVARIANT_VIOLATION',
-      `Unsupported actor "${String(actor)}". Allowed: ${BRIDGE_ACTORS.join(', ')}.`
-    )
+  if (input && typeof input === 'object' && input.actor !== undefined) {
+    if (trustedHostActor === 'human-workbench') {
+      if (typeof input.actor !== 'string' || !BRIDGE_ACTORS.includes(input.actor)) {
+        throw new BridgeContractError(
+          'UNAUTHORIZED_APPLY',
+          `${surface} callers cannot impersonate actor "${String(input.actor)}"; host actor is locked to "${hostActor}".`,
+          { committed: false, reason: 'actor_impersonation' }
+        )
+      }
+      return input.actor
+    }
+
+    if (input.actor !== LOCKED_HOST_ACTOR) {
+      throw new BridgeContractError(
+        'UNAUTHORIZED_APPLY',
+        `${surface} callers cannot impersonate actor "${String(input.actor)}"; host actor is locked to "${LOCKED_HOST_ACTOR}".`,
+        { committed: false, reason: 'actor_impersonation' }
+      )
+    }
+    return LOCKED_HOST_ACTOR
   }
+
+  return hostActor
+}
+
+export function resolveActorAndApplyMode(input, options = {}) {
+  const trustedHostActor =
+    options?.trustedHostActor === 'human-workbench' ? 'human-workbench' : undefined
+  const defaultApplyMode =
+    options?.defaultApplyMode ?? options?.applyMode ?? 'propose_only'
+  const actor = assertLockedHostActor(input, {
+    trustedHostActor,
+    surface: options?.surface ?? 'Bridge'
+  })
+  const applyMode = input?.applyMode === undefined ? defaultApplyMode : input.applyMode
+
   if (typeof applyMode !== 'string' || !BRIDGE_APPLY_MODES.includes(applyMode)) {
     throw new BridgeContractError(
       'INVARIANT_VIOLATION',
@@ -962,8 +999,12 @@ export function normalizeStudioState(raw, fallbackOptions = {}) {
   }
 }
 
-export function getSelectionState(state, input = {}) {
+export function getSelectionState(state, input = {}, options = {}) {
   assertProtocolVersion(input)
+  assertLockedHostActor(input, {
+    trustedHostActor: options.trustedHostActor,
+    surface: options.surface ?? 'Bridge'
+  })
   return {
     schemaVersion: OVS_BRIDGE_SCHEMA_VERSION,
     coreSchemaVersion: OVS_CORE_SCHEMA_VERSION,
@@ -977,8 +1018,9 @@ export function getSelectionState(state, input = {}) {
 export function proposeGenerationState(state, input, options = {}) {
   assertProtocolVersion(input)
   const { actor, applyMode } = resolveActorAndApplyMode(input, {
-    actor: options.defaultActor ?? 'orca-plugin',
-    applyMode: options.defaultApplyMode ?? 'propose_only'
+    trustedHostActor: options.trustedHostActor,
+    defaultApplyMode: options.defaultApplyMode ?? 'propose_only',
+    surface: options.surface ?? 'Bridge'
   })
 
   if (input?.expectedRevision !== undefined) {
@@ -1157,8 +1199,9 @@ export const dispatchBatchState = proposeGenerationState
 export function promoteTakeState(state, input, options = {}) {
   assertProtocolVersion(input)
   const { actor, applyMode } = resolveActorAndApplyMode(input, {
-    actor: options.defaultActor ?? 'orca-plugin',
-    applyMode: options.defaultApplyMode ?? 'propose_only'
+    trustedHostActor: options.trustedHostActor,
+    defaultApplyMode: options.defaultApplyMode ?? 'propose_only',
+    surface: options.surface ?? 'Bridge'
   })
 
   assertSafeRevision(input?.expectedRevision, 'expectedRevision')
@@ -1379,8 +1422,9 @@ export function promoteTakeState(state, input, options = {}) {
 export function updateGradeState(state, input, options = {}) {
   assertProtocolVersion(input)
   const { actor, applyMode } = resolveActorAndApplyMode(input, {
-    actor: options.defaultActor ?? 'orca-plugin',
-    applyMode: options.defaultApplyMode ?? 'propose_only'
+    trustedHostActor: options.trustedHostActor,
+    defaultApplyMode: options.defaultApplyMode ?? 'propose_only',
+    surface: options.surface ?? 'Bridge'
   })
 
   assertSafeRevision(input?.expectedRevision, 'expectedRevision')
@@ -1639,16 +1683,12 @@ export function buildOtioSummary(state) {
   }
 }
 
-export function buildExportPlan(state, input = {}) {
+export function buildExportPlan(state, input = {}, options = {}) {
   assertProtocolVersion(input)
-  if (input?.actor !== undefined) {
-    if (typeof input.actor !== 'string' || !BRIDGE_ACTORS.includes(input.actor)) {
-      throw new BridgeContractError(
-        'INVARIANT_VIOLATION',
-        `Unsupported actor "${String(input.actor)}". Allowed: ${BRIDGE_ACTORS.join(', ')}.`
-      )
-    }
-  }
+  assertLockedHostActor(input, {
+    trustedHostActor: options.trustedHostActor,
+    surface: options.surface ?? 'Bridge'
+  })
   if (input?.expectedRevision !== undefined) {
     assertSafeRevision(input.expectedRevision, 'expectedRevision')
     if (input.expectedRevision !== state.revision) {

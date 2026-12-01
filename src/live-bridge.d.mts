@@ -17,6 +17,7 @@ export declare function probeLiveBridgeHealth(
   timeoutMs?: number
 ): Promise<{
   reachable: boolean
+  upstreamStatus?: number
   bridge: BridgeStatus
   health?: unknown
 }>
@@ -46,6 +47,7 @@ export declare function postLiveBridgeRoute(
   timeoutMs?: number
 ): Promise<{
   reachable: boolean
+  status?: number
   bridge: BridgeStatus
   body?: Record<string, unknown>
 }>
