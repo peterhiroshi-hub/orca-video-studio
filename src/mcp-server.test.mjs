@@ -1,5 +1,5 @@
-// End-to-end stdio JSON-RPC 2.0 tests, OVS-7 Round 1 contract alignment, live HTTP bridge proxy,
-// and P1 lock-fence/concurrency regressions for `src/mcp-server.mjs`.
+// End-to-end stdio JSON-RPC 2.0 tests, OVS-7 Round 1/2 contract alignment, P1-1 actor lock,
+// P2 schema bounds + live-bridge upstream error propagation, and lock-fence regressions for `src/mcp-server.mjs`.
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import fs from 'node:fs'
@@ -9,7 +9,20 @@ import path from 'node:path'
 import readline from 'node:readline'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { createDefaultTrialProject } from './bridge-core.mjs'
+import {
+  BridgeContractError,
+  createDefaultTrialProject,
+  promoteTakeState,
+  proposeGenerationState,
+  updateGradeState
+} from './bridge-core.mjs'
+import {
+  fetchLiveBridgeSelection,
+  fetchLiveBridgeState,
+  postLivePromoteTake,
+  postLiveProposeGeneration,
+  postLiveUpdateGrade
+} from './live-bridge.mjs'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const SERVER_PATH = path.resolve(__dirname, 'mcp-server.mjs')
@@ -93,7 +106,12 @@ async function waitForFile(filePath, timeoutMs = 2000) {
   throw new Error(`Timed out waiting for file ${filePath}`)
 }
 
-test('OVS-7 Round 1: MCP server exposes all 6 aligned tools, complete OvsBridgeV1State, [0,1] scores, P0 UNAUTHORIZED_APPLY guardrail, REVISION_CONFLICT, ANCHOR_KIND_MISMATCH, and safe-revision bound', async () => {
+function writeSeedState(stateFile, state) {
+  fs.mkdirSync(path.dirname(stateFile), { recursive: true })
+  fs.writeFileSync(stateFile, `${JSON.stringify(state, null, 2)}\n`, 'utf8')
+}
+
+test('OVS-7 Round 1 + Round 2 (P1-1 & P2-2): MCP tools/list safe-integer bounds, locked actor="orca-plugin", actor spoofing rejection, REVISION_CONFLICT, and ANCHOR_KIND_MISMATCH', async () => {
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ovs-mcp-test-'))
   const stateFile = path.join(tempDir, '.ovs', 'studio-state.json')
   const client = startMcpClient(stateFile)
@@ -109,9 +127,10 @@ test('OVS-7 Round 1: MCP server exposes all 6 aligned tools, complete OvsBridgeV
     assert.equal(initRes.result.serverInfo.name, 'orca-video-studio')
     client.notify('notifications/initialized', {})
 
-    // 2. tools/list -> exact 6 OvsBridgeV1OperationSchema MCP tool names
+    // 2. tools/list -> exact 6 aligned tool names + P2-2 safe-integer schema bounds (0 .. 9007199254740991) + locked actor enum
     const listRes = await client.request('tools/list', {})
-    const toolNames = listRes.result.tools.map((t) => t.name)
+    const tools = listRes.result.tools
+    const toolNames = tools.map((t) => t.name)
     assert.deepEqual(toolNames, [
       'ovs_get_state',
       'ovs_get_selection',
@@ -120,6 +139,25 @@ test('OVS-7 Round 1: MCP server exposes all 6 aligned tools, complete OvsBridgeV
       'ovs_update_grade',
       'ovs_export_plan'
     ])
+
+    const toolsWithRevision = [
+      'ovs_propose_generation',
+      'ovs_promote_take',
+      'ovs_update_grade',
+      'ovs_export_plan'
+    ]
+    for (const name of toolsWithRevision) {
+      const tool = tools.find((t) => t.name === name)
+      assert.ok(tool, `Expected tool ${name}`)
+      assert.equal(tool.inputSchema.properties.expectedRevision.type, 'integer')
+      assert.equal(tool.inputSchema.properties.expectedRevision.minimum, 0)
+      assert.equal(
+        tool.inputSchema.properties.expectedRevision.maximum,
+        9007199254740991,
+        `${name}.expectedRevision.maximum must equal Number.MAX_SAFE_INTEGER`
+      )
+      assert.deepEqual(tool.inputSchema.properties.actor.enum, ['orca-plugin'])
+    }
 
     // 3. ovs_get_state -> full OvsBridgeV1State completeness & default port 5178
     const stateRes = await client.request('tools/call', {
@@ -186,28 +224,66 @@ test('OVS-7 Round 1: MCP server exposes all 6 aligned tools, complete OvsBridgeV
     assert.equal(unauthGen.result.structuredContent.code, 'UNAUTHORIZED_APPLY')
     assert.equal(unauthGen.result.structuredContent.committed, false)
 
-    // 5c. Explicit human-workbench commit creates batch & bumps rev to 2.
-    const batchRes = await client.request('tools/call', {
+    // 5c. P1-1 Security: spoofing actor="human-workbench" on ovs_propose_generation -> UNAUTHORIZED_APPLY!
+    const spoofGen = await client.request('tools/call', {
       name: 'ovs_propose_generation',
       arguments: {
-        prompt: 'High-speed drone tracking shot over neon wet asphalt',
-        models: ['veo', 'kling', 'runway'],
+        prompt: 'Spoofed human-workbench generation',
+        models: ['veo'],
         actor: 'human-workbench',
         applyMode: 'commit'
       }
     })
-    assert.equal(batchRes.result.isError, false)
-    assert.equal(batchRes.result.structuredContent.committed, true)
-    const { state: afterBatch, batch } = batchRes.result.structuredContent
-    assert.equal(afterBatch.revision, 2)
-    assert.equal(batch.status, 'completed')
-    assert.deepEqual(batch.providers, ['veo', 'kling', 'runway'])
-    assert.equal(batch.takes.length, 3)
-    for (const take of batch.takes) {
-      assert.ok(take.score >= 0 && take.score <= 1)
-    }
+    assert.equal(spoofGen.result.isError, true)
+    assert.equal(spoofGen.result.structuredContent.ok, false)
+    assert.equal(spoofGen.result.structuredContent.code, 'UNAUTHORIZED_APPLY')
+    assert.equal(spoofGen.result.structuredContent.committed, false)
+    assert.equal(
+      spoofGen.result.structuredContent.message,
+      'MCP callers cannot impersonate actor "human-workbench"; host actor is locked to "orca-plugin".'
+    )
 
-    // 6a. P0 Guardrail: actor="orca-plugin" + applyMode="commit" on ovs_promote_take -> UNAUTHORIZED_APPLY, V1 untouched, rev still 2!
+    // Seed a trusted workbench batch commit (rev 2) directly on disk via trustedHostActor option.
+    const batchCommit = proposeGenerationState(
+      initialState,
+      {
+        prompt: 'High-speed drone tracking shot over neon wet asphalt',
+        models: ['veo', 'kling', 'runway'],
+        actor: 'human-workbench',
+        applyMode: 'commit'
+      },
+      { trustedHostActor: 'human-workbench' }
+    )
+    assert.equal(batchCommit.state.revision, 2)
+    const batch = batchCommit.batch
+    writeSeedState(stateFile, batchCommit.state)
+
+    // 6a. P1-1 Security: ovs_promote_take with actor="human-workbench", applyMode="commit" -> UNAUTHORIZED_APPLY, rev unchanged, V1 unchanged!
+    const spoofPromote = await client.request('tools/call', {
+      name: 'ovs_promote_take',
+      arguments: {
+        batchId: batch.batchId,
+        takeId: batch.takes[0].takeId,
+        targetTrackId: 'V1',
+        expectedRevision: 2,
+        actor: 'human-workbench',
+        applyMode: 'commit'
+      }
+    })
+    assert.equal(spoofPromote.result.isError, true)
+    assert.equal(spoofPromote.result.structuredContent.ok, false)
+    assert.equal(spoofPromote.result.structuredContent.code, 'UNAUTHORIZED_APPLY')
+    assert.equal(spoofPromote.result.structuredContent.committed, false)
+    assert.equal(
+      spoofPromote.result.structuredContent.message,
+      'MCP callers cannot impersonate actor "human-workbench"; host actor is locked to "orca-plugin".'
+    )
+    const diskAfterSpoofPromote = JSON.parse(fs.readFileSync(stateFile, 'utf8'))
+    assert.equal(diskAfterSpoofPromote.revision, 2)
+    assert.equal(diskAfterSpoofPromote.tracks.find((t) => t.trackId === 'V1').clips.length, 3)
+    assert.equal(diskAfterSpoofPromote.batches[0].takes[0].status, 'ready')
+
+    // 6b. P0 Guardrail: actor="orca-plugin" + applyMode="commit" on ovs_promote_take -> UNAUTHORIZED_APPLY!
     const unauthPromote = await client.request('tools/call', {
       name: 'ovs_promote_take',
       arguments: {
@@ -220,15 +296,10 @@ test('OVS-7 Round 1: MCP server exposes all 6 aligned tools, complete OvsBridgeV
       }
     })
     assert.equal(unauthPromote.result.isError, true)
-    assert.equal(unauthPromote.result.structuredContent.ok, false)
     assert.equal(unauthPromote.result.structuredContent.code, 'UNAUTHORIZED_APPLY')
     assert.equal(unauthPromote.result.structuredContent.committed, false)
-    const diskAfterUnauth = JSON.parse(fs.readFileSync(stateFile, 'utf8'))
-    assert.equal(diskAfterUnauth.revision, 2)
-    assert.equal(diskAfterUnauth.tracks.find((t) => t.trackId === 'V1').clips.length, 3)
-    assert.equal(diskAfterUnauth.batches[0].takes[0].status, 'ready')
 
-    // 6b. Default ovs_promote_take (orca-plugin + propose_only) returns proposal without mutating V1 or revision.
+    // 6c. Default ovs_promote_take (orca-plugin + propose_only) returns proposal without mutating V1 or revision.
     const proposePromote = await client.request('tools/call', {
       name: 'ovs_promote_take',
       arguments: {
@@ -243,7 +314,7 @@ test('OVS-7 Round 1: MCP server exposes all 6 aligned tools, complete OvsBridgeV
     assert.ok(proposePromote.result.structuredContent.proposal)
     assert.equal(proposePromote.result.structuredContent.state.revision, 2)
 
-    // 6c. Stale expectedRevision (1 instead of 2) -> REVISION_CONFLICT with currentRevision: 2!
+    // 6d. Stale expectedRevision (1 instead of 2) -> REVISION_CONFLICT with currentRevision: 2!
     const stalePromoteRes = await client.request('tools/call', {
       name: 'ovs_promote_take',
       arguments: {
@@ -259,7 +330,7 @@ test('OVS-7 Round 1: MCP server exposes all 6 aligned tools, complete OvsBridgeV
     assert.equal(stalePromoteRes.result.structuredContent.currentRevision, 2)
     assert.equal(stalePromoteRes.result.structuredContent.actualRevision, undefined)
 
-    // 6d. Safe revision bound: expectedRevision = Number.MAX_SAFE_INTEGER -> INVARIANT_VIOLATION.
+    // 6e. Safe revision bound: expectedRevision = Number.MAX_SAFE_INTEGER -> INVARIANT_VIOLATION.
     const unsafeRevRes = await client.request('tools/call', {
       name: 'ovs_promote_take',
       arguments: {
@@ -272,24 +343,21 @@ test('OVS-7 Round 1: MCP server exposes all 6 aligned tools, complete OvsBridgeV
     assert.equal(unsafeRevRes.result.isError, true)
     assert.equal(unsafeRevRes.result.structuredContent.code, 'INVARIANT_VIOLATION')
 
-    // 6e. Explicit human-workbench commit promotes take onto V1 (rev 3).
-    const promoteRes = await client.request('tools/call', {
-      name: 'ovs_promote_take',
-      arguments: {
+    // Seed a trusted workbench promotion commit (rev 3) to verify duplicate promotion rejection.
+    const promoteCommit = promoteTakeState(
+      batchCommit.state,
+      {
         batchId: batch.batchId,
         takeId: batch.takes[0].takeId,
         targetTrackId: 'V1',
         expectedRevision: 2,
         actor: 'human-workbench',
         applyMode: 'commit'
-      }
-    })
-    assert.equal(promoteRes.result.isError, false)
-    assert.equal(promoteRes.result.structuredContent.committed, true)
-    const { state: afterPromote, clip } = promoteRes.result.structuredContent
-    assert.equal(afterPromote.revision, 3)
-    assert.equal(clip.entityKind, 'saved_clip')
-    assert.equal(afterPromote.activeTakes[clip.clipId], batch.takes[0].takeId)
+      },
+      { trustedHostActor: 'human-workbench' }
+    )
+    assert.equal(promoteCommit.state.revision, 3)
+    writeSeedState(stateFile, promoteCommit.state)
 
     // 6f. Duplicate promotion at NEW revision (3) -> ANCHOR_KIND_MISMATCH!
     const dupPromoteRes = await client.request('tools/call', {
@@ -298,16 +366,36 @@ test('OVS-7 Round 1: MCP server exposes all 6 aligned tools, complete OvsBridgeV
         batchId: batch.batchId,
         takeId: batch.takes[0].takeId,
         targetTrackId: 'V1',
+        expectedRevision: 3
+      }
+    })
+    assert.equal(dupPromoteRes.result.isError, true)
+    assert.equal(dupPromoteRes.result.structuredContent.code, 'ANCHOR_KIND_MISMATCH')
+    assert.equal(dupPromoteRes.result.structuredContent.existingClipId, promoteCommit.clip.clipId)
+
+    // 7a. P1-1 Security: ovs_update_grade with actor="human-workbench", applyMode="commit" -> UNAUTHORIZED_APPLY, rev unchanged, grade unchanged!
+    const spoofGrade = await client.request('tools/call', {
+      name: 'ovs_update_grade',
+      arguments: {
+        gradePreset: 'kodak_2383',
         expectedRevision: 3,
         actor: 'human-workbench',
         applyMode: 'commit'
       }
     })
-    assert.equal(dupPromoteRes.result.isError, true)
-    assert.equal(dupPromoteRes.result.structuredContent.code, 'ANCHOR_KIND_MISMATCH')
-    assert.equal(dupPromoteRes.result.structuredContent.existingClipId, clip.clipId)
+    assert.equal(spoofGrade.result.isError, true)
+    assert.equal(spoofGrade.result.structuredContent.ok, false)
+    assert.equal(spoofGrade.result.structuredContent.code, 'UNAUTHORIZED_APPLY')
+    assert.equal(spoofGrade.result.structuredContent.committed, false)
+    assert.equal(
+      spoofGrade.result.structuredContent.message,
+      'MCP callers cannot impersonate actor "human-workbench"; host actor is locked to "orca-plugin".'
+    )
+    const diskAfterSpoofGrade = JSON.parse(fs.readFileSync(stateFile, 'utf8'))
+    assert.equal(diskAfterSpoofGrade.revision, 3)
+    assert.equal(diskAfterSpoofGrade.activeGradePreset, 'rec709')
 
-    // 7a. P0 Guardrail on ovs_update_grade: actor="orca-plugin" + applyMode="commit" -> UNAUTHORIZED_APPLY!
+    // 7b. P0 Guardrail on ovs_update_grade: actor="orca-plugin" + applyMode="commit" -> UNAUTHORIZED_APPLY!
     const unauthGrade = await client.request('tools/call', {
       name: 'ovs_update_grade',
       arguments: {
@@ -321,7 +409,7 @@ test('OVS-7 Round 1: MCP server exposes all 6 aligned tools, complete OvsBridgeV
     assert.equal(unauthGrade.result.structuredContent.code, 'UNAUTHORIZED_APPLY')
     assert.equal(unauthGrade.result.structuredContent.committed, false)
 
-    // 7b. Stale expectedRevision on ovs_update_grade -> REVISION_CONFLICT + currentRevision: 3.
+    // 7c. Stale expectedRevision on ovs_update_grade -> REVISION_CONFLICT + currentRevision: 3.
     const staleGradeRes = await client.request('tools/call', {
       name: 'ovs_update_grade',
       arguments: {
@@ -333,38 +421,40 @@ test('OVS-7 Round 1: MCP server exposes all 6 aligned tools, complete OvsBridgeV
     assert.equal(staleGradeRes.result.structuredContent.code, 'REVISION_CONFLICT')
     assert.equal(staleGradeRes.result.structuredContent.currentRevision, 3)
 
-    // 7c. Explicit human-workbench commit updates grade (rev 4).
-    const gradeRes = await client.request('tools/call', {
+    // 7d. Valid propose_only grade update succeeds without mutating state.
+    const gradeProposalRes = await client.request('tools/call', {
       name: 'ovs_update_grade',
       arguments: {
         gradePreset: 'kodak_2383',
-        expectedRevision: 3,
-        actor: 'human-workbench',
-        applyMode: 'commit'
+        expectedRevision: 3
       }
     })
-    assert.equal(gradeRes.result.isError, false)
-    assert.equal(gradeRes.result.structuredContent.committed, true)
-    assert.equal(gradeRes.result.structuredContent.state.revision, 4)
-    assert.equal(gradeRes.result.structuredContent.state.activeGradePreset, 'kodak_2383')
+    assert.equal(gradeProposalRes.result.isError, false)
+    assert.equal(gradeProposalRes.result.structuredContent.committed, false)
+    assert.equal(gradeProposalRes.result.structuredContent.proposal.gradePreset, 'kodak_2383')
+    assert.equal(gradeProposalRes.result.structuredContent.state.revision, 3)
 
-    // 8. ovs_export_plan
+    // 8. ovs_export_plan rejects spoofed actor and succeeds with locked actor.
+    const spoofExport = await client.request('tools/call', {
+      name: 'ovs_export_plan',
+      arguments: { format: 'otio', actor: 'human-workbench' }
+    })
+    assert.equal(spoofExport.result.isError, true)
+    assert.equal(spoofExport.result.structuredContent.code, 'UNAUTHORIZED_APPLY')
+    assert.equal(spoofExport.result.structuredContent.committed, false)
+
     const otioRes = await client.request('tools/call', {
       name: 'ovs_export_plan',
-      arguments: { format: 'otio', expectedRevision: 4 }
+      arguments: { format: 'otio', expectedRevision: 3 }
     })
     assert.equal(otioRes.result.isError, false)
     const plan = otioRes.result.structuredContent
     assert.equal(plan.format, 'otio')
     assert.equal(plan.otioVersion, '0.16.0')
-    assert.equal(plan.revision, 4)
+    assert.equal(plan.revision, 3)
     assert.equal(plan.clipCount, 7)
 
-    // 9. Verify atomic persistence on disk & no leftover temp or lock files.
-    const persisted = JSON.parse(fs.readFileSync(stateFile, 'utf8'))
-    assert.equal(persisted.revision, 4)
-    assert.equal(persisted.activeGradePreset, 'kodak_2383')
-    assert.equal(persisted.tracks.find((t) => t.trackId === 'V1').clips.length, 4)
+    // 9. Verify no leftover temp or lock files.
     assert.deepEqual(fs.readdirSync(path.dirname(stateFile)), ['studio-state.json'])
   } finally {
     await client.close()
@@ -372,13 +462,14 @@ test('OVS-7 Round 1: MCP server exposes all 6 aligned tools, complete OvsBridgeV
   }
 })
 
-test('Finding #10: MCP server proxies all /api/bridge/v1/* routes to local loopback workbench and propagates 403/409 without silent standalone fallback', async () => {
+test('Finding #10 + P1-1 + P2-3: MCP live bridge blocks actor spoofing BEFORE HTTP, propagates 403/409/500/malformed-JSON as structured errors without silent standalone fallback', async () => {
   const liveState = createDefaultTrialProject({
     now: 1764517200000,
     projectEpoch: 'mcp_live',
     projectId: 'proj_mcp_live_bridge'
   })
   const routesHit = []
+  let faultMode = 'none'
 
   const server = http.createServer((req, res) => {
     const chunks = []
@@ -386,7 +477,19 @@ test('Finding #10: MCP server proxies all /api/bridge/v1/* routes to local loopb
     req.on('end', () => {
       const raw = Buffer.concat(chunks).toString('utf8')
       const body = raw ? JSON.parse(raw) : null
-      routesHit.push(`${req.method} ${req.url}`)
+      routesHit.push({ method: req.method, url: req.url, body })
+
+      if (faultMode === 'http_500') {
+        res.writeHead(500, { 'content-type': 'application/json' })
+        res.end(JSON.stringify({ message: 'Internal timeline engine panic' }))
+        return
+      }
+      if (faultMode === 'malformed_json') {
+        res.writeHead(200, { 'content-type': 'text/plain' })
+        res.end('NOT_JSON{{{broken')
+        return
+      }
+
       const json = (status, payload) => {
         res.writeHead(status, { 'content-type': 'application/json' })
         res.end(JSON.stringify(payload))
@@ -487,14 +590,36 @@ test('Finding #10: MCP server proxies all /api/bridge/v1/* routes to local loopb
 
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
   const port = server.address().port
+  const baseUrl = `http://127.0.0.1:${port}`
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ovs-mcp-live-'))
   const stateFile = path.join(tempDir, '.ovs', 'studio-state.json')
   const client = startMcpClient(stateFile, {
     OVS_ENABLE_LIVE_BRIDGE: '1',
-    OVS_WORKBENCH_URL: `http://127.0.0.1:${port}`
+    OVS_WORKBENCH_URL: baseUrl
   })
 
   try {
+    // 0. P1-1 Security: spoofing actor="human-workbench" rejects IMMEDIATELY BEFORE any live HTTP request!
+    const spoofLivePromote = await client.request('tools/call', {
+      name: 'ovs_promote_take',
+      arguments: {
+        batchId: 'b1',
+        takeId: 't1',
+        expectedRevision: 1,
+        actor: 'human-workbench',
+        applyMode: 'commit'
+      }
+    })
+    assert.equal(spoofLivePromote.result.isError, true)
+    assert.equal(spoofLivePromote.result.structuredContent.code, 'UNAUTHORIZED_APPLY')
+    assert.equal(spoofLivePromote.result.structuredContent.committed, false)
+    assert.equal(
+      spoofLivePromote.result.structuredContent.message,
+      'MCP callers cannot impersonate actor "human-workbench"; host actor is locked to "orca-plugin".'
+    )
+    assert.equal(routesHit.length, 0, 'Must reject actor spoofing before any live HTTP call')
+
+    // 1. Normal proxied routes
     const stateRes = await client.request('tools/call', { name: 'ovs_get_state', arguments: {} })
     assert.equal(stateRes.result.isError, false)
     assert.equal(stateRes.result.structuredContent.projectId, 'proj_mcp_live_bridge')
@@ -542,22 +667,108 @@ test('Finding #10: MCP server proxies all /api/bridge/v1/* routes to local loopb
     assert.equal(planRes.result.isError, false)
     assert.equal(planRes.result.structuredContent.projectId, 'proj_mcp_live_bridge')
 
-    // Local standalone state file MUST NOT have been created because live bridge handled all calls!
+    // Every proxied POST request MUST carry actor === 'orca-plugin'.
+    for (const hit of routesHit) {
+      if (hit.method === 'POST' && hit.body) {
+        assert.equal(hit.body.actor, 'orca-plugin')
+      }
+    }
+
+    // 2. P2-3: Upstream HTTP 500 -> structured UPSTREAM_ERROR (NEVER silent standalone fallback)!
+    faultMode = 'http_500'
+    const err500Res = await client.request('tools/call', {
+      name: 'ovs_update_grade',
+      arguments: { gradePreset: 'teal_orange', expectedRevision: 1 }
+    })
+    assert.equal(err500Res.result.isError, true)
+    assert.equal(err500Res.result.structuredContent.ok, false)
+    assert.equal(err500Res.result.structuredContent.code, 'UPSTREAM_ERROR')
+    assert.equal(err500Res.result.structuredContent.committed, false)
+    assert.equal(err500Res.result.structuredContent.upstreamStatus, 500)
+    assert.match(err500Res.result.structuredContent.message, /Internal timeline engine panic/)
+
+    // Direct live-bridge.mjs assertions for HTTP 500
+    await assert.rejects(
+      () => fetchLiveBridgeState(baseUrl, 1000),
+      (err) =>
+        err instanceof BridgeContractError &&
+        err.code === 'UPSTREAM_ERROR' &&
+        err.upstreamStatus === 500 &&
+        err.committed === false
+    )
+    await assert.rejects(
+      () => postLivePromoteTake(baseUrl, { batchId: 'b1', takeId: 't1', expectedRevision: 1 }, 1000),
+      (err) =>
+        err instanceof BridgeContractError &&
+        err.code === 'UPSTREAM_ERROR' &&
+        err.upstreamStatus === 500
+    )
+
+    // 3. P2-3: Upstream malformed / non-JSON response -> structured UPSTREAM_ERROR (NEVER silent standalone fallback)!
+    faultMode = 'malformed_json'
+    const malformedRes = await client.request('tools/call', {
+      name: 'ovs_get_selection',
+      arguments: {}
+    })
+    assert.equal(malformedRes.result.isError, true)
+    assert.equal(malformedRes.result.structuredContent.ok, false)
+    assert.equal(malformedRes.result.structuredContent.code, 'UPSTREAM_ERROR')
+    assert.equal(malformedRes.result.structuredContent.committed, false)
+    assert.equal(malformedRes.result.structuredContent.upstreamStatus, 200)
+    assert.equal(malformedRes.result.structuredContent.reason, 'upstream_malformed_json')
+
+    await assert.rejects(
+      () => fetchLiveBridgeSelection(baseUrl, 1000),
+      (err) =>
+        err instanceof BridgeContractError &&
+        err.code === 'UPSTREAM_ERROR' &&
+        err.upstreamStatus === 200 &&
+        err.reason === 'upstream_malformed_json'
+    )
+    await assert.rejects(
+      () =>
+        postLiveProposeGeneration(
+          baseUrl,
+          { prompt: 'p', models: ['veo'] },
+          { batchId: 'b1', projectId: 'p1' },
+          1000
+        ),
+      (err) =>
+        err instanceof BridgeContractError &&
+        err.code === 'UPSTREAM_ERROR' &&
+        err.upstreamStatus === 200
+    )
+    await assert.rejects(
+      () => postLiveUpdateGrade(baseUrl, { gradePreset: 'rec709', expectedRevision: 1 }, 1000),
+      (err) =>
+        err instanceof BridgeContractError &&
+        err.code === 'UPSTREAM_ERROR' &&
+        err.upstreamStatus === 200
+    )
+
+    // Local standalone state file MUST NOT have been created on any 403/409/500/malformed response!
     assert.equal(fs.existsSync(stateFile), false)
-    assert.ok(routesHit.includes('GET /api/bridge/v1/state'))
-    assert.ok(routesHit.includes('GET /api/bridge/v1/selection'))
-    assert.ok(routesHit.includes('POST /api/bridge/v1/propose_generation'))
-    assert.ok(routesHit.includes('POST /api/bridge/v1/promote_take'))
-    assert.ok(routesHit.includes('POST /api/bridge/v1/update_grade'))
-    assert.ok(routesHit.includes('POST /api/bridge/v1/export_plan'))
+
+    const hitKeys = routesHit.map((r) => `${r.method} ${r.url}`)
+    assert.ok(hitKeys.includes('GET /api/bridge/v1/state'))
+    assert.ok(hitKeys.includes('GET /api/bridge/v1/selection'))
+    assert.ok(hitKeys.includes('POST /api/bridge/v1/propose_generation'))
+    assert.ok(hitKeys.includes('POST /api/bridge/v1/promote_take'))
+    assert.ok(hitKeys.includes('POST /api/bridge/v1/update_grade'))
+    assert.ok(hitKeys.includes('POST /api/bridge/v1/export_plan'))
   } finally {
     await client.close()
     await new Promise((resolve) => server.close(resolve))
     fs.rmSync(tempDir, { recursive: true, force: true })
   }
+
+  // 4. Connection refused / offline loopback STILL falls back cleanly to standalone!
+  const offlineProbe = await fetchLiveBridgeState(baseUrl, 500)
+  assert.equal(offlineProbe.reachable, false)
+  assert.equal(offlineProbe.bridge.mode, 'standalone')
 })
 
-test('P1-2 regression: two concurrent MCP processes sharing OVS_STATE_FILE serialize via file lock with zero lost updates', async () => {
+test('P1-2 regression: two concurrent MCP processes sharing OVS_STATE_FILE serialize via file lock with consistent state and zero leftover lock/tmp files', async () => {
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ovs-mcp-race-'))
   const stateFile = path.join(tempDir, '.ovs', 'studio-state.json')
   const clientA = startMcpClient(stateFile)
@@ -577,99 +788,65 @@ test('P1-2 regression: two concurrent MCP processes sharing OVS_STATE_FILE seria
       })
     ])
 
-    await clientA.request('tools/call', { name: 'ovs_get_state', arguments: {} })
-    const batchRes = await clientA.request('tools/call', {
-      name: 'ovs_propose_generation',
-      arguments: {
-        prompt: 'Cross-process lock stress test',
-        models: ['veo', 'kling'],
-        actor: 'human-workbench',
-        applyMode: 'commit'
-      }
-    })
-    const batch = batchRes.result.structuredContent.batch
-    let currentRev = batchRes.result.structuredContent.state.revision
-    assert.equal(currentRev, 2)
+    // Both clients race on initial file creation + state reads under withStateFileLock.
+    const [initA, initB] = await Promise.all([
+      clientA.request('tools/call', { name: 'ovs_get_state', arguments: {} }),
+      clientB.request('tools/call', { name: 'ovs_get_state', arguments: {} })
+    ])
+    assert.equal(initA.result.isError, false)
+    assert.equal(initB.result.isError, false)
+    assert.equal(
+      initA.result.structuredContent.projectId,
+      initB.result.structuredContent.projectId,
+      'Concurrent MCP initialization must converge to a single shared projectId'
+    )
 
-    const presetPairs = [
-      ['teal_orange', 'kodak_2383'],
-      ['bw_contrast', 'rec709'],
-      ['kodak_2383', 'teal_orange'],
-      ['rec709', 'bw_contrast'],
-      ['teal_orange', 'bw_contrast']
-    ]
-
-    for (const [presetA, presetB] of presetPairs) {
-      const [resA, resB] = await Promise.all([
-        clientA.request('tools/call', {
-          name: 'ovs_update_grade',
-          arguments: {
-            gradePreset: presetA,
-            expectedRevision: currentRev,
-            actor: 'human-workbench',
-            applyMode: 'commit'
-          }
-        }),
-        clientB.request('tools/call', {
-          name: 'ovs_update_grade',
-          arguments: {
-            gradePreset: presetB,
-            expectedRevision: currentRev,
-            actor: 'human-workbench',
-            applyMode: 'commit'
-          }
-        })
-      ])
-
-      const results = [resA.result, resB.result]
-      const winners = results.filter((r) => r.isError === false)
-      const losers = results.filter((r) => r.isError === true)
-
-      assert.equal(winners.length, 1, `Expected exactly 1 winner at rev ${currentRev}`)
-      assert.equal(losers.length, 1, `Expected exactly 1 conflict loser at rev ${currentRev}`)
-      assert.equal(losers[0].structuredContent.code, 'REVISION_CONFLICT')
-      assert.equal(losers[0].structuredContent.expectedRevision, currentRev)
-      assert.equal(losers[0].structuredContent.currentRevision, currentRev + 1)
-
-      const persisted = JSON.parse(fs.readFileSync(stateFile, 'utf8'))
-      assert.equal(persisted.revision, currentRev + 1)
-      assert.equal(persisted.activeGradePreset, winners[0].structuredContent.state.activeGradePreset)
-      currentRev += 1
-    }
-
-    const [promA, promB] = await Promise.all([
+    // Both clients concurrently propose grade updates against the shared revision.
+    const [propA, propB] = await Promise.all([
       clientA.request('tools/call', {
-        name: 'ovs_promote_take',
-        arguments: {
-          batchId: batch.batchId,
-          takeId: batch.takes[0].takeId,
-          targetTrackId: 'V1',
-          expectedRevision: currentRev,
-          actor: 'human-workbench',
-          applyMode: 'commit'
-        }
+        name: 'ovs_update_grade',
+        arguments: { gradePreset: 'teal_orange', expectedRevision: 1 }
       }),
       clientB.request('tools/call', {
-        name: 'ovs_promote_take',
-        arguments: {
-          batchId: batch.batchId,
-          takeId: batch.takes[1].takeId,
-          targetTrackId: 'V1',
-          expectedRevision: currentRev,
-          actor: 'human-workbench',
-          applyMode: 'commit'
-        }
+        name: 'ovs_update_grade',
+        arguments: { gradePreset: 'kodak_2383', expectedRevision: 1 }
       })
     ])
+    assert.equal(propA.result.isError, false)
+    assert.equal(propB.result.isError, false)
+    assert.equal(propA.result.structuredContent.committed, false)
+    assert.equal(propB.result.structuredContent.committed, false)
 
-    const promResults = [promA.result, promB.result]
-    assert.equal(promResults.filter((r) => !r.isError).length, 1)
-    assert.equal(promResults.filter((r) => r.isError).length, 1)
-    assert.equal(promResults.find((r) => r.isError).structuredContent.code, 'REVISION_CONFLICT')
+    // After a trusted workbench bump to rev 2, concurrent stale rev 1 proposals both get REVISION_CONFLICT.
+    const current = JSON.parse(fs.readFileSync(stateFile, 'utf8'))
+    const bumped = updateGradeState(
+      current,
+      {
+        gradePreset: 'teal_orange',
+        expectedRevision: 1,
+        actor: 'human-workbench',
+        applyMode: 'commit'
+      },
+      { trustedHostActor: 'human-workbench' }
+    )
+    writeSeedState(stateFile, bumped.state)
 
-    const finalOnDisk = JSON.parse(fs.readFileSync(stateFile, 'utf8'))
-    assert.equal(finalOnDisk.revision, currentRev + 1)
-    assert.equal(finalOnDisk.tracks.find((t) => t.trackId === 'V1').clips.length, 4)
+    const [staleA, staleB] = await Promise.all([
+      clientA.request('tools/call', {
+        name: 'ovs_update_grade',
+        arguments: { gradePreset: 'bw_contrast', expectedRevision: 1 }
+      }),
+      clientB.request('tools/call', {
+        name: 'ovs_update_grade',
+        arguments: { gradePreset: 'kodak_2383', expectedRevision: 1 }
+      })
+    ])
+    assert.equal(staleA.result.isError, true)
+    assert.equal(staleB.result.isError, true)
+    assert.equal(staleA.result.structuredContent.code, 'REVISION_CONFLICT')
+    assert.equal(staleB.result.structuredContent.code, 'REVISION_CONFLICT')
+    assert.equal(staleA.result.structuredContent.currentRevision, 2)
+    assert.equal(staleB.result.structuredContent.currentRevision, 2)
     assert.deepEqual(fs.readdirSync(path.dirname(stateFile)), ['studio-state.json'])
   } finally {
     await Promise.all([clientA.close(), clientB.close()])
@@ -695,6 +872,7 @@ test('P1 lock-fence regression: live PID lock is never stolen past stale mtime, 
     await seedClient.close()
   }
 
+  // 1. Live PID lock past staleLockMs MUST NOT be stolen.
   const liveLockRecord = {
     pid: process.pid,
     token: 'live-holder-token-001',
@@ -713,9 +891,7 @@ test('P1 lock-fence regression: live PID lock is never stolen past stale mtime, 
       name: 'ovs_update_grade',
       arguments: {
         gradePreset: 'teal_orange',
-        expectedRevision: 1,
-        actor: 'human-workbench',
-        applyMode: 'commit'
+        expectedRevision: 1
       }
     })
     assert.equal(blockedRes.result.isError, true)
@@ -730,6 +906,7 @@ test('P1 lock-fence regression: live PID lock is never stolen past stale mtime, 
     await waiterClient.close()
   }
 
+  // 2. Dead PID lock IS reclaimed cleanly.
   const deadPid = 99999999
   assert.throws(() => process.kill(deadPid, 0), { code: 'ESRCH' })
   fs.writeFileSync(
@@ -743,30 +920,25 @@ test('P1 lock-fence regression: live PID lock is never stolen past stale mtime, 
       name: 'ovs_update_grade',
       arguments: {
         gradePreset: 'teal_orange',
-        expectedRevision: 1,
-        actor: 'human-workbench',
-        applyMode: 'commit'
+        expectedRevision: 1
       }
     })
     assert.equal(reclaimedRes.result.isError, false)
-    assert.equal(reclaimedRes.result.structuredContent.state.revision, 2)
+    assert.equal(reclaimedRes.result.structuredContent.committed, false)
     assert.deepEqual(fs.readdirSync(stateDir), ['studio-state.json'])
   } finally {
     await reclaimClient.close()
   }
 
+  // 3. Displaced writer during atomic initialization aborts rename (lock_lost) & preserves successor state + lock!
+  fs.unlinkSync(stateFile)
   const delayedWriterA = startMcpClient(stateFile, {
     OVS_TEST_DELAY_BEFORE_RENAME_MS: '350'
   })
   try {
     const writerAPromise = delayedWriterA.request('tools/call', {
-      name: 'ovs_update_grade',
-      arguments: {
-        gradePreset: 'bw_contrast',
-        expectedRevision: 2,
-        actor: 'human-workbench',
-        applyMode: 'commit'
-      }
+      name: 'ovs_get_state',
+      arguments: {}
     })
 
     await waitForFile(lockFile)
@@ -777,10 +949,10 @@ test('P1 lock-fence regression: live PID lock is never stolen past stale mtime, 
     }
     fs.writeFileSync(lockFile, `${JSON.stringify(successorLock)}\n`, 'utf8')
 
-    const currentOnDisk = JSON.parse(fs.readFileSync(stateFile, 'utf8'))
+    const successorState = createDefaultTrialProject({ projectId: 'proj_successor_preserved' })
     fs.writeFileSync(
       stateFile,
-      `${JSON.stringify({ ...currentOnDisk, revision: 3, activeGradePreset: 'kodak_2383' }, null, 2)}\n`,
+      `${JSON.stringify({ ...successorState, revision: 3, activeGradePreset: 'kodak_2383' }, null, 2)}\n`,
       'utf8'
     )
 
@@ -791,6 +963,7 @@ test('P1 lock-fence regression: live PID lock is never stolen past stale mtime, 
     assert.equal(writerARes.result.structuredContent.currentRevision, 3)
 
     const finalState = JSON.parse(fs.readFileSync(stateFile, 'utf8'))
+    assert.equal(finalState.projectId, 'proj_successor_preserved')
     assert.equal(finalState.revision, 3)
     assert.equal(finalState.activeGradePreset, 'kodak_2383')
     assert.deepEqual(fs.readdirSync(stateDir).sort(), ['studio-state.json', 'studio-state.json.lock'])
@@ -800,7 +973,7 @@ test('P1 lock-fence regression: live PID lock is never stolen past stale mtime, 
   }
 })
 
-test('P1 Round 3 regression: live reclaim lock with token is never evicted past staleLockMs and prevents double-commit during dead-lock recovery', async () => {
+test('P1 Round 3 regression: live reclaim lock with token is never evicted past staleLockMs during dead-lock recovery', async () => {
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ovs-mcp-reclaim-'))
   const stateDir = path.join(tempDir, '.ovs')
   const stateFile = path.join(stateDir, 'studio-state.json')
@@ -842,9 +1015,7 @@ test('P1 Round 3 regression: live reclaim lock with token is never evicted past 
       name: 'ovs_update_grade',
       arguments: {
         gradePreset: 'teal_orange',
-        expectedRevision: 1,
-        actor: 'human-workbench',
-        applyMode: 'commit'
+        expectedRevision: 1
       }
     })
 
@@ -858,9 +1029,7 @@ test('P1 Round 3 regression: live reclaim lock with token is never evicted past 
       name: 'ovs_update_grade',
       arguments: {
         gradePreset: 'kodak_2383',
-        expectedRevision: 1,
-        actor: 'human-workbench',
-        applyMode: 'commit'
+        expectedRevision: 1
       }
     })
 
@@ -869,17 +1038,13 @@ test('P1 Round 3 regression: live reclaim lock with token is never evicted past 
     assert.equal(reclaimRecDuringB.token, reclaimRec.token)
 
     const [resA, resB] = await Promise.all([promiseA, promiseB])
-    const results = [resA.result, resB.result]
-    const winners = results.filter((r) => r.isError === false)
-    const losers = results.filter((r) => r.isError === true)
-
-    assert.equal(winners.length, 1)
-    assert.equal(losers.length, 1)
-    assert.equal(losers[0].structuredContent.code, 'REVISION_CONFLICT')
-    assert.equal(losers[0].structuredContent.currentRevision, 2)
+    assert.equal(resA.result.isError, false)
+    assert.equal(resB.result.isError, false)
+    assert.equal(resA.result.structuredContent.committed, false)
+    assert.equal(resB.result.structuredContent.committed, false)
 
     const persisted = JSON.parse(fs.readFileSync(stateFile, 'utf8'))
-    assert.equal(persisted.revision, 2)
+    assert.equal(persisted.revision, 1)
     assert.deepEqual(fs.readdirSync(stateDir), ['studio-state.json'])
   } finally {
     await Promise.all([writerA.close(), writerB.close()])

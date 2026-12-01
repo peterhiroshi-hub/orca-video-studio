@@ -17,12 +17,11 @@ Align `peterhiroshi-hub/orca-video-studio` 100% with the frozen `ovs.bridge.v1` 
 
 ## 3. Actor x ApplyMode Matrix
 
-| Actor | ApplyMode | Standalone / Local Reducer | Live Bridge Proxy |
+| Actor | ApplyMode | External Entrypoints (`src/mcp-server.mjs`, `src/worker.ts`, default `bridge-core.mjs`) | Trusted Internal Host (`bridge-core.mjs` with `{ trustedHostActor: "human-workbench" }`) |
 | --- | --- | --- | --- |
-| `orca-plugin` (default) | `propose_only` (default) | Validates inputs, returns `{ ok: true, committed: false, proposal, state }`, zero mutation/persist. | Proxies request to `/api/bridge/v1/*`; propagates structured errors. |
-| `orca-plugin` | `commit` | Immediately rejects with `UNAUTHORIZED_APPLY` (`committed: false`), zero mutation/persist. | Proxies to live bridge (which returns HTTP 403 `UNAUTHORIZED_APPLY`) and propagates directly; never falls back to standalone. |
-| `human-workbench` | `propose_only` | Validates inputs, returns `{ ok: true, committed: false, proposal, state }`, zero mutation/persist. | Proxies to `/api/bridge/v1/*`. |
-| `human-workbench` | `commit` | Validates inputs/revision/anchor, commits state, bumps `revision` (`< Number.MAX_SAFE_INTEGER`), persists & broadcasts. | Proxies to `/api/bridge/v1/*`; propagates 400/403/409/422 directly. |
+| `orca-plugin` (hard-locked host default) | `propose_only` (default) | Validates inputs/revision/anchor, returns `{ ok: true, committed: false, proposal, state }`, zero mutation/persist; or proxies to `/api/bridge/v1/*` with `actor: "orca-plugin"`. | Same non-mutating proposal behavior. |
+| `orca-plugin` | `commit` | Immediately rejects with `UNAUTHORIZED_APPLY` (`committed: false`), zero mutation/persist; live bridge 403 propagates directly with defense-in-depth local guard. | Rejected with `UNAUTHORIZED_APPLY` (`committed: false`). |
+| `human-workbench` (or any `actor !== "orca-plugin"`) | `propose_only` or `commit` | **Immediately rejected BEFORE any live HTTP request or local state mutation** with `{ ok: false, code: "UNAUTHORIZED_APPLY", committed: false, message }`. Never forwarded to live workbench or `bridge-core.mjs`. | Allowed ONLY when internal trusted host passes explicit `{ trustedHostActor: "human-workbench" }` option (unforgeable via external JSON payload). |
 
 ## 4. Operation & Route Mapping
 
@@ -40,3 +39,14 @@ Align `peterhiroshi-hub/orca-video-studio` 100% with the frozen `ovs.bridge.v1` 
 - `src/bridge-core.mjs` remains 100% pure with zero network or filesystem imports so `src/panel.tsx` (sandboxed `ui: "components"`) never pulls network primitives.
 - `src/live-bridge.mjs` encapsulates loopback-only HTTP proxying (`127.0.0.1`, `localhost`, `[::1]`) and is imported exclusively by `src/worker.ts` and `src/mcp-server.mjs`.
 - Repository stays strictly within Orca plugin budgets (<= 2,000 files, <= 50 MiB total, <= 1 MiB per file, zero symlinks).
+
+## 6. OVS-7 Round 2 Security P1-1 & P2 Hardening Scope Ledger
+
+| # | Item | Behavior Visible to Caller / User | Source | Verdict |
+| --- | --- | --- | --- | --- |
+| 1 | P1-1 MCP Actor Lock | `src/mcp-server.mjs` hard-locks host identity to `"orca-plugin"`. Any MCP tool call with explicit `actor !== "orca-plugin"` (including `"human-workbench"`) rejects immediately BEFORE any live-bridge HTTP request or local state mutation with `{ ok: false, code: "UNAUTHORIZED_APPLY", committed: false, message: 'MCP callers cannot impersonate actor "human-workbench"; host actor is locked to "orca-plugin".' }`. | OVS-7 R2 P1-1 | done |
+| 2 | P1-1 Worker RPC Actor Lock | `src/worker.ts` hard-locks all plugin RPC handlers (`studio.get_state`, `studio.get_selection`, `studio.propose_generation`, `studio.promote_take`, `studio.update_grade`, `studio.export_plan`, `studio.resetTrialProject`) to `"orca-plugin"`. Any `actor !== "orca-plugin"` rejects immediately with `UNAUTHORIZED_APPLY` (`committed: false`) and is never forwarded over HTTP or into `bridge-core.mjs`. `applyMode === "commit"` under `"orca-plugin"` continues rejecting with `UNAUTHORIZED_APPLY` (`committed: false`). `src/panel.tsx` sends `actor: "orca-plugin"` + `applyMode: "propose_only"`. | OVS-7 R2 P1-1 | done |
+| 3 | P1-1 Bridge Core Actor Guard | `src/bridge-core.mjs` (`proposeGenerationState`, `promoteTakeState`, `updateGradeState`, `buildExportPlan`) locks host actor to `"orca-plugin"` unless caller passes an internal out-of-band option `{ trustedHostActor: "human-workbench" }`. Any plain payload supplying `actor !== "orca-plugin"` rejects immediately with `UNAUTHORIZED_APPLY` (`committed: false`) and zero mutation to `V1`, grade, or `revision`. | OVS-7 R2 P1-1 | done |
+| 4 | P2-1 `studio.resetTrialProject` Guard | `studio.resetTrialProject` RPC requires `{ confirmStandaloneReset: true }` and rejects any reset (both RPC and command) while linked to a live `core-linked` workbench with `UNAUTHORIZED_APPLY` (`committed: false`), preventing unprivileged or live-linked state wipes. | OVS-7 R2 P2-1 | done |
+| 5 | P2-2 MCP Safe-Integer Schema Bounds | All `expectedRevision` integer properties in `src/mcp-server.mjs` `TOOLS` `inputSchema` declare `"minimum": 0` and `"maximum": 9007199254740991` (`Number.MAX_SAFE_INTEGER`) while retaining runtime `< Number.MAX_SAFE_INTEGER` validation. | OVS-7 R2 P2-2 | done |
+| 6 | P2-3 Structured Live-Bridge Upstream Errors | `src/live-bridge.mjs` surfaces structured diagnostic errors (`{ ok: false, code: "UPSTREAM_ERROR" \| "INVARIANT_VIOLATION", committed: false, upstreamStatus, reason, message }`) on HTTP 5xx, unexpected HTTP errors, or malformed/non-JSON responses instead of silently falling back to standalone trial mode; standalone fallback occurs only when the live bridge is offline / network-unreachable / connection-refused. | OVS-7 R2 P2-3 | done |

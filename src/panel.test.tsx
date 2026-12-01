@@ -19,21 +19,25 @@ afterEach(async () => {
 
 function createStatefulMockHost() {
   let state: StudioProjectState = createDefaultTrialProject({ now: 1764517200000 })
+  const seenActors: string[] = []
   return {
     getState: () => state,
     setState: (next: StudioProjectState) => {
       state = next
     },
+    seenActors,
     host: mockHost({
       requests: {
         'studio.get_state': () => state,
         'studio.get_selection': () => getSelectionState(state),
         'studio.propose_generation': (input) => {
+          seenActors.push(String(input.actor ?? 'undefined'))
           const result = proposeGenerationState(state, input, { now: 1764517210000 })
           if (result.committed) state = result.state
           return result
         },
         'studio.promote_take': (input) => {
+          seenActors.push(String(input.actor ?? 'undefined'))
           if (input.expectedRevision !== state.revision) {
             throw hostError(
               'REVISION_CONFLICT',
@@ -45,6 +49,7 @@ function createStatefulMockHost() {
           return result
         },
         'studio.update_grade': (input) => {
+          seenActors.push(String(input.actor ?? 'undefined'))
           if (input.expectedRevision !== state.revision) {
             throw hostError(
               'REVISION_CONFLICT',
@@ -55,8 +60,15 @@ function createStatefulMockHost() {
           if (result.committed) state = result.state
           return result
         },
-        'studio.export_plan': (input) => buildExportPlan(state, input),
-        'studio.resetTrialProject': () => {
+        'studio.export_plan': (input) => {
+          seenActors.push(String(input?.actor ?? 'undefined'))
+          return buildExportPlan(state, input)
+        },
+        'studio.resetTrialProject': (input) => {
+          seenActors.push(String(input?.actor ?? 'undefined'))
+          if (!input?.confirmStandaloneReset) {
+            throw hostError('UNAUTHORIZED_APPLY', 'Reset confirmation required')
+          }
           state = createDefaultTrialProject({ now: 1764517240000 })
           return state
         }
@@ -65,7 +77,7 @@ function createStatefulMockHost() {
   }
 }
 
-test('dispatches multi-model batch via studio.propose_generation, promotes take, grades, and exports plan', async () => {
+test('dispatches propose-only RPCs with locked actor="orca-plugin", displays proposals, receives workbench stateChanged, exports OTIO, and resets', async () => {
   const harness = createStatefulMockHost()
   activePanel = await mount(panel, { host: harness.host })
 
@@ -83,6 +95,28 @@ test('dispatches multi-model batch via studio.propose_generation, promotes take,
   await activePanel.type({ label: 'Shot Prompt' }, 'Titanium lens orbit in rain', { replace: true })
   await activePanel.press({ text: 'Generate Takes' })
 
+  // Propose-only generation never mutates committed revision; panel renders proposal preview.
+  assert.ok(activePanel.find({ text: /Generation proposal ready/ }))
+  assert.ok(activePanel.find({ text: 'rev 1' }))
+  assert.ok(activePanel.find({ text: /Flux \(Black Forest Labs\)/ }))
+
+  // Simulate trusted human workbench committing the batch and broadcasting studio.stateChanged.
+  const committedBatch = proposeGenerationState(
+    harness.getState(),
+    {
+      prompt: 'Titanium lens orbit in rain',
+      models: ['veo', 'kling', 'runway', 'flux'],
+      actor: 'human-workbench',
+      applyMode: 'commit'
+    },
+    { now: 1764517210000, trustedHostActor: 'human-workbench' }
+  )
+  harness.setState(committedBatch.state)
+  await activePanel.post('studio.stateChanged', {
+    state: committedBatch.state,
+    reason: 'batch.dispatched'
+  })
+
   const latestBatch = harness.getState().batches[0]
   assert.ok(latestBatch)
   const veoTake = latestBatch.takes.find((t) => t.model === 'veo')
@@ -95,17 +129,16 @@ test('dispatches multi-model batch via studio.propose_generation, promotes take,
   assert.ok(activePanel.find({ text: 'rev 2' }))
   assert.ok(activePanel.find({ testId: `promote-${veoTake.takeId}` }))
   assert.ok(activePanel.find({ testId: `promote-${fluxTake.takeId}` }))
-  assert.ok(activePanel.find({ text: /Flux \(Black Forest Labs\)/ }))
 
-  // Promote Veo take onto V1 Main.
+  // Propose promoting Veo take onto V1 Main (propose_only -> queued for workbench approval).
   await activePanel.press({ testId: `promote-${veoTake.takeId}` })
-  assert.ok(activePanel.find({ text: 'rev 3' }))
-  assert.equal(activePanel.find({ testId: `promote-${veoTake.takeId}` })?.disabled, true)
+  assert.ok(activePanel.find({ text: /Promotion proposal created/ }))
+  assert.ok(activePanel.find({ text: 'rev 2' }))
 
-  // Switch LUT preset via quick button.
+  // Propose LUT preset via quick button (propose_only -> awaits workbench confirmation).
   await activePanel.press({ testId: 'lut-btn-kodak_2383' })
-  assert.ok(activePanel.find({ text: 'rev 4' }))
-  assert.equal(activePanel.find({ testId: 'badge-lut' })?.text, 'Film Kodak 2383')
+  assert.ok(activePanel.find({ text: /Grade proposal \(Film Kodak 2383\)/ }))
+  assert.ok(activePanel.find({ text: 'rev 2' }))
 
   // Export OTIO preview via studio.export_plan.
   await activePanel.press({ testId: 'btn-export-otio' })
@@ -115,9 +148,15 @@ test('dispatches multi-model batch via studio.propose_generation, promotes take,
   assert.ok(codeView)
   assert.match(String(codeView.props.code), /"OTIO_SCHEMA": "Timeline.1"/)
 
-  // Reset trial project.
+  // Reset trial project (sends confirmStandaloneReset: true + actor: "orca-plugin").
   await activePanel.press({ testId: 'btn-reset' })
   assert.ok(activePanel.find({ text: 'rev 1' }))
+
+  // Every panel RPC strictly used locked actor="orca-plugin".
+  assert.ok(harness.seenActors.length >= 5)
+  for (const actor of harness.seenActors) {
+    assert.equal(actor, 'orca-plugin')
+  }
 
   assert.deepEqual(activePanel.errors, [])
   assert.deepEqual(activePanel.warnings, [])
@@ -126,20 +165,35 @@ test('dispatches multi-model batch via studio.propose_generation, promotes take,
 
 test('recovers cleanly when worker rejects stale expectedRevision with REVISION_CONFLICT', async () => {
   const harness = createStatefulMockHost()
-  activePanel = await mount(panel, { host: harness.host })
+  // Seed a committed batch from trusted workbench so a ready take can be promoted.
+  const seeded = proposeGenerationState(
+    harness.getState(),
+    {
+      prompt: 'Conflict test batch',
+      models: ['veo', 'kling'],
+      actor: 'human-workbench',
+      applyMode: 'commit'
+    },
+    { now: 1764517210000, trustedHostActor: 'human-workbench' }
+  )
+  harness.setState(seeded.state)
 
-  await activePanel.press({ text: 'Generate Takes' })
+  activePanel = await mount(panel, { host: harness.host })
   assert.ok(activePanel.find({ text: 'rev 2' }))
   const veoTake = harness.getState().batches[0].takes.find((t) => t.model === 'veo')
   assert.ok(veoTake)
 
   // Simulate an out-of-band human workbench commit advancing state to rev 3 before panel clicks Promote.
-  const outOfBand = updateGradeState(harness.getState(), {
-    gradePreset: 'teal_orange',
-    expectedRevision: 2,
-    actor: 'human-workbench',
-    applyMode: 'commit'
-  })
+  const outOfBand = updateGradeState(
+    harness.getState(),
+    {
+      gradePreset: 'teal_orange',
+      expectedRevision: 2,
+      actor: 'human-workbench',
+      applyMode: 'commit'
+    },
+    { trustedHostActor: 'human-workbench' }
+  )
   harness.setState(outOfBand.state)
 
   await activePanel.press({ testId: `promote-${veoTake.takeId}` })
@@ -150,12 +204,16 @@ test('recovers cleanly when worker rejects stale expectedRevision with REVISION_
   assert.equal(activePanel.find({ testId: 'badge-lut' })?.text, 'Teal & Orange')
 
   // Worker broadcast also updates panel state live.
-  const next = updateGradeState(harness.getState(), {
-    gradePreset: 'bw_contrast',
-    expectedRevision: 3,
-    actor: 'human-workbench',
-    applyMode: 'commit'
-  })
+  const next = updateGradeState(
+    harness.getState(),
+    {
+      gradePreset: 'bw_contrast',
+      expectedRevision: 3,
+      actor: 'human-workbench',
+      applyMode: 'commit'
+    },
+    { trustedHostActor: 'human-workbench' }
+  )
   harness.setState(next.state)
   await activePanel.post('studio.stateChanged', { state: next.state, reason: 'grade.updated' })
   assert.ok(activePanel.find({ text: 'rev 4' }))

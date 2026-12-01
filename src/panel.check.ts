@@ -22,7 +22,7 @@ const withBatchResult = proposeGenerationState(
     actor: 'human-workbench',
     applyMode: 'commit'
   },
-  { now: 1764517210000 }
+  { now: 1764517210000, trustedHostActor: 'human-workbench' }
 )
 const firstBatch = withBatchResult.batch!
 const promotedResult = promoteTakeState(
@@ -35,7 +35,7 @@ const promotedResult = promoteTakeState(
     actor: 'human-workbench',
     applyMode: 'commit'
   },
-  { now: 1764517220000 }
+  { now: 1764517220000, trustedHostActor: 'human-workbench' }
 )
 const gradedResult = updateGradeState(
   promotedResult.state,
@@ -45,7 +45,7 @@ const gradedResult = updateGradeState(
     actor: 'human-workbench',
     applyMode: 'commit'
   },
-  { now: 1764517230000 }
+  { now: 1764517230000, trustedHostActor: 'human-workbench' }
 )
 
 export default defineCheck({

@@ -4,6 +4,7 @@
 export {
   AI_MODEL_CATALOG,
   AI_MODEL_IDS,
+  assertLockedHostActor,
   assertProtocolVersion,
   assertSafeRevision,
   BRIDGE_ACTORS,
@@ -28,6 +29,7 @@ export {
   isNormalizedScore,
   isProviderId,
   isSafeRevision,
+  LOCKED_HOST_ACTOR,
   normalizeStudioState,
   OVS_BRIDGE_PROTOCOL_VERSION,
   OVS_BRIDGE_SCHEMA_VERSION,

@@ -7,6 +7,7 @@
 // protocol/guardrail rejections (400/403/409/422) directly without silent fallback.
 import type { OrcaWorkerApi } from 'orca/worker'
 import {
+  assertLockedHostActor,
   assertProtocolVersion,
   BridgeContractError,
   buildExportPlan,
@@ -16,6 +17,7 @@ import {
   DEFAULT_WORKBENCH_URL,
   getSelectionState,
   isLoopbackWorkbenchUrl,
+  LOCKED_HOST_ACTOR,
   normalizeStudioState,
   OVS_BRIDGE_SCHEMA_VERSION,
   OVS_CORE_SCHEMA_VERSION,
@@ -152,12 +154,12 @@ async function loadLocalProjectState(
   let bridgeChanged = false
   if (
     options?.refreshBridge ||
-    settings.enableLiveBridge ||
-    state.bridge.workbenchUrl !== settings.workbenchUrl
+    state.bridge.workbenchUrl !== settings.workbenchUrl ||
+    (!settings.enableLiveBridge && state.bridge.mode === 'core-linked')
   ) {
     const nextBridge = await resolveBridgeStatus(
       settings,
-      Boolean(options?.refreshBridge || settings.enableLiveBridge)
+      Boolean(options?.refreshBridge && settings.enableLiveBridge)
     )
     if (
       nextBridge.mode !== state.bridge.mode ||
@@ -213,12 +215,51 @@ async function persistAndBroadcast(
   orca.panels.post('studio.stateChanged', { state, reason })
 }
 
+async function assertCanResetTrialProject(
+  orca: OrcaWorkerApi,
+  settings: StudioSettings,
+  input: { schemaVersion?: string; actor?: unknown; confirmStandaloneReset?: boolean } | undefined,
+  requireConfirmation: boolean
+): Promise<BridgeStatus> {
+  assertProtocolVersion(input)
+  assertLockedHostActor(input, { surface: 'Plugin RPC' })
+
+  if (requireConfirmation && input?.confirmStandaloneReset !== true) {
+    throw new BridgeContractError(
+      'UNAUTHORIZED_APPLY',
+      'studio.resetTrialProject requires explicit { confirmStandaloneReset: true } in standalone trial mode.',
+      { committed: false, reason: 'reset_confirmation_required' }
+    )
+  }
+
+  const stored = (await orca.storage.get(OVS_STORAGE_KEY)) as Partial<StudioProjectState> | null
+  if (stored?.bridge?.mode === 'core-linked' && stored?.bridge?.reachable === true) {
+    throw new BridgeContractError(
+      'UNAUTHORIZED_APPLY',
+      'Cannot reset trial project while linked to a live video-studio-core workbench (core-linked mode).',
+      { committed: false, reason: 'core_linked_reset_forbidden' }
+    )
+  }
+
+  const bridge = await resolveBridgeStatus(settings, settings.enableLiveBridge)
+  if (bridge.mode === 'core-linked' || bridge.reachable) {
+    throw new BridgeContractError(
+      'UNAUTHORIZED_APPLY',
+      'Cannot reset trial project while a live video-studio-core workbench is reachable (core-linked mode).',
+      { committed: false, reason: 'core_linked_reset_forbidden' }
+    )
+  }
+
+  return bridge
+}
+
 export default function activate(orca: OrcaWorkerApi): void {
   const withStateLock = createAsyncMutex()
 
   orca.panels.handle('studio.get_state', (input) =>
     withStateLock(async () => {
       assertProtocolVersion(input)
+      assertLockedHostActor(input, { surface: 'Plugin RPC' })
       const settings = await readStudioSettings(orca)
       return loadProjectState(orca, settings, { refreshBridge: Boolean(input?.refreshBridge) })
     })
@@ -227,6 +268,7 @@ export default function activate(orca: OrcaWorkerApi): void {
   orca.panels.handle('studio.get_selection', (input) =>
     withStateLock(async (): Promise<SelectionSnapshot> => {
       assertProtocolVersion(input)
+      assertLockedHostActor(input, { surface: 'Plugin RPC' })
       const settings = await readStudioSettings(orca)
       if (settings.enableLiveBridge) {
         const live = await fetchLiveBridgeSelection(settings.workbenchUrl, 1200)
@@ -249,21 +291,22 @@ export default function activate(orca: OrcaWorkerApi): void {
         }
       }
       const current = await loadLocalProjectState(orca, settings)
-      return getSelectionState(current, input)
+      return getSelectionState(current, input, { surface: 'Plugin RPC' })
     })
   )
 
   orca.panels.handle('studio.propose_generation', (input: ProposeGenerationInput) =>
     withStateLock(async (): Promise<ProposeGenerationResult> => {
       assertProtocolVersion(input)
+      // Hard-lock plugin RPC identity to "orca-plugin" before any live HTTP request or local state read.
+      const actor = assertLockedHostActor(input, { surface: 'Plugin RPC' })
+      const applyMode = input?.applyMode ?? 'propose_only'
       const settings = await readStudioSettings(orca)
-      const current = await loadLocalProjectState(orca, settings)
+      const current = await loadLocalProjectState(orca, settings, { refreshBridge: false })
       const models =
         Array.isArray(input?.models) && input.models.length > 0
           ? input.models
           : settings.preferredModels
-      const actor = input?.actor ?? 'orca-plugin'
-      const applyMode = input?.applyMode ?? 'propose_only'
       const nextBatchId = `batch_${current.projectEpoch}_${String(current.batches.length + 1).padStart(3, '0')}`
 
       let bridgeOverride: BridgeStatus | undefined
@@ -290,7 +333,7 @@ export default function activate(orca: OrcaWorkerApi): void {
 
         if (live.reachable && live.body) {
           // Defense-in-depth: never allow orca-plugin commit even if remote returned 200.
-          resolveActorAndApplyMode({ actor, applyMode })
+          resolveActorAndApplyMode({ actor: LOCKED_HOST_ACTOR, applyMode }, { surface: 'Plugin RPC' })
           const body = live.body
           const remoteState =
             body.state && typeof body.state === 'object'
@@ -327,11 +370,12 @@ export default function activate(orca: OrcaWorkerApi): void {
             const bridgedState: StudioProjectState = { ...current, bridge: live.bridge }
             const result = proposeGenerationState(
               bridgedState,
-              { ...input, models, actor, applyMode },
+              { ...input, models, actor: LOCKED_HOST_ACTOR, applyMode },
               {
                 mode: 'core-linked',
                 batchId: nextBatchId,
-                remoteTakes: live.validatedTakes
+                remoteTakes: live.validatedTakes,
+                surface: 'Plugin RPC'
               }
             )
             if (result.committed) {
@@ -341,19 +385,17 @@ export default function activate(orca: OrcaWorkerApi): void {
           }
         }
 
-        if (live.malformed && live.detail) {
-          orca.log(`Rejected malformed live bridge payload: ${live.detail}`)
-        }
         bridgeOverride = live.bridge
       }
 
       const baseState = bridgeOverride ? { ...current, bridge: bridgeOverride } : current
       const result = proposeGenerationState(
         baseState,
-        { ...input, models, actor, applyMode },
+        { ...input, models, actor: LOCKED_HOST_ACTOR, applyMode },
         {
           mode: baseState.bridge.mode,
-          batchId: nextBatchId
+          batchId: nextBatchId,
+          surface: 'Plugin RPC'
         }
       )
 
@@ -370,10 +412,11 @@ export default function activate(orca: OrcaWorkerApi): void {
   orca.panels.handle('studio.promote_take', (input: PromoteTakeInput) =>
     withStateLock(async (): Promise<PromoteTakeResult> => {
       assertProtocolVersion(input)
-      const settings = await readStudioSettings(orca)
-      const current = await loadLocalProjectState(orca, settings)
-      const actor = input?.actor ?? 'orca-plugin'
+      // Hard-lock plugin RPC identity to "orca-plugin" before any live HTTP request or local state read.
+      const actor = assertLockedHostActor(input, { surface: 'Plugin RPC' })
       const applyMode = input?.applyMode ?? 'propose_only'
+      const settings = await readStudioSettings(orca)
+      const current = await loadLocalProjectState(orca, settings, { refreshBridge: false })
 
       if (settings.enableLiveBridge) {
         const live = await postLivePromoteTake(
@@ -396,7 +439,7 @@ export default function activate(orca: OrcaWorkerApi): void {
         )
 
         if (live.reachable && live.body) {
-          resolveActorAndApplyMode({ actor, applyMode })
+          resolveActorAndApplyMode({ actor: LOCKED_HOST_ACTOR, applyMode }, { surface: 'Plugin RPC' })
           const body = live.body
           const remoteState =
             body.state && typeof body.state === 'object'
@@ -422,7 +465,11 @@ export default function activate(orca: OrcaWorkerApi): void {
         }
       }
 
-      const result = promoteTakeState(current, { ...input, actor, applyMode })
+      const result = promoteTakeState(
+        current,
+        { ...input, actor: LOCKED_HOST_ACTOR, applyMode },
+        { surface: 'Plugin RPC' }
+      )
       if (result.committed) {
         await persistAndBroadcast(orca, result.state, 'take.promoted')
         orca.log(
@@ -436,10 +483,11 @@ export default function activate(orca: OrcaWorkerApi): void {
   orca.panels.handle('studio.update_grade', (input: UpdateGradeInput) =>
     withStateLock(async (): Promise<UpdateGradeResult> => {
       assertProtocolVersion(input)
-      const settings = await readStudioSettings(orca)
-      const current = await loadLocalProjectState(orca, settings)
-      const actor = input?.actor ?? 'orca-plugin'
+      // Hard-lock plugin RPC identity to "orca-plugin" before any live HTTP request or local state read.
+      const actor = assertLockedHostActor(input, { surface: 'Plugin RPC' })
       const applyMode = input?.applyMode ?? 'propose_only'
+      const settings = await readStudioSettings(orca)
+      const current = await loadLocalProjectState(orca, settings, { refreshBridge: false })
       const targetClipId = input?.targetClipId ?? input?.clipId ?? null
 
       if (settings.enableLiveBridge) {
@@ -461,7 +509,7 @@ export default function activate(orca: OrcaWorkerApi): void {
         )
 
         if (live.reachable && live.body) {
-          resolveActorAndApplyMode({ actor, applyMode })
+          resolveActorAndApplyMode({ actor: LOCKED_HOST_ACTOR, applyMode }, { surface: 'Plugin RPC' })
           const body = live.body
           const remoteState =
             body.state && typeof body.state === 'object'
@@ -486,7 +534,11 @@ export default function activate(orca: OrcaWorkerApi): void {
         }
       }
 
-      const result = updateGradeState(current, { ...input, targetClipId, actor, applyMode })
+      const result = updateGradeState(
+        current,
+        { ...input, targetClipId, actor: LOCKED_HOST_ACTOR, applyMode },
+        { surface: 'Plugin RPC' }
+      )
       if (result.committed) {
         await persistAndBroadcast(orca, result.state, 'grade.updated')
         orca.log(
@@ -500,9 +552,9 @@ export default function activate(orca: OrcaWorkerApi): void {
   orca.panels.handle('studio.export_plan', (input?: ExportPlanInput) =>
     withStateLock(async (): Promise<OtioExportSummary> => {
       assertProtocolVersion(input)
+      const actor = assertLockedHostActor(input, { surface: 'Plugin RPC' })
       const settings = await readStudioSettings(orca)
-      const current = await loadLocalProjectState(orca, settings)
-      const actor = input?.actor ?? 'orca-plugin'
+      const current = await loadLocalProjectState(orca, settings, { refreshBridge: false })
       const format = input?.format ?? 'otio'
 
       if (settings.enableLiveBridge) {
@@ -580,18 +632,22 @@ export default function activate(orca: OrcaWorkerApi): void {
         }
       }
 
-      return buildExportPlan(current, { ...input, actor, format })
+      return buildExportPlan(
+        current,
+        { ...input, actor: LOCKED_HOST_ACTOR, format },
+        { surface: 'Plugin RPC' }
+      )
     })
   )
 
-  orca.panels.handle('studio.resetTrialProject', () =>
+  orca.panels.handle('studio.resetTrialProject', (input) =>
     withStateLock(async () => {
       const settings = await readStudioSettings(orca)
+      const bridge = await assertCanResetTrialProject(orca, settings, input, true)
       const fresh = createDefaultTrialProject({
         fps: settings.defaultFps,
         workbenchUrl: settings.workbenchUrl
       })
-      const bridge = await resolveBridgeStatus(settings, settings.enableLiveBridge)
       const state: StudioProjectState = { ...fresh, bridge }
       await persistAndBroadcast(orca, state, 'project.reset')
       orca.log(
@@ -604,11 +660,11 @@ export default function activate(orca: OrcaWorkerApi): void {
   orca.commands.register('studio.resetTrialProject', () =>
     withStateLock(async () => {
       const settings = await readStudioSettings(orca)
+      const bridge = await assertCanResetTrialProject(orca, settings, undefined, false)
       const fresh = createDefaultTrialProject({
         fps: settings.defaultFps,
         workbenchUrl: settings.workbenchUrl
       })
-      const bridge = await resolveBridgeStatus(settings, settings.enableLiveBridge)
       const state: StudioProjectState = { ...fresh, bridge }
       await persistAndBroadcast(orca, state, 'project.reset')
       return `Reset "${state.projectName}" (${state.fps} fps, rev ${state.revision}, epoch ${state.projectEpoch})`

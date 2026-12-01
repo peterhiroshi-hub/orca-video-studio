@@ -43,8 +43,16 @@ export function buildBridgeErrorFromHttp(status, body) {
       typeof payload.expectedRevision === 'number' ? payload.expectedRevision : undefined,
     reason: typeof payload.reason === 'string' ? payload.reason : undefined,
     existingClipId:
-      typeof payload.existingClipId === 'string' ? payload.existingClipId : undefined
+      typeof payload.existingClipId === 'string' ? payload.existingClipId : undefined,
+    upstreamStatus: status
   })
+}
+
+function summarizeRawText(rawText) {
+  if (typeof rawText !== 'string') return ''
+  const compact = rawText.replace(/\s+/g, ' ').trim()
+  if (!compact) return ''
+  return compact.length > 160 ? `${compact.slice(0, 157)}...` : compact
 }
 
 async function fetchJsonWithTimeout(url, init, timeoutMs) {
@@ -52,13 +60,19 @@ async function fetchJsonWithTimeout(url, init, timeoutMs) {
   const timer = setTimeout(() => controller.abort(), timeoutMs)
   try {
     const response = await fetch(url, { ...init, signal: controller.signal })
+    const rawText = await response.text()
     let body = null
-    try {
-      body = await response.json()
-    } catch {
-      body = null
+    let parseError = null
+    if (!rawText.trim()) {
+      parseError = 'empty response body'
+    } else {
+      try {
+        body = JSON.parse(rawText)
+      } catch (err) {
+        parseError = err instanceof Error ? err.message : 'invalid JSON'
+      }
     }
-    return { ok: response.ok, status: response.status, body }
+    return { ok: response.ok, status: response.status, body, parseError, rawText }
   } finally {
     clearTimeout(timer)
   }
@@ -78,9 +92,61 @@ function checkProtocolRejection(res) {
   const body = res.body
   if (
     PROTOCOL_REJECTION_STATUSES.has(res.status) ||
-    (body && typeof body === 'object' && body.ok === false && isBridgeErrorCode(body.code))
+    (body && typeof body === 'object' && !Array.isArray(body) && body.ok === false && isBridgeErrorCode(body.code))
   ) {
     throw buildBridgeErrorFromHttp(res.status, body)
+  }
+}
+
+function checkUpstreamResponse(res, endpointLabel) {
+  // 1. Propagate structured 400/403/409/422 or bridge-coded rejections first.
+  checkProtocolRejection(res)
+
+  // 2. HTTP 5xx from an active upstream workbench MUST surface as UPSTREAM_ERROR (never silently mask).
+  if (res.status >= 500 && res.status <= 599) {
+    const detail =
+      res.body && typeof res.body === 'object' && typeof res.body.message === 'string' && res.body.message.trim()
+        ? res.body.message.trim()
+        : summarizeRawText(res.rawText)
+    throw new BridgeContractError(
+      'UPSTREAM_ERROR',
+      `Upstream workbench error on ${endpointLabel} (HTTP ${res.status})${detail ? `: ${detail}` : '.'}`,
+      {
+        committed: false,
+        upstreamStatus: res.status,
+        reason: 'upstream_http_5xx'
+      }
+    )
+  }
+
+  // 3. Any other non-2xx HTTP status from the upstream workbench surfaces structured UPSTREAM_ERROR.
+  if (!res.ok) {
+    const detail =
+      res.body && typeof res.body === 'object' && typeof res.body.message === 'string' && res.body.message.trim()
+        ? res.body.message.trim()
+        : summarizeRawText(res.rawText)
+    throw new BridgeContractError(
+      'UPSTREAM_ERROR',
+      `Upstream workbench returned unexpected HTTP ${res.status} on ${endpointLabel}${detail ? `: ${detail}` : '.'}`,
+      {
+        committed: false,
+        upstreamStatus: res.status,
+        reason: 'upstream_http_error'
+      }
+    )
+  }
+
+  // 4. Malformed / non-JSON / non-object HTTP 2xx body MUST surface as structured diagnostic error.
+  if (res.parseError || !res.body || typeof res.body !== 'object' || Array.isArray(res.body)) {
+    throw new BridgeContractError(
+      'UPSTREAM_ERROR',
+      `Upstream workbench returned malformed/non-JSON response on ${endpointLabel} (HTTP ${res.status}): ${res.parseError || 'expected JSON object'}.`,
+      {
+        committed: false,
+        upstreamStatus: res.status,
+        reason: 'upstream_malformed_json'
+      }
+    )
   }
 }
 
@@ -105,7 +171,14 @@ export async function probeLiveBridgeHealth(rawWorkbenchUrl, timeoutMs = 600) {
       { method: 'GET', headers: { accept: 'application/json' } },
       timeoutMs
     )
-    if (res.ok && (!res.body || typeof res.body !== 'object' || res.body.ok !== false)) {
+    if (
+      res.ok &&
+      !res.parseError &&
+      res.body &&
+      typeof res.body === 'object' &&
+      !Array.isArray(res.body) &&
+      res.body.ok !== false
+    ) {
       return {
         reachable: true,
         bridge: makeBridgeStatus(
@@ -119,10 +192,13 @@ export async function probeLiveBridgeHealth(rawWorkbenchUrl, timeoutMs = 600) {
     }
     return {
       reachable: false,
+      upstreamStatus: res.status,
       bridge: makeBridgeStatus(
         workbenchUrl,
         false,
-        `Workbench returned HTTP ${res.status}; running standalone trial fallback`,
+        res.parseError
+          ? `Workbench health endpoint returned malformed/non-JSON response (HTTP ${res.status})`
+          : `Workbench returned HTTP ${res.status}; running standalone trial fallback`,
         now
       )
     }
@@ -160,33 +236,31 @@ export async function fetchLiveBridgeState(rawWorkbenchUrl, timeoutMs = 1500) {
       { method: 'GET', headers: { accept: 'application/json' } },
       timeoutMs
     )
-    checkProtocolRejection(res)
-    if (res.ok && res.body && typeof res.body === 'object') {
-      const candidate =
-        res.body.state && typeof res.body.state === 'object' ? res.body.state : res.body
-      if (candidate.schemaVersion === 'ovs.bridge.v1' && typeof candidate.projectId === 'string') {
-        const bridge = makeBridgeStatus(
-          workbenchUrl,
-          true,
-          'Connected to local video-studio-core workbench',
-          now
-        )
-        const normalized = normalizeStudioState(
-          { ...candidate, bridge },
-          { workbenchUrl, now, bridgeNote: bridge.note }
-        )
-        return { reachable: true, bridge, state: { ...normalized, bridge } }
-      }
-    }
-    return {
-      reachable: false,
-      bridge: makeBridgeStatus(
+    checkUpstreamResponse(res, 'GET /api/bridge/v1/state')
+    const candidate =
+      res.body.state && typeof res.body.state === 'object' ? res.body.state : res.body
+    if (candidate.schemaVersion === 'ovs.bridge.v1' && typeof candidate.projectId === 'string') {
+      const bridge = makeBridgeStatus(
         workbenchUrl,
-        false,
-        `Workbench state endpoint returned HTTP ${res.status}; running standalone trial fallback`,
+        true,
+        'Connected to local video-studio-core workbench',
         now
       )
+      const normalized = normalizeStudioState(
+        { ...candidate, bridge },
+        { workbenchUrl, now, bridgeNote: bridge.note }
+      )
+      return { reachable: true, bridge, state: { ...normalized, bridge } }
     }
+    throw new BridgeContractError(
+      'INVARIANT_VIOLATION',
+      `Upstream workbench state endpoint returned malformed ovs.bridge.v1 payload (HTTP ${res.status}).`,
+      {
+        committed: false,
+        upstreamStatus: res.status,
+        reason: 'upstream_invalid_state'
+      }
+    )
   } catch (err) {
     if (err instanceof BridgeContractError) throw err
     return {
@@ -222,27 +296,16 @@ export async function fetchLiveBridgeSelection(rawWorkbenchUrl, timeoutMs = 1500
       { method: 'GET', headers: { accept: 'application/json' } },
       timeoutMs
     )
-    checkProtocolRejection(res)
-    if (res.ok && res.body && typeof res.body === 'object') {
-      return {
-        reachable: true,
-        bridge: makeBridgeStatus(
-          workbenchUrl,
-          true,
-          'Connected to local video-studio-core workbench',
-          now
-        ),
-        selection: res.body
-      }
-    }
+    checkUpstreamResponse(res, 'GET /api/bridge/v1/selection')
     return {
-      reachable: false,
+      reachable: true,
       bridge: makeBridgeStatus(
         workbenchUrl,
-        false,
-        `Workbench selection endpoint returned HTTP ${res.status}; running standalone trial fallback`,
+        true,
+        'Connected to local video-studio-core workbench',
         now
-      )
+      ),
+      selection: res.body
     }
   } catch (err) {
     if (err instanceof BridgeContractError) throw err
@@ -283,30 +346,19 @@ export async function postLiveBridgeRoute(rawWorkbenchUrl, routePath, payload, t
       },
       timeoutMs
     )
-    // NEVER silently fall back to standalone on 400/403/409/422 or structured bridge rejection.
-    checkProtocolRejection(res)
-
-    if (res.ok && res.body && typeof res.body === 'object') {
-      return {
-        reachable: true,
-        bridge: makeBridgeStatus(
-          workbenchUrl,
-          true,
-          'Connected to local video-studio-core workbench',
-          now
-        ),
-        body: res.body
-      }
-    }
+    // NEVER silently fall back to standalone on 400/403/409/422, HTTP 5xx, or malformed/non-JSON responses.
+    checkUpstreamResponse(res, `POST ${routePath}`)
 
     return {
-      reachable: false,
+      reachable: true,
+      status: res.status,
       bridge: makeBridgeStatus(
         workbenchUrl,
-        false,
-        `Core workbench unavailable (HTTP ${res.status}); dispatched in standalone fallback`,
+        true,
+        'Connected to local video-studio-core workbench',
         now
-      )
+      ),
+      body: res.body
     }
   } catch (err) {
     if (err instanceof BridgeContractError) throw err
@@ -360,16 +412,15 @@ export async function postLiveProposeGeneration(
     } catch (validationErr) {
       const detail =
         validationErr instanceof Error ? validationErr.message : 'invalid candidate takes'
-      return {
-        reachable: false,
-        malformed: true,
-        detail,
-        bridge: makeBridgeStatus(
-          workbenchUrl,
-          false,
-          `Rejected malformed live bridge payload (${detail}); dispatched in standalone fallback`
-        )
-      }
+      throw new BridgeContractError(
+        'INVARIANT_VIOLATION',
+        `Rejected malformed live bridge payload (${detail}).`,
+        {
+          committed: false,
+          upstreamStatus: res.status ?? 200,
+          reason: 'malformed_bridge_takes'
+        }
+      )
     }
   }
 
