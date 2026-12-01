@@ -67,6 +67,8 @@ export type OvsEditorDocument = {
   coreProject?: CoreProjectDocument
   /** Any extra top-level keys on a `core-project` file preserved losslessly across round-trips. */
   coreExtras?: Record<string, unknown>
+  /** Non-fatal diagnostic recorded when decoding malformed JSON or an invalid `schemaVersion: "1.0.0"` document. */
+  parseError?: string
   stage: 1 | 2 | 3
   brief: string
   assetPackPreset: string
@@ -165,13 +167,58 @@ function normalizeProposals(raw: unknown): EditorProposalEntry[] {
   return result
 }
 
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+    return false
+  }
+  const proto = Object.getPrototypeOf(value)
+  return proto === Object.prototype || proto === null
+}
+
+function safeArray<T>(list: readonly T[] | undefined | null): readonly T[] {
+  return Array.isArray(list) ? list : []
+}
+
+function extractEntityId<T>(item: unknown, getId: (item: T) => unknown): string | null {
+  if (!isPlainObject(item)) return null
+  let rawId: unknown
+  try {
+    rawId = getId(item as T)
+  } catch {
+    return null
+  }
+  return typeof rawId === 'string' && rawId.trim().length > 0 ? rawId : null
+}
+
+function safeRevision(value: unknown): number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : 0
+}
+
+function formatCoreProjectParseError(error: unknown): string {
+  const issues =
+    error && typeof error === 'object' && Array.isArray((error as { issues?: unknown[] }).issues)
+      ? ((error as { issues: Array<{ path?: unknown[]; message?: unknown }> }).issues)
+      : []
+  const summary = issues
+    .slice(0, 3)
+    .map((issue) => {
+      const pathStr =
+        Array.isArray(issue?.path) && issue.path.length > 0 ? issue.path.join('.') : '<root>'
+      const msg = typeof issue?.message === 'string' ? issue.message : 'invalid value'
+      return `${pathStr}: ${msg}`
+    })
+    .join('; ')
+  return summary
+    ? `Invalid core project document (schemaVersion ${OVS_CORE_SCHEMA_VERSION}): ${summary}`
+    : `Invalid core project document (schemaVersion ${OVS_CORE_SCHEMA_VERSION})`
+}
+
 function isCoreProjectDocumentPayload(raw: Record<string, unknown>): boolean {
   return (
     raw.schemaVersion === OVS_CORE_SCHEMA_VERSION &&
     typeof raw.id === 'string' &&
     typeof raw.name === 'string' &&
-    raw.settings !== null &&
-    typeof raw.settings === 'object' &&
+    isPlainObject(raw.settings) &&
     Array.isArray(raw.tracks)
   )
 }
@@ -196,55 +243,75 @@ function rationalToSec(rt: { value: number; rate: number } | undefined, fallback
 }
 
 function projectCoreDocumentToBridgeState(project: CoreProjectDocument): StudioProjectState {
-  const fps = Math.min(120, Math.max(12, Math.round(project.settings.fps || 24)))
+  const rawFps =
+    isPlainObject(project.settings) && typeof project.settings.fps === 'number'
+      ? project.settings.fps
+      : 24
+  const fps = Math.min(120, Math.max(12, Math.round(rawFps || 24)))
+  const updatedMs = typeof project.updatedAt === 'string' ? Date.parse(project.updatedAt) || 0 : 0
+  const projectId =
+    typeof project.id === 'string' && project.id.trim() ? project.id : 'proj_core_fallback'
   const base = createDefaultTrialProject({
     fps,
-    now: Date.parse(project.updatedAt) || 0,
-    projectId: project.id,
+    now: updatedMs,
+    projectId,
     projectEpoch: 'ep_core'
   })
 
-  const tracks: TimelineTrack[] = project.tracks
-    .filter((t) => t.kind !== 'take-candidates')
-    .map((t, idx) => {
-      const logicalKind: TrackKind =
-        t.kind === 'audio' ? 'Audio' : t.kind === 'subtitle' ? 'Subtitle' : 'Video'
-      const trackId =
-        t.kind === 'audio' ? `A${idx + 1}` : t.kind === 'subtitle' ? `S${idx + 1}` : `V${idx + 1}`
-      const clips: SavedClip[] = t.clips.map((c) => ({
-        entityKind: 'saved_clip',
-        clipId: c.id,
-        trackId,
-        name: c.name,
-        startSec: rationalToSec(c.timelineStart, fps),
-        durationSec: Math.max(0.1, rationalToSec(c.sourceRange.duration, fps)),
-        sourceBatchId: null,
-        sourceTakeId: c.activeTakeId ?? null,
-        model: null,
-        modelName: null,
-        gradePreset: 'rec709',
-        lutIntensity: 0.85
-      }))
-      return {
-        id: trackId,
-        trackId,
-        coreTrackId: t.id,
-        name: t.name,
-        kind: logicalKind,
-        clipIds: clips.map((c) => c.clipId),
-        clips
-      }
-    })
+  const validTracks = safeArray(project.tracks).filter(
+    (t): t is CoreTrack =>
+      isPlainObject(t) &&
+      typeof t.id === 'string' &&
+      t.id.trim().length > 0 &&
+      t.kind !== 'take-candidates'
+  )
+
+  const tracks: TimelineTrack[] = validTracks.map((t, idx) => {
+    const logicalKind: TrackKind =
+      t.kind === 'audio' ? 'Audio' : t.kind === 'subtitle' ? 'Subtitle' : 'Video'
+    const trackId =
+      t.kind === 'audio' ? `A${idx + 1}` : t.kind === 'subtitle' ? `S${idx + 1}` : `V${idx + 1}`
+    const clips: SavedClip[] = safeArray(t.clips)
+      .filter((c): c is CoreClip => isPlainObject(c) && typeof c.id === 'string' && c.id.trim().length > 0)
+      .map((c) => {
+        const sourceDuration = isPlainObject(c.sourceRange)
+          ? (c.sourceRange.duration as { value: number; rate: number } | undefined)
+          : undefined
+        return {
+          entityKind: 'saved_clip',
+          clipId: c.id,
+          trackId,
+          name: typeof c.name === 'string' && c.name.trim() ? c.name : c.id,
+          startSec: rationalToSec(c.timelineStart, fps),
+          durationSec: Math.max(0.1, rationalToSec(sourceDuration, fps)),
+          sourceBatchId: null,
+          sourceTakeId: typeof c.activeTakeId === 'string' ? c.activeTakeId : null,
+          model: null,
+          modelName: null,
+          gradePreset: 'rec709',
+          lutIntensity: 0.85
+        }
+      })
+    return {
+      id: trackId,
+      trackId,
+      coreTrackId: t.id,
+      name: typeof t.name === 'string' && t.name.trim() ? t.name : trackId,
+      kind: logicalKind,
+      clipIds: clips.map((c) => c.clipId),
+      clips
+    }
+  })
 
   return normalizeStudioState({
     ...base,
-    projectId: project.id,
-    projectName: project.name,
+    projectId,
+    projectName: typeof project.name === 'string' && project.name.trim() ? project.name : base.projectName,
     fps,
-    revision: project.revision,
-    playhead: project.playhead,
+    revision: safeRevision(project.revision) || base.revision,
+    playhead: isPlainObject(project.playhead) ? project.playhead : base.playhead,
     tracks: tracks.length > 0 ? tracks : base.tracks,
-    updatedAt: Date.parse(project.updatedAt) || 0
+    updatedAt: updatedMs
   })
 }
 
@@ -266,7 +333,11 @@ export function workbenchStageToNumber(stage: WorkbenchStage): 1 | 2 | 3 {
  * For `format === 'core-project'`, returns the exact `coreProject` with zero loss.
  */
 export function editorDocumentToCoreProject(doc: OvsEditorDocument): CoreProjectDocument {
-  if (doc.format === 'core-project' && doc.coreProject) {
+  if (
+    doc.format === 'core-project' &&
+    isPlainObject(doc.coreProject) &&
+    ProjectDocumentSchema.safeParse(doc.coreProject).success
+  ) {
     return doc.coreProject
   }
 
@@ -464,10 +535,11 @@ export function applyCoreProjectToEditorDocument(
   nextCore: CoreProjectDocument,
   activeStage: WorkbenchStage
 ): OvsEditorDocument {
+  const { parseError: _clearedParseError, ...restPrev } = prev
   const stageNum = workbenchStageToNumber(activeStage)
-  if (prev.format === 'core-project') {
+  if (restPrev.format === 'core-project') {
     return {
-      ...prev,
+      ...restPrev,
       stage: stageNum,
       coreProject: nextCore,
       state: projectCoreDocumentToBridgeState(nextCore)
@@ -554,13 +626,13 @@ export function applyCoreProjectToEditorDocument(
   }
 
   return {
-    ...prev,
+    ...restPrev,
     stage: stageNum,
     state: {
-      ...prev.state,
+      ...restPrev.state,
       projectName: nextCore.name,
       fps,
-      revision: Math.max(prev.state.revision, nextCore.revision),
+      revision: Math.max(restPrev.state.revision, nextCore.revision),
       playhead: nextCore.playhead,
       tracks: nextTracks,
       activeTakes,
@@ -724,23 +796,33 @@ export function decodeEditorContent(content: EditorContent): OvsEditorDocument {
   let state: StudioProjectState
   let coreProject: CoreProjectDocument | undefined
   let coreExtras: Record<string, unknown> | undefined
+  let parseError: string | undefined
   let editorMeta: Record<string, unknown> = {}
 
   if (!rawText) {
     state = createDefaultTrialProject({ now: 0 })
   } else {
     try {
-      const parsed = JSON.parse(rawText) as Record<string, unknown>
-      if (parsed && typeof parsed === 'object' && parsed.OTIO_SCHEMA === 'Timeline.1') {
+      const parsed: unknown = JSON.parse(rawText)
+      if (!isPlainObject(parsed)) {
+        format = 'ovs'
+        coreProject = undefined
+        coreExtras = undefined
+        parseError = 'Expected a JSON object for editor document.'
+        state = createDefaultTrialProject({ now: 0 })
+      } else if (parsed.OTIO_SCHEMA === 'Timeline.1') {
         format = 'otio'
         state = decodeOtioTimeline(parsed)
-        const ovsMeta = (parsed.metadata as Record<string, unknown> | undefined)?.ovs as
-          | Record<string, unknown>
-          | undefined
-        if (ovsMeta?.editorMeta && typeof ovsMeta.editorMeta === 'object') {
-          editorMeta = ovsMeta.editorMeta as Record<string, unknown>
+        const ovsMeta = isPlainObject(parsed.metadata) && isPlainObject(parsed.metadata.ovs)
+          ? parsed.metadata.ovs
+          : undefined
+        if (ovsMeta && isPlainObject(ovsMeta.editorMeta)) {
+          editorMeta = ovsMeta.editorMeta
         }
-      } else if (parsed && typeof parsed === 'object' && isCoreProjectDocumentPayload(parsed)) {
+      } else if (
+        parsed.schemaVersion === OVS_CORE_SCHEMA_VERSION ||
+        isCoreProjectDocumentPayload(parsed)
+      ) {
         const checked = ProjectDocumentSchema.safeParse(parsed)
         if (checked.success) {
           format = 'core-project'
@@ -748,20 +830,25 @@ export function decodeEditorContent(content: EditorContent): OvsEditorDocument {
           coreExtras = extractCoreExtras(parsed)
           state = projectCoreDocumentToBridgeState(checked.data)
         } else {
-          // Preserve unvalidated core-project JSON as-is if it declares schemaVersion 1.0.0
-          format = 'core-project'
-          coreProject = parsed as unknown as CoreProjectDocument
-          coreExtras = extractCoreExtras(parsed)
-          state = projectCoreDocumentToBridgeState(coreProject)
+          format = 'ovs'
+          coreProject = undefined
+          coreExtras = undefined
+          parseError = formatCoreProjectParseError(checked.error)
+          state = normalizeStudioState(parsed, { now: 0 })
         }
       } else {
         format = 'ovs'
         state = normalizeStudioState(parsed, { now: 0 })
-        if (parsed.editorMeta && typeof parsed.editorMeta === 'object') {
-          editorMeta = parsed.editorMeta as Record<string, unknown>
+        if (isPlainObject(parsed.editorMeta)) {
+          editorMeta = parsed.editorMeta
         }
       }
-    } catch {
+    } catch (err) {
+      format = 'ovs'
+      coreProject = undefined
+      coreExtras = undefined
+      editorMeta = {}
+      parseError = err instanceof Error ? err.message : 'Failed to parse editor document.'
       state = createDefaultTrialProject({ now: 0 })
     }
   }
@@ -773,6 +860,7 @@ export function decodeEditorContent(content: EditorContent): OvsEditorDocument {
     state,
     ...(coreProject ? { coreProject } : {}),
     ...(coreExtras ? { coreExtras } : {}),
+    ...(parseError ? { parseError } : {}),
     stage,
     brief:
       typeof editorMeta.brief === 'string'
@@ -849,29 +937,42 @@ export function encodeEditorDocument(doc: OvsEditorDocument): EditorContent {
 
 /** 3-way merge of an entity array keyed by a stable ID (never by array position). */
 function mergeById<T>(
-  baseList: readonly T[],
-  outsideList: readonly T[],
-  mineList: readonly T[],
-  getId: (item: T) => string,
+  baseList: readonly T[] | undefined | null,
+  outsideList: readonly T[] | undefined | null,
+  mineList: readonly T[] | undefined | null,
+  getId: (item: T) => unknown,
   mergeItem?: (base: T | undefined, outside: T, mine: T) => T
 ): T[] {
+  const safeBase = safeArray(baseList)
+  const safeOutside = safeArray(outsideList)
+  const safeMine = safeArray(mineList)
+
   const baseMap = new Map<string, T>()
   const outsideMap = new Map<string, T>()
   const mineMap = new Map<string, T>()
-  for (const item of baseList) baseMap.set(getId(item), item)
-  for (const item of outsideList) outsideMap.set(getId(item), item)
-  for (const item of mineList) mineMap.set(getId(item), item)
+  for (const item of safeBase) {
+    const id = extractEntityId(item, getId)
+    if (id !== null) baseMap.set(id, item)
+  }
+  for (const item of safeOutside) {
+    const id = extractEntityId(item, getId)
+    if (id !== null) outsideMap.set(id, item)
+  }
+  for (const item of safeMine) {
+    const id = extractEntityId(item, getId)
+    if (id !== null) mineMap.set(id, item)
+  }
 
   const orderedIds: string[] = []
   const seen = new Set<string>()
-  const addId = (id: string) => {
-    if (!seen.has(id)) {
+  const addId = (id: string | null) => {
+    if (id !== null && !seen.has(id)) {
       seen.add(id)
       orderedIds.push(id)
     }
   }
-  for (const item of outsideList) addId(getId(item))
-  for (const item of mineList) addId(getId(item))
+  for (const item of safeOutside) addId(extractEntityId(item, getId))
+  for (const item of safeMine) addId(extractEntityId(item, getId))
 
   const merged: T[] = []
   for (const id of orderedIds) {
@@ -915,14 +1016,14 @@ function mergeOptionalById<T extends { id: string }>(
   mineList: readonly T[] | undefined,
   mergeItem?: (base: T | undefined, outside: T, mine: T) => T
 ): T[] | undefined {
-  if (baseList === undefined && outsideList === undefined && mineList === undefined) {
+  if (!Array.isArray(baseList) && !Array.isArray(outsideList) && !Array.isArray(mineList)) {
     return undefined
   }
   return mergeById(
-    baseList ?? [],
-    outsideList ?? [],
-    mineList ?? [],
-    (item) => item.id,
+    baseList,
+    outsideList,
+    mineList,
+    (item) => (isPlainObject(item) ? item.id : undefined),
     mergeItem
   )
 }
@@ -1069,7 +1170,11 @@ function mergeCoreProjectDocuments(
     schemaVersion: OVS_CORE_SCHEMA_VERSION,
     id: mergeScalar(base.id, outside.id, mine.id),
     name: mergeScalar(base.name, outside.name, mine.name),
-    revision: Math.max(base.revision, outside.revision, mine.revision),
+    revision: Math.max(
+      safeRevision(base.revision),
+      safeRevision(outside.revision),
+      safeRevision(mine.revision)
+    ),
     settings: mergeScalar(base.settings, outside.settings, mine.settings),
     playhead: mergeScalar(base.playhead, outside.playhead, mine.playhead),
     selectedClipId: mergeScalar(base.selectedClipId, outside.selectedClipId, mine.selectedClipId),
@@ -1190,10 +1295,10 @@ export function mergeEditorDocuments(
   if (
     mine.format === 'core-project' &&
     outside.format === 'core-project' &&
-    mine.coreProject &&
-    outside.coreProject
+    isPlainObject(mine.coreProject) &&
+    isPlainObject(outside.coreProject)
   ) {
-    const baseCore = base.coreProject ?? outside.coreProject
+    const baseCore = isPlainObject(base.coreProject) ? base.coreProject : outside.coreProject
     const mergedCore = mergeCoreProjectDocuments(baseCore, outside.coreProject, mine.coreProject)
     const mergedExtras = mergeScalar(base.coreExtras, outside.coreExtras, mine.coreExtras)
     return {
@@ -1212,7 +1317,7 @@ export function mergeEditorDocuments(
     base.state.assetLocks ?? [],
     outside.state.assetLocks ?? [],
     mine.state.assetLocks ?? [],
-    (l) => l.lockId || l.assetId
+    (l) => (typeof l.lockId === 'string' && l.lockId.trim() ? l.lockId : l.assetId)
   )
   const voiceProfiles = mergeById<VoiceProfile>(
     base.state.voiceProfiles ?? [],
@@ -1235,7 +1340,9 @@ export function mergeEditorDocuments(
 
   const activeTakes: Record<string, string | null> = {}
   for (const track of tracks) {
+    if (!isPlainObject(track) || !Array.isArray(track.clips)) continue
     for (const clip of track.clips) {
+      if (!isPlainObject(clip) || typeof clip.clipId !== 'string' || !clip.clipId.trim()) continue
       activeTakes[clip.clipId] = clip.sourceTakeId ?? null
     }
   }
@@ -1261,8 +1368,12 @@ export function mergeEditorDocuments(
       outside.state.activeGradePreset,
       mine.state.activeGradePreset
     ),
-    revision: Math.max(base.state.revision, outside.state.revision, mine.state.revision),
-    updatedAt: Math.max(base.state.updatedAt, outside.state.updatedAt, mine.state.updatedAt),
+    revision: Math.max(
+      safeRevision(base.state.revision),
+      safeRevision(outside.state.revision),
+      safeRevision(mine.state.revision)
+    ),
+    updatedAt: Math.max(base.state.updatedAt || 0, outside.state.updatedAt || 0, mine.state.updatedAt || 0),
     tracks,
     batches,
     assetLocks,
@@ -1271,9 +1382,12 @@ export function mergeEditorDocuments(
     activeTakes
   }
 
+  const mergedParseError = mergeScalar(base.parseError, outside.parseError, mine.parseError)
+
   return {
-    format: mine.format,
+    format: mine.format === 'core-project' ? 'ovs' : mine.format,
     state: mergedState,
+    ...(mergedParseError ? { parseError: mergedParseError } : {}),
     stage: mergeScalar(base.stage, outside.stage, mine.stage),
     brief: mergeScalar(base.brief, outside.brief, mine.brief),
     assetPackPreset: mergeScalar(

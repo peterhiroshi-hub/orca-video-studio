@@ -792,3 +792,212 @@ test('OVS-18 real @ovs/workbench-ui vendor bundle: pinned provenance, WorkbenchS
     await worker.deactivate()
   }
 })
+
+test('P1-F1 regression: decodeEditorContent rejects malformed schemaVersion 1.0.0 payloads without crashing or leaking coreProject', () => {
+  const validCore = createDesktopBrandEspressoProject()
+  const malformedCases: Array<{ label: string; raw: unknown }> = [
+    { label: 'tracks: [null]', raw: { ...validCore, tracks: [null] } },
+    { label: 'tracks: [{}]', raw: { ...validCore, tracks: [{}] } },
+    { label: 'nodeGraphs: [null]', raw: { ...validCore, nodeGraphs: [null] } },
+    { label: 'generationBatches: [null]', raw: { ...validCore, generationBatches: [null] } },
+    { label: 'luts: [null]', raw: { ...validCore, luts: [null] } },
+    { label: 'exportManifests: [null]', raw: { ...validCore, exportManifests: [null] } },
+    {
+      label: 'minimal schemaVersion 1.0.0 with null tracks',
+      raw: { schemaVersion: '1.0.0', id: 'p_bad', name: 'Bad', settings: { fps: 24 }, tracks: [null] }
+    }
+  ]
+
+  for (const tc of malformedCases) {
+    const decoded = decodeEditorContent({ kind: 'text', text: JSON.stringify(tc.raw) })
+    assert.equal(decoded.coreProject, undefined, `${tc.label}: coreProject must be undefined on safeParse failure`)
+    assert.equal(decoded.format, 'ovs', `${tc.label}: format must fall back to ovs`)
+    assert.ok(
+      typeof decoded.parseError === 'string' && decoded.parseError.length > 0,
+      `${tc.label}: parseError diagnostic must be preserved`
+    )
+    const fallbackCore = editorDocumentToCoreProject(decoded)
+    assert.equal(ProjectDocumentSchema.safeParse(fallbackCore).success, true)
+    assert.equal(validateProjectInvariants(fallbackCore).valid, true)
+  }
+
+  // Catch branch: syntax error and non-object JSON must reset format & coreProject cleanly
+  for (const brokenText of ['{"schemaVersion":"1.0.0", broken', 'null', '[]']) {
+    const decoded = decodeEditorContent({ kind: 'text', text: brokenText })
+    assert.equal(decoded.format, 'ovs')
+    assert.equal(decoded.coreProject, undefined)
+    assert.ok(decoded.state.tracks.length > 0)
+  }
+})
+
+test('P1-F1 regression: mergeEditorDocuments and orca.document.session handle malformed schemaVersion 1.0.0 collections safely', async () => {
+  const validCore = createDesktopBrandEspressoProject()
+  const baseDoc = decodeEditorContent({ kind: 'text', text: JSON.stringify(validCore) })
+
+  // 1. Direct mergeEditorDocuments defense-in-depth with malformed coreProject arrays containing null, primitives, arrays, and {}
+  const malformedCoreOutside = {
+    ...validCore,
+    revision: validCore.revision + 1,
+    tracks: [
+      null,
+      {},
+      'not-a-track',
+      42,
+      ['nested-array'],
+      {
+        ...validCore.tracks[0],
+        markers: [null, {}],
+        clips: [
+          null,
+          {},
+          {
+            ...validCore.tracks[0].clips[0],
+            name: 'Valid Outside Clip',
+            takes: [null, {}],
+            markers: [null, {}],
+            subtitleCues: [null, {}],
+            beatMarkers: [null, {}]
+          }
+        ]
+      }
+    ],
+    nodeGraphs: [null, {}, ...validCore.nodeGraphs],
+    generationBatches: [
+      null,
+      {},
+      {
+        id: 'batch_safe_01',
+        variants: [null, {}, { id: 'var_safe_01', label: 'Safe Variant' }]
+      }
+    ],
+    luts: [null, {}, ...validCore.luts],
+    exportManifests: [null, {}],
+    assetReferences: [null, {}, ...(validCore.assetReferences ?? [])],
+    consistencyLocks: [null, {}, ...(validCore.consistencyLocks ?? [])],
+    voiceProfiles: [null, {}, ...(validCore.voiceProfiles ?? [])],
+    avSyncAnchors: [null, {}, ...(validCore.avSyncAnchors ?? [])]
+  } as unknown as CoreProjectDocument
+
+  const malformedCoreMine = {
+    ...validCore,
+    revision: validCore.revision + 2,
+    tracks: [
+      null,
+      {},
+      {
+        ...validCore.tracks[0],
+        clips: [
+          null,
+          {},
+          {
+            ...validCore.tracks[0].clips[0],
+            name: 'Valid Mine Clip',
+            takes: [null, {}]
+          }
+        ]
+      }
+    ],
+    nodeGraphs: [null, ...validCore.nodeGraphs],
+    generationBatches: [
+      null,
+      {
+        id: 'batch_safe_01',
+        variants: [null, { id: 'var_safe_02', label: 'Mine Variant' }]
+      }
+    ],
+    luts: [null, ...validCore.luts],
+    exportManifests: [null],
+    assetReferences: [null, ...(validCore.assetReferences ?? [])],
+    consistencyLocks: [null, ...(validCore.consistencyLocks ?? [])],
+    voiceProfiles: [null, ...(validCore.voiceProfiles ?? [])],
+    avSyncAnchors: [null, ...(validCore.avSyncAnchors ?? [])]
+  } as unknown as CoreProjectDocument
+
+  const mergedCoreDoc = mergeEditorDocuments(
+    baseDoc,
+    { ...baseDoc, format: 'core-project', coreProject: malformedCoreOutside },
+    { ...baseDoc, format: 'core-project', coreProject: malformedCoreMine }
+  )
+  assert.ok(mergedCoreDoc.coreProject)
+  assert.equal(mergedCoreDoc.coreProject.tracks.length, 1)
+  assert.equal(mergedCoreDoc.coreProject.tracks[0].clips.length, 1)
+  assert.equal(mergedCoreDoc.coreProject.nodeGraphs.length, validCore.nodeGraphs.length)
+  assert.equal(mergedCoreDoc.coreProject.luts.length, validCore.luts.length)
+  assert.equal(mergedCoreDoc.coreProject.exportManifests.length, 0)
+  assert.equal(mergedCoreDoc.coreProject.generationBatches.length, 1)
+  assert.equal(mergedCoreDoc.coreProject.generationBatches[0].variants?.length, 2)
+  assert.equal(mergedCoreDoc.coreProject.assetReferences?.length, validCore.assetReferences?.length)
+  assert.equal(mergedCoreDoc.coreProject.consistencyLocks?.length, validCore.consistencyLocks?.length)
+  assert.equal(mergedCoreDoc.coreProject.voiceProfiles?.length, validCore.voiceProfiles?.length)
+  assert.equal(mergedCoreDoc.coreProject.avSyncAnchors?.length, validCore.avSyncAnchors?.length)
+
+  // 2. End-to-end orca.document.session() merge callback with malformed external conflict payloads
+  const malformedConflictPayloads = [
+    { ...validCore, tracks: [null] },
+    { ...validCore, tracks: [{}] },
+    { ...validCore, nodeGraphs: [null] },
+    { ...validCore, generationBatches: [null] },
+    { ...validCore, luts: [null] },
+    { ...validCore, exportManifests: [null] }
+  ]
+
+  for (const badPayload of malformedConflictPayloads) {
+    const host = mockEditorHost({ text: JSON.stringify(validCore, null, 2) })
+    try {
+      const session = await startEditorSession({ debounceMs: 10 })
+      const editedCore: CoreProjectDocument = {
+        ...validCore,
+        revision: validCore.revision + 1,
+        name: 'Local Edit Before Malformed External Conflict'
+      }
+      session.change(applyCoreProjectToEditorDocument(session.value, editedCore, 'rough_cut'))
+      host.conflictNext(JSON.stringify(badPayload, null, 2))
+      await host.flush()
+      assert.equal(session.value.coreProject, undefined)
+      assert.equal(session.value.format, 'ovs')
+      assert.ok(typeof session.value.parseError === 'string' && session.value.parseError.length > 0)
+      session.dispose()
+    } finally {
+      host.dispose()
+    }
+  }
+
+  // 3. Defense-in-depth: editorDocumentToCoreProject rejects manually attached malformed coreProject
+  const manuallyMalformedDoc: OvsEditorDocument = {
+    ...baseDoc,
+    format: 'core-project',
+    coreProject: { ...validCore, tracks: [null] } as unknown as CoreProjectDocument
+  }
+  const safeFallbackCore = editorDocumentToCoreProject(manuallyMalformedDoc)
+  assert.equal(ProjectDocumentSchema.safeParse(safeFallbackCore).success, true)
+  assert.equal(validateProjectInvariants(safeFallbackCore).valid, true)
+
+  // 4. Bridge-format mergeEditorDocuments guards null/non-object items across tracks/batches/locks/profiles/anchors/proposals
+  const bridgeBase = decodeEditorContent({
+    kind: 'text',
+    text: JSON.stringify(createDefaultTrialProject({ now: 0 }))
+  })
+  const malformedBridgeOutside: OvsEditorDocument = {
+    ...bridgeBase,
+    pendingProposals: [null, {}] as unknown as OvsEditorDocument['pendingProposals'],
+    state: {
+      ...bridgeBase.state,
+      revision: bridgeBase.state.revision + 1,
+      tracks: [null, {}, ...bridgeBase.state.tracks] as unknown as OvsEditorDocument['state']['tracks'],
+      batches: [null, {}] as unknown as OvsEditorDocument['state']['batches'],
+      assetLocks: [null, {}] as unknown as OvsEditorDocument['state']['assetLocks'],
+      voiceProfiles: [null, {}] as unknown as OvsEditorDocument['state']['voiceProfiles'],
+      syncAnchors: [null, {}] as unknown as OvsEditorDocument['state']['syncAnchors']
+    }
+  }
+  const bridgeMine: OvsEditorDocument = {
+    ...bridgeBase,
+    stage: 2,
+    state: { ...bridgeBase.state, projectName: 'Safe Bridge Merge' }
+  }
+  const mergedBridge = mergeEditorDocuments(bridgeBase, malformedBridgeOutside, bridgeMine)
+  assert.equal(mergedBridge.state.projectName, 'Safe Bridge Merge')
+  assert.equal(mergedBridge.state.tracks.length, bridgeBase.state.tracks.length)
+  assert.equal(mergedBridge.state.batches.length, 0)
+  assert.equal(mergedBridge.pendingProposals.length, 0)
+})

@@ -46,6 +46,11 @@ body,
   background: var(--orca-background, #0a0c10);
   font-family: var(--orca-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
 }
+
+.workbench-root[data-host-kind="orca-custom-editor"] .btn-compact,
+.btn-compact {
+  white-space: nowrap;
+}
 `
 
 // Retained alias for callers/tests importing `EDITOR_CSS`.

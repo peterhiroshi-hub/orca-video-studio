@@ -111,6 +111,7 @@ jobs:
         if: steps.changes.outputs.docs_only != 'true'
         run: |
           node -e '
+            const crypto = require("node:crypto");
             const fs = require("node:fs");
             const path = require("node:path");
 
@@ -157,7 +158,8 @@ jobs:
             }
 
             // Guard sandboxed editor & vendored bundle files against forbidden patterns
-            // (orca.panels.request, eval/new Function, node:* imports, external CDNs/runtime URLs)
+            // (orca.panels.request, eval/new Function, node:* imports, external CDNs/runtime URLs,
+            // runtime network APIs, and CSS @import directives)
             function collectEditorFiles(dir) {
               const out = [];
               for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -189,6 +191,15 @@ jobs:
               if (/https?:\/\/(?!127\.0\.0\.1|localhost)/i.test(src)) {
                 throw new Error(`Forbidden external network/CDN URL found in ${file}`);
               }
+              if (/\bfetch\s*\(|\bXMLHttpRequest\b|\bWebSocket\b/.test(src)) {
+                throw new Error(`Forbidden runtime network API (fetch/XMLHttpRequest/WebSocket) found in ${file}`);
+              }
+              if (/@import\s+(?:url\s*\(\s*)?["\x27]?https?:\/\//i.test(src)) {
+                throw new Error(`Forbidden external CSS @import URL found in ${file}`);
+              }
+              if (file.endsWith(".css") && /@import\b/i.test(src)) {
+                throw new Error(`Forbidden CSS @import found in ${file}`);
+              }
             }
             const provPath = "src/editor/vendor/provenance.json";
             if (!fs.existsSync(provPath)) {
@@ -197,6 +208,35 @@ jobs:
             const prov = JSON.parse(fs.readFileSync(provPath, "utf8"));
             if (prov.pinnedCommit !== "af9a1674c984e3dd8b6fb84794d6d5798359f022") {
               throw new Error(`Unexpected vendor pinnedCommit: ${prov.pinnedCommit}`);
+            }
+            if (!Array.isArray(prov.files) || prov.files.length === 0) {
+              throw new Error("provenance.json missing non-empty files manifest");
+            }
+            for (const entry of prov.files) {
+              if (!entry || typeof entry.file !== "string" || !entry.file) {
+                throw new Error(`Invalid provenance entry: ${JSON.stringify(entry)}`);
+              }
+              const vendorFile = path.join("src/editor/vendor", entry.file);
+              if (!fs.existsSync(vendorFile)) {
+                throw new Error(`Missing vendored file declared in provenance.json: ${vendorFile}`);
+              }
+              const buf = fs.readFileSync(vendorFile);
+              if (buf.length !== entry.bytes) {
+                throw new Error(
+                  `Vendor byte size drift for ${vendorFile}: expected ${entry.bytes}, got ${buf.length}`
+                );
+              }
+              const sha256 = crypto.createHash("sha256").update(buf).digest("hex");
+              if (sha256 !== entry.sha256) {
+                throw new Error(
+                  `Vendor SHA-256 drift for ${vendorFile}: expected ${entry.sha256}, got ${sha256}`
+                );
+              }
+              if (typeof prov.maxChunkBudgetBytes === "number" && buf.length > prov.maxChunkBudgetBytes) {
+                throw new Error(
+                  `Vendor file ${vendorFile} (${buf.length} bytes) exceeds maxChunkBudgetBytes (${prov.maxChunkBudgetBytes})`
+                );
+              }
             }
 
             const SKIP_DIRS = new Set([".git", "node_modules", ".orca", ".ovs"]);
@@ -248,6 +288,7 @@ jobs:
               execution: manifest.execution,
               customEditors: manifest.contributes.customEditors.length,
               newFiles: manifest.contributes.newFiles.length,
+              verifiedVendorFiles: prov.files.length,
               fileCount,
               totalBytes,
               maxFilePath,
