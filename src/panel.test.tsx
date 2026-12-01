@@ -1,11 +1,12 @@
 // Components panel tests for `src/panel.tsx` run via `orca plugin test . --json`.
 import { afterEach, assert, hostError, mockHost, mount, test, type TestPanel } from 'orca/testing'
 import {
-  buildOtioSummary,
+  buildExportPlan,
   createDefaultTrialProject,
-  dispatchBatchState,
+  getSelectionState,
   promoteTakeState,
-  setGradePresetState,
+  proposeGenerationState,
+  updateGradeState,
   type StudioProjectState
 } from './bridge-contract'
 import * as panel from './panel'
@@ -25,35 +26,36 @@ function createStatefulMockHost() {
     },
     host: mockHost({
       requests: {
-        'studio.getState': () => state,
-        'studio.dispatchBatch': (input) => {
-          const result = dispatchBatchState(state, input, { now: 1764517210000 })
-          state = result.state
+        'studio.get_state': () => state,
+        'studio.get_selection': () => getSelectionState(state),
+        'studio.propose_generation': (input) => {
+          const result = proposeGenerationState(state, input, { now: 1764517210000 })
+          if (result.committed) state = result.state
           return result
         },
-        'studio.promoteTake': (input) => {
+        'studio.promote_take': (input) => {
           if (input.expectedRevision !== state.revision) {
             throw hostError(
-              'conflict',
-              `Stale revision: expected ${input.expectedRevision}, actual ${state.revision}`
+              'REVISION_CONFLICT',
+              `Expected revision ${input.expectedRevision} does not match current project revision ${state.revision}`
             )
           }
           const result = promoteTakeState(state, input, { now: 1764517220000 })
-          state = result.state
+          if (result.committed) state = result.state
           return result
         },
-        'studio.setGradePreset': (input) => {
+        'studio.update_grade': (input) => {
           if (input.expectedRevision !== state.revision) {
             throw hostError(
-              'conflict',
-              `Stale revision: expected ${input.expectedRevision}, actual ${state.revision}`
+              'REVISION_CONFLICT',
+              `Expected revision ${input.expectedRevision} does not match current project revision ${state.revision}`
             )
           }
-          const result = setGradePresetState(state, input, { now: 1764517230000 })
-          state = result.state
+          const result = updateGradeState(state, input, { now: 1764517230000 })
+          if (result.committed) state = result.state
           return result
         },
-        'studio.exportOtioSummary': () => buildOtioSummary(state),
+        'studio.export_plan': (input) => buildExportPlan(state, input),
         'studio.resetTrialProject': () => {
           state = createDefaultTrialProject({ now: 1764517240000 })
           return state
@@ -63,7 +65,7 @@ function createStatefulMockHost() {
   }
 }
 
-test('dispatches multi-model batch, promotes take, applies LUT preset, and exports OTIO', async () => {
+test('dispatches multi-model batch via studio.propose_generation, promotes take, grades, and exports plan', async () => {
   const harness = createStatefulMockHost()
   activePanel = await mount(panel, { host: harness.host })
 
@@ -87,6 +89,9 @@ test('dispatches multi-model batch, promotes take, applies LUT preset, and expor
   const fluxTake = latestBatch.takes.find((t) => t.model === 'flux')
   assert.ok(veoTake && fluxTake)
 
+  // Normalized [0, 1] score displayed cleanly.
+  assert.ok(veoTake.score >= 0 && veoTake.score <= 1)
+  assert.ok(activePanel.find({ text: new RegExp(`Score ${veoTake.score.toFixed(2)}`) }))
   assert.ok(activePanel.find({ text: 'rev 2' }))
   assert.ok(activePanel.find({ testId: `promote-${veoTake.takeId}` }))
   assert.ok(activePanel.find({ testId: `promote-${fluxTake.takeId}` }))
@@ -102,7 +107,7 @@ test('dispatches multi-model batch, promotes take, applies LUT preset, and expor
   assert.ok(activePanel.find({ text: 'rev 4' }))
   assert.equal(activePanel.find({ testId: 'badge-lut' })?.text, 'Film Kodak 2383')
 
-  // Export OTIO preview.
+  // Export OTIO preview via studio.export_plan.
   await activePanel.press({ testId: 'btn-export-otio' })
   assert.ok(activePanel.find({ text: /OTIO v0\.16\.0/ }))
   assert.ok(activePanel.find({ type: 'KeyValue', label: 'OTIO Summary' }))
@@ -119,7 +124,7 @@ test('dispatches multi-model batch, promotes take, applies LUT preset, and expor
   assert.deepEqual(activePanel.refusals, [])
 })
 
-test('recovers cleanly when worker rejects stale expectedRevision with conflict', async () => {
+test('recovers cleanly when worker rejects stale expectedRevision with REVISION_CONFLICT', async () => {
   const harness = createStatefulMockHost()
   activePanel = await mount(panel, { host: harness.host })
 
@@ -128,24 +133,28 @@ test('recovers cleanly when worker rejects stale expectedRevision with conflict'
   const veoTake = harness.getState().batches[0].takes.find((t) => t.model === 'veo')
   assert.ok(veoTake)
 
-  // Simulate an out-of-band MCP bot advancing the state to rev 3 before the panel clicks Promote.
-  const outOfBand = setGradePresetState(harness.getState(), {
+  // Simulate an out-of-band human workbench commit advancing state to rev 3 before panel clicks Promote.
+  const outOfBand = updateGradeState(harness.getState(), {
     gradePreset: 'teal_orange',
-    expectedRevision: 2
+    expectedRevision: 2,
+    actor: 'human-workbench',
+    applyMode: 'commit'
   })
   harness.setState(outOfBand.state)
 
   await activePanel.press({ testId: `promote-${veoTake.takeId}` })
 
-  // Panel surfaces conflict warning and refreshes to the latest revision (rev 3).
+  // Panel surfaces REVISION_CONFLICT warning and refreshes to the latest revision (rev 3).
   assert.ok(activePanel.find({ text: /Revision conflict detected/ }))
   assert.ok(activePanel.find({ text: 'rev 3' }))
   assert.equal(activePanel.find({ testId: 'badge-lut' })?.text, 'Teal & Orange')
 
   // Worker broadcast also updates panel state live.
-  const next = setGradePresetState(harness.getState(), {
+  const next = updateGradeState(harness.getState(), {
     gradePreset: 'bw_contrast',
-    expectedRevision: 3
+    expectedRevision: 3,
+    actor: 'human-workbench',
+    applyMode: 'commit'
   })
   harness.setState(next.state)
   await activePanel.post('studio.stateChanged', { state: next.state, reason: 'grade.updated' })

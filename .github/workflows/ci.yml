@@ -74,6 +74,7 @@ jobs:
         shell: bash
         run: |
           node --check src/bridge-core.mjs
+          node --check src/live-bridge.mjs
           node --check src/mcp-server.mjs
           if [ -f .orca/types/tsconfig.json ]; then
             ./node_modules/.bin/tsc -p .

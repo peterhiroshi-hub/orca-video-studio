@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 // Zero-dependency stdio MCP server for Orca Video Studio (`ovs.bridge.v1`).
 // Speaks JSON-RPC 2.0 over newline-delimited stdio; reuses the exact pure contract in
-// `src/bridge-core.mjs` (zero duplicated domain logic) and wraps read-modify-atomic-rename
-// persistence in an atomic `linkSync` PID-checked, token-fenced inter-process exclusive file lock.
+// `src/bridge-core.mjs` (zero duplicated domain logic), supports loopback-guarded live
+// HTTP proxying to `video-studio-core` (`http://127.0.0.1:5178/api/bridge/v1/*`), and
+// wraps standalone read-modify-atomic-rename persistence in an atomic `linkSync`
+// PID-checked, token-fenced inter-process exclusive file lock.
 
 import crypto from 'node:crypto'
 import fs from 'node:fs'
@@ -10,17 +12,34 @@ import path from 'node:path'
 import readline from 'node:readline'
 import {
   AI_MODEL_IDS,
+  assertProtocolVersion,
+  BRIDGE_ACTORS,
+  BRIDGE_APPLY_MODES,
   BridgeContractError,
-  buildOtioSummary,
+  buildExportPlan,
   createDefaultTrialProject,
   DEFAULT_WORKBENCH_URL,
-  dispatchBatchState,
+  EXPORT_FORMATS,
+  getSelectionState,
   GRADE_PRESET_IDS,
+  isLoopbackWorkbenchUrl,
   normalizeStudioState,
   OVS_BRIDGE_SCHEMA_VERSION,
+  OVS_CORE_SCHEMA_VERSION,
   promoteTakeState,
-  setGradePresetState
+  proposeGenerationState,
+  resolveActorAndApplyMode,
+  updateGradeState
 } from './bridge-core.mjs'
+import {
+  fetchLiveBridgeSelection,
+  fetchLiveBridgeState,
+  postLiveExportPlan,
+  postLivePromoteTake,
+  postLiveProposeGeneration,
+  postLiveUpdateGrade,
+  probeLiveBridgeHealth
+} from './live-bridge.mjs'
 
 const SERVER_INFO = { name: 'orca-video-studio', version: '0.1.0' }
 const PROTOCOL_VERSION = '2024-11-05'
@@ -50,15 +69,35 @@ function resolveStateFilePath() {
   )
 }
 
+function resolveLiveBridgeConfig() {
+  const rawEnable = (process.env.OVS_ENABLE_LIVE_BRIDGE || '').trim().toLowerCase()
+  const rawUrl = (process.env.OVS_WORKBENCH_URL || '').trim()
+  const workbenchUrl = (rawUrl || DEFAULT_WORKBENCH_URL).replace(/\/+$/, '')
+
+  if (rawEnable === '0' || rawEnable === 'false') {
+    return { mode: 'disabled', workbenchUrl }
+  }
+  if (rawEnable === '1' || rawEnable === 'true' || rawUrl.length > 0) {
+    return { mode: 'enabled', workbenchUrl }
+  }
+  return { mode: 'auto', workbenchUrl }
+}
+
+async function shouldUseLiveBridge(config) {
+  if (config.mode === 'disabled') return false
+  if (!isLoopbackWorkbenchUrl(config.workbenchUrl)) return false
+  if (config.mode === 'enabled') return true
+  const probe = await probeLiveBridgeHealth(config.workbenchUrl, 250)
+  return probe.reachable
+}
+
 function isPidAlive(pid) {
   if (!Number.isInteger(pid) || pid <= 0) return false
   try {
     process.kill(pid, 0)
     return true
   } catch (err) {
-    // EPERM means the process exists under another user/permission boundary.
     if (err && err.code === 'EPERM') return true
-    // ESRCH means no such process.
     return false
   }
 }
@@ -89,11 +128,6 @@ function verifyLockOwnership(lockPath, myToken) {
   return Boolean(record && record.token === myToken && record.pid === process.pid)
 }
 
-/**
- * Atomically publishes an exclusive lockfile via populated temp file + `fs.linkSync`.
- * Because the target inode is already populated before `linkSync`, no concurrent reader can
- * ever observe an empty or half-written lockfile. Returns true if acquired, false on EEXIST.
- */
 function createExclusiveLock(targetPath, record) {
   const tmpPath = `${targetPath}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`
   fs.writeFileSync(tmpPath, `${JSON.stringify(record)}\n`, { encoding: 'utf8', flag: 'wx' })
@@ -114,10 +148,6 @@ function createExclusiveLock(targetPath, record) {
   }
 }
 
-/**
- * Safely reclaims a dead primary lockfile under an exclusive token-bearing secondary reclaim lock
- * so two waiting processes can never unlink a successor's newly acquired lock.
- */
 async function tryReclaimDeadLock(lockPath, staleLockMs) {
   const reclaimLockPath = `${lockPath}.reclaim.lock`
   const reclaimToken = crypto.randomUUID()
@@ -128,7 +158,6 @@ async function tryReclaimDeadLock(lockPath, staleLockMs) {
   })
 
   if (!reclaimAcquired) {
-    // Inspect existing reclaim lock: NEVER evict while holder PID is alive.
     try {
       const reclaimStat = fs.lstatSync(reclaimLockPath)
       const reclaimRec = readLockRecord(reclaimLockPath)
@@ -136,7 +165,6 @@ async function tryReclaimDeadLock(lockPath, staleLockMs) {
         if (isPidAlive(reclaimRec.pid)) {
           return false
         }
-        // Dead PID reclaim holder: re-verify inode & token match before unlinking.
         const recheckStat = fs.lstatSync(reclaimLockPath)
         const recheckRec = readLockRecord(reclaimLockPath)
         if (
@@ -171,7 +199,6 @@ async function tryReclaimDeadLock(lockPath, staleLockMs) {
     const holderIno = holderStat.ino
     const holder = readLockRecord(lockPath)
     if (holder && isPidAlive(holder.pid)) {
-      // NEVER steal a lock while the holding PID is still alive, regardless of mtime age.
       return false
     }
     if (!holder && Date.now() - holderStat.mtimeMs <= staleLockMs) {
@@ -183,7 +210,6 @@ async function tryReclaimDeadLock(lockPath, staleLockMs) {
       await sleep(testReclaimDelayMs)
     }
 
-    // Ownership fence: confirm we STILL own reclaimLockPath before unlinking primary lockPath.
     if (!verifyLockOwnership(reclaimLockPath, reclaimToken)) {
       return false
     }
@@ -216,7 +242,6 @@ async function tryReclaimDeadLock(lockPath, staleLockMs) {
       throw unlinkErr
     }
   } finally {
-    // Ownership fence before unlink: NEVER delete a successor's reclaim lockfile.
     if (verifyLockOwnership(reclaimLockPath, reclaimToken)) {
       try {
         fs.unlinkSync(reclaimLockPath)
@@ -229,10 +254,19 @@ async function tryReclaimDeadLock(lockPath, staleLockMs) {
   }
 }
 
-/**
- * Writes state atomically via temp + rename, fenced by lock ownership right before renameSync.
- * If lock ownership was lost, deletes tmpPath and throws `conflict` (`lock_lost`) without renaming.
- */
+function readCurrentRevisionFromDisk(filePath) {
+  try {
+    const raw = fs.readFileSync(filePath, 'utf8')
+    const parsed = JSON.parse(raw)
+    if (typeof parsed?.revision === 'number' && Number.isSafeInteger(parsed.revision)) {
+      return parsed.revision
+    }
+  } catch {
+    // Ignore read errors.
+  }
+  return undefined
+}
+
 async function writeStateAtomic(filePath, state, lockContext) {
   const dir = path.dirname(filePath)
   fs.mkdirSync(dir, { recursive: true })
@@ -251,9 +285,12 @@ async function writeStateAtomic(filePath, state, lockContext) {
       // Ignore cleanup error if already removed.
     }
     throw new BridgeContractError(
-      'conflict',
+      'REVISION_CONFLICT',
       'lock_lost: Lock ownership lost before commit; aborted atomic rename to preserve successor state.',
-      { reason: 'lock_lost' }
+      {
+        reason: 'lock_lost',
+        currentRevision: readCurrentRevisionFromDisk(filePath)
+      }
     )
   }
 
@@ -269,13 +306,6 @@ async function writeStateAtomic(filePath, state, lockContext) {
   }
 }
 
-/**
- * Inter-process exclusive file lock around read -> validate -> mutate -> fenced atomic rename.
- * - Atomically publishes `{ pid, token, acquiredAt }` via populated temp file + `fs.linkSync`.
- * - Never steals a lock while holder PID is alive (`process.kill(pid, 0)`).
- * - Only unlinks dead-PID locks via token-bearing secondary reclaim lock + inode/token recheck.
- * - Verifies lock token before `unlinkSync` in `finally` so a displaced writer never deletes a successor's lock.
- */
 async function withStateFileLock(filePath, fn) {
   const dir = path.dirname(filePath)
   fs.mkdirSync(dir, { recursive: true })
@@ -301,9 +331,7 @@ async function withStateFileLock(filePath, fn) {
           continue
         }
       }
-      // If holder.pid is alive, DO NOT steal regardless of lock age.
     } else {
-      // Corrupt/unparseable lockfile; only reclaim if stale past staleLockMs.
       try {
         const stat = fs.lstatSync(lockPath)
         if (Date.now() - stat.mtimeMs > staleLockMs) {
@@ -318,9 +346,12 @@ async function withStateFileLock(filePath, fn) {
 
     if (Date.now() >= deadline) {
       throw new BridgeContractError(
-        'unavailable',
+        'REVISION_CONFLICT',
         `Timed out acquiring state lock for ${filePath}`,
-        { reason: 'lock_timeout' }
+        {
+          reason: 'lock_timeout',
+          currentRevision: readCurrentRevisionFromDisk(filePath)
+        }
       )
     }
     await sleep(8 + Math.floor(Math.random() * 14))
@@ -330,7 +361,6 @@ async function withStateFileLock(filePath, fn) {
   try {
     return await fn(lockContext)
   } finally {
-    // Ownership fence before unlink: NEVER delete a successor's lockfile.
     if (verifyLockOwnership(lockPath, myToken)) {
       try {
         fs.unlinkSync(lockPath)
@@ -343,8 +373,11 @@ async function withStateFileLock(filePath, fn) {
   }
 }
 
-async function readOrInitializeStateLocked(filePath, lockContext) {
-  const workbenchUrl = (process.env.OVS_WORKBENCH_URL || DEFAULT_WORKBENCH_URL).trim()
+async function readOrInitializeStateLocked(filePath, lockContext, workbenchUrl) {
+  const resolvedUrl = workbenchUrl || DEFAULT_WORKBENCH_URL
+  const bridgeNote = !isLoopbackWorkbenchUrl(resolvedUrl)
+    ? 'Refused non-loopback workbenchUrl; MCP standalone state store'
+    : 'MCP standalone state store'
   try {
     const raw = fs.readFileSync(filePath, 'utf8')
     const parsed = JSON.parse(raw)
@@ -358,18 +391,20 @@ async function readOrInitializeStateLocked(filePath, lockContext) {
       Array.isArray(parsed.batches)
     ) {
       return normalizeStudioState(parsed, {
-        workbenchUrl,
-        bridgeNote: 'MCP standalone state store'
+        workbenchUrl: resolvedUrl,
+        bridgeNote
       })
     }
   } catch (err) {
     if (err && err.code !== 'ENOENT') {
-      process.stderr.write(`[ovs-mcp] Failed reading ${filePath}, reinitializing: ${err.message}\n`)
+      process.stderr.write(
+        `[ovs-mcp] Failed reading ${filePath}, reinitializing: ${err.message}\n`
+      )
     }
   }
   const fresh = createDefaultTrialProject({
-    workbenchUrl,
-    bridgeNote: 'MCP standalone state store'
+    workbenchUrl: resolvedUrl,
+    bridgeNote
   })
   await writeStateAtomic(filePath, fresh, lockContext)
   return fresh
@@ -377,76 +412,117 @@ async function readOrInitializeStateLocked(filePath, lockContext) {
 
 const TOOLS = [
   {
-    name: 'ovs_get_project_state',
+    name: 'ovs_get_state',
     description:
-      'Read the current Orca Video Studio project state (ovs.bridge.v1), including revision, projectId, tracks, saved_clips, candidate_take batches, and active LUT/grade.',
+      'Read the current Orca Video Studio project state (ovs.bridge.v1), including coreSchemaVersion, revision, playhead, selectionAnchor, tracks, saved_clips, batches, candidate_takes, and activeTakes.',
     inputSchema: {
       type: 'object',
-      properties: {},
+      properties: {
+        schemaVersion: { type: 'string' },
+        refreshBridge: { type: 'boolean' }
+      },
       additionalProperties: false
     }
   },
   {
-    name: 'ovs_dispatch_ai_batch',
+    name: 'ovs_get_selection',
     description:
-      'Dispatch a concurrent multi-model AI generation batch producing unadopted candidate_take entries across selected models (veo, kling, runway, flux, comfyui).',
+      'Read the current playhead and selectionAnchor (saved_clip, saved_range, candidate_take, or null) from the project state.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        schemaVersion: { type: 'string' }
+      },
+      additionalProperties: false
+    }
+  },
+  {
+    name: 'ovs_propose_generation',
+    description:
+      'Propose a multi-model AI generation batch producing unadopted candidate_take entries across selected models (veo, kling, runway, flux, comfyui). Defaults to actor="orca-plugin" and applyMode="propose_only"; actor="orca-plugin" cannot commit.',
     inputSchema: {
       type: 'object',
       required: ['prompt'],
       properties: {
+        schemaVersion: { type: 'string' },
         prompt: { type: 'string', description: 'Shot prompt to generate across models.' },
         models: {
           type: 'array',
           items: { type: 'string', enum: AI_MODEL_IDS },
           description: 'Models to invoke (defaults to veo, kling, runway).'
         },
-        durationSec: { type: 'number', minimum: 1, maximum: 30 }
+        durationSec: { type: 'number', minimum: 1, maximum: 30 },
+        expectedRevision: { type: 'integer', minimum: 0 },
+        expectedProjectId: { type: 'string' },
+        targetTrackId: { type: 'string' },
+        targetClipId: { type: 'string' },
+        actor: { type: 'string', enum: BRIDGE_ACTORS },
+        applyMode: { type: 'string', enum: BRIDGE_APPLY_MODES },
+        reason: { type: 'string' }
       },
       additionalProperties: false
     }
   },
   {
-    name: 'ovs_promote_take_to_timeline',
+    name: 'ovs_promote_take',
     description:
-      'Promote an unadopted candidate_take into a committed saved_clip on V1 or V2. Enforces optimistic concurrency via expectedRevision and rejects duplicate promotions.',
+      'Propose promotion of an unadopted candidate_take into a saved_clip on V1 or V2. Defaults to actor="orca-plugin" and applyMode="propose_only"; rejects actor="orca-plugin" with applyMode="commit" (UNAUTHORIZED_APPLY), enforces expectedRevision (REVISION_CONFLICT), and rejects already promoted/discarded takes (ANCHOR_KIND_MISMATCH).',
     inputSchema: {
       type: 'object',
       required: ['batchId', 'takeId', 'expectedRevision'],
       properties: {
+        schemaVersion: { type: 'string' },
         batchId: { type: 'string' },
         takeId: { type: 'string' },
-        expectedRevision: { type: 'integer', minimum: 1 },
+        variantId: { type: 'string' },
+        expectedRevision: { type: 'integer', minimum: 0 },
         expectedProjectId: { type: 'string' },
-        targetTrackId: { type: 'string', enum: ['V1', 'V2'] },
-        clipName: { type: 'string' }
+        targetTrackId: { type: 'string' },
+        targetAnchor: { type: 'object' },
+        clipName: { type: 'string' },
+        actor: { type: 'string', enum: BRIDGE_ACTORS },
+        applyMode: { type: 'string', enum: BRIDGE_APPLY_MODES },
+        reason: { type: 'string' }
       },
       additionalProperties: false
     }
   },
   {
-    name: 'ovs_apply_lut_or_grade',
+    name: 'ovs_update_grade',
     description:
-      'Apply a primary LUT / grade preset (rec709, teal_orange, kodak_2383, bw_contrast) to a specific saved_clip or across video tracks. Enforces expectedRevision.',
+      'Propose a primary LUT / grade preset update (rec709, teal_orange, kodak_2383, bw_contrast) on a saved_clip or across video tracks. Defaults to actor="orca-plugin" and applyMode="propose_only"; rejects direct commit from orca-plugin (UNAUTHORIZED_APPLY).',
     inputSchema: {
       type: 'object',
       required: ['gradePreset', 'expectedRevision'],
       properties: {
+        schemaVersion: { type: 'string' },
         gradePreset: { type: 'string', enum: GRADE_PRESET_IDS },
-        expectedRevision: { type: 'integer', minimum: 1 },
+        expectedRevision: { type: 'integer', minimum: 0 },
         expectedProjectId: { type: 'string' },
+        targetClipId: { type: 'string' },
         clipId: { type: 'string' },
-        lutIntensity: { type: 'number', minimum: 0, maximum: 1 }
+        targetAnchor: { type: 'object' },
+        lutIntensity: { type: 'number', minimum: 0, maximum: 1 },
+        gradeParams: { type: 'object' },
+        actor: { type: 'string', enum: BRIDGE_ACTORS },
+        applyMode: { type: 'string', enum: BRIDGE_APPLY_MODES },
+        reason: { type: 'string' }
       },
       additionalProperties: false
     }
   },
   {
-    name: 'ovs_export_otio_summary',
+    name: 'ovs_export_plan',
     description:
-      'Export an OpenTimelineIO (OTIO v0.16.0) JSON snapshot and track/clip summary of the current committed timeline.',
+      'Generate an export plan and OpenTimelineIO (OTIO v0.16.0) JSON snapshot of the current committed timeline.',
     inputSchema: {
       type: 'object',
-      properties: {},
+      properties: {
+        schemaVersion: { type: 'string' },
+        format: { type: 'string', enum: EXPORT_FORMATS },
+        expectedRevision: { type: 'integer', minimum: 0 },
+        actor: { type: 'string', enum: BRIDGE_ACTORS }
+      },
       additionalProperties: false
     }
   }
@@ -466,44 +542,203 @@ function sendError(id, code, message, data) {
   writeJsonRpc({ jsonrpc: '2.0', id, error })
 }
 
+async function tryLiveBridgeToolCall(name, args, workbenchUrl) {
+  assertProtocolVersion(args)
+  const actor = args?.actor ?? 'orca-plugin'
+  const applyMode = args?.applyMode ?? 'propose_only'
+
+  switch (name) {
+    case 'ovs_get_state': {
+      const live = await fetchLiveBridgeState(workbenchUrl, 1200)
+      if (live.reachable && live.state) {
+        return { handled: true, result: live.state }
+      }
+      return { handled: false }
+    }
+
+    case 'ovs_get_selection': {
+      const live = await fetchLiveBridgeSelection(workbenchUrl, 1200)
+      if (live.reachable && live.selection) {
+        return { handled: true, result: live.selection }
+      }
+      return { handled: false }
+    }
+
+    case 'ovs_propose_generation': {
+      const models =
+        Array.isArray(args?.models) && args.models.length > 0
+          ? args.models
+          : ['veo', 'kling', 'runway']
+      const live = await postLiveProposeGeneration(
+        workbenchUrl,
+        {
+          schemaVersion: OVS_BRIDGE_SCHEMA_VERSION,
+          coreSchemaVersion: OVS_CORE_SCHEMA_VERSION,
+          operation: 'ovs_propose_generation',
+          expectedRevision: args?.expectedRevision,
+          expectedProjectId: args?.expectedProjectId,
+          actor,
+          applyMode,
+          prompt: args?.prompt,
+          models,
+          durationSec: args?.durationSec,
+          targetTrackId: args?.targetTrackId,
+          targetClipId: args?.targetClipId,
+          reason: args?.reason
+        },
+        { batchId: `batch_live_${Date.now()}`, projectId: args?.expectedProjectId || 'proj_live' },
+        1500
+      )
+      if (live.reachable && live.body) {
+        resolveActorAndApplyMode({ actor, applyMode })
+        return { handled: true, result: live.body }
+      }
+      return { handled: false }
+    }
+
+    case 'ovs_promote_take': {
+      const live = await postLivePromoteTake(
+        workbenchUrl,
+        {
+          schemaVersion: OVS_BRIDGE_SCHEMA_VERSION,
+          coreSchemaVersion: OVS_CORE_SCHEMA_VERSION,
+          operation: 'ovs_promote_take',
+          expectedRevision: args?.expectedRevision,
+          expectedProjectId: args?.expectedProjectId,
+          actor,
+          applyMode,
+          batchId: args?.batchId,
+          takeId: args?.takeId,
+          variantId: args?.variantId,
+          targetTrackId: args?.targetTrackId ?? 'V1',
+          targetAnchor: args?.targetAnchor,
+          clipName: args?.clipName,
+          reason: args?.reason
+        },
+        1500
+      )
+      if (live.reachable && live.body) {
+        resolveActorAndApplyMode({ actor, applyMode })
+        return { handled: true, result: live.body }
+      }
+      return { handled: false }
+    }
+
+    case 'ovs_update_grade': {
+      const live = await postLiveUpdateGrade(
+        workbenchUrl,
+        {
+          schemaVersion: OVS_BRIDGE_SCHEMA_VERSION,
+          coreSchemaVersion: OVS_CORE_SCHEMA_VERSION,
+          operation: 'ovs_update_grade',
+          expectedRevision: args?.expectedRevision,
+          expectedProjectId: args?.expectedProjectId,
+          actor,
+          applyMode,
+          gradePreset: args?.gradePreset,
+          lutIntensity: args?.lutIntensity,
+          targetClipId: args?.targetClipId ?? args?.clipId ?? null,
+          gradeParams: args?.gradeParams,
+          reason: args?.reason
+        },
+        1500
+      )
+      if (live.reachable && live.body) {
+        resolveActorAndApplyMode({ actor, applyMode })
+        return { handled: true, result: live.body }
+      }
+      return { handled: false }
+    }
+
+    case 'ovs_export_plan': {
+      const live = await postLiveExportPlan(
+        workbenchUrl,
+        {
+          schemaVersion: OVS_BRIDGE_SCHEMA_VERSION,
+          coreSchemaVersion: OVS_CORE_SCHEMA_VERSION,
+          operation: 'ovs_export_plan',
+          format: args?.format ?? 'otio',
+          expectedRevision: args?.expectedRevision,
+          actor
+        },
+        1500
+      )
+      if (live.reachable && live.body) {
+        return { handled: true, result: live.body }
+      }
+      return { handled: false }
+    }
+
+    default:
+      return { handled: false, unknownTool: true }
+  }
+}
+
 async function handleToolCall(name, args) {
+  const known = TOOLS.some((t) => t.name === name)
+  if (!known) {
+    return { ok: false, unknownTool: true }
+  }
+
+  const bridgeConfig = resolveLiveBridgeConfig()
+  if (await shouldUseLiveBridge(bridgeConfig)) {
+    // Propagates HTTP 400/403/409/422 BridgeContractErrors directly without silent fallback!
+    const liveOutcome = await tryLiveBridgeToolCall(name, args, bridgeConfig.workbenchUrl)
+    if (liveOutcome.handled) {
+      return { ok: true, result: liveOutcome.result }
+    }
+  }
+
   const filePath = resolveStateFilePath()
 
   return withStateFileLock(filePath, async (lockContext) => {
-    const state = await readOrInitializeStateLocked(filePath, lockContext)
+    const state = await readOrInitializeStateLocked(
+      filePath,
+      lockContext,
+      bridgeConfig.workbenchUrl
+    )
 
     switch (name) {
-      case 'ovs_get_project_state':
+      case 'ovs_get_state':
+        assertProtocolVersion(args)
         return { ok: true, result: state }
 
-      case 'ovs_dispatch_ai_batch': {
+      case 'ovs_get_selection':
+        return { ok: true, result: getSelectionState(state, args) }
+
+      case 'ovs_propose_generation': {
         const models =
           Array.isArray(args?.models) && args.models.length > 0
             ? args.models
             : ['veo', 'kling', 'runway']
-        const { state: nextState, batch } = dispatchBatchState(state, {
-          prompt: args?.prompt,
-          models,
-          durationSec: args?.durationSec
+        const outcome = proposeGenerationState(state, {
+          ...args,
+          models
         })
-        await writeStateAtomic(filePath, nextState, lockContext)
-        return { ok: true, result: { state: nextState, batch } }
+        if (outcome.committed) {
+          await writeStateAtomic(filePath, outcome.state, lockContext)
+        }
+        return { ok: true, result: outcome }
       }
 
-      case 'ovs_promote_take_to_timeline': {
-        const { state: nextState, clip } = promoteTakeState(state, args)
-        await writeStateAtomic(filePath, nextState, lockContext)
-        return { ok: true, result: { state: nextState, clip } }
+      case 'ovs_promote_take': {
+        const outcome = promoteTakeState(state, args)
+        if (outcome.committed) {
+          await writeStateAtomic(filePath, outcome.state, lockContext)
+        }
+        return { ok: true, result: outcome }
       }
 
-      case 'ovs_apply_lut_or_grade': {
-        const { state: nextState } = setGradePresetState(state, args)
-        await writeStateAtomic(filePath, nextState, lockContext)
-        return { ok: true, result: { state: nextState } }
+      case 'ovs_update_grade': {
+        const outcome = updateGradeState(state, args)
+        if (outcome.committed) {
+          await writeStateAtomic(filePath, outcome.state, lockContext)
+        }
+        return { ok: true, result: outcome }
       }
 
-      case 'ovs_export_otio_summary':
-        return { ok: true, result: buildOtioSummary(state) }
+      case 'ovs_export_plan':
+        return { ok: true, result: buildExportPlan(state, args) }
 
       default:
         return { ok: false, unknownTool: true }
@@ -564,17 +799,7 @@ async function handleRequest(msg) {
         }
       } catch (err) {
         if (err instanceof BridgeContractError) {
-          const errorPayload = {
-            error: true,
-            code: err.code,
-            message: err.message,
-            ...(err.reason !== undefined ? { reason: err.reason } : {}),
-            ...(err.expectedRevision !== undefined
-              ? { expectedRevision: err.expectedRevision }
-              : {}),
-            ...(err.actualRevision !== undefined ? { actualRevision: err.actualRevision } : {}),
-            ...(err.existingClipId !== undefined ? { existingClipId: err.existingClipId } : {})
-          }
+          const errorPayload = err.toPayload()
           if (hasId) {
             sendResult(id, {
               isError: true,

@@ -79,11 +79,25 @@ function formatErrorMessage(err: unknown): { title: string; text: string; tone: 
       'message' in err && typeof (err as { message?: unknown }).message === 'string'
         ? (err as { message: string }).message
         : 'Request failed.'
-    if (code === 'conflict') {
+    if (code === 'REVISION_CONFLICT') {
       return {
         tone: 'warning',
         title: 'Revision conflict detected',
         text: `${message} Reloading latest project state.`
+      }
+    }
+    if (code === 'ANCHOR_KIND_MISMATCH') {
+      return {
+        tone: 'warning',
+        title: 'Invalid promotion or anchor target',
+        text: message
+      }
+    }
+    if (code === 'UNAUTHORIZED_APPLY') {
+      return {
+        tone: 'danger',
+        title: 'Unauthorized direct commit (UNAUTHORIZED_APPLY)',
+        text: message
       }
     }
     return {
@@ -97,7 +111,7 @@ function formatErrorMessage(err: unknown): { title: string; text: string; tone: 
 
 async function refreshState(refreshBridge = false): Promise<void> {
   try {
-    const next = await plugin.request('studio.getState', { refreshBridge })
+    const next = await plugin.request('studio.get_state', { refreshBridge })
     set(projectState, next)
   } catch (err) {
     set(notice, formatErrorMessage(err))
@@ -116,6 +130,7 @@ function toggleModel(modelId: AiModelId, checked: boolean): void {
 async function handleDispatchBatch(): Promise<void> {
   const prompt = read(promptDraft).trim()
   const models = read(selectedModels)
+  const current = read(projectState)
   if (!prompt || models.length === 0) {
     set(notice, {
       tone: 'warning',
@@ -127,15 +142,34 @@ async function handleDispatchBatch(): Promise<void> {
   set(busyAction, 'dispatch')
   set(notice, null)
   try {
-    const result = await plugin.request('studio.dispatchBatch', { prompt, models })
-    set(projectState, result.state)
-    set(notice, {
-      tone: 'success',
-      title: `Batch ${result.batch.batchId} ready`,
-      text: `Generated ${result.batch.takes.length} candidate take(s) in ${result.batch.mode} mode (rev ${result.state.revision}).`
+    const result = await plugin.request('studio.propose_generation', {
+      prompt,
+      models,
+      expectedRevision: current?.revision,
+      expectedProjectId: current?.projectId,
+      actor: 'human-workbench',
+      applyMode: 'commit'
     })
+    set(projectState, result.state)
+    if (result.committed && result.batch) {
+      set(notice, {
+        tone: 'success',
+        title: `Batch ${result.batch.batchId} ready`,
+        text: `Generated ${result.batch.takes.length} candidate take(s) in ${result.batch.mode} mode (rev ${result.state.revision}).`
+      })
+    } else {
+      set(notice, {
+        tone: 'neutral',
+        title: 'Generation proposal ready',
+        text: `Proposal prepared at rev ${result.state.revision} (awaiting workbench confirmation).`
+      })
+    }
   } catch (err) {
-    set(notice, formatErrorMessage(err))
+    const formatted = formatErrorMessage(err)
+    set(notice, formatted)
+    if (formatted.tone === 'warning') {
+      await refreshState(false)
+    }
   } finally {
     set(busyAction, null)
   }
@@ -148,20 +182,30 @@ async function handlePromoteTake(batchId: string, takeId: string): Promise<void>
   set(notice, null)
   try {
     const trackId = read(targetTrack)
-    const result = await plugin.request('studio.promoteTake', {
+    const result = await plugin.request('studio.promote_take', {
       batchId,
       takeId,
       targetTrackId: trackId,
       expectedRevision: current.revision,
-      expectedProjectId: current.projectId
+      expectedProjectId: current.projectId,
+      actor: 'human-workbench',
+      applyMode: 'commit'
     })
     set(projectState, result.state)
     set(otioSummary, null)
-    set(notice, {
-      tone: 'success',
-      title: `Promoted to ${result.clip.trackId}`,
-      text: `Added saved clip "${result.clip.name}" at ${result.clip.startSec}s (rev ${result.state.revision}).`
-    })
+    if (result.committed && result.clip) {
+      set(notice, {
+        tone: 'success',
+        title: `Promoted to ${result.clip.trackId}`,
+        text: `Added saved clip "${result.clip.name}" at ${result.clip.startSec}s (rev ${result.state.revision}).`
+      })
+    } else {
+      set(notice, {
+        tone: 'neutral',
+        title: 'Promotion proposal created',
+        text: `Take ${takeId} queued for workbench approval at rev ${result.state.revision}.`
+      })
+    }
   } catch (err) {
     const formatted = formatErrorMessage(err)
     set(notice, formatted)
@@ -177,26 +221,36 @@ async function handleApplyGrade(gradePreset: GradePresetId): Promise<void> {
   const current = read(projectState)
   if (!current) return
   const scope = read(gradeScope)
-  const clipId = scope === SEQUENCE_SCOPE ? null : scope
+  const targetClipId = scope === SEQUENCE_SCOPE ? null : scope
   set(busyAction, `grade:${gradePreset}`)
   set(notice, null)
   try {
-    const result = await plugin.request('studio.setGradePreset', {
+    const result = await plugin.request('studio.update_grade', {
       gradePreset,
       expectedRevision: current.revision,
       expectedProjectId: current.projectId,
-      clipId
+      targetClipId,
+      actor: 'human-workbench',
+      applyMode: 'commit'
     })
     set(projectState, result.state)
     set(otioSummary, null)
     const presetLabel = GRADE_PRESET_CATALOG[gradePreset].label
-    set(notice, {
-      tone: 'success',
-      title: `Applied ${presetLabel}`,
-      text: clipId
-        ? `Updated clip ${clipId} to ${presetLabel} (rev ${result.state.revision}).`
-        : `Updated sequence LUT to ${presetLabel} (rev ${result.state.revision}).`
-    })
+    if (result.committed) {
+      set(notice, {
+        tone: 'success',
+        title: `Applied ${presetLabel}`,
+        text: targetClipId
+          ? `Updated clip ${targetClipId} to ${presetLabel} (rev ${result.state.revision}).`
+          : `Updated sequence LUT to ${presetLabel} (rev ${result.state.revision}).`
+      })
+    } else {
+      set(notice, {
+        tone: 'neutral',
+        title: `Grade proposal (${presetLabel})`,
+        text: `Grade update proposed at rev ${result.state.revision} (awaiting workbench confirmation).`
+      })
+    }
   } catch (err) {
     const formatted = formatErrorMessage(err)
     set(notice, formatted)
@@ -212,7 +266,10 @@ async function handleExportOtio(): Promise<void> {
   set(busyAction, 'otio')
   set(notice, null)
   try {
-    const summary = await plugin.request('studio.exportOtioSummary')
+    const summary = await plugin.request('studio.export_plan', {
+      format: 'otio',
+      actor: 'human-workbench'
+    })
     set(otioSummary, summary)
     set(notice, {
       tone: 'success',
@@ -452,7 +509,7 @@ export default function Panel() {
                         </Badge>
                       </Row>
                       <Text size="xs" muted>
-                        {`Score ${take.score} · ${(take.latencyMs / 1000).toFixed(1)}s · ${take.durationSec}s`}
+                        {`Score ${take.score.toFixed(2)} · ${(take.latencyMs / 1000).toFixed(1)}s · ${take.durationSec}s`}
                       </Text>
                     </Row>
                     <Text size="xs" muted>

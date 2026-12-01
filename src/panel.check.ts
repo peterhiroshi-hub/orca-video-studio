@@ -3,10 +3,10 @@
 import { defineCheck } from 'orca/testing'
 import {
   createDefaultTrialProject,
-  dispatchBatchState,
   OVS_STORAGE_KEY,
   promoteTakeState,
-  setGradePresetState
+  proposeGenerationState,
+  updateGradeState
 } from './bridge-contract'
 
 const baseState = createDefaultTrialProject({
@@ -14,29 +14,36 @@ const baseState = createDefaultTrialProject({
   projectEpoch: 'check_fixture',
   projectId: 'proj_ai_product_launch_15s_check_fixture'
 })
-const withBatchResult = dispatchBatchState(
+const withBatchResult = proposeGenerationState(
   baseState,
   {
     prompt: 'Cinematic macro dolly-in revealing a matte titanium AI wearable',
-    models: ['veo', 'kling', 'runway']
+    models: ['veo', 'kling', 'runway'],
+    actor: 'human-workbench',
+    applyMode: 'commit'
   },
   { now: 1764517210000 }
 )
+const firstBatch = withBatchResult.batch!
 const promotedResult = promoteTakeState(
   withBatchResult.state,
   {
-    batchId: withBatchResult.batch.batchId,
-    takeId: withBatchResult.batch.takes[0].takeId,
+    batchId: firstBatch.batchId,
+    takeId: firstBatch.takes[0].takeId,
     targetTrackId: 'V1',
-    expectedRevision: withBatchResult.state.revision
+    expectedRevision: withBatchResult.state.revision,
+    actor: 'human-workbench',
+    applyMode: 'commit'
   },
   { now: 1764517220000 }
 )
-const gradedResult = setGradePresetState(
+const gradedResult = updateGradeState(
   promotedResult.state,
   {
     gradePreset: 'kodak_2383',
-    expectedRevision: promotedResult.state.revision
+    expectedRevision: promotedResult.state.revision,
+    actor: 'human-workbench',
+    applyMode: 'commit'
   },
   { now: 1764517230000 }
 )
