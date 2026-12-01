@@ -1,13 +1,31 @@
 // Shared zero-dependency pure reducer & validator core for `ovs.bridge.v1`.
 // Used directly by BOTH `src/mcp-server.mjs` (Node ESM) and `src/bridge-contract.ts`
-// (re-exported to `src/worker.ts` and `src/panel.tsx`) — zero duplicated domain logic.
+// (re-exported to `src/worker.ts` and `src/panel.tsx`) — zero duplicated domain logic,
+// and zero network/filesystem imports so sandboxed `panel.tsx` stays completely clean.
 
 export const OVS_BRIDGE_SCHEMA_VERSION = 'ovs.bridge.v1'
+export const OVS_CORE_SCHEMA_VERSION = '1.0.0'
+export const OVS_BRIDGE_PROTOCOL_VERSION = '1.0.0'
 export const OVS_STORAGE_KEY = 'ovs.studioState.v1'
-export const DEFAULT_WORKBENCH_URL = 'http://127.0.0.1:4173'
+export const DEFAULT_WORKBENCH_URL = 'http://127.0.0.1:5178'
 export const DEFAULT_FPS = 24
 
 export const AI_MODEL_IDS = ['veo', 'kling', 'runway', 'flux', 'comfyui']
+export const PROVIDER_IDS = ['veo', 'kling', 'runway', 'flux', 'comfyui', 'mock']
+
+export const BRIDGE_ERROR_CODES = [
+  'REVISION_CONFLICT',
+  'ANCHOR_KIND_MISMATCH',
+  'UNAUTHORIZED_APPLY',
+  'INVARIANT_VIOLATION',
+  'UNSUPPORTED_PROTOCOL_VERSION'
+]
+
+export const BRIDGE_ACTORS = ['human-workbench', 'orca-plugin']
+export const BRIDGE_APPLY_MODES = ['propose_only', 'commit']
+export const EXPORT_FORMATS = ['otio', 'fcpxml', 'edl', 'mp4']
+
+const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]'])
 
 export const AI_MODEL_CATALOG = {
   veo: {
@@ -15,7 +33,7 @@ export const AI_MODEL_CATALOG = {
     label: 'Veo',
     provider: 'Google DeepMind',
     baseLatencyMs: 3100,
-    baseScore: 94,
+    baseScore: 0.94,
     defaultDurationSec: 4,
     styleHint: 'cinematic dolly-in, high specular fidelity'
   },
@@ -24,7 +42,7 @@ export const AI_MODEL_CATALOG = {
     label: 'Kling',
     provider: 'Kuaishou',
     baseLatencyMs: 2720,
-    baseScore: 91,
+    baseScore: 0.91,
     defaultDurationSec: 4,
     styleHint: 'dynamic camera orbit, crisp rim lighting'
   },
@@ -33,7 +51,7 @@ export const AI_MODEL_CATALOG = {
     label: 'Runway',
     provider: 'Runway Gen',
     baseLatencyMs: 2480,
-    baseScore: 89,
+    baseScore: 0.89,
     defaultDurationSec: 4,
     styleHint: 'clean editorial motion, balanced contrast'
   },
@@ -42,7 +60,7 @@ export const AI_MODEL_CATALOG = {
     label: 'Flux',
     provider: 'Black Forest Labs',
     baseLatencyMs: 1450,
-    baseScore: 90,
+    baseScore: 0.9,
     defaultDurationSec: 3,
     styleHint: 'high-detail keyframe still / subtle Ken Burns'
   },
@@ -51,7 +69,7 @@ export const AI_MODEL_CATALOG = {
     label: 'ComfyUI',
     provider: 'Local Workflow',
     baseLatencyMs: 3650,
-    baseScore: 88,
+    baseScore: 0.88,
     defaultDurationSec: 4,
     styleHint: 'custom node graph pass, reproducible seed'
   }
@@ -93,6 +111,7 @@ export const GRADE_PRESET_CATALOG = {
 export const TRACK_IDS = ['V1', 'V2', 'A1', 'S1']
 
 const VALID_TAKE_STATUSES = new Set(['ready', 'promoted', 'discarded'])
+const VALID_TRACK_KINDS = new Set(['Video', 'Audio', 'Subtitle'])
 
 let epochCounter = 0
 
@@ -109,20 +128,138 @@ export function generateUniqueEpoch() {
   return `ep${epochCounter}_${randomPart}`
 }
 
+export function isBridgeErrorCode(value) {
+  return typeof value === 'string' && BRIDGE_ERROR_CODES.includes(value)
+}
+
+export function isSafeRevision(value) {
+  return (
+    typeof value === 'number' &&
+    Number.isSafeInteger(value) &&
+    value >= 0 &&
+    value < Number.MAX_SAFE_INTEGER
+  )
+}
+
+export function isNormalizedScore(value) {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 1
+}
+
+export function isLoopbackWorkbenchUrl(rawUrl) {
+  if (typeof rawUrl !== 'string' || !rawUrl.trim()) return false
+  try {
+    const parsed = new URL(rawUrl)
+    return parsed.protocol === 'http:' && LOOPBACK_HOSTS.has(parsed.hostname.toLowerCase())
+  } catch {
+    return false
+  }
+}
+
 export class BridgeContractError extends Error {
   constructor(code, message, details = {}) {
     super(message)
     this.name = 'BridgeContractError'
-    this.code = code
+    this.code = isBridgeErrorCode(code) ? code : 'INVARIANT_VIOLATION'
+    this.committed =
+      this.code === 'UNAUTHORIZED_APPLY'
+        ? false
+        : typeof details.committed === 'boolean'
+          ? details.committed
+          : undefined
+    this.currentRevision =
+      typeof details.currentRevision === 'number' ? details.currentRevision : undefined
+    this.expectedRevision =
+      typeof details.expectedRevision === 'number' ? details.expectedRevision : undefined
     this.reason = details.reason
-    this.expectedRevision = details.expectedRevision
-    this.actualRevision = details.actualRevision
     this.existingClipId = details.existingClipId
   }
+
+  toPayload() {
+    return {
+      ok: false,
+      code: this.code,
+      ...(this.committed !== undefined ? { committed: this.committed } : {}),
+      message: this.message,
+      ...(this.currentRevision !== undefined ? { currentRevision: this.currentRevision } : {}),
+      ...(this.expectedRevision !== undefined ? { expectedRevision: this.expectedRevision } : {}),
+      ...(this.reason !== undefined ? { reason: this.reason } : {}),
+      ...(this.existingClipId !== undefined ? { existingClipId: this.existingClipId } : {})
+    }
+  }
+}
+
+export function assertSafeRevision(value, fieldName = 'expectedRevision') {
+  if (!isSafeRevision(value)) {
+    throw new BridgeContractError(
+      'INVARIANT_VIOLATION',
+      `${fieldName} must be a non-negative safe integer strictly less than Number.MAX_SAFE_INTEGER.`
+    )
+  }
+}
+
+function assertNextSafeRevision(currentRevision) {
+  if (!isSafeRevision(currentRevision) || !isSafeRevision(currentRevision + 1)) {
+    throw new BridgeContractError(
+      'INVARIANT_VIOLATION',
+      `Cannot increment revision ${String(currentRevision)}: next revision must remain strictly below Number.MAX_SAFE_INTEGER.`
+    )
+  }
+}
+
+export function assertProtocolVersion(input) {
+  if (!input || typeof input !== 'object') return
+  if (input.schemaVersion !== undefined && input.schemaVersion !== OVS_BRIDGE_SCHEMA_VERSION) {
+    throw new BridgeContractError(
+      'UNSUPPORTED_PROTOCOL_VERSION',
+      `Unsupported schemaVersion "${String(input.schemaVersion)}". Expected "${OVS_BRIDGE_SCHEMA_VERSION}".`
+    )
+  }
+  if (
+    input.bridgeProtocolVersion !== undefined &&
+    input.bridgeProtocolVersion !== OVS_BRIDGE_PROTOCOL_VERSION
+  ) {
+    throw new BridgeContractError(
+      'UNSUPPORTED_PROTOCOL_VERSION',
+      `Unsupported bridgeProtocolVersion "${String(input.bridgeProtocolVersion)}". Expected "${OVS_BRIDGE_PROTOCOL_VERSION}".`
+    )
+  }
+}
+
+export function resolveActorAndApplyMode(
+  input,
+  defaults = { actor: 'orca-plugin', applyMode: 'propose_only' }
+) {
+  const actor = input?.actor === undefined ? defaults.actor : input.actor
+  const applyMode = input?.applyMode === undefined ? defaults.applyMode : input.applyMode
+
+  if (typeof actor !== 'string' || !BRIDGE_ACTORS.includes(actor)) {
+    throw new BridgeContractError(
+      'INVARIANT_VIOLATION',
+      `Unsupported actor "${String(actor)}". Allowed: ${BRIDGE_ACTORS.join(', ')}.`
+    )
+  }
+  if (typeof applyMode !== 'string' || !BRIDGE_APPLY_MODES.includes(applyMode)) {
+    throw new BridgeContractError(
+      'INVARIANT_VIOLATION',
+      `Unsupported applyMode "${String(applyMode)}". Allowed: ${BRIDGE_APPLY_MODES.join(', ')}.`
+    )
+  }
+  if (actor === 'orca-plugin' && applyMode === 'commit') {
+    throw new BridgeContractError(
+      'UNAUTHORIZED_APPLY',
+      'Actor "orca-plugin" cannot directly commit state mutations; use applyMode="propose_only".',
+      { committed: false, reason: 'unauthorized_apply' }
+    )
+  }
+  return { actor, applyMode }
 }
 
 export function isAiModelId(value) {
   return typeof value === 'string' && AI_MODEL_IDS.includes(value)
+}
+
+export function isProviderId(value) {
+  return typeof value === 'string' && PROVIDER_IDS.includes(value)
 }
 
 export function isGradePresetId(value) {
@@ -165,14 +302,103 @@ function clampIntensity(value, fallback) {
   return Math.round(Math.min(1, Math.max(0, value)) * 100) / 100
 }
 
+function nonNegativeInt(value, fallback = 0) {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) return fallback
+  return Math.trunc(value)
+}
+
+function createRationalTime(value, rate) {
+  const safeRate = typeof rate === 'number' && Number.isFinite(rate) && rate > 0 ? rate : DEFAULT_FPS
+  const safeValue =
+    typeof value === 'number' && Number.isFinite(value) ? Math.trunc(value) : 0
+  return { value: safeValue, rate: safeRate }
+}
+
+function createSavedClipAnchor(clip, fps) {
+  const rate = clampFps(fps)
+  return {
+    anchorKind: 'saved_clip',
+    trackId: clip.trackId,
+    clipId: clip.clipId,
+    timelineRange: {
+      startTime: createRationalTime(Math.round(clip.startSec * rate), rate),
+      duration: createRationalTime(Math.max(0, Math.round(clip.durationSec * rate)), rate)
+    }
+  }
+}
+
+function buildActiveTakesMap(tracks) {
+  const activeTakes = {}
+  for (const track of tracks) {
+    for (const clip of track.clips) {
+      activeTakes[clip.clipId] = clip.sourceTakeId ?? null
+    }
+  }
+  return activeTakes
+}
+
+function isValidRationalTime(rt) {
+  return Boolean(
+    rt &&
+      typeof rt === 'object' &&
+      typeof rt.value === 'number' &&
+      Number.isSafeInteger(rt.value) &&
+      typeof rt.rate === 'number' &&
+      Number.isFinite(rt.rate) &&
+      rt.rate > 0
+  )
+}
+
+function isValidTimeRange(tr) {
+  return Boolean(
+    tr &&
+      typeof tr === 'object' &&
+      isValidRationalTime(tr.startTime) &&
+      isValidRationalTime(tr.duration) &&
+      tr.duration.value >= 0
+  )
+}
+
+function isValidSelectionAnchor(anchor) {
+  if (anchor === null) return true
+  if (!anchor || typeof anchor !== 'object') return false
+  if (anchor.anchorKind === 'saved_clip') {
+    return (
+      typeof anchor.trackId === 'string' &&
+      anchor.trackId.length > 0 &&
+      typeof anchor.clipId === 'string' &&
+      anchor.clipId.length > 0 &&
+      isValidTimeRange(anchor.timelineRange)
+    )
+  }
+  if (anchor.anchorKind === 'saved_range') {
+    return (
+      typeof anchor.trackId === 'string' &&
+      anchor.trackId.length > 0 &&
+      isValidTimeRange(anchor.timelineRange)
+    )
+  }
+  if (anchor.anchorKind === 'candidate_take') {
+    return (
+      typeof anchor.batchId === 'string' &&
+      anchor.batchId.length > 0 &&
+      typeof anchor.variantId === 'string' &&
+      anchor.variantId.length > 0 &&
+      typeof anchor.takeId === 'string' &&
+      anchor.takeId.length > 0
+    )
+  }
+  return false
+}
+
 /**
  * Strictly validates candidate takes returned by a live `video-studio-core` bridge response.
- * Throws `BridgeContractError('invalid_params', ...)` on any missing or malformed field.
+ * Throws `BridgeContractError('INVARIANT_VIOLATION', ...)` on any missing or malformed field.
  */
-export function validateRemoteTakes(rawTakes, batchId) {
+export function validateRemoteTakes(rawTakes, batchId, projectId = 'proj_live') {
   if (!Array.isArray(rawTakes) || rawTakes.length === 0) {
     throw new BridgeContractError(
-      'invalid_params',
+      'INVARIANT_VIOLATION',
       'Malformed live bridge response: takes must be a non-empty array.',
       { reason: 'malformed_bridge_takes' }
     )
@@ -182,7 +408,7 @@ export function validateRemoteTakes(rawTakes, batchId) {
   return rawTakes.map((item, idx) => {
     if (!item || typeof item !== 'object' || Array.isArray(item)) {
       throw new BridgeContractError(
-        'invalid_params',
+        'INVARIANT_VIOLATION',
         `Malformed live bridge take at index ${idx}: expected object.`,
         { reason: 'malformed_bridge_takes' }
       )
@@ -191,25 +417,54 @@ export function validateRemoteTakes(rawTakes, batchId) {
     const takeId = typeof item.takeId === 'string' ? item.takeId.trim() : ''
     if (!takeId) {
       throw new BridgeContractError(
-        'invalid_params',
+        'INVARIANT_VIOLATION',
         `Malformed live bridge take at index ${idx}: takeId must be a non-empty string.`,
         { reason: 'malformed_bridge_takes' }
       )
     }
     if (seenIds.has(takeId)) {
       throw new BridgeContractError(
-        'invalid_params',
+        'INVARIANT_VIOLATION',
         `Malformed live bridge take at index ${idx}: duplicate takeId "${takeId}".`,
         { reason: 'malformed_bridge_takes' }
       )
     }
     seenIds.add(takeId)
 
-    const model = typeof item.model === 'string' ? item.model.trim().toLowerCase() : ''
+    const rawModel = typeof item.model === 'string' ? item.model.trim().toLowerCase() : ''
+    const model = rawModel === 'mock' ? 'comfyui' : rawModel
     if (!isAiModelId(model)) {
       throw new BridgeContractError(
-        'invalid_params',
+        'INVARIANT_VIOLATION',
         `Malformed live bridge take "${takeId}": invalid model "${String(item.model)}".`,
+        { reason: 'malformed_bridge_takes' }
+      )
+    }
+
+    const rawProvider =
+      item.providerId === undefined
+        ? model
+        : typeof item.providerId === 'string'
+          ? item.providerId.trim().toLowerCase()
+          : ''
+    if (!isProviderId(rawProvider)) {
+      throw new BridgeContractError(
+        'INVARIANT_VIOLATION',
+        `Malformed live bridge take "${takeId}": invalid providerId "${String(item.providerId)}".`,
+        { reason: 'malformed_bridge_takes' }
+      )
+    }
+
+    const variantId =
+      item.variantId === undefined
+        ? `var_${takeId}`
+        : typeof item.variantId === 'string' && item.variantId.trim()
+          ? item.variantId.trim()
+          : ''
+    if (!variantId) {
+      throw new BridgeContractError(
+        'INVARIANT_VIOLATION',
+        `Malformed live bridge take "${takeId}": variantId must be a non-empty string.`,
         { reason: 'malformed_bridge_takes' }
       )
     }
@@ -217,7 +472,7 @@ export function validateRemoteTakes(rawTakes, batchId) {
     const status = typeof item.status === 'string' ? item.status : ''
     if (!VALID_TAKE_STATUSES.has(status)) {
       throw new BridgeContractError(
-        'invalid_params',
+        'INVARIANT_VIOLATION',
         `Malformed live bridge take "${takeId}": invalid status "${String(item.status)}".`,
         { reason: 'malformed_bridge_takes' }
       )
@@ -226,7 +481,7 @@ export function validateRemoteTakes(rawTakes, batchId) {
     const prompt = typeof item.prompt === 'string' ? item.prompt.trim() : ''
     if (!prompt) {
       throw new BridgeContractError(
-        'invalid_params',
+        'INVARIANT_VIOLATION',
         `Malformed live bridge take "${takeId}": prompt must be a non-empty string.`,
         { reason: 'malformed_bridge_takes' }
       )
@@ -239,21 +494,16 @@ export function validateRemoteTakes(rawTakes, batchId) {
       item.durationSec > 30
     ) {
       throw new BridgeContractError(
-        'invalid_params',
+        'INVARIANT_VIOLATION',
         `Malformed live bridge take "${takeId}": durationSec must be a finite number in (0, 30].`,
         { reason: 'malformed_bridge_takes' }
       )
     }
 
-    if (
-      typeof item.score !== 'number' ||
-      !Number.isFinite(item.score) ||
-      item.score < 0 ||
-      item.score > 100
-    ) {
+    if (!isNormalizedScore(item.score)) {
       throw new BridgeContractError(
-        'invalid_params',
-        `Malformed live bridge take "${takeId}": score must be a finite number in [0, 100].`,
+        'INVARIANT_VIOLATION',
+        `Malformed live bridge take "${takeId}": score must be a finite number in [0, 1].`,
         { reason: 'malformed_bridge_takes' }
       )
     }
@@ -264,7 +514,7 @@ export function validateRemoteTakes(rawTakes, batchId) {
       item.latencyMs < 0
     ) {
       throw new BridgeContractError(
-        'invalid_params',
+        'INVARIANT_VIOLATION',
         `Malformed live bridge take "${takeId}": latencyMs must be a non-negative finite number.`,
         { reason: 'malformed_bridge_takes' }
       )
@@ -272,7 +522,7 @@ export function validateRemoteTakes(rawTakes, batchId) {
 
     if (typeof item.seed !== 'number' || !Number.isInteger(item.seed)) {
       throw new BridgeContractError(
-        'invalid_params',
+        'INVARIANT_VIOLATION',
         `Malformed live bridge take "${takeId}": seed must be an integer.`,
         { reason: 'malformed_bridge_takes' }
       )
@@ -282,7 +532,7 @@ export function validateRemoteTakes(rawTakes, batchId) {
       typeof item.previewSummary === 'string' ? item.previewSummary.trim() : ''
     if (!previewSummary) {
       throw new BridgeContractError(
-        'invalid_params',
+        'INVARIANT_VIOLATION',
         `Malformed live bridge take "${takeId}": previewSummary must be a non-empty string.`,
         { reason: 'malformed_bridge_takes' }
       )
@@ -297,39 +547,186 @@ export function validateRemoteTakes(rawTakes, batchId) {
 
     if (status === 'promoted' && !promotedClipId) {
       throw new BridgeContractError(
-        'invalid_params',
+        'INVARIANT_VIOLATION',
         `Malformed live bridge take "${takeId}": promoted take must specify promotedClipId.`,
         { reason: 'malformed_bridge_takes' }
       )
     }
 
+    const modelName =
+      typeof item.modelName === 'string' && item.modelName.trim()
+        ? item.modelName.trim()
+        : AI_MODEL_CATALOG[model].label
+
+    const assetUri =
+      typeof item.assetUri === 'string' && item.assetUri.trim()
+        ? item.assetUri.trim()
+        : `ovs://projects/${projectId}/takes/${takeId}.mp4`
+
     return {
       entityKind: 'candidate_take',
       batchId,
       takeId,
+      variantId,
+      providerId: rawProvider,
       model,
+      modelName,
       prompt,
       status,
       durationSec: Math.round(item.durationSec * 10) / 10,
-      score: item.score,
+      score: Math.round(item.score * 1000) / 1000,
       latencyMs: item.latencyMs,
       seed: item.seed,
       previewSummary,
-      promotedClipId
+      promotedClipId,
+      assetUri
     }
   })
 }
 
 export function createDefaultTrialProject(options = {}) {
-  const now = options.now ?? Date.now()
+  const now = nonNegativeInt(options.now ?? Date.now(), 0)
   const fps = clampFps(options.fps)
   const workbenchUrl = options.workbenchUrl?.trim() || DEFAULT_WORKBENCH_URL
   const projectEpoch = options.projectEpoch?.trim() || generateUniqueEpoch()
   const projectId =
     options.projectId?.trim() || `proj_ai_product_launch_15s_${projectEpoch}`
 
+  const v1Clips = [
+    {
+      entityKind: 'saved_clip',
+      clipId: 'clip_v1_intro_01',
+      trackId: 'V1',
+      name: 'Opening Product Silhouette',
+      startSec: 0,
+      durationSec: 5,
+      sourceBatchId: null,
+      sourceTakeId: null,
+      model: null,
+      modelName: null,
+      gradePreset: 'rec709',
+      lutIntensity: 1.0
+    },
+    {
+      entityKind: 'saved_clip',
+      clipId: 'clip_v1_hero_02',
+      trackId: 'V1',
+      name: 'Hero Feature Macro',
+      startSec: 5,
+      durationSec: 6,
+      sourceBatchId: null,
+      sourceTakeId: null,
+      model: null,
+      modelName: null,
+      gradePreset: 'rec709',
+      lutIntensity: 1.0
+    },
+    {
+      entityKind: 'saved_clip',
+      clipId: 'clip_v1_packshot_03',
+      trackId: 'V1',
+      name: 'End Card Packshot',
+      startSec: 11,
+      durationSec: 4,
+      sourceBatchId: null,
+      sourceTakeId: null,
+      model: null,
+      modelName: null,
+      gradePreset: 'rec709',
+      lutIntensity: 1.0
+    }
+  ]
+
+  const a1Clips = [
+    {
+      entityKind: 'saved_clip',
+      clipId: 'clip_a1_bed_01',
+      trackId: 'A1',
+      name: 'Synth Pulse Score (15s)',
+      startSec: 0,
+      durationSec: 15,
+      sourceBatchId: null,
+      sourceTakeId: null,
+      model: null,
+      modelName: null,
+      gradePreset: 'rec709',
+      lutIntensity: 1.0
+    }
+  ]
+
+  const s1Clips = [
+    {
+      entityKind: 'saved_clip',
+      clipId: 'clip_s1_hook_01',
+      trackId: 'S1',
+      name: 'Hook: Cut faster with AI',
+      startSec: 1,
+      durationSec: 4,
+      sourceBatchId: null,
+      sourceTakeId: null,
+      model: null,
+      modelName: null,
+      gradePreset: 'rec709',
+      lutIntensity: 1.0
+    },
+    {
+      entityKind: 'saved_clip',
+      clipId: 'clip_s1_cta_02',
+      trackId: 'S1',
+      name: 'CTA: Built in Orca Video Studio',
+      startSec: 11,
+      durationSec: 4,
+      sourceBatchId: null,
+      sourceTakeId: null,
+      model: null,
+      modelName: null,
+      gradePreset: 'rec709',
+      lutIntensity: 1.0
+    }
+  ]
+
+  const tracks = [
+    {
+      id: 'V1',
+      trackId: 'V1',
+      coreTrackId: 'track-v1',
+      name: 'V1 Main',
+      kind: 'Video',
+      clipIds: v1Clips.map((c) => c.clipId),
+      clips: v1Clips
+    },
+    {
+      id: 'V2',
+      trackId: 'V2',
+      coreTrackId: 'track-v2',
+      name: 'V2 Candidates',
+      kind: 'Video',
+      clipIds: [],
+      clips: []
+    },
+    {
+      id: 'A1',
+      trackId: 'A1',
+      coreTrackId: 'track-a1',
+      name: 'A1 Audio',
+      kind: 'Audio',
+      clipIds: a1Clips.map((c) => c.clipId),
+      clips: a1Clips
+    },
+    {
+      id: 'S1',
+      trackId: 'S1',
+      coreTrackId: 'track-s1',
+      name: 'S1 Subtitles',
+      kind: 'Subtitle',
+      clipIds: s1Clips.map((c) => c.clipId),
+      clips: s1Clips
+    }
+  ]
+
   return {
     schemaVersion: OVS_BRIDGE_SCHEMA_VERSION,
+    coreSchemaVersion: OVS_CORE_SCHEMA_VERSION,
     projectId,
     projectEpoch,
     projectName: 'AI Product Launch 15s',
@@ -343,140 +740,275 @@ export function createDefaultTrialProject(options = {}) {
       lastCheckedAt: now,
       note: options.bridgeNote ?? 'Standalone trial mode (zero external server required)'
     },
-    tracks: [
-      {
-        trackId: 'V1',
-        name: 'V1 Main',
-        kind: 'Video',
-        clips: [
-          {
-            entityKind: 'saved_clip',
-            clipId: 'clip_v1_intro_01',
-            trackId: 'V1',
-            name: 'Opening Product Silhouette',
-            startSec: 0,
-            durationSec: 5,
-            sourceBatchId: null,
-            sourceTakeId: null,
-            model: null,
-            gradePreset: 'rec709',
-            lutIntensity: 1.0
-          },
-          {
-            entityKind: 'saved_clip',
-            clipId: 'clip_v1_hero_02',
-            trackId: 'V1',
-            name: 'Hero Feature Macro',
-            startSec: 5,
-            durationSec: 6,
-            sourceBatchId: null,
-            sourceTakeId: null,
-            model: null,
-            gradePreset: 'rec709',
-            lutIntensity: 1.0
-          },
-          {
-            entityKind: 'saved_clip',
-            clipId: 'clip_v1_packshot_03',
-            trackId: 'V1',
-            name: 'End Card Packshot',
-            startSec: 11,
-            durationSec: 4,
-            sourceBatchId: null,
-            sourceTakeId: null,
-            model: null,
-            gradePreset: 'rec709',
-            lutIntensity: 1.0
-          }
-        ]
-      },
-      {
-        trackId: 'V2',
-        name: 'V2 Candidates',
-        kind: 'Video',
-        clips: []
-      },
-      {
-        trackId: 'A1',
-        name: 'A1 Audio',
-        kind: 'Audio',
-        clips: [
-          {
-            entityKind: 'saved_clip',
-            clipId: 'clip_a1_bed_01',
-            trackId: 'A1',
-            name: 'Synth Pulse Score (15s)',
-            startSec: 0,
-            durationSec: 15,
-            sourceBatchId: null,
-            sourceTakeId: null,
-            model: null,
-            gradePreset: 'rec709',
-            lutIntensity: 1.0
-          }
-        ]
-      },
-      {
-        trackId: 'S1',
-        name: 'S1 Subtitles',
-        kind: 'Subtitle',
-        clips: [
-          {
-            entityKind: 'saved_clip',
-            clipId: 'clip_s1_hook_01',
-            trackId: 'S1',
-            name: 'Hook: Cut faster with AI',
-            startSec: 1,
-            durationSec: 4,
-            sourceBatchId: null,
-            sourceTakeId: null,
-            model: null,
-            gradePreset: 'rec709',
-            lutIntensity: 1.0
-          },
-          {
-            entityKind: 'saved_clip',
-            clipId: 'clip_s1_cta_02',
-            trackId: 'S1',
-            name: 'CTA: Built in Orca Video Studio',
-            startSec: 11,
-            durationSec: 4,
-            sourceBatchId: null,
-            sourceTakeId: null,
-            model: null,
-            gradePreset: 'rec709',
-            lutIntensity: 1.0
-          }
-        ]
-      }
-    ],
+    playhead: createRationalTime(0, fps),
+    selectionAnchor: createSavedClipAnchor(v1Clips[0], fps),
+    tracks,
     batches: [],
+    activeTakes: buildActiveTakesMap(tracks),
     updatedAt: now
   }
 }
 
 export function normalizeStudioState(raw, fallbackOptions = {}) {
   if (
-    raw &&
-    typeof raw === 'object' &&
-    raw.schemaVersion === OVS_BRIDGE_SCHEMA_VERSION &&
-    typeof raw.projectId === 'string' &&
-    typeof raw.revision === 'number' &&
-    Array.isArray(raw.tracks) &&
-    Array.isArray(raw.batches)
+    !raw ||
+    typeof raw !== 'object' ||
+    raw.schemaVersion !== OVS_BRIDGE_SCHEMA_VERSION ||
+    typeof raw.projectId !== 'string' ||
+    !raw.projectId.trim() ||
+    !isSafeRevision(raw.revision) ||
+    !Array.isArray(raw.tracks) ||
+    !Array.isArray(raw.batches)
   ) {
-    if (typeof raw.projectEpoch === 'string' && raw.projectEpoch.trim()) {
-      return raw
-    }
-    return { ...raw, projectEpoch: generateUniqueEpoch() }
+    return createDefaultTrialProject(fallbackOptions)
   }
-  return createDefaultTrialProject(fallbackOptions)
+
+  const now = nonNegativeInt(fallbackOptions.now ?? Date.now(), 0)
+  const fps = clampFps(raw.fps ?? fallbackOptions.fps)
+  const projectEpoch =
+    typeof raw.projectEpoch === 'string' && raw.projectEpoch.trim()
+      ? raw.projectEpoch.trim()
+      : fallbackOptions.projectEpoch?.trim() || generateUniqueEpoch()
+  const activeGradePreset = isGradePresetId(raw.activeGradePreset)
+    ? raw.activeGradePreset
+    : 'rec709'
+
+  const tracks = []
+  for (const rawTrack of raw.tracks) {
+    if (!rawTrack || typeof rawTrack !== 'object') {
+      return createDefaultTrialProject(fallbackOptions)
+    }
+    const trackId =
+      typeof rawTrack.trackId === 'string' && rawTrack.trackId.trim()
+        ? rawTrack.trackId.trim()
+        : typeof rawTrack.id === 'string' && rawTrack.id.trim()
+          ? rawTrack.id.trim()
+          : ''
+    if (!trackId || !VALID_TRACK_KINDS.has(rawTrack.kind) || !Array.isArray(rawTrack.clips)) {
+      return createDefaultTrialProject(fallbackOptions)
+    }
+    const clips = []
+    for (const rawClip of rawTrack.clips) {
+      if (
+        !rawClip ||
+        typeof rawClip !== 'object' ||
+        typeof rawClip.clipId !== 'string' ||
+        !rawClip.clipId.trim() ||
+        typeof rawClip.name !== 'string' ||
+        !rawClip.name.trim() ||
+        typeof rawClip.startSec !== 'number' ||
+        !Number.isFinite(rawClip.startSec) ||
+        rawClip.startSec < 0 ||
+        typeof rawClip.durationSec !== 'number' ||
+        !Number.isFinite(rawClip.durationSec) ||
+        rawClip.durationSec <= 0
+      ) {
+        return createDefaultTrialProject(fallbackOptions)
+      }
+      const clipModel = isAiModelId(rawClip.model) ? rawClip.model : null
+      const clipGrade = isGradePresetId(rawClip.gradePreset) ? rawClip.gradePreset : activeGradePreset
+      clips.push({
+        entityKind: 'saved_clip',
+        clipId: rawClip.clipId.trim(),
+        trackId,
+        name: rawClip.name.trim(),
+        startSec: rawClip.startSec,
+        durationSec: rawClip.durationSec,
+        sourceBatchId:
+          typeof rawClip.sourceBatchId === 'string' && rawClip.sourceBatchId.trim()
+            ? rawClip.sourceBatchId.trim()
+            : null,
+        sourceTakeId:
+          typeof rawClip.sourceTakeId === 'string' && rawClip.sourceTakeId.trim()
+            ? rawClip.sourceTakeId.trim()
+            : null,
+        model: clipModel,
+        modelName:
+          typeof rawClip.modelName === 'string' && rawClip.modelName.trim()
+            ? rawClip.modelName.trim()
+            : clipModel
+              ? AI_MODEL_CATALOG[clipModel].label
+              : null,
+        gradePreset: clipGrade,
+        lutIntensity: clampIntensity(
+          rawClip.lutIntensity,
+          GRADE_PRESET_CATALOG[clipGrade].defaultIntensity
+        )
+      })
+    }
+    tracks.push({
+      id: typeof rawTrack.id === 'string' && rawTrack.id.trim() ? rawTrack.id.trim() : trackId,
+      trackId,
+      coreTrackId:
+        typeof rawTrack.coreTrackId === 'string' && rawTrack.coreTrackId.trim()
+          ? rawTrack.coreTrackId.trim()
+          : `track-${trackId.toLowerCase()}`,
+      name:
+        typeof rawTrack.name === 'string' && rawTrack.name.trim() ? rawTrack.name.trim() : trackId,
+      kind: rawTrack.kind,
+      clipIds: clips.map((c) => c.clipId),
+      clips
+    })
+  }
+
+  const batches = []
+  for (const rawBatch of raw.batches) {
+    if (
+      !rawBatch ||
+      typeof rawBatch !== 'object' ||
+      typeof rawBatch.batchId !== 'string' ||
+      !rawBatch.batchId.trim() ||
+      typeof rawBatch.prompt !== 'string' ||
+      !rawBatch.prompt.trim() ||
+      !Array.isArray(rawBatch.takes)
+    ) {
+      return createDefaultTrialProject(fallbackOptions)
+    }
+    const batchId = rawBatch.batchId.trim()
+    let validatedTakes
+    try {
+      validatedTakes =
+        rawBatch.takes.length > 0
+          ? validateRemoteTakes(rawBatch.takes, batchId, raw.projectId)
+          : []
+    } catch {
+      // Never accept persisted takes with out-of-range scores (> 1) or malformed fields.
+      return createDefaultTrialProject(fallbackOptions)
+    }
+
+    const models = Array.isArray(rawBatch.models)
+      ? rawBatch.models.filter((m) => isAiModelId(m))
+      : Array.from(new Set(validatedTakes.map((t) => t.model)))
+    const providers = Array.isArray(rawBatch.providers)
+      ? rawBatch.providers.filter((p) => isProviderId(p))
+      : models.length > 0
+        ? [...models]
+        : Array.from(new Set(validatedTakes.map((t) => t.providerId)))
+
+    const batchSummary = {
+      batchId,
+      prompt: rawBatch.prompt.trim(),
+      status:
+        typeof rawBatch.status === 'string' && rawBatch.status.trim()
+          ? rawBatch.status.trim()
+          : 'completed',
+      mode: rawBatch.mode === 'core-linked' ? 'core-linked' : 'standalone',
+      createdAt: nonNegativeInt(rawBatch.createdAt, now),
+      models,
+      ...(typeof rawBatch.targetTrackId === 'string' && rawBatch.targetTrackId.trim()
+        ? { targetTrackId: rawBatch.targetTrackId.trim() }
+        : {}),
+      ...(typeof rawBatch.targetClipId === 'string' && rawBatch.targetClipId.trim()
+        ? { targetClipId: rawBatch.targetClipId.trim() }
+        : {}),
+      providers,
+      takes: validatedTakes
+    }
+    batches.push(batchSummary)
+  }
+
+  const workbenchUrl =
+    typeof raw.bridge?.workbenchUrl === 'string' && raw.bridge.workbenchUrl.trim()
+      ? raw.bridge.workbenchUrl.trim()
+      : fallbackOptions.workbenchUrl?.trim() || DEFAULT_WORKBENCH_URL
+  const bridge = {
+    mode: raw.bridge?.mode === 'core-linked' ? 'core-linked' : 'standalone',
+    workbenchUrl,
+    reachable: Boolean(raw.bridge?.reachable),
+    lastCheckedAt: nonNegativeInt(raw.bridge?.lastCheckedAt, now),
+    note:
+      typeof raw.bridge?.note === 'string'
+        ? raw.bridge.note
+        : fallbackOptions.bridgeNote ?? 'Standalone trial mode (zero external server required)'
+  }
+
+  const playhead = isValidRationalTime(raw.playhead)
+    ? { value: raw.playhead.value, rate: raw.playhead.rate }
+    : createRationalTime(0, fps)
+
+  let selectionAnchor = null
+  if (raw.selectionAnchor !== undefined && isValidSelectionAnchor(raw.selectionAnchor)) {
+    selectionAnchor = raw.selectionAnchor
+  } else if (raw.selectionAnchor === undefined) {
+    const firstV1Clip = tracks.find((t) => t.trackId === 'V1')?.clips[0]
+    selectionAnchor = firstV1Clip ? createSavedClipAnchor(firstV1Clip, fps) : null
+  }
+
+  const computedActiveTakes = buildActiveTakesMap(tracks)
+  const activeTakes =
+    raw.activeTakes && typeof raw.activeTakes === 'object' && !Array.isArray(raw.activeTakes)
+      ? { ...computedActiveTakes, ...raw.activeTakes }
+      : computedActiveTakes
+
+  return {
+    schemaVersion: OVS_BRIDGE_SCHEMA_VERSION,
+    coreSchemaVersion: OVS_CORE_SCHEMA_VERSION,
+    projectId: raw.projectId.trim(),
+    projectEpoch,
+    projectName:
+      typeof raw.projectName === 'string' && raw.projectName.trim()
+        ? raw.projectName.trim()
+        : 'AI Product Launch 15s',
+    fps,
+    revision: raw.revision,
+    activeGradePreset,
+    bridge,
+    playhead,
+    selectionAnchor,
+    tracks,
+    batches,
+    activeTakes,
+    updatedAt: nonNegativeInt(raw.updatedAt, now)
+  }
 }
 
-export function dispatchBatchState(state, input, options = {}) {
+export function getSelectionState(state, input = {}) {
+  assertProtocolVersion(input)
+  return {
+    schemaVersion: OVS_BRIDGE_SCHEMA_VERSION,
+    coreSchemaVersion: OVS_CORE_SCHEMA_VERSION,
+    projectId: state.projectId,
+    revision: state.revision,
+    playhead: state.playhead,
+    selectionAnchor: state.selectionAnchor
+  }
+}
+
+export function proposeGenerationState(state, input, options = {}) {
+  assertProtocolVersion(input)
+  const { actor, applyMode } = resolveActorAndApplyMode(input, {
+    actor: options.defaultActor ?? 'orca-plugin',
+    applyMode: options.defaultApplyMode ?? 'propose_only'
+  })
+
+  if (input?.expectedRevision !== undefined) {
+    assertSafeRevision(input.expectedRevision, 'expectedRevision')
+    if (input.expectedRevision !== state.revision) {
+      throw new BridgeContractError(
+        'REVISION_CONFLICT',
+        `Expected revision ${input.expectedRevision} does not match current project revision ${state.revision}.`,
+        {
+          currentRevision: state.revision,
+          expectedRevision: input.expectedRevision
+        }
+      )
+    }
+  }
+
+  if (
+    typeof input?.expectedProjectId === 'string' &&
+    input.expectedProjectId.trim() &&
+    input.expectedProjectId.trim() !== state.projectId
+  ) {
+    throw new BridgeContractError(
+      'INVARIANT_VIOLATION',
+      `Project ID mismatch: expected "${state.projectId}", received "${input.expectedProjectId}".`
+    )
+  }
+
   const prompt = typeof input?.prompt === 'string' ? input.prompt.trim() : ''
   if (!prompt) {
-    throw new BridgeContractError('invalid_params', 'Prompt must be a non-empty string.')
+    throw new BridgeContractError('INVARIANT_VIOLATION', 'Prompt must be a non-empty string.')
   }
 
   const rawModels = Array.isArray(input?.models) ? input.models : []
@@ -486,7 +1018,7 @@ export function dispatchBatchState(state, input, options = {}) {
     const model = typeof rawModel === 'string' ? rawModel.trim().toLowerCase() : rawModel
     if (!isAiModelId(model)) {
       throw new BridgeContractError(
-        'invalid_params',
+        'INVARIANT_VIOLATION',
         `Unsupported model "${String(rawModel)}". Allowed: ${AI_MODEL_IDS.join(', ')}.`
       )
     }
@@ -496,10 +1028,23 @@ export function dispatchBatchState(state, input, options = {}) {
     }
   }
   if (models.length === 0) {
-    throw new BridgeContractError('invalid_params', 'Select at least one AI model.')
+    throw new BridgeContractError('INVARIANT_VIOLATION', 'Select at least one AI model.')
   }
 
-  const now = options.now ?? Date.now()
+  if (
+    input?.durationSec !== undefined &&
+    (typeof input.durationSec !== 'number' ||
+      !Number.isFinite(input.durationSec) ||
+      input.durationSec <= 0 ||
+      input.durationSec > 30)
+  ) {
+    throw new BridgeContractError(
+      'INVARIANT_VIOLATION',
+      'durationSec must be a finite number in (0, 30].'
+    )
+  }
+
+  const now = nonNegativeInt(options.now ?? Date.now(), 0)
   const batchNumber = state.batches.length + 1
   const epochPrefix =
     typeof state.projectEpoch === 'string' && state.projectEpoch.trim()
@@ -512,46 +1057,91 @@ export function dispatchBatchState(state, input, options = {}) {
 
   let takes
   if (options.remoteTakes !== undefined) {
-    takes = validateRemoteTakes(options.remoteTakes, batchId)
+    takes = validateRemoteTakes(options.remoteTakes, batchId, state.projectId)
   } else {
     takes = models.map((modelId) => {
       const spec = AI_MODEL_CATALOG[modelId]
       const hash = deterministicHash(`${batchId}:${modelId}:${prompt}`)
-      const scoreOffset = (hash % 7) - 3
+      const scoreOffset = ((hash % 7) - 3) * 0.01
       const latencyJitter = ((hash >>> 4) % 420) - 180
       const seed = 10000 + (hash % 89999)
       const durationSec =
-        typeof input.durationSec === 'number' &&
-        Number.isFinite(input.durationSec) &&
-        input.durationSec > 0
+        typeof input.durationSec === 'number'
           ? Math.min(30, Math.round(input.durationSec * 10) / 10)
           : spec.defaultDurationSec
+      const takeId = `take_${batchId}_${modelId}`
+      const score = Math.round(Math.min(0.99, Math.max(0.72, spec.baseScore + scoreOffset)) * 100) / 100
       return {
         entityKind: 'candidate_take',
         batchId,
-        takeId: `take_${batchId}_${modelId}`,
+        takeId,
+        variantId: `var_${batchId}_${modelId}`,
+        providerId: modelId,
         model: modelId,
+        modelName: spec.label,
         prompt,
         status: 'ready',
         durationSec,
-        score: Math.min(99, Math.max(72, spec.baseScore + scoreOffset)),
+        score,
         latencyMs: Math.max(600, spec.baseLatencyMs + latencyJitter),
         seed,
         previewSummary: `${spec.label} (${spec.provider}): ${spec.styleHint}`,
-        promotedClipId: null
+        promotedClipId: null,
+        assetUri: `ovs://projects/${state.projectId}/takes/${takeId}.mp4`
       }
     })
   }
 
+  const targetTrackId =
+    typeof input?.targetTrackId === 'string' && input.targetTrackId.trim()
+      ? input.targetTrackId.trim()
+      : undefined
+  const targetClipId =
+    typeof input?.targetClipId === 'string' && input.targetClipId.trim()
+      ? input.targetClipId.trim()
+      : undefined
+
   const batch = {
     batchId,
     prompt,
-    models,
-    createdAt: now,
+    status: 'completed',
     mode,
+    createdAt: now,
+    models,
+    ...(targetTrackId ? { targetTrackId } : {}),
+    ...(targetClipId ? { targetClipId } : {}),
+    providers: [...models],
     takes
   }
 
+  if (applyMode === 'propose_only') {
+    return {
+      ok: true,
+      committed: false,
+      proposal: {
+        schemaVersion: OVS_BRIDGE_SCHEMA_VERSION,
+        coreSchemaVersion: OVS_CORE_SCHEMA_VERSION,
+        operation: 'propose_generation',
+        actor,
+        applyMode: 'propose_only',
+        projectId: state.projectId,
+        expectedRevision: state.revision,
+        batchId,
+        prompt,
+        models,
+        providers: [...models],
+        durationSec: takes[0]?.durationSec ?? 4,
+        ...(targetTrackId ? { targetTrackId } : {}),
+        ...(targetClipId ? { targetClipId } : {}),
+        ...(typeof input?.reason === 'string' ? { reason: input.reason } : {}),
+        takes
+      },
+      batch,
+      state
+    }
+  }
+
+  assertNextSafeRevision(state.revision)
   const nextState = {
     ...state,
     revision: state.revision + 1,
@@ -559,87 +1149,116 @@ export function dispatchBatchState(state, input, options = {}) {
     updatedAt: now
   }
 
-  return { state: nextState, batch }
+  return { ok: true, committed: true, state: nextState, batch }
 }
 
+export const dispatchBatchState = proposeGenerationState
+
 export function promoteTakeState(state, input, options = {}) {
-  if (
-    typeof input?.expectedRevision !== 'number' ||
-    !Number.isInteger(input.expectedRevision)
-  ) {
-    throw new BridgeContractError(
-      'invalid_params',
-      'expectedRevision must be an integer matching the current project revision.'
-    )
-  }
+  assertProtocolVersion(input)
+  const { actor, applyMode } = resolveActorAndApplyMode(input, {
+    actor: options.defaultActor ?? 'orca-plugin',
+    applyMode: options.defaultApplyMode ?? 'propose_only'
+  })
+
+  assertSafeRevision(input?.expectedRevision, 'expectedRevision')
+
   if (
     typeof input?.expectedProjectId === 'string' &&
     input.expectedProjectId.trim() &&
     input.expectedProjectId.trim() !== state.projectId
   ) {
     throw new BridgeContractError(
-      'conflict',
-      `Project epoch mismatch: expected projectId "${input.expectedProjectId}", actual "${state.projectId}". Refresh project state before promoting.`,
-      {
-        reason: 'project_mismatch',
-        expectedRevision: input.expectedRevision,
-        actualRevision: state.revision
-      }
+      'INVARIANT_VIOLATION',
+      `Project ID mismatch: expected "${state.projectId}", received "${input.expectedProjectId}".`
     )
   }
+
   if (input.expectedRevision !== state.revision) {
     throw new BridgeContractError(
-      'conflict',
-      `Stale revision: expected ${input.expectedRevision}, actual ${state.revision}. Refresh project state before promoting.`,
+      'REVISION_CONFLICT',
+      `Expected revision ${input.expectedRevision} does not match current project revision ${state.revision}.`,
       {
-        reason: 'stale_revision',
-        expectedRevision: input.expectedRevision,
-        actualRevision: state.revision
+        currentRevision: state.revision,
+        expectedRevision: input.expectedRevision
       }
     )
   }
 
-  const targetTrackId = input.targetTrackId ?? 'V1'
+  if (input?.targetAnchor && typeof input.targetAnchor === 'object') {
+    if (input.targetAnchor.anchorKind === 'candidate_take') {
+      throw new BridgeContractError(
+        'ANCHOR_KIND_MISMATCH',
+        'Cannot promote a take onto a "candidate_take" target anchor; target must be saved timeline content.'
+      )
+    }
+  }
+
+  const targetTrackId =
+    (typeof input?.targetAnchor?.trackId === 'string' && input.targetAnchor.trackId.trim()) ||
+    input?.targetTrackId ||
+    'V1'
+
+  if (
+    targetTrackId === 'take-candidates' ||
+    targetTrackId === 'A1' ||
+    targetTrackId === 'S1'
+  ) {
+    throw new BridgeContractError(
+      'ANCHOR_KIND_MISMATCH',
+      `Target track "${String(targetTrackId)}" is not a saved video timeline track.`
+    )
+  }
   if (targetTrackId !== 'V1' && targetTrackId !== 'V2') {
     throw new BridgeContractError(
-      'invalid_params',
+      'INVARIANT_VIOLATION',
       `targetTrackId must be "V1" or "V2", received "${String(targetTrackId)}".`
     )
   }
 
-  const batch = state.batches.find((b) => b.batchId === input.batchId)
+  const batch = state.batches.find((b) => b.batchId === input?.batchId)
   if (!batch) {
     throw new BridgeContractError(
-      'invalid_params',
-      `not_found: Batch "${String(input.batchId)}" not found.`,
+      'INVARIANT_VIOLATION',
+      `not_found: Batch "${String(input?.batchId)}" not found.`,
       { reason: 'not_found' }
     )
   }
-  const take = batch.takes.find((t) => t.takeId === input.takeId)
+  const take = batch.takes.find(
+    (t) =>
+      t.takeId === input?.takeId &&
+      (!input?.variantId || t.variantId === input.variantId)
+  )
   if (!take) {
     throw new BridgeContractError(
-      'invalid_params',
-      `not_found: Candidate take "${String(input.takeId)}" not found in batch "${batch.batchId}".`,
+      'INVARIANT_VIOLATION',
+      `not_found: Candidate take "${String(input?.takeId)}" not found in batch "${batch.batchId}".`,
       { reason: 'not_found' }
     )
   }
 
-  // P1-3 guard: prevent duplicate promotion at a newer revision or overwriting provenance.
   if (take.status === 'promoted' || take.promotedClipId !== null) {
     throw new BridgeContractError(
-      'conflict',
-      `take_already_promoted: Candidate take "${take.takeId}" in batch "${batch.batchId}" was already promoted to clip "${take.promotedClipId ?? 'unknown'}".`,
+      'ANCHOR_KIND_MISMATCH',
+      `Candidate take "${take.takeId}" in batch "${batch.batchId}" was already promoted to clip "${take.promotedClipId ?? 'unknown'}".`,
       {
         reason: 'take_already_promoted',
         existingClipId: take.promotedClipId ?? undefined
       }
     )
   }
+  if (take.status === 'discarded') {
+    throw new BridgeContractError(
+      'ANCHOR_KIND_MISMATCH',
+      `Candidate take "${take.takeId}" in batch "${batch.batchId}" is discarded and cannot be promoted.`,
+      { reason: 'take_discarded' }
+    )
+  }
 
   const track = state.tracks.find((t) => t.trackId === targetTrackId)
   if (!track) {
     throw new BridgeContractError(
-      'invalid_params',
+      'INVARIANT_VIOLATION',
       `not_found: Track "${targetTrackId}" not found.`,
       { reason: 'not_found' }
     )
@@ -650,12 +1269,57 @@ export function promoteTakeState(state, input, options = {}) {
       Math.max(maxEnd, Math.round((clip.startSec + clip.durationSec) * 100) / 100),
     0
   )
-  const existingCount = track.clips.length + 1
-  const clipId = `clip_${targetTrackId.toLowerCase()}_${String(existingCount).padStart(2, '0')}_${take.model}`
   const modelLabel = AI_MODEL_CATALOG[take.model].label
   const shortPrompt =
     take.prompt.length > 36 ? `${take.prompt.slice(0, 33).trimEnd()}...` : take.prompt
   const clipName = input.clipName?.trim() || `${modelLabel}: ${shortPrompt}`
+
+  const targetAnchor = {
+    anchorKind: 'saved_range',
+    trackId: targetTrackId,
+    timelineRange: {
+      startTime: createRationalTime(Math.round(startSec * state.fps), state.fps),
+      duration: createRationalTime(Math.max(1, Math.round(take.durationSec * state.fps)), state.fps)
+    }
+  }
+  const candidateRef = {
+    anchorKind: 'candidate_take',
+    batchId: batch.batchId,
+    variantId: take.variantId,
+    takeId: take.takeId
+  }
+
+  if (applyMode === 'propose_only') {
+    return {
+      ok: true,
+      committed: false,
+      proposal: {
+        bridgeProtocolVersion: OVS_BRIDGE_PROTOCOL_VERSION,
+        coreSchemaVersion: OVS_CORE_SCHEMA_VERSION,
+        schemaVersion: OVS_BRIDGE_SCHEMA_VERSION,
+        operation: 'promote_take',
+        actor,
+        applyMode: 'propose_only',
+        projectId: state.projectId,
+        expectedRevision: state.revision,
+        expectedProjectRevision: state.revision,
+        batchId: batch.batchId,
+        takeId: take.takeId,
+        variantId: take.variantId,
+        targetTrackId,
+        targetAnchor,
+        candidateRef,
+        clipName,
+        ...(typeof input?.reason === 'string' ? { reason: input.reason } : {})
+      },
+      state
+    }
+  }
+
+  assertNextSafeRevision(state.revision)
+
+  const existingCount = track.clips.length + 1
+  const clipId = `clip_${targetTrackId.toLowerCase()}_${String(existingCount).padStart(2, '0')}_${take.model}`
   const gradeSpec = GRADE_PRESET_CATALOG[state.activeGradePreset] ?? GRADE_PRESET_CATALOG.rec709
 
   const clip = {
@@ -668,13 +1332,16 @@ export function promoteTakeState(state, input, options = {}) {
     sourceBatchId: batch.batchId,
     sourceTakeId: take.takeId,
     model: take.model,
+    modelName: take.modelName ?? modelLabel,
     gradePreset: state.activeGradePreset,
     lutIntensity: gradeSpec.defaultIntensity
   }
 
-  const now = options.now ?? Date.now()
+  const now = nonNegativeInt(options.now ?? Date.now(), 0)
   const nextTracks = state.tracks.map((t) =>
-    t.trackId === targetTrackId ? { ...t, clips: [...t.clips, clip] } : t
+    t.trackId === targetTrackId
+      ? { ...t, clipIds: [...t.clipIds, clip.clipId], clips: [...t.clips, clip] }
+      : t
   )
   const nextBatches = state.batches.map((b) =>
     b.batchId === batch.batchId
@@ -688,87 +1355,137 @@ export function promoteTakeState(state, input, options = {}) {
         }
       : b
   )
+  const nextActiveTakes = {
+    ...state.activeTakes,
+    [clip.clipId]: take.takeId
+  }
 
   return {
+    ok: true,
+    committed: true,
     state: {
       ...state,
       revision: state.revision + 1,
+      selectionAnchor: createSavedClipAnchor(clip, state.fps),
       tracks: nextTracks,
       batches: nextBatches,
+      activeTakes: nextActiveTakes,
       updatedAt: now
     },
     clip
   }
 }
 
-export function setGradePresetState(state, input, options = {}) {
-  if (
-    typeof input?.expectedRevision !== 'number' ||
-    !Number.isInteger(input.expectedRevision)
-  ) {
-    throw new BridgeContractError(
-      'invalid_params',
-      'expectedRevision must be an integer matching the current project revision.'
-    )
-  }
+export function updateGradeState(state, input, options = {}) {
+  assertProtocolVersion(input)
+  const { actor, applyMode } = resolveActorAndApplyMode(input, {
+    actor: options.defaultActor ?? 'orca-plugin',
+    applyMode: options.defaultApplyMode ?? 'propose_only'
+  })
+
+  assertSafeRevision(input?.expectedRevision, 'expectedRevision')
+
   if (
     typeof input?.expectedProjectId === 'string' &&
     input.expectedProjectId.trim() &&
     input.expectedProjectId.trim() !== state.projectId
   ) {
     throw new BridgeContractError(
-      'conflict',
-      `Project epoch mismatch: expected projectId "${input.expectedProjectId}", actual "${state.projectId}".`,
-      {
-        reason: 'project_mismatch',
-        expectedRevision: input.expectedRevision,
-        actualRevision: state.revision
-      }
+      'INVARIANT_VIOLATION',
+      `Project ID mismatch: expected "${state.projectId}", received "${input.expectedProjectId}".`
     )
   }
   if (input.expectedRevision !== state.revision) {
     throw new BridgeContractError(
-      'conflict',
-      `Stale revision: expected ${input.expectedRevision}, actual ${state.revision}. Refresh project state before applying grade.`,
+      'REVISION_CONFLICT',
+      `Expected revision ${input.expectedRevision} does not match current project revision ${state.revision}.`,
       {
-        reason: 'stale_revision',
-        expectedRevision: input.expectedRevision,
-        actualRevision: state.revision
+        currentRevision: state.revision,
+        expectedRevision: input.expectedRevision
       }
     )
   }
-  if (!isGradePresetId(input.gradePreset)) {
+  if (input?.targetAnchor && input.targetAnchor.anchorKind === 'candidate_take') {
     throw new BridgeContractError(
-      'invalid_params',
-      `Unsupported gradePreset "${String(input.gradePreset)}". Allowed: ${GRADE_PRESET_IDS.join(', ')}.`
+      'ANCHOR_KIND_MISMATCH',
+      'Cannot apply color grade directly to a "candidate_take" anchor; promote to a saved_clip first.'
+    )
+  }
+  if (!isGradePresetId(input?.gradePreset)) {
+    throw new BridgeContractError(
+      'INVARIANT_VIOLATION',
+      `Unsupported gradePreset "${String(input?.gradePreset)}". Allowed: ${GRADE_PRESET_IDS.join(', ')}.`
     )
   }
 
   const presetSpec = GRADE_PRESET_CATALOG[input.gradePreset]
   const intensity = clampIntensity(input.lutIntensity, presetSpec.defaultIntensity)
-  const targetClipId = input.clipId?.trim() || null
-  const now = options.now ?? Date.now()
+  const rawClipId =
+    typeof input.targetClipId === 'string' && input.targetClipId.trim()
+      ? input.targetClipId.trim()
+      : typeof input.clipId === 'string' && input.clipId.trim()
+        ? input.clipId.trim()
+        : null
+  const now = nonNegativeInt(options.now ?? Date.now(), 0)
 
-  if (targetClipId) {
-    let found = false
-    const nextTracks = state.tracks.map((track) => ({
-      ...track,
-      clips: track.clips.map((clip) => {
-        if (clip.clipId === targetClipId) {
-          found = true
-          return { ...clip, gradePreset: input.gradePreset, lutIntensity: intensity }
-        }
-        return clip
-      })
-    }))
-    if (!found) {
+  if (rawClipId) {
+    const clipExists = state.tracks.some((track) =>
+      track.clips.some((clip) => clip.clipId === rawClipId)
+    )
+    if (!clipExists) {
+      const isCandidateTake = state.batches.some((b) =>
+        b.takes.some((t) => t.takeId === rawClipId || t.variantId === rawClipId)
+      )
+      if (isCandidateTake) {
+        throw new BridgeContractError(
+          'ANCHOR_KIND_MISMATCH',
+          `Target "${rawClipId}" is an unadopted candidate_take, not a saved_clip.`
+        )
+      }
       throw new BridgeContractError(
-        'invalid_params',
-        `not_found: Saved clip "${targetClipId}" not found.`,
+        'INVARIANT_VIOLATION',
+        `not_found: Saved clip "${rawClipId}" not found.`,
         { reason: 'not_found' }
       )
     }
+  }
+
+  if (applyMode === 'propose_only') {
     return {
+      ok: true,
+      committed: false,
+      proposal: {
+        schemaVersion: OVS_BRIDGE_SCHEMA_VERSION,
+        coreSchemaVersion: OVS_CORE_SCHEMA_VERSION,
+        operation: 'update_grade',
+        actor,
+        applyMode: 'propose_only',
+        projectId: state.projectId,
+        expectedRevision: state.revision,
+        gradePreset: input.gradePreset,
+        lutIntensity: intensity,
+        targetClipId: rawClipId,
+        ...(input.gradeParams !== undefined ? { gradeParams: input.gradeParams } : {}),
+        ...(typeof input?.reason === 'string' ? { reason: input.reason } : {})
+      },
+      state
+    }
+  }
+
+  assertNextSafeRevision(state.revision)
+
+  if (rawClipId) {
+    const nextTracks = state.tracks.map((track) => ({
+      ...track,
+      clips: track.clips.map((clip) =>
+        clip.clipId === rawClipId
+          ? { ...clip, gradePreset: input.gradePreset, lutIntensity: intensity }
+          : clip
+      )
+    }))
+    return {
+      ok: true,
+      committed: true,
       state: {
         ...state,
         revision: state.revision + 1,
@@ -792,6 +1509,8 @@ export function setGradePresetState(state, input, options = {}) {
   )
 
   return {
+    ok: true,
+    committed: true,
     state: {
       ...state,
       revision: state.revision + 1,
@@ -801,6 +1520,8 @@ export function setGradePresetState(state, input, options = {}) {
     }
   }
 }
+
+export const setGradePresetState = updateGradeState
 
 export function buildOtioSummary(state) {
   const fps = state.fps
@@ -846,6 +1567,7 @@ export function buildOtioSummary(state) {
             sourceBatchId: clip.sourceBatchId,
             sourceTakeId: clip.sourceTakeId,
             model: clip.model,
+            modelName: clip.modelName ?? null,
             gradePreset: clip.gradePreset,
             lutName: gradeSpec.lutName,
             lutIntensity: clip.lutIntensity
@@ -860,7 +1582,9 @@ export function buildOtioSummary(state) {
       kind: trackKind,
       metadata: {
         ovs: {
+          id: track.id,
           trackId: track.trackId,
+          coreTrackId: track.coreTrackId,
           logicalKind: track.kind
         }
       },
@@ -881,6 +1605,7 @@ export function buildOtioSummary(state) {
     metadata: {
       ovs: {
         schemaVersion: state.schemaVersion,
+        coreSchemaVersion: state.coreSchemaVersion ?? OVS_CORE_SCHEMA_VERSION,
         otioVersion: '0.16.0',
         projectId: state.projectId,
         projectEpoch: state.projectEpoch,
@@ -898,7 +1623,10 @@ export function buildOtioSummary(state) {
   }
 
   return {
+    ok: true,
     schemaVersion: state.schemaVersion,
+    coreSchemaVersion: state.coreSchemaVersion ?? OVS_CORE_SCHEMA_VERSION,
+    format: 'otio',
     otioVersion: '0.16.0',
     projectId: state.projectId,
     projectName: state.projectName,
@@ -908,5 +1636,42 @@ export function buildOtioSummary(state) {
     clipCount,
     totalDurationSec,
     otioJson: JSON.stringify(otioDocument, null, 2)
+  }
+}
+
+export function buildExportPlan(state, input = {}) {
+  assertProtocolVersion(input)
+  if (input?.actor !== undefined) {
+    if (typeof input.actor !== 'string' || !BRIDGE_ACTORS.includes(input.actor)) {
+      throw new BridgeContractError(
+        'INVARIANT_VIOLATION',
+        `Unsupported actor "${String(input.actor)}". Allowed: ${BRIDGE_ACTORS.join(', ')}.`
+      )
+    }
+  }
+  if (input?.expectedRevision !== undefined) {
+    assertSafeRevision(input.expectedRevision, 'expectedRevision')
+    if (input.expectedRevision !== state.revision) {
+      throw new BridgeContractError(
+        'REVISION_CONFLICT',
+        `Expected revision ${input.expectedRevision} does not match current project revision ${state.revision}.`,
+        {
+          currentRevision: state.revision,
+          expectedRevision: input.expectedRevision
+        }
+      )
+    }
+  }
+  const format = input?.format ?? 'otio'
+  if (typeof format !== 'string' || !EXPORT_FORMATS.includes(format)) {
+    throw new BridgeContractError(
+      'INVARIANT_VIOLATION',
+      `Unsupported export format "${String(format)}". Allowed: ${EXPORT_FORMATS.join(', ')}.`
+    )
+  }
+  const summary = buildOtioSummary(state)
+  return {
+    ...summary,
+    format
   }
 }

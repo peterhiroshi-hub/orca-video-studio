@@ -41,8 +41,8 @@
         "title": "Video Studio Core Workbench URL",
         "description": "Local loopback URL for video-studio-core live bridge mode.",
         "type": "string",
-        "default": "http://127.0.0.1:4173",
-        "placeholder": "http://127.0.0.1:4173"
+        "default": "http://127.0.0.1:5178",
+        "placeholder": "http://127.0.0.1:5178"
       },
       {
         "key": "enableLiveBridge",

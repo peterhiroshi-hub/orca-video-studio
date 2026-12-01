@@ -1,0 +1,213 @@
+// Local loopback `http.createServer` mock for `/api/bridge/v1/*` routes used by tests.
+import http from 'node:http'
+import {
+  createDefaultTrialProject,
+  OVS_BRIDGE_SCHEMA_VERSION,
+  OVS_CORE_SCHEMA_VERSION
+} from './bridge-core.mjs'
+
+export function startMockLiveBridgeServer(options = {}) {
+  let state = createDefaultTrialProject({
+    now: 1764517200000,
+    projectEpoch: options.projectEpoch ?? 'live_core',
+    projectId: options.projectId ?? 'proj_live_core_01'
+  })
+  const calls = []
+
+  const server = http.createServer((req, res) => {
+    const chunks = []
+    req.on('data', (chunk) => chunks.push(chunk))
+    req.on('end', () => {
+      const raw = Buffer.concat(chunks).toString('utf8')
+      const body = raw ? JSON.parse(raw) : null
+      const url = req.url || '/'
+      calls.push({ method: req.method || 'GET', url, body })
+
+      const json = (status, payload) => {
+        res.writeHead(status, { 'content-type': 'application/json' })
+        res.end(JSON.stringify(payload))
+      }
+
+      if (req.method === 'GET' && url === '/api/bridge/v1/health') {
+        return json(200, { ok: true, schemaVersion: OVS_BRIDGE_SCHEMA_VERSION, port: 5178 })
+      }
+      if (req.method === 'GET' && url === '/api/bridge/v1/state') {
+        return json(200, { ok: true, state })
+      }
+      if (req.method === 'GET' && url === '/api/bridge/v1/selection') {
+        return json(200, {
+          schemaVersion: OVS_BRIDGE_SCHEMA_VERSION,
+          coreSchemaVersion: OVS_CORE_SCHEMA_VERSION,
+          projectId: state.projectId,
+          revision: state.revision,
+          playhead: state.playhead,
+          selectionAnchor: state.selectionAnchor
+        })
+      }
+      if (req.method === 'POST' && url === '/api/bridge/v1/propose_generation') {
+        if (body?.actor === 'orca-plugin' && body?.applyMode === 'commit') {
+          return json(403, {
+            ok: false,
+            code: 'UNAUTHORIZED_APPLY',
+            committed: false,
+            message: 'Live bridge forbids direct commit from orca-plugin.'
+          })
+        }
+        if (typeof body?.expectedRevision === 'number' && body.expectedRevision !== state.revision) {
+          return json(409, {
+            ok: false,
+            code: 'REVISION_CONFLICT',
+            currentRevision: state.revision,
+            message: `Stale revision ${body.expectedRevision}, current ${state.revision}`
+          })
+        }
+        const batchId = `batch_live_${state.batches.length + 1}`
+        const takeId = `take_${batchId}_veo`
+        const take = {
+          entityKind: 'candidate_take',
+          batchId,
+          takeId,
+          variantId: `var_${takeId}`,
+          providerId: 'veo',
+          model: 'veo',
+          modelName: 'Veo',
+          prompt: String(body?.prompt ?? 'Live prompt'),
+          status: 'ready',
+          durationSec: 4,
+          score: 0.93,
+          latencyMs: 1200,
+          seed: 42424,
+          previewSummary: 'Veo live core preview',
+          promotedClipId: null,
+          assetUri: `ovs://projects/${state.projectId}/takes/${takeId}.mp4`
+        }
+        if (body?.applyMode === 'propose_only') {
+          return json(200, {
+            ok: true,
+            committed: false,
+            proposal: {
+              operation: 'propose_generation',
+              actor: body.actor,
+              applyMode: 'propose_only',
+              batchId,
+              takes: [take]
+            },
+            state
+          })
+        }
+        state = {
+          ...state,
+          revision: state.revision + 1,
+          batches: [
+            {
+              batchId,
+              prompt: take.prompt,
+              status: 'completed',
+              mode: 'core-linked',
+              createdAt: 1764517210000,
+              models: ['veo'],
+              providers: ['veo'],
+              takes: [take]
+            },
+            ...state.batches
+          ]
+        }
+        return json(200, { ok: true, committed: true, batch: state.batches[0], state })
+      }
+      if (req.method === 'POST' && url === '/api/bridge/v1/promote_take') {
+        if (body?.actor === 'orca-plugin' && body?.applyMode === 'commit') {
+          return json(403, {
+            ok: false,
+            code: 'UNAUTHORIZED_APPLY',
+            committed: false,
+            message: 'Live bridge forbids direct promote commit from orca-plugin.'
+          })
+        }
+        if (body?.expectedRevision !== state.revision) {
+          return json(409, {
+            ok: false,
+            code: 'REVISION_CONFLICT',
+            currentRevision: state.revision,
+            message: `Revision conflict: expected ${String(body?.expectedRevision)}, current ${state.revision}`
+          })
+        }
+        if (body?.targetTrackId === 'take-candidates') {
+          return json(422, {
+            ok: false,
+            code: 'ANCHOR_KIND_MISMATCH',
+            message: 'Target track "take-candidates" is not saved timeline content.'
+          })
+        }
+        return json(200, {
+          ok: true,
+          committed: false,
+          proposal: {
+            operation: 'promote_take',
+            actor: body?.actor,
+            applyMode: 'propose_only',
+            batchId: body?.batchId,
+            takeId: body?.takeId
+          },
+          state
+        })
+      }
+      if (req.method === 'POST' && url === '/api/bridge/v1/update_grade') {
+        if (body?.actor === 'orca-plugin' && body?.applyMode === 'commit') {
+          return json(403, {
+            ok: false,
+            code: 'UNAUTHORIZED_APPLY',
+            committed: false,
+            message: 'Live bridge forbids direct grade commit from orca-plugin.'
+          })
+        }
+        if (body?.expectedRevision !== state.revision) {
+          return json(409, {
+            ok: false,
+            code: 'REVISION_CONFLICT',
+            currentRevision: state.revision,
+            message: `Revision conflict: currentRevision=${state.revision}`
+          })
+        }
+        return json(200, {
+          ok: true,
+          committed: false,
+          proposal: {
+            operation: 'update_grade',
+            gradePreset: body?.gradePreset
+          },
+          state
+        })
+      }
+      if (req.method === 'POST' && url === '/api/bridge/v1/export_plan') {
+        return json(200, {
+          ok: true,
+          schemaVersion: OVS_BRIDGE_SCHEMA_VERSION,
+          coreSchemaVersion: OVS_CORE_SCHEMA_VERSION,
+          format: body?.format ?? 'otio',
+          otioVersion: '0.16.0',
+          projectId: state.projectId,
+          projectName: state.projectName,
+          revision: state.revision,
+          fps: state.fps,
+          trackCount: state.tracks.length,
+          clipCount: 6,
+          totalDurationSec: 15,
+          otioJson: JSON.stringify({ OTIO_SCHEMA: 'Timeline.1', name: state.projectName })
+        })
+      }
+      return json(404, { ok: false, message: 'Not found' })
+    })
+  })
+
+  return new Promise((resolve) => {
+    server.listen(0, '127.0.0.1', () => {
+      const addr = server.address()
+      const port = typeof addr === 'object' && addr ? addr.port : 0
+      resolve({
+        url: `http://127.0.0.1:${port}`,
+        calls,
+        close: () => new Promise((done) => server.close(() => done()))
+      })
+    })
+  })
+}

@@ -1,30 +1,57 @@
 // Trusted worker for Orca Video Studio (`ovs.bridge.v1`).
 // Runs in Node on the Orca host; manages persistent project state in `orca.storage`,
 // serializes all state transitions via an async mutex (preventing lost updates),
-// reads plugin settings (`settings:own`), broadcasts updates to open panels, and optionally
-// proxies AI batch requests to a local loopback `video-studio-core` workbench with strict
-// payload validation and graceful Standalone Trial fallback.
+// reads plugin settings (`settings:own`), broadcasts updates to open panels, and
+// proxies all `/api/bridge/v1/*` routes to a local loopback `video-studio-core`
+// workbench (`http://127.0.0.1:5178`) when `enableLiveBridge` is true, propagating
+// protocol/guardrail rejections (400/403/409/422) directly without silent fallback.
 import type { OrcaWorkerApi } from 'orca/worker'
 import {
+  assertProtocolVersion,
+  BridgeContractError,
+  buildExportPlan,
   buildOtioSummary,
   createDefaultTrialProject,
   DEFAULT_FPS,
   DEFAULT_WORKBENCH_URL,
-  dispatchBatchState,
+  getSelectionState,
+  isLoopbackWorkbenchUrl,
   normalizeStudioState,
   OVS_BRIDGE_SCHEMA_VERSION,
+  OVS_CORE_SCHEMA_VERSION,
   OVS_STORAGE_KEY,
   parsePreferredModels,
   promoteTakeState,
-  setGradePresetState,
-  validateRemoteTakes,
+  proposeGenerationState,
+  resolveActorAndApplyMode,
+  updateGradeState,
   type AiModelId,
   type BridgeStatus,
-  type CandidateTake,
-  type DispatchBatchInput,
-  type StudioProjectState
+  type ExportPlanInput,
+  type GenerationBatch,
+  type OtioExportSummary,
+  type PromoteTakeInput,
+  type PromoteTakeResult,
+  type ProposeGenerationInput,
+  type ProposeGenerationResult,
+  type SavedClip,
+  type SelectionSnapshot,
+  type StudioProjectState,
+  type UpdateGradeInput,
+  type UpdateGradeResult
 } from './bridge-contract'
+import {
+  fetchLiveBridgeSelection,
+  fetchLiveBridgeState,
+  postLiveExportPlan,
+  postLivePromoteTake,
+  postLiveProposeGeneration,
+  postLiveUpdateGrade,
+  probeLiveBridgeHealth
+} from './live-bridge.mjs'
 import './protocol'
+
+export { isLoopbackWorkbenchUrl }
 
 type StudioSettings = {
   workbenchUrl: string
@@ -32,8 +59,6 @@ type StudioSettings = {
   defaultFps: number
   preferredModels: AiModelId[]
 }
-
-const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]'])
 
 function createAsyncMutex() {
   let queue: Promise<void> = Promise.resolve()
@@ -76,38 +101,11 @@ async function readStudioSettings(orca: OrcaWorkerApi): Promise<StudioSettings> 
   }
 }
 
-export function isLoopbackWorkbenchUrl(rawUrl: string): boolean {
-  try {
-    const parsed = new URL(rawUrl)
-    return parsed.protocol === 'http:' && LOOPBACK_HOSTS.has(parsed.hostname.toLowerCase())
-  } catch {
-    return false
-  }
-}
-
-async function fetchJsonWithTimeout(
-  url: string,
-  init: RequestInit,
-  timeoutMs: number
-): Promise<{ ok: boolean; status: number; body: unknown }> {
-  const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), timeoutMs)
-  try {
-    const response = await fetch(url, { ...init, signal: controller.signal })
-    let body: unknown = null
-    try {
-      body = await response.json()
-    } catch {
-      body = null
-    }
-    return { ok: response.ok, status: response.status, body }
-  } finally {
-    clearTimeout(timer)
-  }
-}
-
-async function resolveBridgeStatus(settings: StudioSettings, probeLive: boolean): Promise<BridgeStatus> {
-  const now = Date.now()
+async function resolveBridgeStatus(
+  settings: StudioSettings,
+  probeLive: boolean
+): Promise<BridgeStatus> {
+  const now = Math.max(0, Math.trunc(Date.now()))
   if (!settings.enableLiveBridge) {
     return {
       mode: 'standalone',
@@ -135,140 +133,11 @@ async function resolveBridgeStatus(settings: StudioSettings, probeLive: boolean)
       note: 'Live bridge configured; awaiting health probe'
     }
   }
-
-  try {
-    const res = await fetchJsonWithTimeout(
-      `${settings.workbenchUrl}/api/bridge/v1/health`,
-      { method: 'GET', headers: { accept: 'application/json' } },
-      600
-    )
-    if (res.ok) {
-      return {
-        mode: 'core-linked',
-        workbenchUrl: settings.workbenchUrl,
-        reachable: true,
-        lastCheckedAt: now,
-        note: 'Connected to local video-studio-core workbench'
-      }
-    }
-    return {
-      mode: 'standalone',
-      workbenchUrl: settings.workbenchUrl,
-      reachable: false,
-      lastCheckedAt: now,
-      note: `Workbench returned HTTP ${res.status}; running standalone trial fallback`
-    }
-  } catch {
-    return {
-      mode: 'standalone',
-      workbenchUrl: settings.workbenchUrl,
-      reachable: false,
-      lastCheckedAt: now,
-      note: 'video-studio-core offline; running standalone trial fallback'
-    }
-  }
+  const probe = await probeLiveBridgeHealth(settings.workbenchUrl, 600)
+  return probe.bridge
 }
 
-async function tryRemoteDispatch(
-  orca: OrcaWorkerApi,
-  settings: StudioSettings,
-  state: StudioProjectState,
-  input: DispatchBatchInput,
-  batchId: string
-): Promise<{ bridge: BridgeStatus; remoteTakes?: CandidateTake[] }> {
-  const now = Date.now()
-  if (!settings.enableLiveBridge) {
-    return {
-      bridge: {
-        mode: 'standalone',
-        workbenchUrl: settings.workbenchUrl,
-        reachable: false,
-        lastCheckedAt: now,
-        note: 'Standalone trial mode (enableLiveBridge=false)'
-      }
-    }
-  }
-  if (!isLoopbackWorkbenchUrl(settings.workbenchUrl)) {
-    return {
-      bridge: {
-        mode: 'standalone',
-        workbenchUrl: settings.workbenchUrl,
-        reachable: false,
-        lastCheckedAt: now,
-        note: 'Refused non-loopback workbenchUrl; using standalone trial mode'
-      }
-    }
-  }
-
-  try {
-    const res = await fetchJsonWithTimeout(
-      `${settings.workbenchUrl}/api/bridge/v1/batches`,
-      {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', accept: 'application/json' },
-        body: JSON.stringify({
-          schemaVersion: OVS_BRIDGE_SCHEMA_VERSION,
-          projectId: state.projectId,
-          revision: state.revision,
-          prompt: input.prompt,
-          models: input.models,
-          durationSec: input.durationSec
-        })
-      },
-      1500
-    )
-    if (res.ok && res.body && typeof res.body === 'object') {
-      const payload = res.body as { takes?: unknown }
-      try {
-        const validatedTakes = validateRemoteTakes(payload.takes, batchId)
-        return {
-          bridge: {
-            mode: 'core-linked',
-            workbenchUrl: settings.workbenchUrl,
-            reachable: true,
-            lastCheckedAt: now,
-            note: 'Batch dispatched via local video-studio-core workbench'
-          },
-          remoteTakes: validatedTakes
-        }
-      } catch (validationErr) {
-        const detail =
-          validationErr instanceof Error ? validationErr.message : 'invalid candidate takes'
-        orca.log(`Rejected malformed live bridge payload: ${detail}`)
-        return {
-          bridge: {
-            mode: 'standalone',
-            workbenchUrl: settings.workbenchUrl,
-            reachable: false,
-            lastCheckedAt: now,
-            note: `Rejected malformed live bridge payload (${detail}); dispatched in standalone fallback`
-          }
-        }
-      }
-    }
-    return {
-      bridge: {
-        mode: 'standalone',
-        workbenchUrl: settings.workbenchUrl,
-        reachable: false,
-        lastCheckedAt: now,
-        note: `Core workbench unavailable (HTTP ${res.status}); dispatched in standalone fallback`
-      }
-    }
-  } catch {
-    return {
-      bridge: {
-        mode: 'standalone',
-        workbenchUrl: settings.workbenchUrl,
-        reachable: false,
-        lastCheckedAt: now,
-        note: 'Core workbench unreachable; dispatched in standalone trial fallback'
-      }
-    }
-  }
-}
-
-async function loadProjectState(
+async function loadLocalProjectState(
   orca: OrcaWorkerApi,
   settings: StudioSettings,
   options?: { refreshBridge?: boolean }
@@ -307,6 +176,34 @@ async function loadProjectState(
   return state
 }
 
+async function loadProjectState(
+  orca: OrcaWorkerApi,
+  settings: StudioSettings,
+  options?: { refreshBridge?: boolean }
+): Promise<StudioProjectState> {
+  if (settings.enableLiveBridge) {
+    const live = await fetchLiveBridgeState(settings.workbenchUrl, 1200)
+    if (live.reachable && live.state) {
+      await orca.storage.set(OVS_STORAGE_KEY, live.state)
+      return live.state
+    }
+    const local = await loadLocalProjectState(orca, settings, { refreshBridge: false })
+    if (
+      local.bridge.mode !== live.bridge.mode ||
+      local.bridge.reachable !== live.bridge.reachable ||
+      local.bridge.note !== live.bridge.note ||
+      local.bridge.workbenchUrl !== live.bridge.workbenchUrl
+    ) {
+      const updated = { ...local, bridge: live.bridge }
+      await orca.storage.set(OVS_STORAGE_KEY, updated)
+      return updated
+    }
+    return local
+  }
+
+  return loadLocalProjectState(orca, settings, options)
+}
+
 async function persistAndBroadcast(
   orca: OrcaWorkerApi,
   state: StudioProjectState,
@@ -319,69 +216,351 @@ async function persistAndBroadcast(
 export default function activate(orca: OrcaWorkerApi): void {
   const withStateLock = createAsyncMutex()
 
-  orca.panels.handle('studio.getState', (input) =>
+  orca.panels.handle('studio.get_state', (input) =>
     withStateLock(async () => {
+      assertProtocolVersion(input)
       const settings = await readStudioSettings(orca)
       return loadProjectState(orca, settings, { refreshBridge: Boolean(input?.refreshBridge) })
     })
   )
 
-  orca.panels.handle('studio.dispatchBatch', (input) =>
-    withStateLock(async () => {
+  orca.panels.handle('studio.get_selection', (input) =>
+    withStateLock(async (): Promise<SelectionSnapshot> => {
+      assertProtocolVersion(input)
       const settings = await readStudioSettings(orca)
-      const current = await loadProjectState(orca, settings)
+      if (settings.enableLiveBridge) {
+        const live = await fetchLiveBridgeSelection(settings.workbenchUrl, 1200)
+        if (live.reachable && live.selection) {
+          const sel = live.selection as Record<string, unknown>
+          const fallback = await loadLocalProjectState(orca, settings, { refreshBridge: false })
+          return {
+            schemaVersion: OVS_BRIDGE_SCHEMA_VERSION,
+            coreSchemaVersion: OVS_CORE_SCHEMA_VERSION,
+            projectId:
+              typeof sel.projectId === 'string' && sel.projectId.trim()
+                ? sel.projectId
+                : fallback.projectId,
+            revision: typeof sel.revision === 'number' ? sel.revision : fallback.revision,
+            playhead:
+              (sel.playhead as SelectionSnapshot['playhead'] | undefined) ?? fallback.playhead,
+            selectionAnchor:
+              (sel.selectionAnchor as SelectionSnapshot['selectionAnchor']) ?? null
+          }
+        }
+      }
+      const current = await loadLocalProjectState(orca, settings)
+      return getSelectionState(current, input)
+    })
+  )
+
+  orca.panels.handle('studio.propose_generation', (input: ProposeGenerationInput) =>
+    withStateLock(async (): Promise<ProposeGenerationResult> => {
+      assertProtocolVersion(input)
+      const settings = await readStudioSettings(orca)
+      const current = await loadLocalProjectState(orca, settings)
       const models =
-        Array.isArray(input.models) && input.models.length > 0
+        Array.isArray(input?.models) && input.models.length > 0
           ? input.models
           : settings.preferredModels
+      const actor = input?.actor ?? 'orca-plugin'
+      const applyMode = input?.applyMode ?? 'propose_only'
       const nextBatchId = `batch_${current.projectEpoch}_${String(current.batches.length + 1).padStart(3, '0')}`
 
-      const remote = await tryRemoteDispatch(orca, settings, current, { ...input, models }, nextBatchId)
-      const bridgedState: StudioProjectState = { ...current, bridge: remote.bridge }
-      const { state, batch } = dispatchBatchState(
-        bridgedState,
-        { ...input, models },
-        { mode: remote.bridge.mode, batchId: nextBatchId, remoteTakes: remote.remoteTakes }
+      let bridgeOverride: BridgeStatus | undefined
+
+      if (settings.enableLiveBridge) {
+        const live = await postLiveProposeGeneration(
+          settings.workbenchUrl,
+          {
+            schemaVersion: OVS_BRIDGE_SCHEMA_VERSION,
+            coreSchemaVersion: OVS_CORE_SCHEMA_VERSION,
+            operation: 'studio.propose_generation',
+            projectId: input?.expectedProjectId ?? current.projectId,
+            expectedRevision: input?.expectedRevision ?? current.revision,
+            actor,
+            applyMode,
+            prompt: input?.prompt,
+            models,
+            durationSec: input?.durationSec,
+            targetTrackId: input?.targetTrackId,
+            targetClipId: input?.targetClipId,
+            reason: input?.reason
+          },
+          { batchId: nextBatchId, projectId: current.projectId },
+          1500
+        )
+
+        if (live.reachable && live.body) {
+          // Defense-in-depth: never allow orca-plugin commit even if remote returned 200.
+          resolveActorAndApplyMode({ actor, applyMode })
+          const body = live.body
+          const remoteState =
+            body.state && typeof body.state === 'object'
+              ? {
+                  ...normalizeStudioState(body.state, {
+                    fps: settings.defaultFps,
+                    workbenchUrl: settings.workbenchUrl
+                  }),
+                  bridge: live.bridge
+                }
+              : undefined
+
+          if (body.committed === false || (applyMode === 'propose_only' && body.proposal)) {
+            return {
+              ok: true,
+              committed: false,
+              proposal: (body.proposal as Record<string, unknown> | undefined) ?? body,
+              ...(body.batch ? { batch: body.batch as GenerationBatch } : {}),
+              state: remoteState ?? { ...current, bridge: live.bridge }
+            }
+          }
+
+          if (remoteState) {
+            await persistAndBroadcast(orca, remoteState, 'batch.dispatched')
+            return {
+              ok: true,
+              committed: true,
+              state: remoteState,
+              batch: (body.batch as GenerationBatch | undefined) ?? remoteState.batches[0]
+            }
+          }
+
+          if (live.validatedTakes) {
+            const bridgedState: StudioProjectState = { ...current, bridge: live.bridge }
+            const result = proposeGenerationState(
+              bridgedState,
+              { ...input, models, actor, applyMode },
+              {
+                mode: 'core-linked',
+                batchId: nextBatchId,
+                remoteTakes: live.validatedTakes
+              }
+            )
+            if (result.committed) {
+              await persistAndBroadcast(orca, result.state, 'batch.dispatched')
+            }
+            return result
+          }
+        }
+
+        if (live.malformed && live.detail) {
+          orca.log(`Rejected malformed live bridge payload: ${live.detail}`)
+        }
+        bridgeOverride = live.bridge
+      }
+
+      const baseState = bridgeOverride ? { ...current, bridge: bridgeOverride } : current
+      const result = proposeGenerationState(
+        baseState,
+        { ...input, models, actor, applyMode },
+        {
+          mode: baseState.bridge.mode,
+          batchId: nextBatchId
+        }
       )
-      await persistAndBroadcast(orca, state, 'batch.dispatched')
-      orca.log(
-        `Dispatched batch ${batch.batchId} (${batch.models.join(', ')}) in ${batch.mode} mode -> rev ${state.revision}`
-      )
-      return { state, batch }
+
+      if (result.committed) {
+        await persistAndBroadcast(orca, result.state, 'batch.dispatched')
+        orca.log(
+          `Dispatched batch ${result.batch?.batchId ?? nextBatchId} (${models.join(', ')}) in ${result.state.bridge.mode} mode -> rev ${result.state.revision}`
+        )
+      }
+      return result
     })
   )
 
-  orca.panels.handle('studio.promoteTake', (input) =>
-    withStateLock(async () => {
+  orca.panels.handle('studio.promote_take', (input: PromoteTakeInput) =>
+    withStateLock(async (): Promise<PromoteTakeResult> => {
+      assertProtocolVersion(input)
       const settings = await readStudioSettings(orca)
-      const current = await loadProjectState(orca, settings)
-      const { state, clip } = promoteTakeState(current, input)
-      await persistAndBroadcast(orca, state, 'take.promoted')
-      orca.log(
-        `Promoted take ${input.takeId} -> saved clip ${clip.clipId} on ${clip.trackId} (rev ${state.revision})`
-      )
-      return { state, clip }
+      const current = await loadLocalProjectState(orca, settings)
+      const actor = input?.actor ?? 'orca-plugin'
+      const applyMode = input?.applyMode ?? 'propose_only'
+
+      if (settings.enableLiveBridge) {
+        const live = await postLivePromoteTake(
+          settings.workbenchUrl,
+          {
+            schemaVersion: OVS_BRIDGE_SCHEMA_VERSION,
+            coreSchemaVersion: OVS_CORE_SCHEMA_VERSION,
+            operation: 'studio.promote_take',
+            projectId: input?.expectedProjectId ?? current.projectId,
+            expectedRevision: input?.expectedRevision,
+            actor,
+            applyMode,
+            batchId: input?.batchId,
+            takeId: input?.takeId,
+            variantId: input?.variantId,
+            targetTrackId: input?.targetTrackId ?? 'V1',
+            targetAnchor: input?.targetAnchor,
+            clipName: input?.clipName,
+            reason: input?.reason
+          },
+          1500
+        )
+
+        if (live.reachable && live.body) {
+          resolveActorAndApplyMode({ actor, applyMode })
+          const body = live.body
+          const remoteState =
+            body.state && typeof body.state === 'object'
+              ? {
+                  ...normalizeStudioState(body.state, {
+                    fps: settings.defaultFps,
+                    workbenchUrl: settings.workbenchUrl
+                  }),
+                  bridge: live.bridge
+                }
+              : { ...current, bridge: live.bridge }
+          const committed = body.committed === true
+          if (committed && body.state) {
+            await persistAndBroadcast(orca, remoteState, 'take.promoted')
+          }
+          return {
+            ok: true,
+            committed,
+            ...(body.proposal ? { proposal: body.proposal as Record<string, unknown> } : {}),
+            ...(body.clip ? { clip: body.clip as SavedClip } : {}),
+            state: remoteState
+          }
+        }
+      }
+
+      const result = promoteTakeState(current, { ...input, actor, applyMode })
+      if (result.committed) {
+        await persistAndBroadcast(orca, result.state, 'take.promoted')
+        orca.log(
+          `Promoted take ${input.takeId} -> saved clip ${result.clip?.clipId ?? 'unknown'} on ${result.clip?.trackId ?? 'V1'} (rev ${result.state.revision})`
+        )
+      }
+      return result
     })
   )
 
-  orca.panels.handle('studio.setGradePreset', (input) =>
-    withStateLock(async () => {
+  orca.panels.handle('studio.update_grade', (input: UpdateGradeInput) =>
+    withStateLock(async (): Promise<UpdateGradeResult> => {
+      assertProtocolVersion(input)
       const settings = await readStudioSettings(orca)
-      const current = await loadProjectState(orca, settings)
-      const { state } = setGradePresetState(current, input)
-      await persistAndBroadcast(orca, state, 'grade.updated')
-      orca.log(
-        `Applied grade preset ${input.gradePreset}${input.clipId ? ` on ${input.clipId}` : ' on sequence'} -> rev ${state.revision}`
-      )
-      return { state }
+      const current = await loadLocalProjectState(orca, settings)
+      const actor = input?.actor ?? 'orca-plugin'
+      const applyMode = input?.applyMode ?? 'propose_only'
+      const targetClipId = input?.targetClipId ?? input?.clipId ?? null
+
+      if (settings.enableLiveBridge) {
+        const live = await postLiveUpdateGrade(
+          settings.workbenchUrl,
+          {
+            schemaVersion: OVS_BRIDGE_SCHEMA_VERSION,
+            coreSchemaVersion: OVS_CORE_SCHEMA_VERSION,
+            operation: 'studio.update_grade',
+            projectId: input?.expectedProjectId ?? current.projectId,
+            expectedRevision: input?.expectedRevision,
+            actor,
+            applyMode,
+            gradePreset: input?.gradePreset,
+            lutIntensity: input?.lutIntensity,
+            targetClipId,
+            gradeParams: input?.gradeParams,
+            reason: input?.reason
+          },
+          1500
+        )
+
+        if (live.reachable && live.body) {
+          resolveActorAndApplyMode({ actor, applyMode })
+          const body = live.body
+          const remoteState =
+            body.state && typeof body.state === 'object'
+              ? {
+                  ...normalizeStudioState(body.state, {
+                    fps: settings.defaultFps,
+                    workbenchUrl: settings.workbenchUrl
+                  }),
+                  bridge: live.bridge
+                }
+              : { ...current, bridge: live.bridge }
+          const committed = body.committed === true
+          if (committed && body.state) {
+            await persistAndBroadcast(orca, remoteState, 'grade.updated')
+          }
+          return {
+            ok: true,
+            committed,
+            ...(body.proposal ? { proposal: body.proposal as Record<string, unknown> } : {}),
+            state: remoteState
+          }
+        }
+      }
+
+      const result = updateGradeState(current, { ...input, targetClipId, actor, applyMode })
+      if (result.committed) {
+        await persistAndBroadcast(orca, result.state, 'grade.updated')
+        orca.log(
+          `Applied grade preset ${input.gradePreset}${targetClipId ? ` on ${targetClipId}` : ' on sequence'} -> rev ${result.state.revision}`
+        )
+      }
+      return result
     })
   )
 
-  orca.panels.handle('studio.exportOtioSummary', () =>
-    withStateLock(async () => {
+  orca.panels.handle('studio.export_plan', (input?: ExportPlanInput) =>
+    withStateLock(async (): Promise<OtioExportSummary> => {
+      assertProtocolVersion(input)
       const settings = await readStudioSettings(orca)
-      const current = await loadProjectState(orca, settings)
-      return buildOtioSummary(current)
+      const current = await loadLocalProjectState(orca, settings)
+      const actor = input?.actor ?? 'orca-plugin'
+      const format = input?.format ?? 'otio'
+
+      if (settings.enableLiveBridge) {
+        const live = await postLiveExportPlan(
+          settings.workbenchUrl,
+          {
+            schemaVersion: OVS_BRIDGE_SCHEMA_VERSION,
+            coreSchemaVersion: OVS_CORE_SCHEMA_VERSION,
+            operation: 'studio.export_plan',
+            format,
+            expectedRevision: input?.expectedRevision,
+            actor
+          },
+          1500
+        )
+
+        if (live.reachable && live.body) {
+          const body = live.body
+          const candidate =
+            body.plan && typeof body.plan === 'object'
+              ? (body.plan as Record<string, unknown>)
+              : body
+          if (typeof candidate.otioJson === 'string') {
+            return {
+              ok: true,
+              schemaVersion: OVS_BRIDGE_SCHEMA_VERSION,
+              coreSchemaVersion: OVS_CORE_SCHEMA_VERSION,
+              format: (candidate.format as OtioExportSummary['format']) ?? format,
+              otioVersion: '0.16.0',
+              projectId:
+                typeof candidate.projectId === 'string' ? candidate.projectId : current.projectId,
+              projectName:
+                typeof candidate.projectName === 'string'
+                  ? candidate.projectName
+                  : current.projectName,
+              revision:
+                typeof candidate.revision === 'number' ? candidate.revision : current.revision,
+              fps: typeof candidate.fps === 'number' ? candidate.fps : current.fps,
+              trackCount:
+                typeof candidate.trackCount === 'number'
+                  ? candidate.trackCount
+                  : current.tracks.length,
+              clipCount: typeof candidate.clipCount === 'number' ? candidate.clipCount : 0,
+              totalDurationSec:
+                typeof candidate.totalDurationSec === 'number' ? candidate.totalDurationSec : 0,
+              otioJson: candidate.otioJson
+            }
+          }
+        }
+      }
+
+      return buildExportPlan(current, { ...input, actor, format })
     })
   )
 
@@ -425,3 +604,5 @@ export default function activate(orca: OrcaWorkerApi): void {
     })
   )
 }
+
+export { BridgeContractError }
