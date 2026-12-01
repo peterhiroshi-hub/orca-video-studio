@@ -25,7 +25,6 @@ import {
   isLoopbackWorkbenchUrl,
   normalizeStudioState,
   OVS_BRIDGE_SCHEMA_VERSION,
-  OVS_CORE_SCHEMA_VERSION,
   promoteTakeState,
   proposeGenerationState,
   resolveActorAndApplyMode,
@@ -569,23 +568,24 @@ async function tryLiveBridgeToolCall(name, args, workbenchUrl) {
         Array.isArray(args?.models) && args.models.length > 0
           ? args.models
           : ['veo', 'kling', 'runway']
+      const payload = {
+        schemaVersion: OVS_BRIDGE_SCHEMA_VERSION,
+        ...(args?.expectedRevision !== undefined
+          ? { expectedRevision: args.expectedRevision }
+          : {}),
+        ...(args?.expectedProjectId ? { expectedProjectId: args.expectedProjectId } : {}),
+        actor,
+        applyMode,
+        prompt: args?.prompt,
+        models,
+        ...(args?.durationSec !== undefined ? { durationSec: args.durationSec } : {}),
+        ...(args?.targetTrackId ? { targetTrackId: args.targetTrackId } : {}),
+        ...(args?.targetClipId ? { targetClipId: args.targetClipId } : {}),
+        ...(args?.reason !== undefined ? { reason: args.reason } : {})
+      }
       const live = await postLiveProposeGeneration(
         workbenchUrl,
-        {
-          schemaVersion: OVS_BRIDGE_SCHEMA_VERSION,
-          coreSchemaVersion: OVS_CORE_SCHEMA_VERSION,
-          operation: 'ovs_propose_generation',
-          expectedRevision: args?.expectedRevision,
-          expectedProjectId: args?.expectedProjectId,
-          actor,
-          applyMode,
-          prompt: args?.prompt,
-          models,
-          durationSec: args?.durationSec,
-          targetTrackId: args?.targetTrackId,
-          targetClipId: args?.targetClipId,
-          reason: args?.reason
-        },
+        payload,
         { batchId: `batch_live_${Date.now()}`, projectId: args?.expectedProjectId || 'proj_live' },
         1500
       )
@@ -597,26 +597,21 @@ async function tryLiveBridgeToolCall(name, args, workbenchUrl) {
     }
 
     case 'ovs_promote_take': {
-      const live = await postLivePromoteTake(
-        workbenchUrl,
-        {
-          schemaVersion: OVS_BRIDGE_SCHEMA_VERSION,
-          coreSchemaVersion: OVS_CORE_SCHEMA_VERSION,
-          operation: 'ovs_promote_take',
-          expectedRevision: args?.expectedRevision,
-          expectedProjectId: args?.expectedProjectId,
-          actor,
-          applyMode,
-          batchId: args?.batchId,
-          takeId: args?.takeId,
-          variantId: args?.variantId,
-          targetTrackId: args?.targetTrackId ?? 'V1',
-          targetAnchor: args?.targetAnchor,
-          clipName: args?.clipName,
-          reason: args?.reason
-        },
-        1500
-      )
+      const payload = {
+        schemaVersion: OVS_BRIDGE_SCHEMA_VERSION,
+        expectedRevision: args?.expectedRevision,
+        ...(args?.expectedProjectId ? { expectedProjectId: args.expectedProjectId } : {}),
+        actor,
+        applyMode,
+        batchId: args?.batchId,
+        takeId: args?.takeId,
+        ...(args?.variantId ? { variantId: args.variantId } : {}),
+        targetTrackId: args?.targetTrackId ?? 'V1',
+        ...(args?.targetAnchor !== undefined ? { targetAnchor: args.targetAnchor } : {}),
+        ...(args?.clipName ? { clipName: args.clipName } : {}),
+        ...(args?.reason !== undefined ? { reason: args.reason } : {})
+      }
+      const live = await postLivePromoteTake(workbenchUrl, payload, 1500)
       if (live.reachable && live.body) {
         resolveActorAndApplyMode({ actor, applyMode })
         return { handled: true, result: live.body }
@@ -625,24 +620,20 @@ async function tryLiveBridgeToolCall(name, args, workbenchUrl) {
     }
 
     case 'ovs_update_grade': {
-      const live = await postLiveUpdateGrade(
-        workbenchUrl,
-        {
-          schemaVersion: OVS_BRIDGE_SCHEMA_VERSION,
-          coreSchemaVersion: OVS_CORE_SCHEMA_VERSION,
-          operation: 'ovs_update_grade',
-          expectedRevision: args?.expectedRevision,
-          expectedProjectId: args?.expectedProjectId,
-          actor,
-          applyMode,
-          gradePreset: args?.gradePreset,
-          lutIntensity: args?.lutIntensity,
-          targetClipId: args?.targetClipId ?? args?.clipId ?? null,
-          gradeParams: args?.gradeParams,
-          reason: args?.reason
-        },
-        1500
-      )
+      const targetClipId = args?.targetClipId ?? args?.clipId ?? undefined
+      const payload = {
+        schemaVersion: OVS_BRIDGE_SCHEMA_VERSION,
+        expectedRevision: args?.expectedRevision,
+        ...(args?.expectedProjectId ? { expectedProjectId: args.expectedProjectId } : {}),
+        actor,
+        applyMode,
+        gradePreset: args?.gradePreset,
+        ...(args?.lutIntensity !== undefined ? { lutIntensity: args.lutIntensity } : {}),
+        ...(targetClipId ? { targetClipId } : {}),
+        ...(args?.gradeParams !== undefined ? { gradeParams: args.gradeParams } : {}),
+        ...(args?.reason !== undefined ? { reason: args.reason } : {})
+      }
+      const live = await postLiveUpdateGrade(workbenchUrl, payload, 1500)
       if (live.reachable && live.body) {
         resolveActorAndApplyMode({ actor, applyMode })
         return { handled: true, result: live.body }
@@ -651,18 +642,15 @@ async function tryLiveBridgeToolCall(name, args, workbenchUrl) {
     }
 
     case 'ovs_export_plan': {
-      const live = await postLiveExportPlan(
-        workbenchUrl,
-        {
-          schemaVersion: OVS_BRIDGE_SCHEMA_VERSION,
-          coreSchemaVersion: OVS_CORE_SCHEMA_VERSION,
-          operation: 'ovs_export_plan',
-          format: args?.format ?? 'otio',
-          expectedRevision: args?.expectedRevision,
-          actor
-        },
-        1500
-      )
+      const payload = {
+        schemaVersion: OVS_BRIDGE_SCHEMA_VERSION,
+        format: args?.format ?? 'otio',
+        ...(args?.expectedRevision !== undefined
+          ? { expectedRevision: args.expectedRevision }
+          : {}),
+        actor
+      }
+      const live = await postLiveExportPlan(workbenchUrl, payload, 1500)
       if (live.reachable && live.body) {
         return { handled: true, result: live.body }
       }

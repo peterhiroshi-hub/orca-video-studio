@@ -115,6 +115,14 @@ export function startMockLiveBridgeServer(options = {}) {
         return json(200, { ok: true, committed: true, batch: state.batches[0], state })
       }
       if (req.method === 'POST' && url === '/api/bridge/v1/promote_take') {
+        if (body && ('operation' in body || 'targetAnchor' in body) && !body.targetAnchor?.anchorKind) {
+          return json(422, {
+            ok: false,
+            code: 'ANCHOR_KIND_MISMATCH',
+            committed: false,
+            message: 'targetAnchor.anchorKind must be "saved_clip" or "saved_range", received "undefined"'
+          })
+        }
         if (body?.actor === 'orca-plugin' && body?.applyMode === 'commit') {
           return json(403, {
             ok: false,
@@ -152,6 +160,14 @@ export function startMockLiveBridgeServer(options = {}) {
         })
       }
       if (req.method === 'POST' && url === '/api/bridge/v1/update_grade') {
+        if (body && 'operation' in body && (!body.targetAnchor || !body.graphId || !body.nodeId)) {
+          return json(400, {
+            ok: false,
+            code: 'INVARIANT_VIOLATION',
+            committed: false,
+            message: 'Envelope grade request requires targetAnchor, graphId, nodeId'
+          })
+        }
         if (body?.actor === 'orca-plugin' && body?.applyMode === 'commit') {
           return json(403, {
             ok: false,
