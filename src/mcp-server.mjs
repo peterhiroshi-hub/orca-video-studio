@@ -2,7 +2,7 @@
 // Zero-dependency stdio MCP server for Orca Video Studio (`ovs.bridge.v1`).
 // Speaks JSON-RPC 2.0 over newline-delimited stdio; reuses the exact pure contract in
 // `src/bridge-core.mjs` (zero duplicated domain logic) and wraps read-modify-atomic-rename
-// persistence in a PID-checked, token-fenced inter-process exclusive file lock.
+// persistence in an atomic `linkSync` PID-checked, token-fenced inter-process exclusive file lock.
 
 import crypto from 'node:crypto'
 import fs from 'node:fs'
@@ -90,85 +90,134 @@ function verifyLockOwnership(lockPath, myToken) {
 }
 
 /**
- * Safely reclaims a dead lockfile under an exclusive secondary reclaim lock so two waiting
- * processes can never unlink a successor's newly acquired lock.
+ * Atomically publishes an exclusive lockfile via populated temp file + `fs.linkSync`.
+ * Because the target inode is already populated before `linkSync`, no concurrent reader can
+ * ever observe an empty or half-written lockfile. Returns true if acquired, false on EEXIST.
  */
-function tryReclaimDeadLock(lockPath, staleLockMs) {
-  const reclaimLockPath = `${lockPath}.reclaim.lock`
-  let reclaimAcquired = false
-
+function createExclusiveLock(targetPath, record) {
+  const tmpPath = `${targetPath}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`
+  fs.writeFileSync(tmpPath, `${JSON.stringify(record)}\n`, { encoding: 'utf8', flag: 'wx' })
   try {
-    const fd = fs.openSync(reclaimLockPath, 'wx')
-    try {
-      fs.writeFileSync(
-        fd,
-        JSON.stringify({ pid: process.pid, acquiredAt: Date.now() }) + '\n',
-        'utf8'
-      )
-    } finally {
-      fs.closeSync(fd)
-    }
-    reclaimAcquired = true
+    fs.linkSync(tmpPath, targetPath)
+    return true
   } catch (err) {
     if (err && err.code === 'EEXIST') {
-      // Clean up reclaim lock itself only if its holder PID is dead and stale.
-      try {
-        const reclaimRec = readLockRecord(reclaimLockPath)
-        const stat = fs.statSync(reclaimLockPath)
-        const deadHolder = reclaimRec ? !isPidAlive(reclaimRec.pid) : Date.now() - stat.mtimeMs > staleLockMs
-        if (deadHolder && Date.now() - stat.mtimeMs > staleLockMs) {
-          fs.unlinkSync(reclaimLockPath)
-        }
-      } catch {
-        // Ignore concurrent reclaim release.
-      }
       return false
     }
     throw err
+  } finally {
+    try {
+      fs.unlinkSync(tmpPath)
+    } catch {
+      // Ignore cleanup error if already removed.
+    }
+  }
+}
+
+/**
+ * Safely reclaims a dead primary lockfile under an exclusive token-bearing secondary reclaim lock
+ * so two waiting processes can never unlink a successor's newly acquired lock.
+ */
+async function tryReclaimDeadLock(lockPath, staleLockMs) {
+  const reclaimLockPath = `${lockPath}.reclaim.lock`
+  const reclaimToken = crypto.randomUUID()
+  const reclaimAcquired = createExclusiveLock(reclaimLockPath, {
+    pid: process.pid,
+    token: reclaimToken,
+    acquiredAt: Date.now()
+  })
+
+  if (!reclaimAcquired) {
+    // Inspect existing reclaim lock: NEVER evict while holder PID is alive.
+    try {
+      const reclaimStat = fs.lstatSync(reclaimLockPath)
+      const reclaimRec = readLockRecord(reclaimLockPath)
+      if (reclaimRec) {
+        if (isPidAlive(reclaimRec.pid)) {
+          return false
+        }
+        // Dead PID reclaim holder: re-verify inode & token match before unlinking.
+        const recheckStat = fs.lstatSync(reclaimLockPath)
+        const recheckRec = readLockRecord(reclaimLockPath)
+        if (
+          recheckStat.ino === reclaimStat.ino &&
+          recheckRec &&
+          recheckRec.token === reclaimRec.token &&
+          !isPidAlive(recheckRec.pid)
+        ) {
+          fs.unlinkSync(reclaimLockPath)
+        }
+      } else if (Date.now() - reclaimStat.mtimeMs > staleLockMs) {
+        const recheckStat = fs.lstatSync(reclaimLockPath)
+        if (recheckStat.ino === reclaimStat.ino && !readLockRecord(reclaimLockPath)) {
+          fs.unlinkSync(reclaimLockPath)
+        }
+      }
+    } catch {
+      // Ignore concurrent reclaim release.
+    }
+    return false
   }
 
   try {
-    let stat
+    let holderStat
     try {
-      stat = fs.statSync(lockPath)
+      holderStat = fs.lstatSync(lockPath)
     } catch (err) {
       if (err && err.code === 'ENOENT') return true
       throw err
     }
 
+    const holderIno = holderStat.ino
     const holder = readLockRecord(lockPath)
-    if (holder) {
+    if (holder && isPidAlive(holder.pid)) {
       // NEVER steal a lock while the holding PID is still alive, regardless of mtime age.
-      if (isPidAlive(holder.pid)) {
-        return false
-      }
-      // Holder PID is confirmed dead (ESRCH). Re-verify token matches before unlinking.
-      const recheck = readLockRecord(lockPath)
-      if (recheck && recheck.token === holder.token && !isPidAlive(recheck.pid)) {
-        try {
-          fs.unlinkSync(lockPath)
-          return true
-        } catch (unlinkErr) {
-          if (unlinkErr && unlinkErr.code === 'ENOENT') return true
-          throw unlinkErr
-        }
-      }
+      return false
+    }
+    if (!holder && Date.now() - holderStat.mtimeMs <= staleLockMs) {
       return false
     }
 
-    // Unparseable or empty lockfile: only reclaim if older than staleLockMs (creator crashed mid-write).
-    if (Date.now() - stat.mtimeMs > staleLockMs) {
-      try {
-        fs.unlinkSync(lockPath)
-        return true
-      } catch (unlinkErr) {
-        if (unlinkErr && unlinkErr.code === 'ENOENT') return true
-        throw unlinkErr
-      }
+    const testReclaimDelayMs = envPositiveMs('OVS_TEST_DELAY_BEFORE_RECLAIM_UNLINK_MS', 0)
+    if (testReclaimDelayMs > 0) {
+      await sleep(testReclaimDelayMs)
     }
-    return false
+
+    // Ownership fence: confirm we STILL own reclaimLockPath before unlinking primary lockPath.
+    if (!verifyLockOwnership(reclaimLockPath, reclaimToken)) {
+      return false
+    }
+
+    let currentStat
+    try {
+      currentStat = fs.lstatSync(lockPath)
+    } catch (err) {
+      if (err && err.code === 'ENOENT') return true
+      throw err
+    }
+    if (currentStat.ino !== holderIno) {
+      return false
+    }
+
+    const recheck = readLockRecord(lockPath)
+    if (holder) {
+      if (!recheck || recheck.token !== holder.token || isPidAlive(recheck.pid)) {
+        return false
+      }
+    } else if (recheck || Date.now() - currentStat.mtimeMs <= staleLockMs) {
+      return false
+    }
+
+    try {
+      fs.unlinkSync(lockPath)
+      return true
+    } catch (unlinkErr) {
+      if (unlinkErr && unlinkErr.code === 'ENOENT') return true
+      throw unlinkErr
+    }
   } finally {
-    if (reclaimAcquired) {
+    // Ownership fence before unlink: NEVER delete a successor's reclaim lockfile.
+    if (verifyLockOwnership(reclaimLockPath, reclaimToken)) {
       try {
         fs.unlinkSync(reclaimLockPath)
       } catch (err) {
@@ -222,9 +271,9 @@ async function writeStateAtomic(filePath, state, lockContext) {
 
 /**
  * Inter-process exclusive file lock around read -> validate -> mutate -> fenced atomic rename.
- * - Writes `{ pid, token, acquiredAt }` atomically (`wx`).
+ * - Atomically publishes `{ pid, token, acquiredAt }` via populated temp file + `fs.linkSync`.
  * - Never steals a lock while holder PID is alive (`process.kill(pid, 0)`).
- * - Only unlinks dead-PID locks via secondary reclaim lock + token recheck.
+ * - Only unlinks dead-PID locks via token-bearing secondary reclaim lock + inode/token recheck.
  * - Verifies lock token before `unlinkSync` in `finally` so a displaced writer never deletes a successor's lock.
  */
 async function withStateFileLock(filePath, fn) {
@@ -238,51 +287,43 @@ async function withStateFileLock(filePath, fn) {
   let acquired = false
 
   while (!acquired) {
-    try {
-      const fd = fs.openSync(lockPath, 'wx')
-      try {
-        const record = { pid: process.pid, token: myToken, acquiredAt: Date.now() }
-        fs.writeFileSync(fd, `${JSON.stringify(record)}\n`, 'utf8')
-      } finally {
-        fs.closeSync(fd)
-      }
-      acquired = true
-    } catch (err) {
-      if (!err || err.code !== 'EEXIST') {
-        throw err
-      }
+    acquired = createExclusiveLock(lockPath, {
+      pid: process.pid,
+      token: myToken,
+      acquiredAt: Date.now()
+    })
+    if (acquired) break
 
-      const holder = readLockRecord(lockPath)
-      if (holder) {
-        if (!isPidAlive(holder.pid)) {
-          if (tryReclaimDeadLock(lockPath, staleLockMs)) {
+    const holder = readLockRecord(lockPath)
+    if (holder) {
+      if (!isPidAlive(holder.pid)) {
+        if (await tryReclaimDeadLock(lockPath, staleLockMs)) {
+          continue
+        }
+      }
+      // If holder.pid is alive, DO NOT steal regardless of lock age.
+    } else {
+      // Corrupt/unparseable lockfile; only reclaim if stale past staleLockMs.
+      try {
+        const stat = fs.lstatSync(lockPath)
+        if (Date.now() - stat.mtimeMs > staleLockMs) {
+          if (await tryReclaimDeadLock(lockPath, staleLockMs)) {
             continue
           }
         }
-        // If holder.pid is alive, DO NOT steal regardless of lock age.
-      } else {
-        // Corrupt/empty lockfile; only reclaim if stale past staleLockMs.
-        try {
-          const stat = fs.statSync(lockPath)
-          if (Date.now() - stat.mtimeMs > staleLockMs) {
-            if (tryReclaimDeadLock(lockPath, staleLockMs)) {
-              continue
-            }
-          }
-        } catch (statErr) {
-          if (statErr && statErr.code === 'ENOENT') continue
-        }
+      } catch (statErr) {
+        if (statErr && statErr.code === 'ENOENT') continue
       }
-
-      if (Date.now() >= deadline) {
-        throw new BridgeContractError(
-          'unavailable',
-          `Timed out acquiring state lock for ${filePath}`,
-          { reason: 'lock_timeout' }
-        )
-      }
-      await sleep(8 + Math.floor(Math.random() * 14))
     }
+
+    if (Date.now() >= deadline) {
+      throw new BridgeContractError(
+        'unavailable',
+        `Timed out acquiring state lock for ${filePath}`,
+        { reason: 'lock_timeout' }
+      )
+    }
+    await sleep(8 + Math.floor(Math.random() * 14))
   }
 
   const lockContext = { lockPath, token: myToken }
