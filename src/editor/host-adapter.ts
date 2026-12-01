@@ -2,7 +2,7 @@
 // `customEditors` (`hostKind: "orca-custom-editor"`).
 //
 // Orca 1.4.283 API Calibration:
-// - UI frames ALWAYS call `orca.plugin.request(name, input)` for worker RPCs (NEVER `orca.panels.request`).
+// - UI frames ALWAYS call `orca.plugin.request(name, input)` for worker RPCs.
 // - Trusted worker (`src/worker.ts`) registers handlers via `orca.panels.handle(name, handler)`.
 // - Document sync uses `orca.document.session({ decode, encode, merge })`.
 import type { PluginRequestInput, PluginRequestOutput, PluginRequests } from 'orca'
