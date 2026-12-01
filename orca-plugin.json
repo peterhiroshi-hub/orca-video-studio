@@ -11,6 +11,29 @@
   "pluginApi": 1,
   "main": "src/worker.ts",
   "contributes": {
+    "customEditors": [
+      {
+        "id": "ovs-project-editor",
+        "title": "Orca Video Studio",
+        "extensions": [
+          ".ovs.json",
+          ".ovs",
+          ".otio"
+        ],
+        "entry": "src/editor/main.ts",
+        "priority": "default",
+        "contentKind": "text",
+        "frame": "isolated"
+      }
+    ],
+    "newFiles": [
+      {
+        "id": "new-ovs-project",
+        "title": "Orca Video Studio Project (.ovs.json)",
+        "extension": ".ovs.json",
+        "template": "assets/templates/blank-project.ovs.json"
+      }
+    ],
     "panels": [
       {
         "id": "orca-video-studio",

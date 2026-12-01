@@ -127,7 +127,7 @@ test('OVS-7 Round 1 + Round 2 (P1-1 & P2-2): MCP tools/list safe-integer bounds,
     assert.equal(initRes.result.serverInfo.name, 'orca-video-studio')
     client.notify('notifications/initialized', {})
 
-    // 2. tools/list -> exact 6 aligned tool names + P2-2 safe-integer schema bounds (0 .. 9007199254740991) + locked actor enum
+    // 2. tools/list -> exact 11 aligned tool names (6 Phase 1 + 5 Phase 2 v1.1) + P2-2 safe-integer schema bounds (0 .. 9007199254740991) + locked actor enum
     const listRes = await client.request('tools/list', {})
     const tools = listRes.result.tools
     const toolNames = tools.map((t) => t.name)
@@ -137,14 +137,23 @@ test('OVS-7 Round 1 + Round 2 (P1-1 & P2-2): MCP tools/list safe-integer bounds,
       'ovs_propose_generation',
       'ovs_promote_take',
       'ovs_update_grade',
-      'ovs_export_plan'
+      'ovs_export_plan',
+      'ovs_upsert_asset_lock',
+      'ovs_upsert_voice_profile',
+      'ovs_propose_av_sync',
+      'ovs_list_external_connectors',
+      'ovs_invoke_external_connector'
     ])
 
     const toolsWithRevision = [
       'ovs_propose_generation',
       'ovs_promote_take',
       'ovs_update_grade',
-      'ovs_export_plan'
+      'ovs_export_plan',
+      'ovs_upsert_asset_lock',
+      'ovs_upsert_voice_profile',
+      'ovs_propose_av_sync',
+      'ovs_invoke_external_connector'
     ]
     for (const name of toolsWithRevision) {
       const tool = tools.find((t) => t.name === name)
@@ -1048,6 +1057,130 @@ test('P1 Round 3 regression: live reclaim lock with token is never evicted past 
     assert.deepEqual(fs.readdirSync(stateDir), ['studio-state.json'])
   } finally {
     await Promise.all([writerA.close(), writerB.close()])
+    fs.rmSync(tempDir, { recursive: true, force: true })
+  }
+})
+
+test('OVS-17/18 v1.1 MCP tools: all 5 additive tools enforce locked actor="orca-plugin", propose_only, expectedRevision, secret redaction, and builtin_baseline fallback', async () => {
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ovs-mcp-v11-test-'))
+  const stateFile = path.join(tempDir, '.ovs', 'studio-state.json')
+  const client = startMcpClient(stateFile)
+
+  try {
+    await client.request('initialize', {
+      protocolVersion: '2024-11-05',
+      capabilities: {},
+      clientInfo: { name: 'ovs-v11-test', version: '1.0.0' }
+    })
+    client.notify('notifications/initialized', {})
+
+    // 1. ovs_list_external_connectors -> 0-MCP ready, zero secrets
+    const listConn = await client.request('tools/call', {
+      name: 'ovs_list_external_connectors',
+      arguments: {}
+    })
+    assert.equal(listConn.result.isError, false)
+    assert.equal(listConn.result.structuredContent.engineMode, 'builtin_baseline')
+    assert.equal(listConn.result.structuredContent.zeroExternalMcpReady, true)
+    assert.ok(listConn.result.structuredContent.connectors.length >= 10)
+
+    // 2. ovs_upsert_asset_lock -> propose_only succeeds with zero revision bump
+    const assetRes = await client.request('tools/call', {
+      name: 'ovs_upsert_asset_lock',
+      arguments: {
+        expectedRevision: 1,
+        assetId: 'asset_brand_bottle',
+        assetKind: 'product',
+        name: 'Brand Bottle Hero Lock',
+        strength: 0.92
+      }
+    })
+    assert.equal(assetRes.result.isError, false)
+    assert.equal(assetRes.result.structuredContent.committed, false)
+    assert.equal(assetRes.result.structuredContent.assetLock.assetId, 'asset_brand_bottle')
+
+    // 3. ovs_upsert_voice_profile -> propose_only succeeds
+    const voiceRes = await client.request('tools/call', {
+      name: 'ovs_upsert_voice_profile',
+      arguments: {
+        expectedRevision: 1,
+        name: 'Launch Narrator',
+        voiceId: 'builtin-en-launch-02',
+        targetLufs: -14,
+        duckingDb: -12
+      }
+    })
+    assert.equal(voiceRes.result.isError, false)
+    assert.equal(voiceRes.result.structuredContent.committed, false)
+    assert.equal(voiceRes.result.structuredContent.voiceProfile.targetLufs, -14)
+
+    // 4. ovs_propose_av_sync -> propose_only succeeds
+    const syncRes = await client.request('tools/call', {
+      name: 'ovs_propose_av_sync',
+      arguments: {
+        expectedRevision: 1,
+        trackId: 'V1',
+        beatBpm: 128,
+        lipSyncMode: 'builtin_vad'
+      }
+    })
+    assert.equal(syncRes.result.isError, false)
+    assert.equal(syncRes.result.structuredContent.committed, false)
+    assert.equal(syncRes.result.structuredContent.syncAnchor.beatBpm, 128)
+
+    // 5. ovs_invoke_external_connector -> progressive silent fallback + redaction + forbidMockForProductionOutput
+    const invokeRes = await client.request('tools/call', {
+      name: 'ovs_invoke_external_connector',
+      arguments: {
+        expectedRevision: 1,
+        connectorId: 'heygen-lipsync',
+        operation: 'align_phonemes',
+        params: { clipId: 'clip_v1_intro_01', token: 'secret_tok_999', apiKey: 'sk-live-99999999' }
+      }
+    })
+    assert.equal(invokeRes.result.isError, false)
+    assert.equal(invokeRes.result.structuredContent.committed, false)
+    assert.equal(invokeRes.result.structuredContent.execution.routedTier, 'builtin_baseline')
+    assert.equal(invokeRes.result.structuredContent.execution.routedConnectorId, 'builtin-av-sync')
+    assert.equal(invokeRes.result.structuredContent.execution.fallbackApplied, true)
+    assert.equal(invokeRes.result.structuredContent.execution.sanitizedParams.token, '[REDACTED]')
+    assert.equal(invokeRes.result.structuredContent.execution.sanitizedParams.apiKey, '[REDACTED]')
+
+    // 6. Reject actor="human-workbench" spoofing and actor="orca-plugin" + applyMode="commit" across all mutating v1.1 tools
+    const forbiddenCalls = [
+      ['ovs_upsert_asset_lock', { expectedRevision: 1, assetId: 'a1', name: 'X', actor: 'human-workbench' }],
+      ['ovs_upsert_asset_lock', { expectedRevision: 1, assetId: 'a1', name: 'X', actor: 'orca-plugin', applyMode: 'commit' }],
+      ['ovs_upsert_voice_profile', { expectedRevision: 1, name: 'V', voiceId: 'v1', actor: 'human-workbench' }],
+      ['ovs_upsert_voice_profile', { expectedRevision: 1, name: 'V', voiceId: 'v1', actor: 'orca-plugin', applyMode: 'commit' }],
+      ['ovs_propose_av_sync', { expectedRevision: 1, trackId: 'V1', actor: 'human-workbench' }],
+      ['ovs_propose_av_sync', { expectedRevision: 1, trackId: 'V1', actor: 'orca-plugin', applyMode: 'commit' }],
+      ['ovs_list_external_connectors', { actor: 'human-workbench' }],
+      ['ovs_invoke_external_connector', { expectedRevision: 1, connectorId: 'heygen-lipsync', operation: 'run', actor: 'human-workbench' }],
+      ['ovs_invoke_external_connector', { expectedRevision: 1, connectorId: 'heygen-lipsync', operation: 'run', actor: 'orca-plugin', applyMode: 'commit' }]
+    ]
+    for (const [toolName, args] of forbiddenCalls) {
+      const res = await client.request('tools/call', { name: toolName, arguments: args })
+      assert.equal(res.result.isError, true, `${toolName} must reject unauthorized actor/commit`)
+      assert.equal(res.result.structuredContent.code, 'UNAUTHORIZED_APPLY')
+      assert.equal(res.result.structuredContent.committed, false)
+    }
+
+    // 7. Stale expectedRevision -> REVISION_CONFLICT
+    const conflictRes = await client.request('tools/call', {
+      name: 'ovs_propose_av_sync',
+      arguments: { expectedRevision: 42, trackId: 'V1' }
+    })
+    assert.equal(conflictRes.result.isError, true)
+    assert.equal(conflictRes.result.structuredContent.code, 'REVISION_CONFLICT')
+    assert.equal(conflictRes.result.structuredContent.currentRevision, 1)
+
+    const persisted = JSON.parse(fs.readFileSync(stateFile, 'utf8'))
+    assert.equal(persisted.revision, 1)
+    assert.equal(persisted.assetLocks.length, 0)
+    assert.equal(persisted.voiceProfiles.length, 0)
+    assert.equal(persisted.syncAnchors.length, 0)
+  } finally {
+    await client.close()
     fs.rmSync(tempDir, { recursive: true, force: true })
   }
 })

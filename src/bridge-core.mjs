@@ -6,12 +6,112 @@
 export const OVS_BRIDGE_SCHEMA_VERSION = 'ovs.bridge.v1'
 export const OVS_CORE_SCHEMA_VERSION = '1.0.0'
 export const OVS_BRIDGE_PROTOCOL_VERSION = '1.0.0'
+export const OVS_BRIDGE_PROTOCOL_VERSION_V1_1 = '1.1.0'
+export const SUPPORTED_BRIDGE_PROTOCOL_VERSIONS = ['1.0.0', '1.1.0']
 export const OVS_STORAGE_KEY = 'ovs.studioState.v1'
 export const DEFAULT_WORKBENCH_URL = 'http://127.0.0.1:5178'
 export const DEFAULT_FPS = 24
 
 export const AI_MODEL_IDS = ['veo', 'kling', 'runway', 'flux', 'comfyui']
 export const PROVIDER_IDS = ['veo', 'kling', 'runway', 'flux', 'comfyui', 'mock']
+export const ASSET_LOCK_KINDS = ['character', 'product', 'scene', 'brand_style']
+export const CONNECTOR_TIERS = ['builtin_baseline', 'external_enhanced']
+export const LIP_SYNC_MODES = ['none', 'builtin_vad', 'external_phoneme']
+
+export const EXTERNAL_CONNECTOR_CATALOG = [
+  {
+    connectorId: 'builtin-story-engine',
+    displayName: 'Built-in Story & Rough-Cut Engine',
+    capability: 'video_generation',
+    tier: 'builtin_baseline',
+    headlessOnly: true,
+    fallbackConnectorId: null
+  },
+  {
+    connectorId: 'builtin-asset-lock',
+    displayName: 'Built-in Asset Consistency Lock',
+    capability: 'asset_consistency',
+    tier: 'builtin_baseline',
+    headlessOnly: true,
+    fallbackConnectorId: null
+  },
+  {
+    connectorId: 'builtin-voice-synth',
+    displayName: 'Built-in Voice & BGM Baseline',
+    capability: 'voice_bgm',
+    tier: 'builtin_baseline',
+    headlessOnly: true,
+    fallbackConnectorId: null
+  },
+  {
+    connectorId: 'builtin-av-sync',
+    displayName: 'Built-in Beat & AV Sync Engine',
+    capability: 'av_sync',
+    tier: 'builtin_baseline',
+    headlessOnly: true,
+    fallbackConnectorId: null
+  },
+  {
+    connectorId: 'veo-studio',
+    displayName: 'Google Veo Studio Connector',
+    capability: 'video_generation',
+    tier: 'external_enhanced',
+    headlessOnly: true,
+    fallbackConnectorId: 'builtin-story-engine'
+  },
+  {
+    connectorId: 'kling-pro',
+    displayName: 'Kling Pro Video Connector',
+    capability: 'video_generation',
+    tier: 'external_enhanced',
+    headlessOnly: true,
+    fallbackConnectorId: 'builtin-story-engine'
+  },
+  {
+    connectorId: 'runway-gen',
+    displayName: 'Runway Gen Video Connector',
+    capability: 'video_generation',
+    tier: 'external_enhanced',
+    headlessOnly: true,
+    fallbackConnectorId: 'builtin-story-engine'
+  },
+  {
+    connectorId: 'elevenlabs-tts',
+    displayName: 'ElevenLabs Voice Cloning Connector',
+    capability: 'voice_bgm',
+    tier: 'external_enhanced',
+    headlessOnly: true,
+    fallbackConnectorId: 'builtin-voice-synth'
+  },
+  {
+    connectorId: 'heygen-lipsync',
+    displayName: 'HeyGen Phoneme Lip-Sync Connector',
+    capability: 'av_sync',
+    tier: 'external_enhanced',
+    headlessOnly: true,
+    fallbackConnectorId: 'builtin-av-sync'
+  },
+  {
+    connectorId: 'suno-bgm',
+    displayName: 'Suno Commercial BGM Connector',
+    capability: 'voice_bgm',
+    tier: 'external_enhanced',
+    headlessOnly: true,
+    fallbackConnectorId: 'builtin-voice-synth'
+  },
+  {
+    connectorId: 'comfyui-headless',
+    displayName: 'ComfyUI Headless Batch Runner',
+    capability: 'asset_consistency',
+    tier: 'external_enhanced',
+    headlessOnly: true,
+    fallbackConnectorId: 'builtin-asset-lock'
+  }
+]
+
+const SENSITIVE_KEY_PATTERN =
+  /(api[_-]?key|token|secret|password|passwd|auth|authorization|bearer|cookie|credential|private[_-]?key)/i
+const SENSITIVE_VALUE_PATTERN = /\b(Bearer\s+[A-Za-z0-9._-]+|sk-[A-Za-z0-9_-]{8,}|ghp_[A-Za-z0-9]{10,})\b/gi
 
 export const BRIDGE_ERROR_CODES = [
   'REVISION_CONFLICT',
@@ -221,11 +321,11 @@ export function assertProtocolVersion(input) {
   }
   if (
     input.bridgeProtocolVersion !== undefined &&
-    input.bridgeProtocolVersion !== OVS_BRIDGE_PROTOCOL_VERSION
+    !SUPPORTED_BRIDGE_PROTOCOL_VERSIONS.includes(input.bridgeProtocolVersion)
   ) {
     throw new BridgeContractError(
       'UNSUPPORTED_PROTOCOL_VERSION',
-      `Unsupported bridgeProtocolVersion "${String(input.bridgeProtocolVersion)}". Expected "${OVS_BRIDGE_PROTOCOL_VERSION}".`
+      `Unsupported bridgeProtocolVersion "${String(input.bridgeProtocolVersion)}". Expected one of: ${SUPPORTED_BRIDGE_PROTOCOL_VERSIONS.join(', ')}.`
     )
   }
 }
@@ -781,6 +881,9 @@ export function createDefaultTrialProject(options = {}) {
     selectionAnchor: createSavedClipAnchor(v1Clips[0], fps),
     tracks,
     batches: [],
+    assetLocks: [],
+    voiceProfiles: [],
+    syncAnchors: [],
     activeTakes: buildActiveTakesMap(tracks),
     updatedAt: now
   }
@@ -977,6 +1080,10 @@ export function normalizeStudioState(raw, fallbackOptions = {}) {
       ? { ...computedActiveTakes, ...raw.activeTakes }
       : computedActiveTakes
 
+  const assetLocks = normalizeAssetLocks(raw.assetLocks, now)
+  const voiceProfiles = normalizeVoiceProfiles(raw.voiceProfiles, now)
+  const syncAnchors = normalizeSyncAnchors(raw.syncAnchors, now)
+
   return {
     schemaVersion: OVS_BRIDGE_SCHEMA_VERSION,
     coreSchemaVersion: OVS_CORE_SCHEMA_VERSION,
@@ -994,6 +1101,9 @@ export function normalizeStudioState(raw, fallbackOptions = {}) {
     selectionAnchor,
     tracks,
     batches,
+    assetLocks,
+    voiceProfiles,
+    syncAnchors,
     activeTakes,
     updatedAt: nonNegativeInt(raw.updatedAt, now)
   }
@@ -1713,5 +1823,867 @@ export function buildExportPlan(state, input = {}, options = {}) {
   return {
     ...summary,
     format
+  }
+}
+
+export function isAssetLockKind(value) {
+  return typeof value === 'string' && ASSET_LOCK_KINDS.includes(value)
+}
+
+export function isConnectorTier(value) {
+  return typeof value === 'string' && CONNECTOR_TIERS.includes(value)
+}
+
+export function isLipSyncMode(value) {
+  return typeof value === 'string' && LIP_SYNC_MODES.includes(value)
+}
+
+export function redactSensitiveValue(value, depth = 0) {
+  if (depth > 8) return '[TRUNCATED]'
+  if (typeof value === 'string') {
+    return value.replace(SENSITIVE_VALUE_PATTERN, '[REDACTED]')
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => redactSensitiveValue(item, depth + 1))
+  }
+  if (value && typeof value === 'object') {
+    const out = {}
+    for (const [k, v] of Object.entries(value)) {
+      if (SENSITIVE_KEY_PATTERN.test(k)) {
+        out[k] = '[REDACTED]'
+      } else {
+        out[k] = redactSensitiveValue(v, depth + 1)
+      }
+    }
+    return out
+  }
+  return value
+}
+
+function normalizeAssetLocks(rawLocks, now) {
+  if (!Array.isArray(rawLocks)) return []
+  const normalized = []
+  const seen = new Set()
+  for (const item of rawLocks) {
+    if (!item || typeof item !== 'object') continue
+    const lockId = typeof item.lockId === 'string' && item.lockId.trim() ? item.lockId.trim() : ''
+    const assetId = typeof item.assetId === 'string' && item.assetId.trim() ? item.assetId.trim() : ''
+    const name = typeof item.name === 'string' && item.name.trim() ? item.name.trim() : ''
+    if (!lockId || !assetId || !name || seen.has(lockId)) continue
+    seen.add(lockId)
+    const assetKind = isAssetLockKind(item.assetKind) ? item.assetKind : 'product'
+    const referenceUris = Array.isArray(item.referenceUris)
+      ? item.referenceUris.filter((u) => typeof u === 'string' && u.trim()).map((u) => u.trim())
+      : []
+    const colorPalette = Array.isArray(item.colorPalette)
+      ? item.colorPalette.filter((c) => typeof c === 'string' && c.trim()).map((c) => c.trim())
+      : []
+    const status =
+      item.status === 'locked' || item.status === 'archived' || item.status === 'proposed'
+        ? item.status
+        : 'proposed'
+    normalized.push({
+      entityKind: 'asset_lock',
+      lockId,
+      assetId,
+      assetKind,
+      name,
+      referenceUris,
+      ...(colorPalette.length > 0 ? { colorPalette } : {}),
+      ...(typeof item.stylePrompt === 'string' && item.stylePrompt.trim()
+        ? { stylePrompt: item.stylePrompt.trim() }
+        : {}),
+      ...(typeof item.negativePrompt === 'string' && item.negativePrompt.trim()
+        ? { negativePrompt: item.negativePrompt.trim() }
+        : {}),
+      ...(typeof item.seed === 'number' && Number.isInteger(item.seed) ? { seed: item.seed } : {}),
+      strength: clampIntensity(item.strength, 0.85),
+      status,
+      updatedAt: nonNegativeInt(item.updatedAt, now)
+    })
+  }
+  return normalized
+}
+
+function normalizeVoiceProfiles(rawProfiles, now) {
+  if (!Array.isArray(rawProfiles)) return []
+  const normalized = []
+  const seen = new Set()
+  for (const item of rawProfiles) {
+    if (!item || typeof item !== 'object') continue
+    const profileId =
+      typeof item.profileId === 'string' && item.profileId.trim() ? item.profileId.trim() : ''
+    const name = typeof item.name === 'string' && item.name.trim() ? item.name.trim() : ''
+    const voiceId = typeof item.voiceId === 'string' && item.voiceId.trim() ? item.voiceId.trim() : ''
+    if (!profileId || !name || !voiceId || seen.has(profileId)) continue
+    seen.add(profileId)
+    const provider = isConnectorTier(item.provider) ? item.provider : 'builtin_baseline'
+    const speakingRate =
+      typeof item.speakingRate === 'number' && Number.isFinite(item.speakingRate)
+        ? Math.round(Math.min(2, Math.max(0.5, item.speakingRate)) * 100) / 100
+        : 1.0
+    const targetLufs =
+      typeof item.targetLufs === 'number' && Number.isFinite(item.targetLufs)
+        ? Math.round(Math.min(-6, Math.max(-24, item.targetLufs)) * 10) / 10
+        : -14
+    const duckingDb =
+      typeof item.duckingDb === 'number' && Number.isFinite(item.duckingDb)
+        ? Math.round(Math.min(0, Math.max(-30, item.duckingDb)) * 10) / 10
+        : -12
+    normalized.push({
+      entityKind: 'voice_profile',
+      profileId,
+      name,
+      provider,
+      voiceId,
+      language:
+        typeof item.language === 'string' && item.language.trim() ? item.language.trim() : 'en-US',
+      ...(typeof item.emotionStyle === 'string' && item.emotionStyle.trim()
+        ? { emotionStyle: item.emotionStyle.trim() }
+        : {}),
+      speakingRate,
+      targetLufs,
+      duckingDb,
+      ...(typeof item.bgmStyle === 'string' && item.bgmStyle.trim()
+        ? { bgmStyle: item.bgmStyle.trim() }
+        : {}),
+      status: item.status === 'active' ? 'active' : 'proposed',
+      updatedAt: nonNegativeInt(item.updatedAt, now)
+    })
+  }
+  return normalized
+}
+
+function normalizeSyncAnchors(rawAnchors, now) {
+  if (!Array.isArray(rawAnchors)) return []
+  const normalized = []
+  const seen = new Set()
+  for (const item of rawAnchors) {
+    if (!item || typeof item !== 'object') continue
+    const syncAnchorId =
+      typeof item.syncAnchorId === 'string' && item.syncAnchorId.trim()
+        ? item.syncAnchorId.trim()
+        : ''
+    const trackId = typeof item.trackId === 'string' && item.trackId.trim() ? item.trackId.trim() : ''
+    if (!syncAnchorId || !trackId || seen.has(syncAnchorId)) continue
+    seen.add(syncAnchorId)
+    const beatBpm =
+      typeof item.beatBpm === 'number' && Number.isFinite(item.beatBpm)
+        ? Math.round(Math.min(240, Math.max(40, item.beatBpm)) * 10) / 10
+        : 120
+    const beatOffsetSec =
+      typeof item.beatOffsetSec === 'number' && Number.isFinite(item.beatOffsetSec) && item.beatOffsetSec >= 0
+        ? Math.round(item.beatOffsetSec * 1000) / 1000
+        : 0
+    const snapToleranceMs =
+      typeof item.snapToleranceMs === 'number' && Number.isFinite(item.snapToleranceMs)
+        ? Math.round(Math.min(250, Math.max(5, item.snapToleranceMs)))
+        : 45
+    const cutPointsSec = Array.isArray(item.cutPointsSec)
+      ? item.cutPointsSec
+          .filter((v) => typeof v === 'number' && Number.isFinite(v) && v >= 0)
+          .map((v) => Math.round(v * 1000) / 1000)
+      : []
+    const targetLufs =
+      typeof item.targetLufs === 'number' && Number.isFinite(item.targetLufs)
+        ? Math.round(Math.min(-6, Math.max(-24, item.targetLufs)) * 10) / 10
+        : -14
+    const truePeakMaxDbtp =
+      typeof item.truePeakMaxDbtp === 'number' && Number.isFinite(item.truePeakMaxDbtp)
+        ? Math.round(Math.min(0, Math.max(-6, item.truePeakMaxDbtp)) * 10) / 10
+        : -1
+    normalized.push({
+      entityKind: 'av_sync_anchor',
+      syncAnchorId,
+      trackId,
+      clipId: typeof item.clipId === 'string' && item.clipId.trim() ? item.clipId.trim() : null,
+      beatBpm,
+      beatOffsetSec,
+      snapToleranceMs,
+      cutPointsSec,
+      lipSyncMode: isLipSyncMode(item.lipSyncMode) ? item.lipSyncMode : 'builtin_vad',
+      targetLufs,
+      truePeakMaxDbtp,
+      status: item.status === 'applied' ? 'applied' : 'proposed',
+      updatedAt: nonNegativeInt(item.updatedAt, now)
+    })
+  }
+  return normalized
+}
+
+function assertExpectedRevisionAndProject(state, input) {
+  assertSafeRevision(input?.expectedRevision, 'expectedRevision')
+  if (
+    typeof input?.expectedProjectId === 'string' &&
+    input.expectedProjectId.trim() &&
+    input.expectedProjectId.trim() !== state.projectId
+  ) {
+    throw new BridgeContractError(
+      'INVARIANT_VIOLATION',
+      `Project ID mismatch: expected "${state.projectId}", received "${input.expectedProjectId}".`
+    )
+  }
+  if (input.expectedRevision !== state.revision) {
+    throw new BridgeContractError(
+      'REVISION_CONFLICT',
+      `Expected revision ${input.expectedRevision} does not match current project revision ${state.revision}.`,
+      {
+        currentRevision: state.revision,
+        expectedRevision: input.expectedRevision
+      }
+    )
+  }
+}
+
+export function upsertAssetLockState(state, input, options = {}) {
+  assertProtocolVersion(input)
+  const { actor, applyMode } = resolveActorAndApplyMode(input, {
+    trustedHostActor: options.trustedHostActor,
+    defaultApplyMode: options.defaultApplyMode ?? 'propose_only',
+    surface: options.surface ?? 'Bridge'
+  })
+  assertExpectedRevisionAndProject(state, input)
+
+  const assetId = typeof input?.assetId === 'string' ? input.assetId.trim() : ''
+  if (!assetId) {
+    throw new BridgeContractError('INVARIANT_VIOLATION', 'assetId must be a non-empty string.')
+  }
+  const name = typeof input?.name === 'string' ? input.name.trim() : ''
+  if (!name) {
+    throw new BridgeContractError('INVARIANT_VIOLATION', 'name must be a non-empty string.')
+  }
+  const assetKind = input?.assetKind ?? 'product'
+  if (!isAssetLockKind(assetKind)) {
+    throw new BridgeContractError(
+      'INVARIANT_VIOLATION',
+      `Unsupported assetKind "${String(assetKind)}". Allowed: ${ASSET_LOCK_KINDS.join(', ')}.`
+    )
+  }
+  if (input?.strength !== undefined && !isNormalizedScore(input.strength)) {
+    throw new BridgeContractError(
+      'INVARIANT_VIOLATION',
+      'strength must be a finite number in [0, 1].'
+    )
+  }
+  if (input?.seed !== undefined && (typeof input.seed !== 'number' || !Number.isInteger(input.seed))) {
+    throw new BridgeContractError('INVARIANT_VIOLATION', 'seed must be an integer.')
+  }
+
+  const now = nonNegativeInt(options.now ?? Date.now(), 0)
+  const existingLocks = Array.isArray(state.assetLocks) ? state.assetLocks : []
+  const lockId =
+    typeof input?.lockId === 'string' && input.lockId.trim()
+      ? input.lockId.trim()
+      : existingLocks.find((l) => l.assetId === assetId)?.lockId ||
+        `lock_${assetKind}_${deterministicHash(`${state.projectId}:${assetId}`).toString(16).slice(0, 8)}`
+  const referenceUris = Array.isArray(input?.referenceUris)
+    ? input.referenceUris.filter((u) => typeof u === 'string' && u.trim()).map((u) => u.trim())
+    : []
+  const colorPalette = Array.isArray(input?.colorPalette)
+    ? input.colorPalette.filter((c) => typeof c === 'string' && c.trim()).map((c) => c.trim())
+    : []
+
+  const assetLock = {
+    entityKind: 'asset_lock',
+    lockId,
+    assetId,
+    assetKind,
+    name,
+    referenceUris,
+    ...(colorPalette.length > 0 ? { colorPalette } : {}),
+    ...(typeof input?.stylePrompt === 'string' && input.stylePrompt.trim()
+      ? { stylePrompt: input.stylePrompt.trim() }
+      : {}),
+    ...(typeof input?.negativePrompt === 'string' && input.negativePrompt.trim()
+      ? { negativePrompt: input.negativePrompt.trim() }
+      : {}),
+    ...(typeof input?.seed === 'number' ? { seed: input.seed } : {}),
+    strength: clampIntensity(input?.strength, 0.85),
+    status: applyMode === 'commit' ? 'locked' : 'proposed',
+    updatedAt: now
+  }
+
+  if (applyMode === 'propose_only') {
+    return {
+      ok: true,
+      committed: false,
+      proposal: {
+        schemaVersion: OVS_BRIDGE_SCHEMA_VERSION,
+        bridgeProtocolVersion: OVS_BRIDGE_PROTOCOL_VERSION_V1_1,
+        coreSchemaVersion: OVS_CORE_SCHEMA_VERSION,
+        operation: 'upsert_asset_lock',
+        actor,
+        applyMode: 'propose_only',
+        projectId: state.projectId,
+        expectedRevision: state.revision,
+        assetLock,
+        ...(typeof input?.reason === 'string' ? { reason: input.reason } : {})
+      },
+      assetLock,
+      state
+    }
+  }
+
+  assertNextSafeRevision(state.revision)
+  const exists = existingLocks.some((l) => l.lockId === lockId)
+  const nextLocks = exists
+    ? existingLocks.map((l) => (l.lockId === lockId ? assetLock : l))
+    : [...existingLocks, assetLock]
+
+  return {
+    ok: true,
+    committed: true,
+    assetLock,
+    state: {
+      ...state,
+      revision: state.revision + 1,
+      assetLocks: nextLocks,
+      updatedAt: now
+    }
+  }
+}
+
+export function upsertVoiceProfileState(state, input, options = {}) {
+  assertProtocolVersion(input)
+  const { actor, applyMode } = resolveActorAndApplyMode(input, {
+    trustedHostActor: options.trustedHostActor,
+    defaultApplyMode: options.defaultApplyMode ?? 'propose_only',
+    surface: options.surface ?? 'Bridge'
+  })
+  assertExpectedRevisionAndProject(state, input)
+
+  const name = typeof input?.name === 'string' ? input.name.trim() : ''
+  if (!name) {
+    throw new BridgeContractError('INVARIANT_VIOLATION', 'name must be a non-empty string.')
+  }
+  const voiceId = typeof input?.voiceId === 'string' ? input.voiceId.trim() : ''
+  if (!voiceId) {
+    throw new BridgeContractError('INVARIANT_VIOLATION', 'voiceId must be a non-empty string.')
+  }
+  const provider = input?.provider ?? 'builtin_baseline'
+  if (!isConnectorTier(provider)) {
+    throw new BridgeContractError(
+      'INVARIANT_VIOLATION',
+      `Unsupported provider "${String(provider)}". Allowed: ${CONNECTOR_TIERS.join(', ')}.`
+    )
+  }
+  if (
+    input?.speakingRate !== undefined &&
+    (typeof input.speakingRate !== 'number' ||
+      !Number.isFinite(input.speakingRate) ||
+      input.speakingRate < 0.5 ||
+      input.speakingRate > 2.0)
+  ) {
+    throw new BridgeContractError(
+      'INVARIANT_VIOLATION',
+      'speakingRate must be a finite number in [0.5, 2.0].'
+    )
+  }
+  if (
+    input?.targetLufs !== undefined &&
+    (typeof input.targetLufs !== 'number' ||
+      !Number.isFinite(input.targetLufs) ||
+      input.targetLufs < -24 ||
+      input.targetLufs > -6)
+  ) {
+    throw new BridgeContractError(
+      'INVARIANT_VIOLATION',
+      'targetLufs must be a finite number in [-24, -6].'
+    )
+  }
+  if (
+    input?.duckingDb !== undefined &&
+    (typeof input.duckingDb !== 'number' ||
+      !Number.isFinite(input.duckingDb) ||
+      input.duckingDb < -30 ||
+      input.duckingDb > 0)
+  ) {
+    throw new BridgeContractError(
+      'INVARIANT_VIOLATION',
+      'duckingDb must be a finite number in [-30, 0].'
+    )
+  }
+
+  const now = nonNegativeInt(options.now ?? Date.now(), 0)
+  const existingProfiles = Array.isArray(state.voiceProfiles) ? state.voiceProfiles : []
+  const profileId =
+    typeof input?.profileId === 'string' && input.profileId.trim()
+      ? input.profileId.trim()
+      : `voice_${deterministicHash(`${state.projectId}:${voiceId}:${name}`).toString(16).slice(0, 8)}`
+
+  const voiceProfile = {
+    entityKind: 'voice_profile',
+    profileId,
+    name,
+    provider,
+    voiceId,
+    language:
+      typeof input?.language === 'string' && input.language.trim()
+        ? input.language.trim()
+        : 'en-US',
+    ...(typeof input?.emotionStyle === 'string' && input.emotionStyle.trim()
+      ? { emotionStyle: input.emotionStyle.trim() }
+      : {}),
+    speakingRate:
+      typeof input?.speakingRate === 'number'
+        ? Math.round(input.speakingRate * 100) / 100
+        : 1.0,
+    targetLufs:
+      typeof input?.targetLufs === 'number' ? Math.round(input.targetLufs * 10) / 10 : -14,
+    duckingDb:
+      typeof input?.duckingDb === 'number' ? Math.round(input.duckingDb * 10) / 10 : -12,
+    ...(typeof input?.bgmStyle === 'string' && input.bgmStyle.trim()
+      ? { bgmStyle: input.bgmStyle.trim() }
+      : {}),
+    status: applyMode === 'commit' ? 'active' : 'proposed',
+    updatedAt: now
+  }
+
+  if (applyMode === 'propose_only') {
+    return {
+      ok: true,
+      committed: false,
+      proposal: {
+        schemaVersion: OVS_BRIDGE_SCHEMA_VERSION,
+        bridgeProtocolVersion: OVS_BRIDGE_PROTOCOL_VERSION_V1_1,
+        coreSchemaVersion: OVS_CORE_SCHEMA_VERSION,
+        operation: 'upsert_voice_profile',
+        actor,
+        applyMode: 'propose_only',
+        projectId: state.projectId,
+        expectedRevision: state.revision,
+        voiceProfile,
+        ...(typeof input?.reason === 'string' ? { reason: input.reason } : {})
+      },
+      voiceProfile,
+      state
+    }
+  }
+
+  assertNextSafeRevision(state.revision)
+  const exists = existingProfiles.some((p) => p.profileId === profileId)
+  const nextProfiles = exists
+    ? existingProfiles.map((p) => (p.profileId === profileId ? voiceProfile : p))
+    : [...existingProfiles, voiceProfile]
+
+  return {
+    ok: true,
+    committed: true,
+    voiceProfile,
+    state: {
+      ...state,
+      revision: state.revision + 1,
+      voiceProfiles: nextProfiles,
+      updatedAt: now
+    }
+  }
+}
+
+export function proposeAvSyncState(state, input, options = {}) {
+  assertProtocolVersion(input)
+  const { actor, applyMode } = resolveActorAndApplyMode(input, {
+    trustedHostActor: options.trustedHostActor,
+    defaultApplyMode: options.defaultApplyMode ?? 'propose_only',
+    surface: options.surface ?? 'Bridge'
+  })
+  assertExpectedRevisionAndProject(state, input)
+
+  const trackId =
+    typeof input?.trackId === 'string' && input.trackId.trim() ? input.trackId.trim() : 'V1'
+  if (trackId === 'take-candidates') {
+    throw new BridgeContractError(
+      'ANCHOR_KIND_MISMATCH',
+      'Cannot attach AV sync anchor to "take-candidates"; target must be a saved timeline track.'
+    )
+  }
+  const track = state.tracks.find((t) => t.trackId === trackId)
+  if (!track) {
+    throw new BridgeContractError(
+      'INVARIANT_VIOLATION',
+      `not_found: Saved track "${trackId}" not found.`,
+      { reason: 'not_found' }
+    )
+  }
+
+  const clipId =
+    typeof input?.clipId === 'string' && input.clipId.trim() ? input.clipId.trim() : null
+  if (clipId) {
+    const existsClip = state.tracks.some((t) => t.clips.some((c) => c.clipId === clipId))
+    if (!existsClip) {
+      const isCandidate = state.batches.some((b) =>
+        b.takes.some((t) => t.takeId === clipId || t.variantId === clipId)
+      )
+      if (isCandidate) {
+        throw new BridgeContractError(
+          'ANCHOR_KIND_MISMATCH',
+          `Target "${clipId}" is an unadopted candidate_take, not a saved_clip.`
+        )
+      }
+      throw new BridgeContractError(
+        'INVARIANT_VIOLATION',
+        `not_found: Saved clip "${clipId}" not found.`,
+        { reason: 'not_found' }
+      )
+    }
+  }
+
+  const beatBpm = input?.beatBpm ?? 120
+  if (typeof beatBpm !== 'number' || !Number.isFinite(beatBpm) || beatBpm < 40 || beatBpm > 240) {
+    throw new BridgeContractError(
+      'INVARIANT_VIOLATION',
+      'beatBpm must be a finite number in [40, 240].'
+    )
+  }
+  const beatOffsetSec = input?.beatOffsetSec ?? 0
+  if (
+    typeof beatOffsetSec !== 'number' ||
+    !Number.isFinite(beatOffsetSec) ||
+    beatOffsetSec < 0
+  ) {
+    throw new BridgeContractError(
+      'INVARIANT_VIOLATION',
+      'beatOffsetSec must be a non-negative finite number.'
+    )
+  }
+  const snapToleranceMs = input?.snapToleranceMs ?? 45
+  if (
+    typeof snapToleranceMs !== 'number' ||
+    !Number.isFinite(snapToleranceMs) ||
+    snapToleranceMs < 5 ||
+    snapToleranceMs > 250
+  ) {
+    throw new BridgeContractError(
+      'INVARIANT_VIOLATION',
+      'snapToleranceMs must be a finite number in [5, 250].'
+    )
+  }
+  const lipSyncMode = input?.lipSyncMode ?? 'builtin_vad'
+  if (!isLipSyncMode(lipSyncMode)) {
+    throw new BridgeContractError(
+      'INVARIANT_VIOLATION',
+      `Unsupported lipSyncMode "${String(lipSyncMode)}". Allowed: ${LIP_SYNC_MODES.join(', ')}.`
+    )
+  }
+
+  const targetLufs = input?.targetLufs ?? -14
+  if (
+    typeof targetLufs !== 'number' ||
+    !Number.isFinite(targetLufs) ||
+    targetLufs < -24 ||
+    targetLufs > -6
+  ) {
+    throw new BridgeContractError(
+      'INVARIANT_VIOLATION',
+      'targetLufs must be a finite number in [-24, -6].'
+    )
+  }
+  const truePeakMaxDbtp = input?.truePeakMaxDbtp ?? -1
+  if (
+    typeof truePeakMaxDbtp !== 'number' ||
+    !Number.isFinite(truePeakMaxDbtp) ||
+    truePeakMaxDbtp < -6 ||
+    truePeakMaxDbtp > 0
+  ) {
+    throw new BridgeContractError(
+      'INVARIANT_VIOLATION',
+      'truePeakMaxDbtp must be a finite number in [-6, 0].'
+    )
+  }
+
+  let cutPointsSec = []
+  if (Array.isArray(input?.cutPointsSec)) {
+    for (const pt of input.cutPointsSec) {
+      if (typeof pt !== 'number' || !Number.isFinite(pt) || pt < 0) {
+        throw new BridgeContractError(
+          'INVARIANT_VIOLATION',
+          'cutPointsSec entries must be non-negative finite numbers.'
+        )
+      }
+      cutPointsSec.push(Math.round(pt * 1000) / 1000)
+    }
+  } else {
+    const beatPeriod = 60 / beatBpm
+    const barPeriod = beatPeriod * 4
+    const totalSec = track.clips.reduce(
+      (maxEnd, c) => Math.max(maxEnd, c.startSec + c.durationSec),
+      15
+    )
+    for (let t = beatOffsetSec; t < totalSec; t += barPeriod) {
+      cutPointsSec.push(Math.round(t * 1000) / 1000)
+    }
+  }
+
+  const now = nonNegativeInt(options.now ?? Date.now(), 0)
+  const existingAnchors = Array.isArray(state.syncAnchors) ? state.syncAnchors : []
+  const syncAnchorId =
+    typeof input?.syncAnchorId === 'string' && input.syncAnchorId.trim()
+      ? input.syncAnchorId.trim()
+      : `sync_${trackId.toLowerCase()}_${deterministicHash(`${state.projectId}:${trackId}:${clipId ?? 'seq'}:${beatBpm}`).toString(16).slice(0, 8)}`
+
+  const syncAnchor = {
+    entityKind: 'av_sync_anchor',
+    syncAnchorId,
+    trackId,
+    clipId,
+    beatBpm: Math.round(beatBpm * 10) / 10,
+    beatOffsetSec: Math.round(beatOffsetSec * 1000) / 1000,
+    snapToleranceMs: Math.round(snapToleranceMs),
+    cutPointsSec,
+    lipSyncMode,
+    targetLufs: Math.round(targetLufs * 10) / 10,
+    truePeakMaxDbtp: Math.round(truePeakMaxDbtp * 10) / 10,
+    status: applyMode === 'commit' ? 'applied' : 'proposed',
+    updatedAt: now
+  }
+
+  if (applyMode === 'propose_only') {
+    return {
+      ok: true,
+      committed: false,
+      proposal: {
+        schemaVersion: OVS_BRIDGE_SCHEMA_VERSION,
+        bridgeProtocolVersion: OVS_BRIDGE_PROTOCOL_VERSION_V1_1,
+        coreSchemaVersion: OVS_CORE_SCHEMA_VERSION,
+        operation: 'propose_av_sync',
+        actor,
+        applyMode: 'propose_only',
+        projectId: state.projectId,
+        expectedRevision: state.revision,
+        syncAnchor,
+        ...(typeof input?.reason === 'string' ? { reason: input.reason } : {})
+      },
+      syncAnchor,
+      state
+    }
+  }
+
+  assertNextSafeRevision(state.revision)
+  const exists = existingAnchors.some((a) => a.syncAnchorId === syncAnchorId)
+  const nextAnchors = exists
+    ? existingAnchors.map((a) => (a.syncAnchorId === syncAnchorId ? syncAnchor : a))
+    : [...existingAnchors, syncAnchor]
+
+  return {
+    ok: true,
+    committed: true,
+    syncAnchor,
+    state: {
+      ...state,
+      revision: state.revision + 1,
+      syncAnchors: nextAnchors,
+      updatedAt: now
+    }
+  }
+}
+
+export function listExternalConnectorsState(state, input = {}, options = {}) {
+  assertProtocolVersion(input)
+  assertLockedHostActor(input, {
+    trustedHostActor: options.trustedHostActor,
+    surface: options.surface ?? 'Bridge'
+  })
+
+  const configuredIds = new Set(
+    Array.isArray(options.configuredConnectorIds)
+      ? options.configuredConnectorIds.filter((id) => typeof id === 'string')
+      : []
+  )
+  const filterCapability =
+    typeof input?.capability === 'string' && input.capability.trim()
+      ? input.capability.trim()
+      : null
+  const filterTier =
+    typeof input?.tier === 'string' && input.tier.trim() ? input.tier.trim() : null
+
+  if (filterTier && !isConnectorTier(filterTier)) {
+    throw new BridgeContractError(
+      'INVARIANT_VIOLATION',
+      `Unsupported connector tier "${filterTier}". Allowed: ${CONNECTOR_TIERS.join(', ')}.`
+    )
+  }
+
+  const connectors = EXTERNAL_CONNECTOR_CATALOG.map((spec) => {
+    const isBuiltin = spec.tier === 'builtin_baseline'
+    const configured = isBuiltin || configuredIds.has(spec.connectorId)
+    const reachable = isBuiltin || (configured && state.bridge?.reachable === true)
+    return {
+      connectorId: spec.connectorId,
+      displayName: spec.displayName,
+      capability: spec.capability,
+      tier: spec.tier,
+      configured,
+      reachable,
+      headlessOnly: true,
+      status: isBuiltin
+        ? 'ready'
+        : reachable
+          ? 'ready'
+          : configured
+            ? 'fallback_to_builtin'
+            : 'not_configured',
+      fallbackConnectorId: spec.fallbackConnectorId
+    }
+  }).filter((item) => {
+    if (filterCapability && item.capability !== filterCapability) return false
+    if (filterTier && item.tier !== filterTier) return false
+    return true
+  })
+
+  const hasEnhancedReady = connectors.some(
+    (c) => c.tier === 'external_enhanced' && c.reachable
+  )
+
+  return {
+    ok: true,
+    schemaVersion: OVS_BRIDGE_SCHEMA_VERSION,
+    bridgeProtocolVersion: OVS_BRIDGE_PROTOCOL_VERSION_V1_1,
+    coreSchemaVersion: OVS_CORE_SCHEMA_VERSION,
+    projectId: state.projectId,
+    revision: state.revision,
+    engineMode: hasEnhancedReady ? 'external_enhanced' : 'builtin_baseline',
+    zeroExternalMcpReady: true,
+    connectors
+  }
+}
+
+export function invokeExternalConnectorState(state, input, options = {}) {
+  assertProtocolVersion(input)
+  const { actor, applyMode } = resolveActorAndApplyMode(input, {
+    trustedHostActor: options.trustedHostActor,
+    defaultApplyMode: options.defaultApplyMode ?? 'propose_only',
+    surface: options.surface ?? 'Bridge'
+  })
+  assertExpectedRevisionAndProject(state, input)
+
+  const connectorId =
+    typeof input?.connectorId === 'string' ? input.connectorId.trim() : ''
+  if (!connectorId) {
+    throw new BridgeContractError(
+      'INVARIANT_VIOLATION',
+      'connectorId must be a non-empty string.'
+    )
+  }
+  const operation =
+    typeof input?.operation === 'string' ? input.operation.trim() : ''
+  if (!operation) {
+    throw new BridgeContractError(
+      'INVARIANT_VIOLATION',
+      'operation must be a non-empty string.'
+    )
+  }
+
+  if (input?.forbidMockForProductionOutput === false) {
+    throw new BridgeContractError(
+      'INVARIANT_VIOLATION',
+      'forbidMockForProductionOutput cannot be disabled; production outputs must never use mock generators.',
+      { committed: false, reason: 'mock_production_forbidden' }
+    )
+  }
+  if (connectorId.toLowerCase() === 'mock' || connectorId.toLowerCase().startsWith('mock-')) {
+    throw new BridgeContractError(
+      'INVARIANT_VIOLATION',
+      `Connector "${connectorId}" is forbidden because forbidMockForProductionOutput=true.`,
+      { committed: false, reason: 'mock_production_forbidden' }
+    )
+  }
+  if (input?.headlessOnly === false) {
+    throw new BridgeContractError(
+      'INVARIANT_VIOLATION',
+      'External connectors must run with headlessOnly=true (GUI/node-graph popups are forbidden).',
+      { committed: false, reason: 'headless_only_required' }
+    )
+  }
+
+  const catalogEntry = EXTERNAL_CONNECTOR_CATALOG.find((c) => c.connectorId === connectorId)
+  if (!catalogEntry) {
+    throw new BridgeContractError(
+      'INVARIANT_VIOLATION',
+      `Unknown connectorId "${connectorId}". Call ovs_list_external_connectors to inspect available connectors.`,
+      { reason: 'unknown_connector' }
+    )
+  }
+
+  const configuredIds = new Set(
+    Array.isArray(options.configuredConnectorIds)
+      ? options.configuredConnectorIds.filter((id) => typeof id === 'string')
+      : []
+  )
+  const externalAvailable =
+    catalogEntry.tier === 'external_enhanced' &&
+    configuredIds.has(catalogEntry.connectorId) &&
+    state.bridge?.reachable === true
+
+  const routedConnectorId =
+    catalogEntry.tier === 'builtin_baseline' || externalAvailable
+      ? catalogEntry.connectorId
+      : catalogEntry.fallbackConnectorId || 'builtin-story-engine'
+  const routedTier =
+    catalogEntry.tier === 'builtin_baseline' || !externalAvailable
+      ? 'builtin_baseline'
+      : 'external_enhanced'
+  const fallbackApplied = routedConnectorId !== catalogEntry.connectorId
+
+  const rawParams =
+    input?.params && typeof input.params === 'object' && !Array.isArray(input.params)
+      ? input.params
+      : {}
+  const sanitizedParams = redactSensitiveValue(rawParams)
+  const now = nonNegativeInt(options.now ?? Date.now(), 0)
+  const invocationId = `inv_${deterministicHash(`${state.projectId}:${connectorId}:${operation}:${now}`).toString(16).slice(0, 8)}`
+
+  const execution = {
+    invocationId,
+    requestedConnectorId: catalogEntry.connectorId,
+    routedConnectorId,
+    requestedTier: catalogEntry.tier,
+    routedTier,
+    capability: catalogEntry.capability,
+    operation,
+    fallbackApplied,
+    ...(fallbackApplied
+      ? {
+          fallbackReason: configuredIds.has(catalogEntry.connectorId)
+            ? 'external_connector_unreachable'
+            : 'external_connector_not_configured'
+        }
+      : {}),
+    headlessOnly: true,
+    forbidMockForProductionOutput: true,
+    sanitizedParams,
+    status: applyMode === 'commit' ? 'executed' : 'proposed',
+    createdAt: now
+  }
+
+  if (applyMode === 'propose_only') {
+    return {
+      ok: true,
+      committed: false,
+      proposal: {
+        schemaVersion: OVS_BRIDGE_SCHEMA_VERSION,
+        bridgeProtocolVersion: OVS_BRIDGE_PROTOCOL_VERSION_V1_1,
+        coreSchemaVersion: OVS_CORE_SCHEMA_VERSION,
+        operation: 'invoke_external_connector',
+        actor,
+        applyMode: 'propose_only',
+        projectId: state.projectId,
+        expectedRevision: state.revision,
+        execution,
+        ...(typeof input?.reason === 'string' ? { reason: input.reason } : {})
+      },
+      execution,
+      state
+    }
+  }
+
+  assertNextSafeRevision(state.revision)
+  return {
+    ok: true,
+    committed: true,
+    execution,
+    state: {
+      ...state,
+      revision: state.revision + 1,
+      updatedAt: now
+    }
   }
 }

@@ -95,3 +95,52 @@ export declare function postLiveExportPlan(
   bridge: BridgeStatus
   body?: Record<string, unknown>
 }>
+
+export declare function postLiveUpsertAssetLock(
+  rawWorkbenchUrl: string,
+  payload: Record<string, unknown>,
+  timeoutMs?: number
+): Promise<{
+  reachable: boolean
+  bridge: BridgeStatus
+  body?: Record<string, unknown>
+}>
+
+export declare function postLiveUpsertVoiceProfile(
+  rawWorkbenchUrl: string,
+  payload: Record<string, unknown>,
+  timeoutMs?: number
+): Promise<{
+  reachable: boolean
+  bridge: BridgeStatus
+  body?: Record<string, unknown>
+}>
+
+export declare function postLiveProposeAvSync(
+  rawWorkbenchUrl: string,
+  payload: Record<string, unknown>,
+  timeoutMs?: number
+): Promise<{
+  reachable: boolean
+  bridge: BridgeStatus
+  body?: Record<string, unknown>
+}>
+
+export declare function fetchLiveExternalConnectors(
+  rawWorkbenchUrl: string,
+  timeoutMs?: number
+): Promise<{
+  reachable: boolean
+  bridge: BridgeStatus
+  body?: Record<string, unknown>
+}>
+
+export declare function postLiveInvokeExternalConnector(
+  rawWorkbenchUrl: string,
+  payload: Record<string, unknown>,
+  timeoutMs?: number
+): Promise<{
+  reachable: boolean
+  bridge: BridgeStatus
+  body?: Record<string, unknown>
+}>

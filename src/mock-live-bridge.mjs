@@ -2,8 +2,13 @@
 import http from 'node:http'
 import {
   createDefaultTrialProject,
+  invokeExternalConnectorState,
+  listExternalConnectorsState,
   OVS_BRIDGE_SCHEMA_VERSION,
-  OVS_CORE_SCHEMA_VERSION
+  OVS_CORE_SCHEMA_VERSION,
+  proposeAvSyncState,
+  upsertAssetLockState,
+  upsertVoiceProfileState
 } from './bridge-core.mjs'
 
 export function startMockLiveBridgeServer(options = {}) {
@@ -210,6 +215,68 @@ export function startMockLiveBridgeServer(options = {}) {
           totalDurationSec: 15,
           otioJson: JSON.stringify({ OTIO_SCHEMA: 'Timeline.1', name: state.projectName })
         })
+      }
+      if (req.method === 'POST' && url === '/api/bridge/v1/upsert_asset_lock') {
+        try {
+          const result = upsertAssetLockState(state, body ?? {}, { surface: 'Live Bridge' })
+          return json(200, result)
+        } catch (err) {
+          const code = err?.code
+          const status = code === 'UNAUTHORIZED_APPLY' ? 403 : code === 'REVISION_CONFLICT' ? 409 : 400
+          return json(status, err?.toPayload ? err.toPayload() : { ok: false, message: String(err) })
+        }
+      }
+      if (req.method === 'POST' && url === '/api/bridge/v1/upsert_voice_profile') {
+        try {
+          const result = upsertVoiceProfileState(state, body ?? {}, { surface: 'Live Bridge' })
+          return json(200, result)
+        } catch (err) {
+          const code = err?.code
+          const status = code === 'UNAUTHORIZED_APPLY' ? 403 : code === 'REVISION_CONFLICT' ? 409 : 400
+          return json(status, err?.toPayload ? err.toPayload() : { ok: false, message: String(err) })
+        }
+      }
+      if (req.method === 'POST' && url === '/api/bridge/v1/propose_av_sync') {
+        try {
+          const result = proposeAvSyncState(state, body ?? {}, { surface: 'Live Bridge' })
+          return json(200, result)
+        } catch (err) {
+          const code = err?.code
+          const status =
+            code === 'UNAUTHORIZED_APPLY'
+              ? 403
+              : code === 'REVISION_CONFLICT'
+                ? 409
+                : code === 'ANCHOR_KIND_MISMATCH'
+                  ? 422
+                  : 400
+          return json(status, err?.toPayload ? err.toPayload() : { ok: false, message: String(err) })
+        }
+      }
+      if (req.method === 'GET' && url === '/api/bridge/v1/external_connectors') {
+        const result = listExternalConnectorsState(
+          { ...state, bridge: { ...state.bridge, reachable: true, mode: 'core-linked' } },
+          {},
+          { configuredConnectorIds: options.configuredConnectorIds ?? ['veo-studio', 'elevenlabs-tts'] }
+        )
+        return json(200, result)
+      }
+      if (req.method === 'POST' && url === '/api/bridge/v1/invoke_external_connector') {
+        try {
+          const result = invokeExternalConnectorState(
+            { ...state, bridge: { ...state.bridge, reachable: true, mode: 'core-linked' } },
+            body ?? {},
+            {
+              configuredConnectorIds: options.configuredConnectorIds ?? ['veo-studio', 'elevenlabs-tts'],
+              surface: 'Live Bridge'
+            }
+          )
+          return json(200, result)
+        } catch (err) {
+          const code = err?.code
+          const status = code === 'UNAUTHORIZED_APPLY' ? 403 : code === 'REVISION_CONFLICT' ? 409 : 400
+          return json(status, err?.toPayload ? err.toPayload() : { ok: false, message: String(err) })
+        }
       }
       return json(404, { ok: false, message: 'Not found' })
     })

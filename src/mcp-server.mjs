@@ -10,34 +10,48 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import readline from 'node:readline'
+import { fileURLToPath } from 'node:url'
 import {
   AI_MODEL_IDS,
+  ASSET_LOCK_KINDS,
   assertLockedHostActor,
   assertProtocolVersion,
   BRIDGE_APPLY_MODES,
   BridgeContractError,
   buildExportPlan,
+  CONNECTOR_TIERS,
   createDefaultTrialProject,
   DEFAULT_WORKBENCH_URL,
   EXPORT_FORMATS,
   getSelectionState,
   GRADE_PRESET_IDS,
+  invokeExternalConnectorState,
   isLoopbackWorkbenchUrl,
+  LIP_SYNC_MODES,
+  listExternalConnectorsState,
   LOCKED_HOST_ACTOR,
   normalizeStudioState,
   OVS_BRIDGE_SCHEMA_VERSION,
   promoteTakeState,
+  proposeAvSyncState,
   proposeGenerationState,
   resolveActorAndApplyMode,
-  updateGradeState
+  updateGradeState,
+  upsertAssetLockState,
+  upsertVoiceProfileState
 } from './bridge-core.mjs'
 import {
   fetchLiveBridgeSelection,
   fetchLiveBridgeState,
+  fetchLiveExternalConnectors,
   postLiveExportPlan,
+  postLiveInvokeExternalConnector,
   postLivePromoteTake,
+  postLiveProposeAvSync,
   postLiveProposeGeneration,
   postLiveUpdateGrade,
+  postLiveUpsertAssetLock,
+  postLiveUpsertVoiceProfile,
   probeLiveBridgeHealth
 } from './live-bridge.mjs'
 
@@ -412,11 +426,11 @@ async function readOrInitializeStateLocked(filePath, lockContext, workbenchUrl) 
 
 const MAX_SAFE_REVISION_SCHEMA = Number.MAX_SAFE_INTEGER
 
-const TOOLS = [
+export const TOOLS = [
   {
     name: 'ovs_get_state',
     description:
-      'Read the current Orca Video Studio project state (ovs.bridge.v1), including coreSchemaVersion, revision, playhead, selectionAnchor, tracks, saved_clips, batches, candidate_takes, and activeTakes.',
+      'Read the current Orca Video Studio project state (ovs.bridge.v1), including coreSchemaVersion, revision, playhead, selectionAnchor, tracks, saved_clips, batches, candidate_takes, assetLocks, voiceProfiles, syncAnchors, and activeTakes.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -543,8 +557,157 @@ const TOOLS = [
       },
       additionalProperties: false
     }
+  },
+  {
+    name: 'ovs_upsert_asset_lock',
+    description:
+      'Propose an Asset Consistency Lock (character, product, scene, or brand_style) for multi-shot identity & brand visual locking. Host actor is hard-locked to "orca-plugin" with applyMode="propose_only" and expectedRevision conflict protection.',
+    inputSchema: {
+      type: 'object',
+      required: ['assetId', 'name', 'expectedRevision'],
+      properties: {
+        schemaVersion: { type: 'string' },
+        bridgeProtocolVersion: { type: 'string' },
+        expectedRevision: { type: 'integer', minimum: 0, maximum: MAX_SAFE_REVISION_SCHEMA },
+        expectedProjectId: { type: 'string' },
+        lockId: { type: 'string' },
+        assetId: { type: 'string' },
+        assetKind: { type: 'string', enum: ASSET_LOCK_KINDS },
+        name: { type: 'string' },
+        referenceUris: { type: 'array', items: { type: 'string' } },
+        colorPalette: { type: 'array', items: { type: 'string' } },
+        stylePrompt: { type: 'string' },
+        negativePrompt: { type: 'string' },
+        seed: { type: 'integer' },
+        strength: { type: 'number', minimum: 0, maximum: 1 },
+        actor: {
+          type: 'string',
+          enum: [LOCKED_HOST_ACTOR],
+          description: 'Host actor identity (hard-locked to "orca-plugin").'
+        },
+        applyMode: { type: 'string', enum: BRIDGE_APPLY_MODES },
+        reason: { type: 'string' }
+      },
+      additionalProperties: false
+    }
+  },
+  {
+    name: 'ovs_upsert_voice_profile',
+    description:
+      'Propose a Voice & BGM loudness/ducking profile (builtin_baseline default with optional external_enhanced voice upgrade). Host actor is hard-locked to "orca-plugin" with applyMode="propose_only" and expectedRevision protection.',
+    inputSchema: {
+      type: 'object',
+      required: ['name', 'voiceId', 'expectedRevision'],
+      properties: {
+        schemaVersion: { type: 'string' },
+        bridgeProtocolVersion: { type: 'string' },
+        expectedRevision: { type: 'integer', minimum: 0, maximum: MAX_SAFE_REVISION_SCHEMA },
+        expectedProjectId: { type: 'string' },
+        profileId: { type: 'string' },
+        name: { type: 'string' },
+        provider: { type: 'string', enum: CONNECTOR_TIERS },
+        voiceId: { type: 'string' },
+        language: { type: 'string' },
+        emotionStyle: { type: 'string' },
+        speakingRate: { type: 'number', minimum: 0.5, maximum: 2.0 },
+        targetLufs: { type: 'number', minimum: -24, maximum: -6 },
+        duckingDb: { type: 'number', minimum: -30, maximum: 0 },
+        bgmStyle: { type: 'string' },
+        actor: {
+          type: 'string',
+          enum: [LOCKED_HOST_ACTOR],
+          description: 'Host actor identity (hard-locked to "orca-plugin").'
+        },
+        applyMode: { type: 'string', enum: BRIDGE_APPLY_MODES },
+        reason: { type: 'string' }
+      },
+      additionalProperties: false
+    }
+  },
+  {
+    name: 'ovs_propose_av_sync',
+    description:
+      'Propose a beat-grid cut, VAD/phoneme lip-sync, and EBU R128 loudness anchor on a saved track or saved_clip. Host actor is hard-locked to "orca-plugin" with applyMode="propose_only", expectedRevision checks, and ANCHOR_KIND_MISMATCH protection.',
+    inputSchema: {
+      type: 'object',
+      required: ['expectedRevision'],
+      properties: {
+        schemaVersion: { type: 'string' },
+        bridgeProtocolVersion: { type: 'string' },
+        expectedRevision: { type: 'integer', minimum: 0, maximum: MAX_SAFE_REVISION_SCHEMA },
+        expectedProjectId: { type: 'string' },
+        syncAnchorId: { type: 'string' },
+        trackId: { type: 'string' },
+        clipId: { type: 'string' },
+        beatBpm: { type: 'number', minimum: 40, maximum: 240 },
+        beatOffsetSec: { type: 'number', minimum: 0 },
+        snapToleranceMs: { type: 'number', minimum: 5, maximum: 250 },
+        cutPointsSec: { type: 'array', items: { type: 'number', minimum: 0 } },
+        lipSyncMode: { type: 'string', enum: LIP_SYNC_MODES },
+        targetLufs: { type: 'number', minimum: -24, maximum: -6 },
+        truePeakMaxDbtp: { type: 'number', minimum: -6, maximum: 0 },
+        actor: {
+          type: 'string',
+          enum: [LOCKED_HOST_ACTOR],
+          description: 'Host actor identity (hard-locked to "orca-plugin").'
+        },
+        applyMode: { type: 'string', enum: BRIDGE_APPLY_MODES },
+        reason: { type: 'string' }
+      },
+      additionalProperties: false
+    }
+  },
+  {
+    name: 'ovs_list_external_connectors',
+    description:
+      'List sanitized builtin_baseline (0 external MCPs required) and optional external_enhanced connector availability with zero secrets exposed.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        schemaVersion: { type: 'string' },
+        bridgeProtocolVersion: { type: 'string' },
+        capability: { type: 'string' },
+        tier: { type: 'string', enum: CONNECTOR_TIERS },
+        actor: {
+          type: 'string',
+          enum: [LOCKED_HOST_ACTOR],
+          description: 'Host actor identity (hard-locked to "orca-plugin").'
+        }
+      },
+      additionalProperties: false
+    }
+  },
+  {
+    name: 'ovs_invoke_external_connector',
+    description:
+      'Propose headless connector execution with progressive routing (external_enhanced -> silent builtin_baseline fallback), secret redaction, headlessOnly=true, and forbidMockForProductionOutput=true. Host actor is hard-locked to "orca-plugin" with applyMode="propose_only".',
+    inputSchema: {
+      type: 'object',
+      required: ['connectorId', 'operation', 'expectedRevision'],
+      properties: {
+        schemaVersion: { type: 'string' },
+        bridgeProtocolVersion: { type: 'string' },
+        expectedRevision: { type: 'integer', minimum: 0, maximum: MAX_SAFE_REVISION_SCHEMA },
+        expectedProjectId: { type: 'string' },
+        connectorId: { type: 'string' },
+        operation: { type: 'string' },
+        params: { type: 'object' },
+        forbidMockForProductionOutput: { type: 'boolean' },
+        headlessOnly: { type: 'boolean' },
+        actor: {
+          type: 'string',
+          enum: [LOCKED_HOST_ACTOR],
+          description: 'Host actor identity (hard-locked to "orca-plugin").'
+        },
+        applyMode: { type: 'string', enum: BRIDGE_APPLY_MODES },
+        reason: { type: 'string' }
+      },
+      additionalProperties: false
+    }
   }
 ]
+
+export const MCP_TOOL_NAMES = TOOLS.map((t) => t.name)
 
 function writeJsonRpc(message) {
   process.stdout.write(`${JSON.stringify(message)}\n`)
@@ -677,6 +840,66 @@ async function tryLiveBridgeToolCall(name, args, workbenchUrl) {
       return { handled: false }
     }
 
+    case 'ovs_upsert_asset_lock': {
+      const live = await postLiveUpsertAssetLock(
+        workbenchUrl,
+        { ...args, schemaVersion: OVS_BRIDGE_SCHEMA_VERSION, actor, applyMode },
+        1500
+      )
+      if (live.reachable && live.body) {
+        resolveActorAndApplyMode({ actor: LOCKED_HOST_ACTOR, applyMode }, { surface: 'MCP' })
+        return { handled: true, result: live.body }
+      }
+      return { handled: false }
+    }
+
+    case 'ovs_upsert_voice_profile': {
+      const live = await postLiveUpsertVoiceProfile(
+        workbenchUrl,
+        { ...args, schemaVersion: OVS_BRIDGE_SCHEMA_VERSION, actor, applyMode },
+        1500
+      )
+      if (live.reachable && live.body) {
+        resolveActorAndApplyMode({ actor: LOCKED_HOST_ACTOR, applyMode }, { surface: 'MCP' })
+        return { handled: true, result: live.body }
+      }
+      return { handled: false }
+    }
+
+    case 'ovs_propose_av_sync': {
+      const live = await postLiveProposeAvSync(
+        workbenchUrl,
+        { ...args, schemaVersion: OVS_BRIDGE_SCHEMA_VERSION, actor, applyMode },
+        1500
+      )
+      if (live.reachable && live.body) {
+        resolveActorAndApplyMode({ actor: LOCKED_HOST_ACTOR, applyMode }, { surface: 'MCP' })
+        return { handled: true, result: live.body }
+      }
+      return { handled: false }
+    }
+
+    case 'ovs_list_external_connectors': {
+      const live = await fetchLiveExternalConnectors(workbenchUrl, 1200)
+      if (live.reachable && live.body) {
+        return { handled: true, result: live.body }
+      }
+      return { handled: false }
+    }
+
+    case 'ovs_invoke_external_connector': {
+      const live = await postLiveInvokeExternalConnector(
+        workbenchUrl,
+        { ...args, schemaVersion: OVS_BRIDGE_SCHEMA_VERSION, actor, applyMode },
+        1500
+      )
+      if (live.reachable && live.body) {
+        resolveActorAndApplyMode({ actor: LOCKED_HOST_ACTOR, applyMode }, { surface: 'MCP' })
+        return { handled: true, result: live.body }
+      }
+      return { handled: false }
+    }
+
     default:
       return { handled: false, unknownTool: true }
   }
@@ -771,6 +994,64 @@ async function handleToolCall(name, args) {
           )
         }
 
+      case 'ovs_upsert_asset_lock': {
+        const outcome = upsertAssetLockState(
+          state,
+          { ...args, actor: LOCKED_HOST_ACTOR },
+          { surface: 'MCP' }
+        )
+        if (outcome.committed) {
+          await writeStateAtomic(filePath, outcome.state, lockContext)
+        }
+        return { ok: true, result: outcome }
+      }
+
+      case 'ovs_upsert_voice_profile': {
+        const outcome = upsertVoiceProfileState(
+          state,
+          { ...args, actor: LOCKED_HOST_ACTOR },
+          { surface: 'MCP' }
+        )
+        if (outcome.committed) {
+          await writeStateAtomic(filePath, outcome.state, lockContext)
+        }
+        return { ok: true, result: outcome }
+      }
+
+      case 'ovs_propose_av_sync': {
+        const outcome = proposeAvSyncState(
+          state,
+          { ...args, actor: LOCKED_HOST_ACTOR },
+          { surface: 'MCP' }
+        )
+        if (outcome.committed) {
+          await writeStateAtomic(filePath, outcome.state, lockContext)
+        }
+        return { ok: true, result: outcome }
+      }
+
+      case 'ovs_list_external_connectors':
+        return {
+          ok: true,
+          result: listExternalConnectorsState(
+            state,
+            { ...args, actor: LOCKED_HOST_ACTOR },
+            { surface: 'MCP' }
+          )
+        }
+
+      case 'ovs_invoke_external_connector': {
+        const outcome = invokeExternalConnectorState(
+          state,
+          { ...args, actor: LOCKED_HOST_ACTOR },
+          { surface: 'MCP' }
+        )
+        if (outcome.committed) {
+          await writeStateAtomic(filePath, outcome.state, lockContext)
+        }
+        return { ok: true, result: outcome }
+      }
+
       default:
         return { ok: false, unknownTool: true }
     }
@@ -852,33 +1133,43 @@ async function handleRequest(msg) {
   }
 }
 
-// Serialize stdin message handling per process so pipelined requests execute in order.
-let requestChain = Promise.resolve()
+function startStdioServer() {
+  // Serialize stdin message handling per process so pipelined requests execute in order.
+  let requestChain = Promise.resolve()
 
-const rl = readline.createInterface({
-  input: process.stdin,
-  crlfDelay: Infinity
-})
+  const rl = readline.createInterface({
+    input: process.stdin,
+    crlfDelay: Infinity
+  })
 
-rl.on('line', (line) => {
-  const trimmed = line.trim()
-  if (!trimmed) return
-  requestChain = requestChain
-    .then(async () => {
-      let parsed
-      try {
-        parsed = JSON.parse(trimmed)
-      } catch {
-        sendError(null, -32700, 'Parse error')
-        return
-      }
-      await handleRequest(parsed)
-    })
-    .catch((err) => {
-      process.stderr.write(`[ovs-mcp] Unhandled error: ${err?.message || err}\n`)
-    })
-})
+  rl.on('line', (line) => {
+    const trimmed = line.trim()
+    if (!trimmed) return
+    requestChain = requestChain
+      .then(async () => {
+        let parsed
+        try {
+          parsed = JSON.parse(trimmed)
+        } catch {
+          sendError(null, -32700, 'Parse error')
+          return
+        }
+        await handleRequest(parsed)
+      })
+      .catch((err) => {
+        process.stderr.write(`[ovs-mcp] Unhandled error: ${err?.message || err}\n`)
+      })
+  })
 
-rl.on('close', () => {
-  void requestChain.finally(() => process.exit(0))
-})
+  rl.on('close', () => {
+    void requestChain.finally(() => process.exit(0))
+  })
+}
+
+const isDirectMain =
+  Boolean(process.argv[1]) &&
+  path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))
+
+if (isDirectMain) {
+  startStdioServer()
+}

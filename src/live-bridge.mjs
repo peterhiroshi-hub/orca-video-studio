@@ -449,3 +449,75 @@ export async function postLiveUpdateGrade(rawWorkbenchUrl, payload, timeoutMs = 
 export async function postLiveExportPlan(rawWorkbenchUrl, payload, timeoutMs = 1500) {
   return postLiveBridgeRoute(rawWorkbenchUrl, '/api/bridge/v1/export_plan', payload, timeoutMs)
 }
+
+export async function postLiveUpsertAssetLock(rawWorkbenchUrl, payload, timeoutMs = 1500) {
+  return postLiveBridgeRoute(rawWorkbenchUrl, '/api/bridge/v1/upsert_asset_lock', payload, timeoutMs)
+}
+
+export async function postLiveUpsertVoiceProfile(rawWorkbenchUrl, payload, timeoutMs = 1500) {
+  return postLiveBridgeRoute(
+    rawWorkbenchUrl,
+    '/api/bridge/v1/upsert_voice_profile',
+    payload,
+    timeoutMs
+  )
+}
+
+export async function postLiveProposeAvSync(rawWorkbenchUrl, payload, timeoutMs = 1500) {
+  return postLiveBridgeRoute(rawWorkbenchUrl, '/api/bridge/v1/propose_av_sync', payload, timeoutMs)
+}
+
+export async function fetchLiveExternalConnectors(rawWorkbenchUrl, timeoutMs = 1500) {
+  const workbenchUrl = normalizeBaseUrl(rawWorkbenchUrl)
+  const now = Date.now()
+  if (!isLoopbackWorkbenchUrl(workbenchUrl)) {
+    return {
+      reachable: false,
+      bridge: makeBridgeStatus(
+        workbenchUrl,
+        false,
+        'Refused non-loopback workbenchUrl; using standalone trial mode',
+        now
+      )
+    }
+  }
+
+  try {
+    const res = await fetchJsonWithTimeout(
+      `${workbenchUrl}/api/bridge/v1/external_connectors`,
+      { method: 'GET', headers: { accept: 'application/json' } },
+      timeoutMs
+    )
+    checkUpstreamResponse(res, 'GET /api/bridge/v1/external_connectors')
+    return {
+      reachable: true,
+      bridge: makeBridgeStatus(
+        workbenchUrl,
+        true,
+        'Connected to local video-studio-core workbench',
+        now
+      ),
+      body: res.body
+    }
+  } catch (err) {
+    if (err instanceof BridgeContractError) throw err
+    return {
+      reachable: false,
+      bridge: makeBridgeStatus(
+        workbenchUrl,
+        false,
+        'video-studio-core offline; running built-in baseline connectors',
+        now
+      )
+    }
+  }
+}
+
+export async function postLiveInvokeExternalConnector(rawWorkbenchUrl, payload, timeoutMs = 1500) {
+  return postLiveBridgeRoute(
+    rawWorkbenchUrl,
+    '/api/bridge/v1/invoke_external_connector',
+    payload,
+    timeoutMs
+  )
+}

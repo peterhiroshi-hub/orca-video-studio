@@ -3,6 +3,8 @@
 export declare const OVS_BRIDGE_SCHEMA_VERSION: 'ovs.bridge.v1'
 export declare const OVS_CORE_SCHEMA_VERSION: '1.0.0'
 export declare const OVS_BRIDGE_PROTOCOL_VERSION: '1.0.0'
+export declare const OVS_BRIDGE_PROTOCOL_VERSION_V1_1: '1.1.0'
+export declare const SUPPORTED_BRIDGE_PROTOCOL_VERSIONS: readonly ['1.0.0', '1.1.0']
 export declare const OVS_STORAGE_KEY: 'ovs.studioState.v1'
 export declare const DEFAULT_WORKBENCH_URL: 'http://127.0.0.1:5178'
 export declare const DEFAULT_FPS: 24
@@ -12,6 +14,26 @@ export type AiModelId = (typeof AI_MODEL_IDS)[number]
 
 export declare const PROVIDER_IDS: readonly ['veo', 'kling', 'runway', 'flux', 'comfyui', 'mock']
 export type ProviderId = (typeof PROVIDER_IDS)[number]
+
+export declare const ASSET_LOCK_KINDS: readonly ['character', 'product', 'scene', 'brand_style']
+export type AssetLockKind = (typeof ASSET_LOCK_KINDS)[number]
+
+export declare const CONNECTOR_TIERS: readonly ['builtin_baseline', 'external_enhanced']
+export type ConnectorTier = (typeof CONNECTOR_TIERS)[number]
+
+export declare const LIP_SYNC_MODES: readonly ['none', 'builtin_vad', 'external_phoneme']
+export type LipSyncMode = (typeof LIP_SYNC_MODES)[number]
+
+export type ExternalConnectorSpec = {
+  readonly connectorId: string
+  readonly displayName: string
+  readonly capability: string
+  readonly tier: ConnectorTier
+  readonly headlessOnly: true
+  readonly fallbackConnectorId: string | null
+}
+
+export declare const EXTERNAL_CONNECTOR_CATALOG: readonly ExternalConnectorSpec[]
 
 export declare const BRIDGE_ERROR_CODES: readonly [
   'REVISION_CONFLICT',
@@ -168,6 +190,66 @@ export type BridgeStatus = {
   note: string
 }
 
+export type AssetConsistencyLock = {
+  entityKind: 'asset_lock'
+  lockId: string
+  assetId: string
+  assetKind: AssetLockKind
+  name: string
+  referenceUris: string[]
+  colorPalette?: string[]
+  stylePrompt?: string
+  negativePrompt?: string
+  seed?: number
+  strength: number
+  status: 'proposed' | 'locked' | 'archived'
+  updatedAt: number
+}
+
+export type VoiceProfile = {
+  entityKind: 'voice_profile'
+  profileId: string
+  name: string
+  provider: ConnectorTier
+  voiceId: string
+  language: string
+  emotionStyle?: string
+  speakingRate: number
+  targetLufs: number
+  duckingDb: number
+  bgmStyle?: string
+  status: 'proposed' | 'active'
+  updatedAt: number
+}
+
+export type AvSyncAnchor = {
+  entityKind: 'av_sync_anchor'
+  syncAnchorId: string
+  trackId: string
+  clipId: string | null
+  beatBpm: number
+  beatOffsetSec: number
+  snapToleranceMs: number
+  cutPointsSec: number[]
+  lipSyncMode: LipSyncMode
+  targetLufs: number
+  truePeakMaxDbtp: number
+  status: 'proposed' | 'applied'
+  updatedAt: number
+}
+
+export type ExternalConnectorStatus = {
+  connectorId: string
+  displayName: string
+  capability: string
+  tier: ConnectorTier
+  configured: boolean
+  reachable: boolean
+  headlessOnly: true
+  status: 'ready' | 'not_configured' | 'fallback_to_builtin'
+  fallbackConnectorId: string | null
+}
+
 export type StudioProjectState = {
   schemaVersion: 'ovs.bridge.v1'
   coreSchemaVersion: '1.0.0'
@@ -182,6 +264,9 @@ export type StudioProjectState = {
   selectionAnchor: OvsBridgeV1Anchor | null
   tracks: TimelineTrack[]
   batches: GenerationBatch[]
+  assetLocks: AssetConsistencyLock[]
+  voiceProfiles: VoiceProfile[]
+  syncAnchors: AvSyncAnchor[]
   activeTakes: Record<string, string | null>
   updatedAt: number
 }
@@ -432,6 +517,210 @@ export declare function updateGradeState(
 ): UpdateGradeResult
 
 export declare const setGradePresetState: typeof updateGradeState
+
+export type UpsertAssetLockInput = {
+  schemaVersion?: string
+  bridgeProtocolVersion?: string
+  expectedRevision: number
+  expectedProjectId?: string
+  lockId?: string
+  assetId: string
+  assetKind?: AssetLockKind
+  name: string
+  referenceUris?: string[]
+  colorPalette?: string[]
+  stylePrompt?: string
+  negativePrompt?: string
+  seed?: number
+  strength?: number
+  actor?: BridgeActor
+  applyMode?: BridgeApplyMode
+  reason?: string
+}
+
+export type UpsertAssetLockResult = {
+  ok: true
+  committed: boolean
+  proposal?: Record<string, unknown>
+  assetLock: AssetConsistencyLock
+  state: StudioProjectState
+}
+
+export type UpsertVoiceProfileInput = {
+  schemaVersion?: string
+  bridgeProtocolVersion?: string
+  expectedRevision: number
+  expectedProjectId?: string
+  profileId?: string
+  name: string
+  provider?: ConnectorTier
+  voiceId: string
+  language?: string
+  emotionStyle?: string
+  speakingRate?: number
+  targetLufs?: number
+  duckingDb?: number
+  bgmStyle?: string
+  actor?: BridgeActor
+  applyMode?: BridgeApplyMode
+  reason?: string
+}
+
+export type UpsertVoiceProfileResult = {
+  ok: true
+  committed: boolean
+  proposal?: Record<string, unknown>
+  voiceProfile: VoiceProfile
+  state: StudioProjectState
+}
+
+export type ProposeAvSyncInput = {
+  schemaVersion?: string
+  bridgeProtocolVersion?: string
+  expectedRevision: number
+  expectedProjectId?: string
+  syncAnchorId?: string
+  trackId?: string
+  clipId?: string | null
+  beatBpm?: number
+  beatOffsetSec?: number
+  snapToleranceMs?: number
+  cutPointsSec?: number[]
+  lipSyncMode?: LipSyncMode
+  targetLufs?: number
+  truePeakMaxDbtp?: number
+  actor?: BridgeActor
+  applyMode?: BridgeApplyMode
+  reason?: string
+}
+
+export type ProposeAvSyncResult = {
+  ok: true
+  committed: boolean
+  proposal?: Record<string, unknown>
+  syncAnchor: AvSyncAnchor
+  state: StudioProjectState
+}
+
+export type ListExternalConnectorsInput = {
+  schemaVersion?: string
+  bridgeProtocolVersion?: string
+  capability?: string
+  tier?: ConnectorTier
+  actor?: BridgeActor
+}
+
+export type ListExternalConnectorsResult = {
+  ok: true
+  schemaVersion: 'ovs.bridge.v1'
+  bridgeProtocolVersion: '1.1.0'
+  coreSchemaVersion: '1.0.0'
+  projectId: string
+  revision: number
+  engineMode: ConnectorTier
+  zeroExternalMcpReady: true
+  connectors: ExternalConnectorStatus[]
+}
+
+export type InvokeExternalConnectorInput = {
+  schemaVersion?: string
+  bridgeProtocolVersion?: string
+  expectedRevision: number
+  expectedProjectId?: string
+  connectorId: string
+  operation: string
+  params?: Record<string, unknown>
+  forbidMockForProductionOutput?: boolean
+  headlessOnly?: boolean
+  actor?: BridgeActor
+  applyMode?: BridgeApplyMode
+  reason?: string
+}
+
+export type ExternalConnectorExecution = {
+  invocationId: string
+  requestedConnectorId: string
+  routedConnectorId: string
+  requestedTier: ConnectorTier
+  routedTier: ConnectorTier
+  capability: string
+  operation: string
+  fallbackApplied: boolean
+  fallbackReason?: string
+  headlessOnly: true
+  forbidMockForProductionOutput: true
+  sanitizedParams: Record<string, unknown>
+  status: 'proposed' | 'executed'
+  createdAt: number
+}
+
+export type InvokeExternalConnectorResult = {
+  ok: true
+  committed: boolean
+  proposal?: Record<string, unknown>
+  execution: ExternalConnectorExecution
+  state: StudioProjectState
+}
+
+export declare function isAssetLockKind(value: unknown): value is AssetLockKind
+export declare function isConnectorTier(value: unknown): value is ConnectorTier
+export declare function isLipSyncMode(value: unknown): value is LipSyncMode
+export declare function redactSensitiveValue<T>(value: T, depth?: number): T
+
+export declare function upsertAssetLockState(
+  state: StudioProjectState,
+  input: UpsertAssetLockInput,
+  options?: {
+    now?: number
+    trustedHostActor?: 'human-workbench'
+    defaultApplyMode?: BridgeApplyMode
+    surface?: string
+  }
+): UpsertAssetLockResult
+
+export declare function upsertVoiceProfileState(
+  state: StudioProjectState,
+  input: UpsertVoiceProfileInput,
+  options?: {
+    now?: number
+    trustedHostActor?: 'human-workbench'
+    defaultApplyMode?: BridgeApplyMode
+    surface?: string
+  }
+): UpsertVoiceProfileResult
+
+export declare function proposeAvSyncState(
+  state: StudioProjectState,
+  input: ProposeAvSyncInput,
+  options?: {
+    now?: number
+    trustedHostActor?: 'human-workbench'
+    defaultApplyMode?: BridgeApplyMode
+    surface?: string
+  }
+): ProposeAvSyncResult
+
+export declare function listExternalConnectorsState(
+  state: StudioProjectState,
+  input?: ListExternalConnectorsInput,
+  options?: {
+    trustedHostActor?: 'human-workbench'
+    configuredConnectorIds?: readonly string[]
+    surface?: string
+  }
+): ListExternalConnectorsResult
+
+export declare function invokeExternalConnectorState(
+  state: StudioProjectState,
+  input: InvokeExternalConnectorInput,
+  options?: {
+    now?: number
+    trustedHostActor?: 'human-workbench'
+    defaultApplyMode?: BridgeApplyMode
+    configuredConnectorIds?: readonly string[]
+    surface?: string
+  }
+): InvokeExternalConnectorResult
 
 export declare function buildOtioSummary(state: StudioProjectState): OtioExportSummary
 export declare function buildExportPlan(
