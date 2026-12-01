@@ -17,14 +17,24 @@ import {
 } from '../bridge-contract'
 import * as workerMain from '../worker'
 import { CommandHistory } from './history'
-import { createOrcaWorkbenchHostAdapter } from './host-adapter'
+import { createOrcaWorkbenchHostAdapter, createWorkbenchUiHostAdapter } from './host-adapter'
 import {
+  applyCoreProjectToEditorDocument,
   decodeEditorContent,
+  editorDocumentToCoreProject,
   encodeEditorDocument,
   mergeEditorDocuments,
   startEditorSession,
   type OvsEditorDocument
 } from './sync'
+import {
+  createInitialProject,
+  ProjectDocumentSchema,
+  validateProjectInvariants,
+  VENDOR_PROVENANCE,
+  WorkbenchStore,
+  type CoreProjectDocument
+} from './vendor/workbench-ui.js'
 
 test('OVS-18 customEditor: loads .ovs.json and round-trips .otio via orca.document.session()', async () => {
   const initialState = createDefaultTrialProject({
@@ -438,4 +448,347 @@ test('R1 P2-2 regression: three-way mergeScalar preserves untouched remote & loc
   const mergedIntroB = mergedB.state.tracks[0].clips.find((c) => c.clipId === 'clip_v1_intro_01')!
   assert.equal(mergedIntroB.sourceTakeId, 'take_local_kling_02')
   assert.equal(mergedB.state.activeTakes.clip_v1_intro_01, 'take_local_kling_02')
+})
+
+function createDesktopBrandEspressoProject(): CoreProjectDocument {
+  const base = createInitialProject({
+    id: 'proj_brand_espresso_demo',
+    name: 'Brand Espresso Launch — 15s Desktop Demo',
+    fps: 24,
+    timestamp: '2026-12-01T12:00:00.000Z'
+  })
+  return ProjectDocumentSchema.parse({
+    ...base,
+    assetReferences: [
+      {
+        id: 'asset_espresso_machine_sku',
+        kind: 'product_sku',
+        name: 'Brushed Steel Espresso Machine SKU',
+        description: 'Matte black body with walnut portafilter handle and copper pressure gauge',
+        canonicalTraitTokens: ['matte black body', 'walnut portafilter', 'copper pressure gauge'],
+        referenceUris: ['ovs://assets/espresso-hero-01.png'],
+        brandHexColors: ['#1C1917', '#B45309', '#F5F5F4'],
+        lutId: 'lut_rec709_clean',
+        seedAnchor: 7071,
+        framingAnchor: 'product_hero'
+      }
+    ],
+    consistencyLocks: [
+      {
+        id: 'lock_espresso_sku_project',
+        assetId: 'asset_espresso_machine_sku',
+        scope: 'project',
+        strength: 'strict',
+        weight: 0.92,
+        enabled: true
+      }
+    ],
+    voiceProfiles: [
+      {
+        id: 'voice_espresso_barista_en',
+        displayName: 'Warm Barista Narrator (EN)',
+        tier: 'builtin_baseline',
+        connectorId: 'ovs.audio-consistency.builtin',
+        externalVoiceId: 'builtin-en-warm-barista',
+        language: 'en-US',
+        speakingRate: 1.0,
+        emotion: 'warm',
+        pitchSemitones: -0.5,
+        locked: true
+      }
+    ],
+    audioMixSpec: {
+      sampleRateHz: 48000,
+      targetLufs: -14,
+      truePeakDbtp: -1.0,
+      loudnessRangeLu: 6.5,
+      ducking: {
+        enabled: true,
+        dialogueTrackIds: ['trk_a1'],
+        bgmTrackIds: ['trk_a1'],
+        attenuationDb: -12,
+        attackMs: 18,
+        releaseMs: 140,
+        thresholdDb: -24
+      }
+    },
+    avSyncAnchors: [
+      {
+        id: 'sync_beat_hook_01',
+        kind: 'beat_cut',
+        videoTrackId: 'trk_v1',
+        videoClipId: 'clip_hero',
+        audioTrackId: 'trk_a1',
+        audioClipId: 'clip_bgm_01',
+        videoTime: { value: 96, rate: 24 },
+        audioTime: { value: 96, rate: 24 },
+        toleranceMs: 41.67,
+        provenance: {
+          tier: 'builtin_baseline',
+          connectorId: 'ovs.av-sync.builtin',
+          measuredDriftMs: 2.1
+        }
+      }
+    ],
+    referenceBreakdown: {
+      id: 'brk_espresso_ref_01',
+      sourceVideoUri: 'ovs://references/luxury-espresso-benchmark.mp4',
+      durationSec: 15,
+      fps: 24,
+      aspectRatio: '16:9',
+      estimatedBpm: 120,
+      dominantPaletteHex: ['#1C1917', '#B45309', '#F5F5F4'],
+      recommendedLutId: 'lut_rec709_clean',
+      shots: [
+        {
+          shotIndex: 0,
+          startSec: 0,
+          durationSec: 4,
+          framing: 'close_up',
+          cameraMotion: 'push_in',
+          visualSummary: 'Crema pour macro close-up',
+          voiceoverLine: 'Crafted for every morning ritual.',
+          onScreenText: 'CREMA PRECISION',
+          cutOnBeat: true
+        },
+        {
+          shotIndex: 1,
+          startSec: 4,
+          durationSec: 6,
+          framing: 'product_hero',
+          cameraMotion: 'orbit',
+          visualSummary: 'Espresso chassis hero orbit',
+          voiceoverLine: 'Thermal stability locked to 0.1 degrees.',
+          onScreenText: 'PID THERMAL LOCK',
+          cutOnBeat: true
+        }
+      ]
+    },
+    brandReplicationBrief: {
+      breakdownId: 'brk_espresso_ref_01',
+      targetBrandName: 'Aurelia Espresso',
+      targetAssetIds: ['asset_espresso_machine_sku'],
+      targetVoiceProfileId: 'voice_espresso_barista_en',
+      targetLufs: -14,
+      executionMode: 'auto_progressive'
+    }
+  })
+}
+
+test('OVS-18 <-> OVS-19 desktop interop: full ProjectDocument .ovs.json opens, merges concurrent updates, and round-trips with 0 lost fields', async () => {
+  const desktopProject = createDesktopBrandEspressoProject()
+  const rawWithDesktopMeta = {
+    ...desktopProject,
+    desktopWorkspaceNote: 'preserved-from-ovs-19'
+  }
+  const host = mockEditorHost({ text: JSON.stringify(rawWithDesktopMeta, null, 2) })
+
+  try {
+    const session = await startEditorSession({ debounceMs: 10 })
+    assert.equal(session.value.format, 'core-project')
+    assert.ok(session.value.coreProject)
+
+    // 1. Exact lossless decode -> encode round-trip check
+    const roundTrippedText = encodeEditorDocument(session.value)
+    assert.equal(roundTrippedText.kind, 'text')
+    const roundTrippedObj = JSON.parse(roundTrippedText.text)
+    assert.deepEqual(roundTrippedObj, rawWithDesktopMeta)
+    assert.equal(validateProjectInvariants(ProjectDocumentSchema.parse(roundTrippedObj)).valid, true)
+
+    // 2. Concurrent edit conflict: local human updates clip name + brandReplicationBrief targetBrandName;
+    //    external Bot/desktop adds a second assetReference, consistencyLock, voiceProfile, and avSyncAnchor.
+    const localCore: CoreProjectDocument = {
+      ...session.value.coreProject,
+      revision: session.value.coreProject.revision + 1,
+      tracks: session.value.coreProject.tracks.map((t) =>
+        t.id === 'trk_v1'
+          ? {
+              ...t,
+              clips: t.clips.map((c) =>
+                c.id === 'clip_hook' ? { ...c, name: '01 Hook — Espresso Crema Push' } : c
+              )
+            }
+          : t
+      ),
+      brandReplicationBrief: {
+        ...session.value.coreProject.brandReplicationBrief!,
+        targetBrandName: 'Aurelia Espresso Pro'
+      }
+    }
+    const localDoc = applyCoreProjectToEditorDocument(session.value, localCore, 'rough_cut')
+
+    const externalCore: CoreProjectDocument = {
+      ...desktopProject,
+      revision: desktopProject.revision + 2,
+      assetReferences: [
+        ...(desktopProject.assetReferences ?? []),
+        {
+          id: 'asset_barista_hands_char',
+          kind: 'character',
+          name: 'Barista Hands Anchor',
+          description: 'Consistent barista wardrobe and natural warm tungsten lighting',
+          canonicalTraitTokens: ['linen apron', 'warm tungsten key light'],
+          referenceUris: ['ovs://assets/barista-hands.png']
+        }
+      ],
+      consistencyLocks: [
+        ...(desktopProject.consistencyLocks ?? []),
+        {
+          id: 'lock_barista_clip',
+          assetId: 'asset_barista_hands_char',
+          scope: 'clip',
+          targetId: 'clip_hero',
+          strength: 'guided',
+          weight: 0.78,
+          enabled: true
+        }
+      ],
+      voiceProfiles: [
+        ...(desktopProject.voiceProfiles ?? []),
+        {
+          id: 'voice_espresso_zh',
+          displayName: 'Warm Barista Narrator (ZH)',
+          tier: 'builtin_baseline',
+          connectorId: 'ovs.audio-consistency.builtin',
+          externalVoiceId: 'builtin-zh-warm-barista',
+          language: 'zh-CN',
+          speakingRate: 1.0,
+          emotion: 'warm',
+          pitchSemitones: 0,
+          locked: true
+        }
+      ],
+      avSyncAnchors: [
+        ...(desktopProject.avSyncAnchors ?? []),
+        {
+          id: 'sync_beat_cta_02',
+          kind: 'beat_cut',
+          videoTrackId: 'trk_v1',
+          videoClipId: 'clip_cta',
+          audioTrackId: 'trk_a1',
+          audioClipId: 'clip_bgm_01',
+          videoTime: { value: 240, rate: 24 },
+          audioTime: { value: 240, rate: 24 },
+          toleranceMs: 41.67,
+          provenance: {
+            tier: 'builtin_baseline',
+            connectorId: 'ovs.av-sync.builtin',
+            measuredDriftMs: 1.4
+          }
+        }
+      ]
+    }
+
+    session.change(localDoc)
+    host.conflictNext(JSON.stringify({ ...externalCore, desktopWorkspaceNote: 'preserved-from-ovs-19' }, null, 2))
+    await host.flush()
+
+    const mergedRaw = JSON.parse(host.text ?? '{}')
+    const mergedValidated = ProjectDocumentSchema.parse(mergedRaw)
+    assert.equal(validateProjectInvariants(mergedValidated).valid, true)
+    assert.equal(mergedRaw.desktopWorkspaceNote, 'preserved-from-ovs-19')
+
+    // Local human changes preserved
+    const mergedHookClip = mergedValidated.tracks
+      .find((t) => t.id === 'trk_v1')!
+      .clips.find((c) => c.id === 'clip_hook')!
+    assert.equal(mergedHookClip.name, '01 Hook — Espresso Crema Push')
+    assert.equal(mergedValidated.brandReplicationBrief?.targetBrandName, 'Aurelia Espresso Pro')
+
+    // External Bot/desktop Phase 2 fields merged losslessly by ID
+    assert.equal(mergedValidated.assetReferences?.length, 2)
+    assert.equal(mergedValidated.consistencyLocks?.length, 2)
+    assert.equal(mergedValidated.voiceProfiles?.length, 2)
+    assert.equal(mergedValidated.avSyncAnchors?.length, 2)
+    assert.deepEqual(mergedValidated.audioMixSpec, desktopProject.audioMixSpec)
+    assert.deepEqual(mergedValidated.referenceBreakdown, desktopProject.referenceBreakdown)
+    assert.equal(mergedValidated.nodeGraphs.length, desktopProject.nodeGraphs.length)
+    assert.equal(mergedValidated.luts.length, desktopProject.luts.length)
+
+    session.dispose()
+  } finally {
+    host.dispose()
+  }
+})
+
+test('OVS-18 real @ovs/workbench-ui vendor bundle: pinned provenance, WorkbenchStore sync, and orca.plugin.request adapter', async () => {
+  assert.equal(VENDOR_PROVENANCE.coreRepo, 'IcestoneTech/video-studio-core')
+  assert.equal(VENDOR_PROVENANCE.coreCommit, 'af9a1674c984e3dd8b6fb84794d6d5798359f022')
+  assert.equal(VENDOR_PROVENANCE.packageName, '@ovs/workbench-ui')
+
+  const worker = await mountWorker(workerMain)
+  const desktopProject = createDesktopBrandEspressoProject()
+  const host = mockEditorHost({ text: JSON.stringify(desktopProject, null, 2) }, { colorScheme: 'dark' })
+
+  const bridgedFrameApi = {
+    ...host.orca,
+    plugin: {
+      ...host.orca.plugin,
+      request: (name: string, input?: unknown) =>
+        worker.request(name as never, input as never, { panel: 'ovs-project-editor' })
+    }
+  }
+
+  try {
+    const session = await startEditorSession({
+      frameApi: bridgedFrameApi as typeof host.orca,
+      debounceMs: 10
+    })
+    const initialCore = editorDocumentToCoreProject(session.value)
+    const store = new WorkbenchStore(initialCore, { initialStage: 'one_click' })
+
+    const uiAdapter = createWorkbenchUiHostAdapter({
+      frameApi: bridgedFrameApi as typeof host.orca,
+      subscribeExternalCoreProject: (cb) => {
+        const sub = session.onReplace((nextDoc) => cb(editorDocumentToCoreProject(nextDoc)))
+        return () => sub.dispose()
+      }
+    })
+    assert.equal(uiAdapter.hostKind, 'orca-custom-editor')
+
+    // 1. Worker RPC through `orca.plugin.request` -> `src/worker.ts` `orca.panels.handle`
+    const connectors = await uiAdapter.invokeWorker<
+      { actor: string },
+      { ok: boolean; engineMode: string; zeroExternalMcpReady: boolean }
+    >('studio.list_external_connectors', { actor: LOCKED_HOST_ACTOR })
+    assert.equal(connectors.ok, true)
+    assert.equal(connectors.engineMode, 'builtin_baseline')
+    assert.equal(connectors.zeroExternalMcpReady, true)
+
+    // 2. Theme propagation via `orca.on('theme', ...)`
+    const themes: string[] = []
+    const unsubTheme = uiAdapter.onThemeChange((t) => themes.push(t))
+    host.setTheme('light')
+    await new Promise((r) => setTimeout(r, 0))
+    assert.deepEqual(themes, ['light'])
+    unsubTheme()
+
+    // 3. Stage transitions inside real `WorkbenchStore`
+    assert.equal(store.getSnapshot().activeStage, 'one_click')
+    store.setStage('rough_cut')
+    assert.equal(store.getSnapshot().activeStage, 'rough_cut')
+    store.setStage('finishing')
+    assert.equal(store.getSnapshot().activeStage, 'finishing')
+
+    // 4. External document sync pushes into `WorkbenchStore.applyExternalProjectDocument`
+    const unsubSync = uiAdapter.subscribeProjectSync((doc) => {
+      store.applyExternalProjectDocument(doc)
+    })
+    const updatedExternal: CoreProjectDocument = {
+      ...desktopProject,
+      revision: desktopProject.revision + 1,
+      name: 'Externally Updated Desktop Espresso Spot'
+    }
+    host.replace(JSON.stringify(updatedExternal, null, 2))
+    await host.flush()
+    assert.equal(store.getSnapshot().project.name, 'Externally Updated Desktop Espresso Spot')
+    assert.equal(store.getSnapshot().invariants.valid, true)
+
+    unsubSync()
+    session.dispose()
+    assert.deepEqual(worker.refusals, [])
+  } finally {
+    host.dispose()
+    await worker.deactivate()
+  }
 })

@@ -1,7 +1,9 @@
 // Conflict-free document sync for Orca `1.4.283` custom editors (`.ovs.json`, `.ovs`, `.otio`).
 // Implements `orca.document.session({ decode, encode, merge })` with 3-way entity-ID merge
-// across `trackId`, `clipId`, `batchId`, `takeId`, `lockId`/`assetId`, `profileId`, and `syncAnchorId`
-// so external Bot `propose_only` writes merge cleanly without clobbering human timeline edits.
+// across BOTH:
+// 1. Full `video-studio-core` `ProjectDocument` `.ovs.json` (`schemaVersion: "1.0.0"`,
+//    100% lossless bidirectional interop with `apps/desktop` OVS-19);
+// 2. `ovs.bridge.v1` `.ovs.json`/`.ovs` templates & `.otio` Timeline.1 files.
 import type { EditorContent, EditorSession, OrcaFrameApi } from 'orca/frame'
 import {
   buildOtioSummary,
@@ -21,8 +23,21 @@ import {
   type TrackKind,
   type VoiceProfile
 } from '../bridge-contract'
+import {
+  createInitialProject,
+  createRationalTime,
+  createTimeRange,
+  OVS_CORE_SCHEMA_VERSION,
+  ProjectDocumentSchema,
+  validateProjectInvariants,
+  type CoreClip,
+  type CoreProjectDocument,
+  type CoreTakeCandidate,
+  type CoreTrack,
+  type WorkbenchStage
+} from './vendor/workbench-ui.js'
 
-export type OvsEditorFormat = 'ovs' | 'otio'
+export type OvsEditorFormat = 'ovs' | 'core-project' | 'otio'
 
 export type EditorGradeControls = {
   lutIntensity: number
@@ -48,6 +63,10 @@ export type EditorProposalEntry = {
 export type OvsEditorDocument = {
   format: OvsEditorFormat
   state: StudioProjectState
+  /** Present when the underlying `.ovs.json` is a full `video-studio-core` `ProjectDocument` (`schemaVersion: "1.0.0"`). */
+  coreProject?: CoreProjectDocument
+  /** Any extra top-level keys on a `core-project` file preserved losslessly across round-trips. */
+  coreExtras?: Record<string, unknown>
   stage: 1 | 2 | 3
   brief: string
   assetPackPreset: string
@@ -66,6 +85,30 @@ export const DEFAULT_GRADE_CONTROLS: EditorGradeControls = {
   temperature: 0,
   vignette: 0.1
 }
+
+const KNOWN_CORE_PROJECT_KEYS = new Set([
+  'schemaVersion',
+  'id',
+  'name',
+  'revision',
+  'settings',
+  'tracks',
+  'nodeGraphs',
+  'luts',
+  'generationBatches',
+  'exportManifests',
+  'playhead',
+  'selectedClipId',
+  'createdAt',
+  'updatedAt',
+  'assetReferences',
+  'consistencyLocks',
+  'voiceProfiles',
+  'audioMixSpec',
+  'avSyncAnchors',
+  'referenceBreakdown',
+  'brandReplicationBrief'
+])
 
 function stableJson(value: unknown): string {
   return JSON.stringify(value)
@@ -120,6 +163,410 @@ function normalizeProposals(raw: unknown): EditorProposalEntry[] {
     })
   }
   return result
+}
+
+function isCoreProjectDocumentPayload(raw: Record<string, unknown>): boolean {
+  return (
+    raw.schemaVersion === OVS_CORE_SCHEMA_VERSION &&
+    typeof raw.id === 'string' &&
+    typeof raw.name === 'string' &&
+    raw.settings !== null &&
+    typeof raw.settings === 'object' &&
+    Array.isArray(raw.tracks)
+  )
+}
+
+function extractCoreExtras(raw: Record<string, unknown>): Record<string, unknown> | undefined {
+  const extras: Record<string, unknown> = {}
+  let hasAny = false
+  for (const [k, v] of Object.entries(raw)) {
+    if (!KNOWN_CORE_PROJECT_KEYS.has(k)) {
+      extras[k] = v
+      hasAny = true
+    }
+  }
+  return hasAny ? extras : undefined
+}
+
+function rationalToSec(rt: { value: number; rate: number } | undefined, fallbackFps: number): number {
+  if (!rt || typeof rt.value !== 'number' || typeof rt.rate !== 'number' || rt.rate <= 0) {
+    return 0
+  }
+  return Math.max(0, Math.round((rt.value / rt.rate) * 100) / 100)
+}
+
+function projectCoreDocumentToBridgeState(project: CoreProjectDocument): StudioProjectState {
+  const fps = Math.min(120, Math.max(12, Math.round(project.settings.fps || 24)))
+  const base = createDefaultTrialProject({
+    fps,
+    now: Date.parse(project.updatedAt) || 0,
+    projectId: project.id,
+    projectEpoch: 'ep_core'
+  })
+
+  const tracks: TimelineTrack[] = project.tracks
+    .filter((t) => t.kind !== 'take-candidates')
+    .map((t, idx) => {
+      const logicalKind: TrackKind =
+        t.kind === 'audio' ? 'Audio' : t.kind === 'subtitle' ? 'Subtitle' : 'Video'
+      const trackId =
+        t.kind === 'audio' ? `A${idx + 1}` : t.kind === 'subtitle' ? `S${idx + 1}` : `V${idx + 1}`
+      const clips: SavedClip[] = t.clips.map((c) => ({
+        entityKind: 'saved_clip',
+        clipId: c.id,
+        trackId,
+        name: c.name,
+        startSec: rationalToSec(c.timelineStart, fps),
+        durationSec: Math.max(0.1, rationalToSec(c.sourceRange.duration, fps)),
+        sourceBatchId: null,
+        sourceTakeId: c.activeTakeId ?? null,
+        model: null,
+        modelName: null,
+        gradePreset: 'rec709',
+        lutIntensity: 0.85
+      }))
+      return {
+        id: trackId,
+        trackId,
+        coreTrackId: t.id,
+        name: t.name,
+        kind: logicalKind,
+        clipIds: clips.map((c) => c.clipId),
+        clips
+      }
+    })
+
+  return normalizeStudioState({
+    ...base,
+    projectId: project.id,
+    projectName: project.name,
+    fps,
+    revision: project.revision,
+    playhead: project.playhead,
+    tracks: tracks.length > 0 ? tracks : base.tracks,
+    updatedAt: Date.parse(project.updatedAt) || 0
+  })
+}
+
+export function stageNumberToWorkbenchStage(stage: 1 | 2 | 3): WorkbenchStage {
+  if (stage === 2) return 'rough_cut'
+  if (stage === 3) return 'finishing'
+  return 'one_click'
+}
+
+export function workbenchStageToNumber(stage: WorkbenchStage): 1 | 2 | 3 {
+  if (stage === 'rough_cut') return 2
+  if (stage === 'finishing') return 3
+  return 1
+}
+
+/**
+ * Converts any `OvsEditorDocument` (`core-project`, `ovs` bridge v1, or `otio`) into an
+ * invariant-valid `@ovs/core-schema` `ProjectDocument` for mounting `<WorkbenchApp />`.
+ * For `format === 'core-project'`, returns the exact `coreProject` with zero loss.
+ */
+export function editorDocumentToCoreProject(doc: OvsEditorDocument): CoreProjectDocument {
+  if (doc.format === 'core-project' && doc.coreProject) {
+    return doc.coreProject
+  }
+
+  const fps = Math.min(120, Math.max(12, Math.round(doc.state.fps || 24)))
+  const updatedIso =
+    doc.state.updatedAt > 0
+      ? new Date(doc.state.updatedAt).toISOString()
+      : '2026-11-30T00:00:00.000Z'
+
+  const starter = createInitialProject({
+    id: doc.state.projectId || 'proj_orca_editor_01',
+    name: doc.state.projectName || 'Orca Video Studio Project',
+    fps,
+    timestamp: updatedIso
+  })
+
+  const defaultGraphId = starter.nodeGraphs[0]?.id ?? null
+  const v1Bridge = doc.state.tracks.find((t) => t.kind === 'Video' && t.clips.length > 0)
+  const a1Bridge = doc.state.tracks.find((t) => t.kind === 'Audio' && t.clips.length > 0)
+  const s1Bridge = doc.state.tracks.find((t) => t.kind === 'Subtitle' && t.clips.length > 0)
+
+  const mappedTracks: CoreTrack[] = starter.tracks.map((track) => {
+    if (track.kind === 'video' && v1Bridge && v1Bridge.clips.length > 0) {
+      let cursorFrames = 0
+      const sortedClips = [...v1Bridge.clips].sort((a, b) => a.startSec - b.startSec)
+      const clips: CoreClip[] = sortedClips.map((c) => {
+        const startFrames = Math.max(cursorFrames, Math.round(c.startSec * fps))
+        const durFrames = Math.max(1, Math.round(Math.max(0.25, c.durationSec) * fps))
+        cursorFrames = startFrames + durFrames
+        const takes: CoreTakeCandidate[] = []
+        if (c.sourceTakeId) {
+          takes.push({
+            id: c.sourceTakeId,
+            clipId: c.clipId,
+            batchId: c.sourceBatchId ?? 'batch_bridge_01',
+            variantId: `var_${c.sourceTakeId}`,
+            providerId: c.model ?? 'veo',
+            label: `${c.name} (${c.model ?? 'veo'})`,
+            status: 'active',
+            mediaRef: {
+              uri: `ovs://media/${c.clipId}.mov`,
+              kind: 'generated',
+              mimeType: 'video/quicktime'
+            },
+            createdAt: updatedIso
+          })
+        }
+        return {
+          id: c.clipId,
+          name: c.name,
+          sourceRange: createTimeRange(
+            createRationalTime(0, fps),
+            createRationalTime(durFrames, fps)
+          ),
+          timelineStart: createRationalTime(startFrames, fps),
+          mediaRef: {
+            uri: `ovs://media/${c.clipId}.mov`,
+            kind: 'generated',
+            mimeType: 'video/quicktime'
+          },
+          activeTakeId: c.sourceTakeId ?? null,
+          takes,
+          nodeGraphId: defaultGraphId,
+          markers: [],
+          subtitleCues: [],
+          beatMarkers: [],
+          enabled: true
+        }
+      })
+      return { ...track, name: v1Bridge.name, clips }
+    }
+
+    if (track.kind === 'audio' && a1Bridge && a1Bridge.clips.length > 0) {
+      let cursorFrames = 0
+      const sortedClips = [...a1Bridge.clips].sort((a, b) => a.startSec - b.startSec)
+      const clips: CoreClip[] = sortedClips.map((c) => {
+        const startFrames = Math.max(cursorFrames, Math.round(c.startSec * fps))
+        const durFrames = Math.max(1, Math.round(Math.max(0.25, c.durationSec) * fps))
+        cursorFrames = startFrames + durFrames
+        return {
+          id: c.clipId,
+          name: c.name,
+          sourceRange: createTimeRange(
+            createRationalTime(0, fps),
+            createRationalTime(durFrames, fps)
+          ),
+          timelineStart: createRationalTime(startFrames, fps),
+          mediaRef: {
+            uri: `ovs://media/${c.clipId}.wav`,
+            kind: 'audio',
+            mimeType: 'audio/wav'
+          },
+          activeTakeId: null,
+          takes: [],
+          nodeGraphId: null,
+          markers: [],
+          subtitleCues: [],
+          beatMarkers: [],
+          enabled: true
+        }
+      })
+      return { ...track, name: a1Bridge.name, clips }
+    }
+
+    if (track.kind === 'subtitle' && s1Bridge && s1Bridge.clips.length > 0) {
+      const cues = s1Bridge.clips.map((c, idx) => ({
+        id: c.clipId || `cue_${idx + 1}`,
+        range: createTimeRange(
+          createRationalTime(Math.max(0, Math.round(c.startSec * fps)), fps),
+          createRationalTime(Math.max(1, Math.round(Math.max(0.25, c.durationSec) * fps)), fps)
+        ),
+        text: c.name
+      }))
+      const totalDurFrames = Math.max(
+        fps,
+        ...s1Bridge.clips.map((c) => Math.round((c.startSec + Math.max(0.25, c.durationSec)) * fps))
+      )
+      return {
+        ...track,
+        name: s1Bridge.name,
+        clips: [
+          {
+            id: 'clip_sub_bridge_01',
+            name: s1Bridge.name,
+            sourceRange: createTimeRange(
+              createRationalTime(0, fps),
+              createRationalTime(totalDurFrames, fps)
+            ),
+            timelineStart: createRationalTime(0, fps),
+            mediaRef: { uri: 'ovs://subtitles/bridge.srt', kind: 'missing' },
+            activeTakeId: null,
+            takes: [],
+            nodeGraphId: null,
+            markers: [],
+            beatMarkers: [],
+            subtitleCues: cues,
+            enabled: true
+          }
+        ]
+      }
+    }
+
+    return track
+  })
+
+  const firstVideoClipId =
+    mappedTracks.find((t) => t.kind === 'video')?.clips[0]?.id ?? starter.selectedClipId ?? null
+
+  const candidate: CoreProjectDocument = {
+    ...starter,
+    id: doc.state.projectId || starter.id,
+    name: doc.state.projectName || starter.name,
+    revision:
+      Number.isSafeInteger(doc.state.revision) &&
+      doc.state.revision >= 0 &&
+      doc.state.revision < Number.MAX_SAFE_INTEGER
+        ? doc.state.revision
+        : 1,
+    tracks: mappedTracks,
+    selectedClipId: firstVideoClipId,
+    playhead:
+      doc.state.playhead &&
+      typeof doc.state.playhead.value === 'number' &&
+      typeof doc.state.playhead.rate === 'number' &&
+      doc.state.playhead.rate > 0
+        ? createRationalTime(Math.max(0, doc.state.playhead.value), doc.state.playhead.rate)
+        : starter.playhead,
+    updatedAt: updatedIso
+  }
+
+  const parsed = ProjectDocumentSchema.safeParse(candidate)
+  if (parsed.success && validateProjectInvariants(parsed.data).valid) {
+    return parsed.data
+  }
+  return {
+    ...starter,
+    id: doc.state.projectId || starter.id,
+    name: doc.state.projectName || starter.name,
+    revision:
+      Number.isSafeInteger(doc.state.revision) &&
+      doc.state.revision >= 0 &&
+      doc.state.revision < Number.MAX_SAFE_INTEGER
+        ? doc.state.revision
+        : 1
+  }
+}
+
+/**
+ * Applies a mutated `@ovs/core-schema` `ProjectDocument` from `<WorkbenchApp />` back onto
+ * the active `OvsEditorDocument` while preserving its disk serialization format (`core-project`,
+ * `ovs`, or `otio`).
+ */
+export function applyCoreProjectToEditorDocument(
+  prev: OvsEditorDocument,
+  nextCore: CoreProjectDocument,
+  activeStage: WorkbenchStage
+): OvsEditorDocument {
+  const stageNum = workbenchStageToNumber(activeStage)
+  if (prev.format === 'core-project') {
+    return {
+      ...prev,
+      stage: stageNum,
+      coreProject: nextCore,
+      state: projectCoreDocumentToBridgeState(nextCore)
+    }
+  }
+
+  const fps = Math.min(120, Math.max(12, Math.round(nextCore.settings.fps || prev.state.fps || 24)))
+  const coreVideoTrack = nextCore.tracks.find((t) => t.kind === 'video')
+  const coreAudioTrack = nextCore.tracks.find((t) => t.kind === 'audio')
+  const coreSubTrack = nextCore.tracks.find((t) => t.kind === 'subtitle')
+
+  const nextTracks: TimelineTrack[] = prev.state.tracks.map((tr) => {
+    if (tr.trackId === 'V1' && coreVideoTrack) {
+      const clips: SavedClip[] = coreVideoTrack.clips.map((c) => {
+        const existing = tr.clips.find((x) => x.clipId === c.id)
+        return {
+          entityKind: 'saved_clip',
+          clipId: c.id,
+          trackId: tr.trackId,
+          name: c.name,
+          startSec: rationalToSec(c.timelineStart, fps),
+          durationSec: Math.max(0.1, rationalToSec(c.sourceRange.duration, fps)),
+          sourceBatchId: existing?.sourceBatchId ?? null,
+          sourceTakeId: c.activeTakeId ?? existing?.sourceTakeId ?? null,
+          model: existing?.model ?? null,
+          modelName: existing?.modelName ?? null,
+          gradePreset: existing?.gradePreset ?? prev.state.activeGradePreset,
+          lutIntensity: existing?.lutIntensity ?? prev.gradeControls.lutIntensity
+        }
+      })
+      return { ...tr, name: coreVideoTrack.name, clipIds: clips.map((c) => c.clipId), clips }
+    }
+    if (tr.trackId === 'A1' && coreAudioTrack) {
+      const clips: SavedClip[] = coreAudioTrack.clips.map((c) => ({
+        entityKind: 'saved_clip',
+        clipId: c.id,
+        trackId: tr.trackId,
+        name: c.name,
+        startSec: rationalToSec(c.timelineStart, fps),
+        durationSec: Math.max(0.1, rationalToSec(c.sourceRange.duration, fps)),
+        sourceBatchId: null,
+        sourceTakeId: null,
+        model: null,
+        modelName: null,
+        gradePreset: 'rec709',
+        lutIntensity: 1
+      }))
+      return { ...tr, name: coreAudioTrack.name, clipIds: clips.map((c) => c.clipId), clips }
+    }
+    if (tr.trackId === 'S1' && coreSubTrack) {
+      const cues = coreSubTrack.clips.flatMap((c) => c.subtitleCues)
+      if (cues.length > 0) {
+        const clips: SavedClip[] = cues.map((cue, idx) => {
+          const range = cue.range as
+            | { startTime?: { value: number; rate: number }; duration?: { value: number; rate: number } }
+            | undefined
+          const text = typeof cue.text === 'string' ? cue.text : `Cue ${idx + 1}`
+          return {
+            entityKind: 'saved_clip',
+            clipId: cue.id,
+            trackId: tr.trackId,
+            name: text,
+            startSec: rationalToSec(range?.startTime, fps),
+            durationSec: Math.max(0.1, rationalToSec(range?.duration, fps)),
+            sourceBatchId: null,
+            sourceTakeId: null,
+            model: null,
+            modelName: null,
+            gradePreset: 'rec709',
+            lutIntensity: 1
+          }
+        })
+        return { ...tr, name: coreSubTrack.name, clipIds: clips.map((c) => c.clipId), clips }
+      }
+    }
+    return tr
+  })
+
+  const activeTakes: Record<string, string | null> = {}
+  for (const track of nextTracks) {
+    for (const clip of track.clips) {
+      activeTakes[clip.clipId] = clip.sourceTakeId ?? null
+    }
+  }
+
+  return {
+    ...prev,
+    stage: stageNum,
+    state: {
+      ...prev.state,
+      projectName: nextCore.name,
+      fps,
+      revision: Math.max(prev.state.revision, nextCore.revision),
+      playhead: nextCore.playhead,
+      tracks: nextTracks,
+      activeTakes,
+      updatedAt: Date.parse(nextCore.updatedAt) || Date.now()
+    }
+  }
 }
 
 function decodeOtioTimeline(raw: Record<string, unknown>): StudioProjectState {
@@ -275,6 +722,8 @@ export function decodeEditorContent(content: EditorContent): OvsEditorDocument {
   const rawText = content.kind === 'text' ? content.text.trim() : ''
   let format: OvsEditorFormat = 'ovs'
   let state: StudioProjectState
+  let coreProject: CoreProjectDocument | undefined
+  let coreExtras: Record<string, unknown> | undefined
   let editorMeta: Record<string, unknown> = {}
 
   if (!rawText) {
@@ -290,6 +739,20 @@ export function decodeEditorContent(content: EditorContent): OvsEditorDocument {
           | undefined
         if (ovsMeta?.editorMeta && typeof ovsMeta.editorMeta === 'object') {
           editorMeta = ovsMeta.editorMeta as Record<string, unknown>
+        }
+      } else if (parsed && typeof parsed === 'object' && isCoreProjectDocumentPayload(parsed)) {
+        const checked = ProjectDocumentSchema.safeParse(parsed)
+        if (checked.success) {
+          format = 'core-project'
+          coreProject = checked.data
+          coreExtras = extractCoreExtras(parsed)
+          state = projectCoreDocumentToBridgeState(checked.data)
+        } else {
+          // Preserve unvalidated core-project JSON as-is if it declares schemaVersion 1.0.0
+          format = 'core-project'
+          coreProject = parsed as unknown as CoreProjectDocument
+          coreExtras = extractCoreExtras(parsed)
+          state = projectCoreDocumentToBridgeState(coreProject)
         }
       } else {
         format = 'ovs'
@@ -308,6 +771,8 @@ export function decodeEditorContent(content: EditorContent): OvsEditorDocument {
   return {
     format,
     state,
+    ...(coreProject ? { coreProject } : {}),
+    ...(coreExtras ? { coreExtras } : {}),
     stage,
     brief:
       typeof editorMeta.brief === 'string'
@@ -330,6 +795,15 @@ export function decodeEditorContent(content: EditorContent): OvsEditorDocument {
 }
 
 export function encodeEditorDocument(doc: OvsEditorDocument): EditorContent {
+  if (doc.format === 'core-project' && doc.coreProject) {
+    // Lossless round-trip for full `video-studio-core` `ProjectDocument` `.ovs.json` (`apps/desktop` OVS-19).
+    const serialized = {
+      ...(doc.coreExtras ?? {}),
+      ...doc.coreProject
+    }
+    return { kind: 'text', text: `${JSON.stringify(serialized, null, 2)}\n` }
+  }
+
   const editorMeta = {
     stage: doc.stage,
     brief: doc.brief,
@@ -418,20 +892,205 @@ function mergeById<T>(
         merged.push(m)
       }
     } else if (o && !m) {
-      // If `m` explicitly deleted an entity that was in `base` and `o` didn't modify it, respect deletion;
-      // otherwise keep outside addition/modification (e.g., new bot proposal or take).
       if (!(b && stableJson(o) === stableJson(b))) {
         merged.push(o)
       }
     } else if (m && !o) {
-      // If `o` explicitly deleted an entity that was in `base` and `m` didn't modify it, respect deletion;
-      // otherwise keep local human addition/modification.
       if (!(b && stableJson(m) === stableJson(b))) {
         merged.push(m)
       }
     }
   }
   return merged
+}
+
+function mergeScalar<T>(base: T, outside: T, mine: T): T {
+  if (stableJson(mine) === stableJson(base)) return outside
+  return mine
+}
+
+function mergeOptionalById<T extends { id: string }>(
+  baseList: readonly T[] | undefined,
+  outsideList: readonly T[] | undefined,
+  mineList: readonly T[] | undefined,
+  mergeItem?: (base: T | undefined, outside: T, mine: T) => T
+): T[] | undefined {
+  if (baseList === undefined && outsideList === undefined && mineList === undefined) {
+    return undefined
+  }
+  return mergeById(
+    baseList ?? [],
+    outsideList ?? [],
+    mineList ?? [],
+    (item) => item.id,
+    mergeItem
+  )
+}
+
+function mergeCoreClip(base: CoreClip | undefined, outside: CoreClip, mine: CoreClip): CoreClip {
+  const b = base ?? outside
+  const takes = mergeById<CoreTakeCandidate>(
+    b.takes ?? [],
+    outside.takes ?? [],
+    mine.takes ?? [],
+    (t) => t.id,
+    (bTake, oTake, mTake) => {
+      if (mTake.status === 'active' && oTake.status !== 'active') return mTake
+      if (oTake.status === 'active' && mTake.status !== 'active') return oTake
+      if (bTake && stableJson(mTake) === stableJson(bTake)) return oTake
+      return mTake
+    }
+  )
+  const markers = mergeById(b.markers ?? [], outside.markers ?? [], mine.markers ?? [], (x) => x.id)
+  const subtitleCues = mergeById(
+    b.subtitleCues ?? [],
+    outside.subtitleCues ?? [],
+    mine.subtitleCues ?? [],
+    (x) => x.id
+  )
+  const beatMarkers = mergeById(
+    b.beatMarkers ?? [],
+    outside.beatMarkers ?? [],
+    mine.beatMarkers ?? [],
+    (x) => x.id
+  )
+
+  return {
+    ...outside,
+    ...mine,
+    name: mergeScalar(b.name, outside.name, mine.name),
+    sourceRange: mergeScalar(b.sourceRange, outside.sourceRange, mine.sourceRange),
+    timelineStart: mergeScalar(b.timelineStart, outside.timelineStart, mine.timelineStart),
+    mediaRef: mergeScalar(b.mediaRef, outside.mediaRef, mine.mediaRef),
+    activeTakeId: mergeScalar(b.activeTakeId, outside.activeTakeId, mine.activeTakeId),
+    nodeGraphId: mergeScalar(b.nodeGraphId, outside.nodeGraphId, mine.nodeGraphId),
+    enabled: mergeScalar(b.enabled, outside.enabled, mine.enabled),
+    takes,
+    markers,
+    subtitleCues,
+    beatMarkers
+  }
+}
+
+function mergeCoreProjectDocuments(
+  base: CoreProjectDocument,
+  outside: CoreProjectDocument,
+  mine: CoreProjectDocument
+): CoreProjectDocument {
+  const tracks = mergeById<CoreTrack>(
+    base.tracks,
+    outside.tracks,
+    mine.tracks,
+    (t) => t.id,
+    (bTrack, oTrack, mTrack) => {
+      const b = bTrack ?? oTrack
+      return {
+        ...oTrack,
+        ...mTrack,
+        name: mergeScalar(b.name, oTrack.name, mTrack.name),
+        muted: mergeScalar(b.muted, oTrack.muted, mTrack.muted),
+        solo: mergeScalar(b.solo, oTrack.solo, mTrack.solo),
+        locked: mergeScalar(b.locked, oTrack.locked, mTrack.locked),
+        markers: mergeById(b.markers ?? [], oTrack.markers ?? [], mTrack.markers ?? [], (m) => m.id),
+        clips: mergeById(b.clips ?? [], oTrack.clips ?? [], mTrack.clips ?? [], (c) => c.id, mergeCoreClip)
+      }
+    }
+  )
+
+  const nodeGraphs = mergeById(base.nodeGraphs, outside.nodeGraphs, mine.nodeGraphs, (g) => g.id)
+  const luts = mergeById(base.luts, outside.luts, mine.luts, (l) => l.id)
+  const generationBatches = mergeById(
+    base.generationBatches,
+    outside.generationBatches,
+    mine.generationBatches,
+    (g) => g.id,
+    (bBatch, oBatch, mBatch) => {
+      const mergedVariants = mergeOptionalById(
+        bBatch?.variants,
+        oBatch.variants,
+        mBatch.variants
+      )
+      return {
+        ...oBatch,
+        ...mBatch,
+        ...(mergedVariants !== undefined ? { variants: mergedVariants } : {})
+      }
+    }
+  )
+  const exportManifests = mergeById(
+    base.exportManifests,
+    outside.exportManifests,
+    mine.exportManifests,
+    (m) => m.id
+  )
+  const assetReferences = mergeOptionalById(
+    base.assetReferences,
+    outside.assetReferences,
+    mine.assetReferences
+  )
+  const consistencyLocks = mergeOptionalById(
+    base.consistencyLocks,
+    outside.consistencyLocks,
+    mine.consistencyLocks
+  )
+  const voiceProfiles = mergeOptionalById(
+    base.voiceProfiles,
+    outside.voiceProfiles,
+    mine.voiceProfiles
+  )
+  const avSyncAnchors = mergeOptionalById(
+    base.avSyncAnchors,
+    outside.avSyncAnchors,
+    mine.avSyncAnchors
+  )
+
+  const audioMixSpec = mergeScalar(base.audioMixSpec, outside.audioMixSpec, mine.audioMixSpec)
+  const referenceBreakdown = mergeScalar(
+    base.referenceBreakdown,
+    outside.referenceBreakdown,
+    mine.referenceBreakdown
+  )
+  const brandReplicationBrief = mergeScalar(
+    base.brandReplicationBrief,
+    outside.brandReplicationBrief,
+    mine.brandReplicationBrief
+  )
+
+  const updatedAtCandidates = [base.updatedAt, outside.updatedAt, mine.updatedAt].filter(
+    (v): v is string => typeof v === 'string' && v.length > 0
+  )
+  const latestUpdatedAt =
+    updatedAtCandidates.sort((a, b) => (Date.parse(b) || 0) - (Date.parse(a) || 0))[0] ??
+    mine.updatedAt
+
+  const result: CoreProjectDocument = {
+    ...outside,
+    ...mine,
+    schemaVersion: OVS_CORE_SCHEMA_VERSION,
+    id: mergeScalar(base.id, outside.id, mine.id),
+    name: mergeScalar(base.name, outside.name, mine.name),
+    revision: Math.max(base.revision, outside.revision, mine.revision),
+    settings: mergeScalar(base.settings, outside.settings, mine.settings),
+    playhead: mergeScalar(base.playhead, outside.playhead, mine.playhead),
+    selectedClipId: mergeScalar(base.selectedClipId, outside.selectedClipId, mine.selectedClipId),
+    createdAt: mergeScalar(base.createdAt, outside.createdAt, mine.createdAt),
+    updatedAt: latestUpdatedAt,
+    tracks,
+    nodeGraphs,
+    luts,
+    generationBatches,
+    exportManifests
+  }
+
+  if (assetReferences !== undefined) result.assetReferences = assetReferences
+  if (consistencyLocks !== undefined) result.consistencyLocks = consistencyLocks
+  if (voiceProfiles !== undefined) result.voiceProfiles = voiceProfiles
+  if (audioMixSpec !== undefined) result.audioMixSpec = audioMixSpec
+  if (avSyncAnchors !== undefined) result.avSyncAnchors = avSyncAnchors
+  if (referenceBreakdown !== undefined) result.referenceBreakdown = referenceBreakdown
+  if (brandReplicationBrief !== undefined) result.brandReplicationBrief = brandReplicationBrief
+
+  return result
 }
 
 function mergeClip(base: SavedClip | undefined, outside: SavedClip, mine: SavedClip): SavedClip {
@@ -446,7 +1105,13 @@ function mergeClip(base: SavedClip | undefined, outside: SavedClip, mine: SavedC
     sourceTakeId: mergeScalar(b.sourceTakeId, outside.sourceTakeId, mine.sourceTakeId),
     model: mergeScalar(b.model, outside.model, mine.model),
     ...(b.modelName !== undefined || outside.modelName !== undefined || mine.modelName !== undefined
-      ? { modelName: mergeScalar(b.modelName ?? null, outside.modelName ?? null, mine.modelName ?? null) }
+      ? {
+          modelName: mergeScalar(
+            b.modelName ?? null,
+            outside.modelName ?? null,
+            mine.modelName ?? null
+          )
+        }
       : {}),
     gradePreset: mergeScalar(b.gradePreset, outside.gradePreset, mine.gradePreset),
     lutIntensity: mergeScalar(b.lutIntensity, outside.lutIntensity, mine.lutIntensity)
@@ -499,7 +1164,6 @@ function mergeBatches(
         mBatch.takes,
         (t) => t.takeId,
         (bTake, oTake, mTake) => {
-          // Promoted status always wins over ready so human approvals are never reverted.
           if (mTake.status === 'promoted' && oTake.status !== 'promoted') return mTake
           if (oTake.status === 'promoted' && mTake.status !== 'promoted') return oTake
           if (bTake && stableJson(mTake) === stableJson(bTake)) return oTake
@@ -515,11 +1179,6 @@ function mergeBatches(
   )
 }
 
-function mergeScalar<T>(base: T, outside: T, mine: T): T {
-  if (stableJson(mine) === stableJson(base)) return outside
-  return mine
-}
-
 export function mergeEditorDocuments(
   base: OvsEditorDocument,
   outside: OvsEditorDocument,
@@ -527,6 +1186,25 @@ export function mergeEditorDocuments(
 ): OvsEditorDocument {
   if (stableJson(mine) === stableJson(base)) return outside
   if (stableJson(outside) === stableJson(base)) return mine
+
+  if (
+    mine.format === 'core-project' &&
+    outside.format === 'core-project' &&
+    mine.coreProject &&
+    outside.coreProject
+  ) {
+    const baseCore = base.coreProject ?? outside.coreProject
+    const mergedCore = mergeCoreProjectDocuments(baseCore, outside.coreProject, mine.coreProject)
+    const mergedExtras = mergeScalar(base.coreExtras, outside.coreExtras, mine.coreExtras)
+    return {
+      ...mine,
+      format: 'core-project',
+      coreProject: mergedCore,
+      ...(mergedExtras ? { coreExtras: mergedExtras } : {}),
+      state: projectCoreDocumentToBridgeState(mergedCore),
+      stage: mergeScalar(base.stage, outside.stage, mine.stage)
+    }
+  }
 
   const tracks = mergeTracks(base.state.tracks, outside.state.tracks, mine.state.tracks)
   const batches = mergeBatches(base.state.batches, outside.state.batches, mine.state.batches)
@@ -565,7 +1243,11 @@ export function mergeEditorDocuments(
   const mergedState: StudioProjectState = {
     ...outside.state,
     ...mine.state,
-    projectName: mergeScalar(base.state.projectName, outside.state.projectName, mine.state.projectName),
+    projectName: mergeScalar(
+      base.state.projectName,
+      outside.state.projectName,
+      mine.state.projectName
+    ),
     fps: mergeScalar(base.state.fps, outside.state.fps, mine.state.fps),
     playhead: mergeScalar(base.state.playhead, outside.state.playhead, mine.state.playhead),
     selectionAnchor: mergeScalar(
@@ -594,10 +1276,18 @@ export function mergeEditorDocuments(
     state: mergedState,
     stage: mergeScalar(base.stage, outside.stage, mine.stage),
     brief: mergeScalar(base.brief, outside.brief, mine.brief),
-    assetPackPreset: mergeScalar(base.assetPackPreset, outside.assetPackPreset, mine.assetPackPreset),
+    assetPackPreset: mergeScalar(
+      base.assetPackPreset,
+      outside.assetPackPreset,
+      mine.assetPackPreset
+    ),
     voicePreset: mergeScalar(base.voicePreset, outside.voicePreset, mine.voicePreset),
     bgmPreset: mergeScalar(base.bgmPreset, outside.bgmPreset, mine.bgmPreset),
-    beatSnapEnabled: mergeScalar(base.beatSnapEnabled, outside.beatSnapEnabled, mine.beatSnapEnabled),
+    beatSnapEnabled: mergeScalar(
+      base.beatSnapEnabled,
+      outside.beatSnapEnabled,
+      mine.beatSnapEnabled
+    ),
     gradeControls: mergeScalar(base.gradeControls, outside.gradeControls, mine.gradeControls),
     pendingProposals
   }
