@@ -273,18 +273,16 @@ export default function activate(orca: OrcaWorkerApi): void {
           settings.workbenchUrl,
           {
             schemaVersion: OVS_BRIDGE_SCHEMA_VERSION,
-            coreSchemaVersion: OVS_CORE_SCHEMA_VERSION,
-            operation: 'studio.propose_generation',
-            projectId: input?.expectedProjectId ?? current.projectId,
             expectedRevision: input?.expectedRevision ?? current.revision,
+            ...(input?.expectedProjectId ? { expectedProjectId: input.expectedProjectId } : {}),
             actor,
             applyMode,
             prompt: input?.prompt,
             models,
-            durationSec: input?.durationSec,
-            targetTrackId: input?.targetTrackId,
-            targetClipId: input?.targetClipId,
-            reason: input?.reason
+            ...(input?.durationSec !== undefined ? { durationSec: input.durationSec } : {}),
+            ...(input?.targetTrackId ? { targetTrackId: input.targetTrackId } : {}),
+            ...(input?.targetClipId ? { targetClipId: input.targetClipId } : {}),
+            ...(input?.reason !== undefined ? { reason: input.reason } : {})
           },
           { batchId: nextBatchId, projectId: current.projectId },
           1500
@@ -382,19 +380,17 @@ export default function activate(orca: OrcaWorkerApi): void {
           settings.workbenchUrl,
           {
             schemaVersion: OVS_BRIDGE_SCHEMA_VERSION,
-            coreSchemaVersion: OVS_CORE_SCHEMA_VERSION,
-            operation: 'studio.promote_take',
-            projectId: input?.expectedProjectId ?? current.projectId,
             expectedRevision: input?.expectedRevision,
+            ...(input?.expectedProjectId ? { expectedProjectId: input.expectedProjectId } : {}),
             actor,
             applyMode,
             batchId: input?.batchId,
             takeId: input?.takeId,
-            variantId: input?.variantId,
+            ...(input?.variantId ? { variantId: input.variantId } : {}),
             targetTrackId: input?.targetTrackId ?? 'V1',
-            targetAnchor: input?.targetAnchor,
-            clipName: input?.clipName,
-            reason: input?.reason
+            ...(input?.targetAnchor !== undefined ? { targetAnchor: input.targetAnchor } : {}),
+            ...(input?.clipName ? { clipName: input.clipName } : {}),
+            ...(input?.reason !== undefined ? { reason: input.reason } : {})
           },
           1500
         )
@@ -451,17 +447,15 @@ export default function activate(orca: OrcaWorkerApi): void {
           settings.workbenchUrl,
           {
             schemaVersion: OVS_BRIDGE_SCHEMA_VERSION,
-            coreSchemaVersion: OVS_CORE_SCHEMA_VERSION,
-            operation: 'studio.update_grade',
-            projectId: input?.expectedProjectId ?? current.projectId,
             expectedRevision: input?.expectedRevision,
+            ...(input?.expectedProjectId ? { expectedProjectId: input.expectedProjectId } : {}),
             actor,
             applyMode,
             gradePreset: input?.gradePreset,
-            lutIntensity: input?.lutIntensity,
-            targetClipId,
-            gradeParams: input?.gradeParams,
-            reason: input?.reason
+            ...(input?.lutIntensity !== undefined ? { lutIntensity: input.lutIntensity } : {}),
+            ...(targetClipId ? { targetClipId } : {}),
+            ...(input?.gradeParams !== undefined ? { gradeParams: input.gradeParams } : {}),
+            ...(input?.reason !== undefined ? { reason: input.reason } : {})
           },
           1500
         )
@@ -516,10 +510,10 @@ export default function activate(orca: OrcaWorkerApi): void {
           settings.workbenchUrl,
           {
             schemaVersion: OVS_BRIDGE_SCHEMA_VERSION,
-            coreSchemaVersion: OVS_CORE_SCHEMA_VERSION,
-            operation: 'studio.export_plan',
             format,
-            expectedRevision: input?.expectedRevision,
+            ...(input?.expectedRevision !== undefined
+              ? { expectedRevision: input.expectedRevision }
+              : {}),
             actor
           },
           1500
@@ -527,35 +521,61 @@ export default function activate(orca: OrcaWorkerApi): void {
 
         if (live.reachable && live.body) {
           const body = live.body
-          const candidate =
+          const remoteState =
+            body.state && typeof body.state === 'object'
+              ? normalizeStudioState(body.state, {
+                  fps: settings.defaultFps,
+                  workbenchUrl: settings.workbenchUrl
+                })
+              : current
+          const fallbackSummary = buildOtioSummary(remoteState)
+          const planObj =
             body.plan && typeof body.plan === 'object'
               ? (body.plan as Record<string, unknown>)
-              : body
-          if (typeof candidate.otioJson === 'string') {
-            return {
-              ok: true,
-              schemaVersion: OVS_BRIDGE_SCHEMA_VERSION,
-              coreSchemaVersion: OVS_CORE_SCHEMA_VERSION,
-              format: (candidate.format as OtioExportSummary['format']) ?? format,
-              otioVersion: '0.16.0',
-              projectId:
-                typeof candidate.projectId === 'string' ? candidate.projectId : current.projectId,
-              projectName:
-                typeof candidate.projectName === 'string'
-                  ? candidate.projectName
-                  : current.projectName,
-              revision:
-                typeof candidate.revision === 'number' ? candidate.revision : current.revision,
-              fps: typeof candidate.fps === 'number' ? candidate.fps : current.fps,
-              trackCount:
-                typeof candidate.trackCount === 'number'
-                  ? candidate.trackCount
-                  : current.tracks.length,
-              clipCount: typeof candidate.clipCount === 'number' ? candidate.clipCount : 0,
-              totalDurationSec:
-                typeof candidate.totalDurationSec === 'number' ? candidate.totalDurationSec : 0,
-              otioJson: candidate.otioJson
-            }
+              : undefined
+          const summaryObj =
+            (body.otioSummary && typeof body.otioSummary === 'object'
+              ? (body.otioSummary as Record<string, unknown>)
+              : planObj?.summary && typeof planObj.summary === 'object'
+                ? (planObj.summary as Record<string, unknown>)
+                : undefined) ?? {}
+          const otioJson =
+            typeof body.otioJson === 'string'
+              ? body.otioJson
+              : typeof planObj?.otioJson === 'string'
+                ? planObj.otioJson
+                : fallbackSummary.otioJson
+          return {
+            ok: true,
+            schemaVersion: OVS_BRIDGE_SCHEMA_VERSION,
+            coreSchemaVersion: OVS_CORE_SCHEMA_VERSION,
+            format: (body.format as OtioExportSummary['format']) ?? format,
+            otioVersion: '0.16.0',
+            projectId:
+              typeof body.projectId === 'string' ? body.projectId : remoteState.projectId,
+            projectName:
+              typeof body.projectName === 'string'
+                ? body.projectName
+                : remoteState.projectName,
+            revision: typeof body.revision === 'number' ? body.revision : remoteState.revision,
+            fps: typeof body.fps === 'number' ? body.fps : remoteState.fps,
+            trackCount:
+              typeof body.trackCount === 'number'
+                ? body.trackCount
+                : typeof summaryObj.trackCount === 'number'
+                  ? summaryObj.trackCount
+                  : fallbackSummary.trackCount,
+            clipCount:
+              typeof body.clipCount === 'number'
+                ? body.clipCount
+                : typeof summaryObj.clipCount === 'number'
+                  ? summaryObj.clipCount
+                  : fallbackSummary.clipCount,
+            totalDurationSec:
+              typeof body.totalDurationSec === 'number'
+                ? body.totalDurationSec
+                : fallbackSummary.totalDurationSec,
+            otioJson
           }
         }
       }
