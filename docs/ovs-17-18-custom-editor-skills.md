@@ -19,7 +19,7 @@ All Orca `1.4.283` manifest fields and frame/worker APIs were verified directly 
 | --- | --- |
 | `contributes.customEditors` | `id: "ovs-project-editor"`, `title: "Orca Video Studio"`, `extensions: [".ovs.json", ".ovs", ".otio"]`, `entry: "src/editor/main.ts"`, `priority: "default"`, `contentKind: "text"`, `frame: "isolated"` |
 | `contributes.newFiles` | `id: "new-ovs-project"`, `title: "Orca Video Studio Project (.ovs.json)"`, `extension: ".ovs.json"`, `template: "assets/templates/blank-project.ovs.json"` |
-| `contributes.panels` | Retains sidebar cockpit `id: "orca-video-studio"` (`entry: "src/panel.tsx"`, `ui: "components"`) |
+| `contributes.panels` | Retains sidebar cockpit `id: "video-studio"` (`entry: "src/panel.tsx"`, `ui: "components"`) |
 | `contributes.mcpServers` | Retains stdio MCP server `name: "video-studio"` (`command: "node"`, `args: ["src/mcp-server.mjs"]`) |
 
 ### 2.2 Frame ↔ Worker RPC, Conflict-Free Document Sync & `WorkbenchHostAdapter` Seam

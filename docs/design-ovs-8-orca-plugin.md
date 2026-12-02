@@ -23,8 +23,8 @@
 
 Checked against `orca plugin validate . --json` on Orca `1.4.283` before editing:
 
-- `"id": "orca-video-studio"` passes validation with `"valid": true`, `"errors": []`, and `"pluginKey": "local.orca-video-studio"`.
-- **Decision:** Keep `"id": "orca-video-studio"` as required by the task because `orca plugin validate` accepts it for local/dev and official-catalog workflows. Note for future community-catalog publishing: Orca manifest docs state that `orca-`-prefixed IDs install only from Orca's official catalog, so a community catalog release outside official Orca would switch the ID if needed.
+- Initial OVS-8 prototype used `"id": "orca-video-studio"` (`pluginKey: "local.orca-video-studio"`), which passed local validation but is blocked by Orca on non-official GitHub installs due to the reserved `orca-` prefix.
+- **Updated Decision (PR #5):** Renamed manifest `"id"` and primary panel `"id"` to `"video-studio"` (`pluginKey: "peterhiroshi-hub.video-studio"` / `"local.video-studio"`) while keeping display name `"Orca Video Studio"` and GitHub repository slug `peterhiroshi-hub/orca-video-studio`, unblocking direct `orca plugin install peterhiroshi-hub/orca-video-studio@main`.
 
 ---
 
