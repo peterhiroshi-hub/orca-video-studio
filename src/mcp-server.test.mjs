@@ -124,7 +124,7 @@ test('OVS-7 Round 1 + Round 2 (P1-1 & P2-2): MCP tools/list safe-integer bounds,
       clientInfo: { name: 'ovs-test-client', version: '1.0.0' }
     })
     assert.equal(initRes.error, undefined)
-    assert.equal(initRes.result.serverInfo.name, 'orca-video-studio')
+    assert.equal(initRes.result.serverInfo.name, 'video-studio')
     client.notify('notifications/initialized', {})
 
     // 2. tools/list -> exact 11 aligned tool names (6 Phase 1 + 5 Phase 2 v1.1) + P2-3 safe-integer schema bounds (0 .. 9007199254740990) + locked actor enum

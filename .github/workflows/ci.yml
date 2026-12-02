@@ -122,6 +122,22 @@ jobs:
             if (!manifest.id || !manifest.name || !manifest.version || !manifest.engines?.orca) {
               throw new Error("Missing required top-level manifest fields");
             }
+            if (manifest.id !== "video-studio" || manifest.id.startsWith("orca-")) {
+              throw new Error(`Expected non-reserved manifest.id === "video-studio", got ${JSON.stringify(manifest.id)}`);
+            }
+            if (!Array.isArray(manifest.contributes?.panels) || manifest.contributes.panels.length === 0) {
+              throw new Error("Expected contributes.panels entry");
+            }
+            for (const panel of manifest.contributes.panels) {
+              if (!panel.id || panel.id.startsWith("orca-")) {
+                throw new Error(`Invalid or reserved panel id: ${JSON.stringify(panel.id)}`);
+              }
+            }
+            if (manifest.contributes.panels[0].id !== "video-studio") {
+              throw new Error(
+                `Expected primary panel id === "video-studio", got ${JSON.stringify(manifest.contributes.panels[0].id)}`
+              );
+            }
             if (manifest.execution !== "trusted-worker" || !manifest.main) {
               throw new Error("Expected trusted-worker execution with main entry");
             }

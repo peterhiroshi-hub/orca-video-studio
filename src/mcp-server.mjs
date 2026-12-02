@@ -58,7 +58,7 @@ import {
   probeLiveBridgeHealth
 } from './live-bridge.mjs'
 
-const SERVER_INFO = { name: 'orca-video-studio', version: '0.1.0' }
+const SERVER_INFO = { name: 'video-studio', version: '0.1.0' }
 const PROTOCOL_VERSION = '2024-11-05'
 
 function envPositiveMs(name, fallback) {

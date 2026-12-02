@@ -188,6 +188,6 @@ export async function mountCustomEditor(options?: {
 // Auto-mount when loaded directly by Orca's `contributes.customEditors` isolated frame.
 if (typeof window !== 'undefined' && typeof document !== 'undefined' && typeof orca !== 'undefined') {
   void mountCustomEditor().catch((err) => {
-    console.error('[orca-video-studio] custom editor mount failed', err)
+    console.error('[video-studio] custom editor mount failed', err)
   })
 }
