@@ -3,10 +3,11 @@
  * Reproducible offline bundler for `@ovs/workbench-ui` (`IcestoneTech/video-studio-core`).
  *
  * Reads `video-studio-core` strictly read-only at pinned commit
- * `af9a1674c984e3dd8b6fb84794d6d5798359f022`, bundles `@ovs/workbench-ui` and its
+ * `8cac2bf7f4fa843f5fce3602a9cc872c8f15167b`, bundles `@ovs/workbench-ui` and its
  * pure browser dependencies into chunked production ESM files under `src/editor/vendor/`
  * with every single file strictly < 512 KiB (comfortably below Orca's 1 MiB hard limit),
- * zero `node:*` imports, zero `eval(` / `new Function(`, and zero external `https://` URLs.
+ * zero `node:*` imports, zero `eval(` / `new Function(`, zero `orca.` globals, and
+ * zero external `https://` URLs.
  *
  * Usage:
  *   node scripts/sync-workbench-ui.mjs [--core-dir /path/to/video-studio-core]
@@ -18,8 +19,8 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
-const PINNED_CORE_SHA = 'af9a1674c984e3dd8b6fb84794d6d5798359f022'
-const DEFAULT_CORE_DIR = '/Users/mahao/orca/workspaces/video-studio-core/ovs-13-14-15-r1-fixes'
+const PINNED_CORE_SHA = '8cac2bf7f4fa843f5fce3602a9cc872c8f15167b'
+const DEFAULT_CORE_DIR = '/Users/mahao/orca/workspaces/video-studio-core/ovs-20-pr12-r3-allowlist'
 const MAX_CHUNK_BYTES = 512 * 1024 // 512 KiB strict budget (< 1 MiB Orca hard limit)
 
 const __filename = fileURLToPath(import.meta.url)
@@ -112,20 +113,44 @@ import { createRoot, type Root } from "react-dom/client";
 import {
   WorkbenchApp,
   WorkbenchStore,
-  WORKBENCH_STAGES,
+  MultiBotCursorLayer,
+  isBotPresenceActive,
   type WorkbenchAppProps,
   type WorkbenchHostAdapter,
   type WorkbenchStage,
   type WorkbenchTheme,
+  type WorkbenchLocale,
 } from "@ovs/workbench-ui";
 import {
+  ALL_IN_ONE_BANNED_JARGON_TOKENS,
+  BOT_ROLE_DEFAULTS,
+  ORCA_PLUGIN_INSTALL_COMMAND,
   OVS_CORE_SCHEMA_VERSION,
   ProjectDocumentSchema,
+  BotPresenceStateSchema,
+  BotActionEventSchema,
+  BotDrivenParameterPatchSchema,
+  OrcaHostProbeResultSchema,
+  GitHubBindingStateSchema,
+  GitHubBotActionRequestSchema,
+  applyConfirmedBotPatchToProject,
+  buildMultiBotCollabPrompt,
   createInitialProject,
   createRationalTime,
   createTimeRange,
+  fromBridgeV1ApplyBotPatch,
+  fromBridgeV1GitHubSyncAction,
   toBridgeV1Snapshot,
   validateProjectInvariants,
+  type BotActionEvent,
+  type BotDrivenParameterPatch,
+  type BotPresenceState,
+  type BotRoleId,
+  type GitHubBindingState,
+  type GitHubBotActionKind,
+  type GitHubBotActionRequestInput,
+  type OrcaBotsConnectionState,
+  type OrcaHostProbeResult,
   type ProjectDocument,
 } from "@ovs/core-schema";
 
@@ -160,12 +185,26 @@ export function mountWorkbenchUi(
 export {
   WorkbenchApp,
   WorkbenchStore,
-  WORKBENCH_STAGES,
+  MultiBotCursorLayer,
+  isBotPresenceActive,
+  ALL_IN_ONE_BANNED_JARGON_TOKENS,
+  BOT_ROLE_DEFAULTS,
+  ORCA_PLUGIN_INSTALL_COMMAND,
   OVS_CORE_SCHEMA_VERSION,
   ProjectDocumentSchema,
+  BotPresenceStateSchema,
+  BotActionEventSchema,
+  BotDrivenParameterPatchSchema,
+  OrcaHostProbeResultSchema,
+  GitHubBindingStateSchema,
+  GitHubBotActionRequestSchema,
+  applyConfirmedBotPatchToProject,
+  buildMultiBotCollabPrompt,
   createInitialProject,
   createRationalTime,
   createTimeRange,
+  fromBridgeV1ApplyBotPatch,
+  fromBridgeV1GitHubSyncAction,
   toBridgeV1Snapshot,
   validateProjectInvariants,
 };
@@ -174,6 +213,16 @@ export type {
   WorkbenchHostAdapter,
   WorkbenchStage,
   WorkbenchTheme,
+  WorkbenchLocale,
+  BotActionEvent,
+  BotDrivenParameterPatch,
+  BotPresenceState,
+  BotRoleId,
+  GitHubBindingState,
+  GitHubBotActionKind,
+  GitHubBotActionRequestInput,
+  OrcaBotsConnectionState,
+  OrcaHostProbeResult,
   ProjectDocument,
 };
 `
@@ -343,6 +392,9 @@ export type {
       if (/\beval\s*\(|\bnew\s+Function\s*\(/.test(text)) {
         throw new Error(`Forbidden eval()/new Function() found in ${fileName}`)
       }
+      if (/\borca\s*\./.test(text)) {
+        throw new Error(`Forbidden direct orca.* global reference found in ${fileName}`)
+      }
       const urlMatch = text.match(/https?:\/\/(?!127\.0\.0\.1|localhost)[^\s"'`)]+/i)
       if (urlMatch) {
         throw new Error(`Forbidden external URL found in ${fileName}: ${urlMatch[0]}`)
@@ -357,6 +409,7 @@ export type {
     const provenancePath = path.join(VENDOR_DIR, 'provenance.json')
     const provenance = {
       sourceRepo: 'IcestoneTech/video-studio-core',
+      sourceCommit: head,
       pinnedCommit: head,
       packageName: '@ovs/workbench-ui',
       maxChunkBudgetBytes: MAX_CHUNK_BYTES,

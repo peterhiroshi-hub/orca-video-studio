@@ -1,21 +1,37 @@
-// Host adapter seam connecting `@ovs/workbench-ui` `<WorkbenchApp />` to Orca 1.4.283
-// `customEditors` (`hostKind: "orca-custom-editor"`).
+// Platform-agnostic UI host adapter seam connecting `@ovs/workbench-ui` `<WorkbenchApp />`
+// to any `AgentHostAdapter` / `StudioHostBridge` (`OrcaHostAdapter` or `GenericMcpHostAdapter`).
 //
-// Orca 1.4.283 API Calibration:
-// - UI frames ALWAYS call `orca.plugin.request(name, input)` for worker RPCs.
-// - Trusted worker (`src/worker.ts`) registers handlers via `orca.panels.handle(name, handler)`.
-// - Document sync uses `orca.document.session({ decode, encode, merge })`.
+// Zero direct host global references; all host I/O flows strictly through `AgentHostAdapter`.
 import type { PluginRequestInput, PluginRequestOutput, PluginRequests } from 'orca'
-import type { FrameTheme, OrcaFrameApi } from 'orca/frame'
-import '../protocol'
-import { startEditorSession, type OvsEditorDocument } from './sync'
 import type {
-  CoreProjectDocument,
-  OvsWorkerMethod,
-  SaveExportArtifactRequest as UiSaveExportArtifactRequest,
-  SaveExportArtifactResult as UiSaveExportArtifactResult,
-  WorkbenchTheme,
-  WorkbenchUiHostAdapter
+  AgentHostAdapter,
+  HostTheme,
+  StudioHostBridge
+} from '../adapters/host-bridge'
+import { createOrcaHostAdapter, type OrcaFrameApi } from '../adapters/orca-host-adapter'
+import { LOCKED_HOST_ACTOR } from '../bridge-contract'
+import '../protocol'
+import {
+  decodeEditorContent,
+  editorDocumentToCoreProject,
+  startEditorSession,
+  type OvsEditorDocument
+} from './sync'
+import {
+  ORCA_PLUGIN_INSTALL_COMMAND,
+  type ApplyBotPatchHostResult,
+  type CoreProjectDocument,
+  type GitHubActionHostResult,
+  type GitHubBindingState,
+  type GitHubBotActionRequestInput,
+  type OpenProjectFileResult,
+  type OrcaHostProbeResult,
+  type OvsWorkerMethod,
+  type SaveExportArtifactRequest as UiSaveExportArtifactRequest,
+  type SaveExportArtifactResult as UiSaveExportArtifactResult,
+  type WorkbenchSystemDiagnostics,
+  type WorkbenchTheme,
+  type WorkbenchUiHostAdapter
 } from './vendor/workbench-ui.js'
 
 export type WorkbenchHostKind = 'orca-custom-editor' | 'desktop-electron'
@@ -48,20 +64,28 @@ export interface WorkbenchHostAdapter {
     onExternalChange: (doc: OvsEditorDocument) => void
   ): Promise<ProjectSyncHandle>
   saveExportArtifact(options: SaveExportArtifactInput): Promise<SaveExportArtifactResult>
-  onThemeChange(handler: (theme: FrameTheme) => void): () => void
+  onThemeChange(handler: (theme: HostTheme) => void): () => void
+}
+
+function toBytes(data: string | Uint8Array | undefined): Uint8Array {
+  if (data instanceof Uint8Array) return data
+  if (typeof data === 'string' && typeof TextEncoder !== 'undefined') {
+    return new TextEncoder().encode(data)
+  }
+  return new Uint8Array(0)
 }
 
 export function createOrcaWorkbenchHostAdapter(options?: {
+  hostBridge?: StudioHostBridge
   frameApi?: OrcaFrameApi
   debounceMs?: number
 }): WorkbenchHostAdapter {
-  const getFrameApi = (): OrcaFrameApi => {
-    const api = options?.frameApi ?? (typeof orca !== 'undefined' ? orca : undefined)
-    if (!api) {
-      throw new Error('Orca frame API (window.orca) is unavailable.')
-    }
-    return api
-  }
+  const hostBridge: AgentHostAdapter =
+    options?.hostBridge ??
+    createOrcaHostAdapter({
+      frameApi: options?.frameApi,
+      debounceMs: options?.debounceMs
+    })
 
   return {
     hostKind: 'orca-custom-editor',
@@ -70,24 +94,20 @@ export function createOrcaWorkbenchHostAdapter(options?: {
       name: K,
       input?: PluginRequestInput<K>
     ): Promise<PluginRequestOutput<K>> {
-      const api = getFrameApi()
-      // Strictly invoke the frame-side worker RPC bridge via `orca.plugin.request`.
-      const req = api.plugin.request as (
-        method: K,
-        payload?: PluginRequestInput<K>
-      ) => Promise<PluginRequestOutput<K>>
-      return req(name, input)
+      return hostBridge.panelMessaging.request<PluginRequestInput<K> | undefined, PluginRequestOutput<K>>(
+        name as string,
+        input
+      )
     },
 
     async subscribeProjectSync(
       onExternalChange: (doc: OvsEditorDocument) => void
     ): Promise<ProjectSyncHandle> {
-      const api = getFrameApi()
       const session = await startEditorSession({
-        frameApi: api,
+        hostAdapter: hostBridge,
         debounceMs: options?.debounceMs
       })
-      const sub = session.onReplace((next) => {
+      const unsub = session.onReplace((next) => {
         onExternalChange(next)
       })
       return {
@@ -96,66 +116,58 @@ export function createOrcaWorkbenchHostAdapter(options?: {
         commitLocalChange: (next) => session.change(next),
         flush: () => session.flush(),
         dispose: () => {
-          sub.dispose()
+          unsub()
           session.dispose()
         }
       }
     },
 
     async saveExportArtifact(input: SaveExportArtifactInput): Promise<SaveExportArtifactResult> {
-      const api = getFrameApi()
-      if (!api.files?.saveAs) {
-        return { status: 'unsupported' }
-      }
-      const res = await api.files.saveAs({
-        suggestedName: input.suggestedName,
-        mimeType: input.mimeType,
-        data: input.data
-      })
-      return { status: res.status }
+      const res = await hostBridge.fileOpenSave.saveAsDialog(
+        input.suggestedName,
+        input.mimeType,
+        toBytes(input.data)
+      )
+      if (res.cancelled) return { status: 'cancelled' }
+      if (res.savedPath) return { status: 'saved' }
+      return { status: 'unsupported' }
     },
 
-    onThemeChange(handler: (theme: FrameTheme) => void): () => void {
-      const api = getFrameApi()
-      const sub = api.on('theme', (theme) => {
-        handler(theme)
-      })
-      return () => sub.dispose()
+    onThemeChange(handler: (theme: HostTheme) => void): () => void {
+      if (!hostBridge.subscribeTheme) {
+        return () => {}
+      }
+      return hostBridge.subscribeTheme(handler)
     }
   }
 }
 
 /**
- * Adapts an active Orca custom editor frame & external-project listener bus to the exact
- * `@ovs/workbench-ui` `WorkbenchHostAdapter` contract (`hostKind: "orca-custom-editor"`).
+ * Adapts an `AgentHostAdapter` / `StudioHostBridge` and external-project listener bus
+ * to the `@ovs/workbench-ui` All-in-One `WorkbenchHostAdapter` contract (`PRD-OVS-20 v2.1`).
  */
 export function createWorkbenchUiHostAdapter(options: {
+  hostBridge?: StudioHostBridge
   frameApi?: OrcaFrameApi
+  projectPath?: string
   subscribeExternalCoreProject: (cb: (doc: CoreProjectDocument) => void) => () => void
 }): WorkbenchUiHostAdapter {
-  const getFrameApi = (): OrcaFrameApi => {
-    const api = options.frameApi ?? (typeof orca !== 'undefined' ? orca : undefined)
-    if (!api) {
-      throw new Error('Orca frame API (window.orca) is unavailable.')
-    }
-    return api
-  }
+  const hostBridge: AgentHostAdapter =
+    options.hostBridge ??
+    createOrcaHostAdapter({
+      frameApi: options.frameApi,
+      projectPath: options.projectPath
+    })
 
   return {
-    hostKind: 'orca-custom-editor',
+    hostKind: hostBridge.hostId === 'orca' ? 'orca-custom-editor' : 'web-standalone',
 
     async invokeWorker<TReq, TRes>(
       method: OvsWorkerMethod,
       input: TReq,
       timeoutMs?: number
     ): Promise<TRes> {
-      const api = getFrameApi()
-      const req = api.plugin.request as (
-        name: string,
-        payload?: unknown,
-        opts?: { timeoutMs?: number }
-      ) => Promise<TRes>
-      return req(method, input, timeoutMs ? { timeoutMs } : undefined)
+      return hostBridge.panelMessaging.request<TReq, TRes>(method, input, timeoutMs)
     },
 
     subscribeProjectSync(onExternalProjectChange: (doc: CoreProjectDocument) => void): () => void {
@@ -165,28 +177,125 @@ export function createWorkbenchUiHostAdapter(options: {
     async saveExportArtifact(
       req: UiSaveExportArtifactRequest
     ): Promise<UiSaveExportArtifactResult> {
-      const api = getFrameApi()
-      if (!api.files?.saveAs) {
-        return { savedPath: req.suggestedName, cancelled: false }
-      }
-      const data = req.bytes ?? ''
-      const res = await api.files.saveAs({
-        suggestedName: req.suggestedName,
-        mimeType: req.mimeType,
-        data
-      })
-      return {
-        savedPath: res.status === 'saved' ? req.suggestedName : undefined,
-        cancelled: res.status === 'cancelled'
-      }
+      return hostBridge.fileOpenSave.saveAsDialog(
+        req.suggestedName,
+        req.mimeType,
+        toBytes(req.bytes)
+      )
     },
 
     onThemeChange(cb: (theme: WorkbenchTheme) => void): () => void {
-      const api = getFrameApi()
-      const sub = api.on('theme', (theme) => {
+      if (!hostBridge.subscribeTheme) {
+        return () => {}
+      }
+      return hostBridge.subscribeTheme((theme) => {
         cb(theme.colorScheme)
       })
-      return () => sub.dispose()
+    },
+
+    async probeOrcaHost(): Promise<OrcaHostProbeResult> {
+      if (hostBridge.probeHostReadiness) {
+        return hostBridge.probeHostReadiness()
+      }
+      return {
+        status: hostBridge.hostId === 'orca' ? 'ready' : 'not_installed',
+        orcaAppInstalled: hostBridge.hostId === 'orca',
+        orcaCliPath: hostBridge.hostId === 'orca' ? 'orca' : null,
+        runtimeReachable: hostBridge.hostId === 'orca',
+        pluginInstalled: hostBridge.hostId === 'orca',
+        recommendedActionZh:
+          hostBridge.hostId === 'orca'
+            ? 'Orca 宿主已就绪，多 Bots 协同已连接'
+            : '安装 Orca 桌面端，解锁真实多 Bots 协同',
+        installPluginCommand: ORCA_PLUGIN_INSTALL_COMMAND,
+        checkedAtIso: new Date().toISOString()
+      }
+    },
+
+    async openProjectFile(): Promise<OpenProjectFileResult | null> {
+      const opened = await hostBridge.fileOpenSave.openFileDialog(['.ovs.json', '.ovs', '.otio'])
+      if (!opened) return null
+      const decoded = decodeEditorContent({ kind: 'text', text: opened.text })
+      return {
+        filePath: opened.path,
+        project: editorDocumentToCoreProject(decoded)
+      }
+    },
+
+    async applyBotPatch(rawRequest: unknown): Promise<ApplyBotPatchHostResult> {
+      return hostBridge.panelMessaging.request<unknown, ApplyBotPatchHostResult>(
+        'studio.apply_bot_patch',
+        rawRequest
+      )
+    },
+
+    async inspectGitHubBinding(projectFilePath: string): Promise<GitHubBindingState> {
+      try {
+        const res = await hostBridge.panelMessaging.request<
+          Record<string, unknown>,
+          { binding?: GitHubBindingState }
+        >('studio.github_sync_action', {
+          action: 'inspect_binding',
+          projectFilePath,
+          actor: LOCKED_HOST_ACTOR
+        })
+        if (res?.binding) {
+          return res.binding
+        }
+      } catch {
+        // Return clean non-crashing fallback status
+      }
+      return {
+        status: 'not_connected',
+        managedByBot: true
+      }
+    },
+
+    async runGitHubAction(
+      request: GitHubBotActionRequestInput
+    ): Promise<GitHubActionHostResult> {
+      const res = await hostBridge.panelMessaging.request<
+        Record<string, unknown>,
+        GitHubActionHostResult & { code?: string; openPrUrl?: string }
+      >('studio.github_sync_action', {
+        ...request,
+        actor: LOCKED_HOST_ACTOR
+      })
+      return {
+        ok: Boolean(res.ok),
+        binding: res.binding ?? {
+          status: 'auth_required',
+          authGuidanceText: '请先运行 gh auth login 或在 Orca 中连接 GitHub 账号',
+          managedByBot: true
+        },
+        ...(res.commitSha ? { commitSha: res.commitSha } : {}),
+        ...(res.prUrl || res.openPrUrl ? { prUrl: res.prUrl ?? res.openPrUrl } : {}),
+        ...(res.errorCode || res.code ? { errorCode: res.errorCode ?? res.code } : {}),
+        ...(res.message ? { message: res.message } : {})
+      }
+    },
+
+    async getSystemDiagnostics(): Promise<WorkbenchSystemDiagnostics> {
+      return {
+        platform: hostBridge.hostId,
+        arch: 'plugin-isolated-frame',
+        ffmpegAvailable: false,
+        localTtsAvailable: false,
+        externalMcpsCount: 0,
+        boundProjectPath: options.projectPath ?? null
+      }
+    },
+
+    async copyToClipboard(text: string): Promise<boolean> {
+      try {
+        if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+          await navigator.clipboard.writeText(text)
+          return true
+        }
+      } catch {
+        // Ignore clipboard denial in sandboxed contexts
+      }
+      return false
     }
   }
 }

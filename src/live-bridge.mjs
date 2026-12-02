@@ -521,3 +521,16 @@ export async function postLiveInvokeExternalConnector(rawWorkbenchUrl, payload, 
     timeoutMs
   )
 }
+
+export async function postLiveApplyBotPatch(rawWorkbenchUrl, payload, timeoutMs = 1500) {
+  return postLiveBridgeRoute(rawWorkbenchUrl, '/api/bridge/v1/apply_bot_patch', payload, timeoutMs)
+}
+
+export async function postLiveGitHubSyncAction(rawWorkbenchUrl, payload, timeoutMs = 1500) {
+  return postLiveBridgeRoute(
+    rawWorkbenchUrl,
+    '/api/bridge/v1/github_sync_action',
+    payload,
+    timeoutMs
+  )
+}

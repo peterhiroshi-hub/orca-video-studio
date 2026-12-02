@@ -4,7 +4,8 @@ export declare const OVS_BRIDGE_SCHEMA_VERSION: 'ovs.bridge.v1'
 export declare const OVS_CORE_SCHEMA_VERSION: '1.0.0'
 export declare const OVS_BRIDGE_PROTOCOL_VERSION: '1.0.0'
 export declare const OVS_BRIDGE_PROTOCOL_VERSION_V1_1: '1.1.0'
-export declare const SUPPORTED_BRIDGE_PROTOCOL_VERSIONS: readonly ['1.0.0', '1.1.0']
+export declare const OVS_BRIDGE_PROTOCOL_VERSION_V1_2: '1.2.0'
+export declare const SUPPORTED_BRIDGE_PROTOCOL_VERSIONS: readonly ['1.0.0', '1.1.0', '1.2.0']
 export declare const OVS_STORAGE_KEY: 'ovs.studioState.v1'
 export declare const DEFAULT_WORKBENCH_URL: 'http://127.0.0.1:5178'
 export declare const DEFAULT_FPS: 24
@@ -24,6 +25,28 @@ export type ConnectorTier = (typeof CONNECTOR_TIERS)[number]
 export declare const LIP_SYNC_MODES: readonly ['none', 'builtin_vad', 'external_phoneme']
 export type LipSyncMode = (typeof LIP_SYNC_MODES)[number]
 
+export declare const BOT_PATCH_MODES: readonly ['propose_only', 'human_confirmed_apply']
+export type BotPatchMode = (typeof BOT_PATCH_MODES)[number]
+
+export declare const BOT_TIMELINE_EDIT_ACTIONS: readonly [
+  'replace_clip',
+  'trim_clip',
+  'snap_to_beats',
+  'upsert_subtitle',
+  'apply_ae_template'
+]
+export type BotTimelineEditAction = (typeof BOT_TIMELINE_EDIT_ACTIONS)[number]
+
+export declare const GITHUB_BOT_ACTION_KINDS: readonly [
+  'connect_repo',
+  'init_backup',
+  'commit_version',
+  'create_variant_branch',
+  'open_review_pr',
+  'inspect_binding'
+]
+export type GitHubBotActionKind = (typeof GITHUB_BOT_ACTION_KINDS)[number]
+
 export type ExternalConnectorSpec = {
   readonly connectorId: string
   readonly displayName: string
@@ -41,7 +64,8 @@ export declare const BRIDGE_ERROR_CODES: readonly [
   'UNAUTHORIZED_APPLY',
   'INVARIANT_VIOLATION',
   'UNSUPPORTED_PROTOCOL_VERSION',
-  'UPSTREAM_ERROR'
+  'UPSTREAM_ERROR',
+  'SANDBOX_VIOLATION'
 ]
 export type BridgeErrorCode = (typeof BRIDGE_ERROR_CODES)[number]
 
@@ -733,3 +757,58 @@ export declare function buildExportPlan(
     surface?: string
   }
 ): OtioExportSummary
+
+export type BotDrivenParameterPatch = {
+  patchId: string
+  authorBotId: string
+  mode: BotPatchMode
+  expectedRevision: number
+  gradeParams?: Record<string, unknown>
+  audioMixParams?: Record<string, unknown>
+  timelineEdits?: Array<{
+    action: BotTimelineEditAction
+    trackId: string
+    clipId?: string
+    payload: Record<string, unknown>
+  }>
+  summaryZh?: string
+  targetAnchor?: string
+}
+
+export type ApplyBotPatchInput = {
+  schemaVersion?: string
+  bridgeProtocolVersion?: string
+  expectedRevision?: number
+  expectedProjectId?: string
+  patch?: BotDrivenParameterPatch
+  patchId?: string
+  authorBotId?: string
+  mode?: BotPatchMode
+  gradeParams?: Record<string, unknown>
+  audioMixParams?: Record<string, unknown>
+  timelineEdits?: BotDrivenParameterPatch['timelineEdits']
+  summaryZh?: string
+  targetAnchor?: string
+  actor?: BridgeActor
+  applyMode?: BridgeApplyMode
+  reason?: string
+}
+
+export type ApplyBotPatchResult = {
+  ok: true
+  committed: boolean
+  proposal?: Record<string, unknown>
+  patch: BotDrivenParameterPatch
+  state: StudioProjectState
+}
+
+export declare function applyBotPatchState(
+  state: StudioProjectState,
+  input: ApplyBotPatchInput,
+  options?: {
+    now?: number
+    trustedHostActor?: 'human-workbench'
+    defaultApplyMode?: BridgeApplyMode
+    surface?: string
+  }
+): ApplyBotPatchResult

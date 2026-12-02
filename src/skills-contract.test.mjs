@@ -59,7 +59,7 @@ test('OVS-17/19 skills contract: all 5 skills exist with valid frontmatter and 1
     MCP_TOOL_NAMES,
     'MCP_TOOL_NAMES must exactly match TOOLS in src/mcp-server.mjs'
   )
-  assert.equal(exportedToolSet.size, 11, 'Expected 6 Phase 1 + 5 Phase 2 v1.1 = 11 MCP tools')
+  assert.equal(exportedToolSet.size, 13, 'Expected 6 Phase 1 + 5 Phase 2 v1.1 + 2 Phase 2.1 v1.2 = 13 MCP tools')
 
   const coveredTools = new Set()
 
@@ -145,21 +145,20 @@ test('OVS-17/19 skills contract: all 5 skills exist with valid frontmatter and 1
   assert.match(cloneSkill, /ffprobe/)
   assert.match(cloneSkill, /ebur128/)
 
-  // Verify R1 P2-1 Stage 2 terminology alignment with PRD-OVS-12 v1.3.1 ("Guided Rough-Cut")
-  const editorMain = fs.readFileSync(path.join(REPO_ROOT, 'src', 'editor', 'main.ts'), 'utf8')
+  // Verify OVS-20 All-in-One alignment across skills (botPresence/botActions, ovs_apply_bot_patch, ovs_github_sync_action, video-studio, zero 3-stage tabs, zero orca.* globals)
   const pipelineSkill = fs.readFileSync(
     path.join(SKILLS_DIR, 'ovs-commercial-pipeline', 'SKILL.md'),
     'utf8'
   )
-  assert.match(editorMain, /Guided Rough-Cut/, 'src/editor/main.ts Stage 2 copy must use "Guided Rough-Cut"')
-  assert.match(
-    pipelineSkill,
-    /Guided Rough-Cut/,
-    'skills/ovs-commercial-pipeline/SKILL.md Stage 2 copy must use "Guided Rough-Cut"'
-  )
-  assert.match(
-    cloneSkill,
-    /Guided Rough-Cut/,
-    'skills/ovs-brand-video-clone/SKILL.md Stage 2 copy must use "Guided Rough-Cut"'
-  )
+  for (const [label, body] of [
+    ['ovs-commercial-pipeline', pipelineSkill],
+    ['ovs-brand-video-clone', cloneSkill]
+  ]) {
+    assert.match(body, /botPresence/, `${label} must reference live botPresence updates`)
+    assert.match(body, /botActions/, `${label} must reference live botActions updates`)
+    assert.match(body, /ovs_apply_bot_patch/, `${label} must reference ovs_apply_bot_patch`)
+    assert.match(body, /ovs_github_sync_action/, `${label} must reference ovs_github_sync_action`)
+    assert.match(body, /\bvideo-studio\b/, `${label} must reference plugin key video-studio`)
+    assert.doesNotMatch(body, /\borca\s*\./, `${label} must not reference direct orca.* globals`)
+  }
 })

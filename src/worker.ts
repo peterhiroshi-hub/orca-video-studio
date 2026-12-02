@@ -6,9 +6,12 @@
 // workbench (`http://127.0.0.1:5178`) when `enableLiveBridge` is true, propagating
 // protocol/guardrail rejections (400/403/409/422) directly without silent fallback.
 import type { OrcaWorkerApi } from 'orca/worker'
+import { createOrcaWorkerHostAdapter } from './adapters/orca-host-adapter'
 import {
+  applyBotPatchState,
   assertLockedHostActor,
   assertProtocolVersion,
+  assertSafeRevision,
   BridgeContractError,
   buildExportPlan,
   buildOtioSummary,
@@ -33,8 +36,11 @@ import {
   upsertAssetLockState,
   upsertVoiceProfileState,
   type AiModelId,
+  type ApplyBotPatchInput,
+  type ApplyBotPatchResult,
   type AssetConsistencyLock,
   type AvSyncAnchor,
+  type BotDrivenParameterPatch,
   type BridgeStatus,
   type ExportPlanInput,
   type ExternalConnectorExecution,
@@ -62,10 +68,17 @@ import {
   type VoiceProfile
 } from './bridge-contract'
 import {
+  executeGitHubSyncActionFromEnv,
+  type GitHubSyncActionInput,
+  type GitHubSyncActionResult
+} from './github-sync.mjs'
+import {
   fetchLiveBridgeSelection,
   fetchLiveBridgeState,
   fetchLiveExternalConnectors,
+  postLiveApplyBotPatch,
   postLiveExportPlan,
+  postLiveGitHubSyncAction,
   postLiveInvokeExternalConnector,
   postLivePromoteTake,
   postLiveProposeAvSync,
@@ -279,6 +292,7 @@ async function assertCanResetTrialProject(
 
 export default function activate(orca: OrcaWorkerApi): void {
   const withStateLock = createAsyncMutex()
+  const hostAdapter = createOrcaWorkerHostAdapter(orca)
 
   orca.panels.handle('studio.get_state', (input) =>
     withStateLock(async () => {
@@ -857,6 +871,106 @@ export default function activate(orca: OrcaWorkerApi): void {
         { surface: 'Plugin RPC' }
       )
     })
+  )
+
+  hostAdapter.panelMessaging.handle<ApplyBotPatchInput, ApplyBotPatchResult>(
+    'studio.apply_bot_patch',
+    (input) =>
+      withStateLock(async (): Promise<ApplyBotPatchResult> => {
+        assertProtocolVersion(input)
+        const { actor, applyMode } = resolveActorAndApplyMode(input, { surface: 'Plugin RPC' })
+        const rawPatch = input?.patch && typeof input.patch === 'object' ? input.patch : input
+        if (rawPatch?.mode === 'human_confirmed_apply') {
+          throw new BridgeContractError(
+            'UNAUTHORIZED_APPLY',
+            'Actor "orca-plugin" cannot directly commit or send patch.mode="human_confirmed_apply" for studio.apply_bot_patch; use applyMode="propose_only" and patch.mode="propose_only".',
+            { committed: false, reason: 'unauthorized_direct_commit' }
+          )
+        }
+        const settings = await readStudioSettings(orca)
+        const current = await loadLocalProjectState(orca, settings, { refreshBridge: false })
+
+        if (settings.enableLiveBridge) {
+          const live = await postLiveApplyBotPatch(
+            settings.workbenchUrl,
+            { ...input, schemaVersion: OVS_BRIDGE_SCHEMA_VERSION, actor, applyMode },
+            1500
+          )
+          if (live.reachable && live.body) {
+            resolveActorAndApplyMode(
+              { actor: LOCKED_HOST_ACTOR, applyMode },
+              { surface: 'Plugin RPC' }
+            )
+            const body = live.body
+            const remoteState =
+              body.state && typeof body.state === 'object'
+                ? {
+                    ...normalizeStudioState(body.state, {
+                      fps: settings.defaultFps,
+                      workbenchUrl: settings.workbenchUrl
+                    }),
+                    bridge: live.bridge
+                  }
+                : { ...current, bridge: live.bridge }
+            return {
+              ok: true,
+              committed: false,
+              ...(body.proposal ? { proposal: body.proposal as Record<string, unknown> } : {}),
+              patch: (body.patch ?? rawPatch) as BotDrivenParameterPatch,
+              state: remoteState
+            }
+          }
+        }
+
+        return applyBotPatchState(
+          current,
+          { ...input, actor: LOCKED_HOST_ACTOR, applyMode },
+          { surface: 'Plugin RPC' }
+        )
+      })
+  )
+
+  hostAdapter.panelMessaging.handle<GitHubSyncActionInput, GitHubSyncActionResult>(
+    'studio.github_sync_action',
+    (input) =>
+      withStateLock(async (): Promise<GitHubSyncActionResult> => {
+        assertProtocolVersion(input)
+        const { actor, applyMode } = resolveActorAndApplyMode(input, { surface: 'Plugin RPC' })
+        const settings = await readStudioSettings(orca)
+        const current = await loadLocalProjectState(orca, settings, { refreshBridge: false })
+
+        if (input?.expectedRevision !== undefined) {
+          assertSafeRevision(input.expectedRevision, 'expectedRevision')
+          if (input.expectedRevision !== current.revision) {
+            throw new BridgeContractError(
+              'REVISION_CONFLICT',
+              `Expected revision ${input.expectedRevision} does not match current project revision ${current.revision}.`,
+              {
+                committed: false,
+                currentRevision: current.revision,
+                expectedRevision: input.expectedRevision
+              }
+            )
+          }
+        }
+
+        if (settings.enableLiveBridge) {
+          const live = await postLiveGitHubSyncAction(
+            settings.workbenchUrl,
+            { ...input, schemaVersion: OVS_BRIDGE_SCHEMA_VERSION, actor, applyMode },
+            1500
+          )
+          if (live.reachable && live.body) {
+            return live.body as unknown as GitHubSyncActionResult
+          }
+        }
+
+        return executeGitHubSyncActionFromEnv({
+          ...input,
+          actor: LOCKED_HOST_ACTOR,
+          applyMode
+        })
+      })
   )
 
   orca.panels.handle('studio.resetTrialProject', (input) =>

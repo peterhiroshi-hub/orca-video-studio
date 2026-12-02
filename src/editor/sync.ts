@@ -1,10 +1,16 @@
-// Conflict-free document sync for Orca `1.4.283` custom editors (`.ovs.json`, `.ovs`, `.otio`).
-// Implements `orca.document.session({ decode, encode, merge })` with 3-way entity-ID merge
+// Conflict-free document sync for custom editors (`.ovs.json`, `.ovs`, `.otio`)
+// via platform-agnostic `AgentHostAdapter.sessionStorage` with 3-way entity-ID merge
 // across BOTH:
 // 1. Full `video-studio-core` `ProjectDocument` `.ovs.json` (`schemaVersion: "1.0.0"`,
-//    100% lossless bidirectional interop with `apps/desktop` OVS-19);
+//    100% lossless bidirectional interop including `botPresence`, `botActions`,
+//    `pendingBotPatches`, `orcaConnection`, and `githubBinding`);
 // 2. `ovs.bridge.v1` `.ovs.json`/`.ovs` templates & `.otio` Timeline.1 files.
-import type { EditorContent, EditorSession, OrcaFrameApi } from 'orca/frame'
+import type {
+  AgentHostAdapter,
+  StructuredSessionContent,
+  StructuredSessionHandle
+} from '../adapters/host-bridge'
+import { createOrcaHostAdapter, type OrcaFrameApi } from '../adapters/orca-host-adapter'
 import {
   buildOtioSummary,
   createDefaultTrialProject,
@@ -109,7 +115,12 @@ const KNOWN_CORE_PROJECT_KEYS = new Set([
   'audioMixSpec',
   'avSyncAnchors',
   'referenceBreakdown',
-  'brandReplicationBrief'
+  'brandReplicationBrief',
+  'botPresence',
+  'botActions',
+  'pendingBotPatches',
+  'orcaConnection',
+  'githubBinding'
 ])
 
 function stableJson(value: unknown): string {
@@ -790,7 +801,7 @@ function decodeOtioTimeline(raw: Record<string, unknown>): StudioProjectState {
   })
 }
 
-export function decodeEditorContent(content: EditorContent): OvsEditorDocument {
+export function decodeEditorContent(content: StructuredSessionContent): OvsEditorDocument {
   const rawText = content.kind === 'text' ? content.text.trim() : ''
   let format: OvsEditorFormat = 'ovs'
   let state: StudioProjectState
@@ -882,7 +893,7 @@ export function decodeEditorContent(content: EditorContent): OvsEditorDocument {
   }
 }
 
-export function encodeEditorDocument(doc: OvsEditorDocument): EditorContent {
+export function encodeEditorDocument(doc: OvsEditorDocument): StructuredSessionContent {
   if (doc.format === 'core-project' && doc.coreProject) {
     // Lossless round-trip for full `video-studio-core` `ProjectDocument` `.ovs.json` (`apps/desktop` OVS-19).
     const serialized = {
@@ -1008,6 +1019,46 @@ function mergeById<T>(
 function mergeScalar<T>(base: T, outside: T, mine: T): T {
   if (stableJson(mine) === stableJson(base)) return outside
   return mine
+}
+
+function mergeOptionalByKey<T>(
+  baseList: readonly T[] | undefined,
+  outsideList: readonly T[] | undefined,
+  mineList: readonly T[] | undefined,
+  getKey: (item: T) => unknown,
+  mergeItem?: (base: T | undefined, outside: T, mine: T) => T
+): T[] | undefined {
+  if (!Array.isArray(baseList) && !Array.isArray(outsideList) && !Array.isArray(mineList)) {
+    return undefined
+  }
+  return mergeById(baseList, outsideList, mineList, getKey, mergeItem)
+}
+
+function mergeOptionalRecord<T extends Record<string, unknown>>(
+  baseObj: T | undefined,
+  outsideObj: T | undefined,
+  mineObj: T | undefined
+): T | undefined {
+  if (baseObj === undefined && outsideObj === undefined && mineObj === undefined) {
+    return undefined
+  }
+  if (!isPlainObject(outsideObj) || !isPlainObject(mineObj)) {
+    return mergeScalar(baseObj, outsideObj, mineObj)
+  }
+  const b: Record<string, unknown> = isPlainObject(baseObj) ? baseObj : {}
+  const keys = new Set<string>([
+    ...Object.keys(b),
+    ...Object.keys(outsideObj),
+    ...Object.keys(mineObj)
+  ])
+  const merged: Record<string, unknown> = {}
+  for (const key of keys) {
+    const val = mergeScalar(b[key], outsideObj[key], mineObj[key])
+    if (val !== undefined) {
+      merged[key] = val
+    }
+  }
+  return merged as T
 }
 
 function mergeOptionalById<T extends { id: string }>(
@@ -1157,6 +1208,36 @@ function mergeCoreProjectDocuments(
     mine.brandReplicationBrief
   )
 
+  // Phase 2.1 OVS-20 additive multi-bot collaboration & GitHub binding fields
+  const botPresence = mergeOptionalByKey(
+    base.botPresence,
+    outside.botPresence,
+    mine.botPresence,
+    (item) => (isPlainObject(item) ? item.botId : undefined),
+    (_bBot, oBot, mBot) => {
+      const oTs = typeof oBot.updatedAtIso === 'string' ? Date.parse(oBot.updatedAtIso) || 0 : 0
+      const mTs = typeof mBot.updatedAtIso === 'string' ? Date.parse(mBot.updatedAtIso) || 0 : 0
+      return oTs > mTs ? oBot : mBot
+    }
+  )
+  const botActions = mergeOptionalById(base.botActions, outside.botActions, mine.botActions)
+  const pendingBotPatches = mergeOptionalByKey(
+    base.pendingBotPatches,
+    outside.pendingBotPatches,
+    mine.pendingBotPatches,
+    (item) => (isPlainObject(item) ? item.patchId : undefined)
+  )
+  const orcaConnection = mergeOptionalRecord(
+    base.orcaConnection as Record<string, unknown> | undefined,
+    outside.orcaConnection as Record<string, unknown> | undefined,
+    mine.orcaConnection as Record<string, unknown> | undefined
+  ) as CoreProjectDocument['orcaConnection']
+  const githubBinding = mergeOptionalRecord(
+    base.githubBinding as Record<string, unknown> | undefined,
+    outside.githubBinding as Record<string, unknown> | undefined,
+    mine.githubBinding as Record<string, unknown> | undefined
+  ) as CoreProjectDocument['githubBinding']
+
   const updatedAtCandidates = [base.updatedAt, outside.updatedAt, mine.updatedAt].filter(
     (v): v is string => typeof v === 'string' && v.length > 0
   )
@@ -1194,6 +1275,11 @@ function mergeCoreProjectDocuments(
   if (avSyncAnchors !== undefined) result.avSyncAnchors = avSyncAnchors
   if (referenceBreakdown !== undefined) result.referenceBreakdown = referenceBreakdown
   if (brandReplicationBrief !== undefined) result.brandReplicationBrief = brandReplicationBrief
+  if (botPresence !== undefined) result.botPresence = botPresence
+  if (botActions !== undefined) result.botActions = botActions
+  if (pendingBotPatches !== undefined) result.pendingBotPatches = pendingBotPatches
+  if (orcaConnection !== undefined) result.orcaConnection = orcaConnection
+  if (githubBinding !== undefined) result.githubBinding = githubBinding
 
   return result
 }
@@ -1407,19 +1493,140 @@ export function mergeEditorDocuments(
   }
 }
 
-export function startEditorSession(options?: {
+export type EditorSessionCompat<T> = Omit<StructuredSessionHandle<T>, 'onReplace'> & {
+  onReplace(handler: (value: T) => void): (() => void) & { dispose(): void }
+}
+
+function wrapSessionCompat<T>(raw: StructuredSessionHandle<T>): EditorSessionCompat<T> {
+  return {
+    get value() {
+      return raw.value
+    },
+    get readOnly() {
+      return raw.readOnly
+    },
+    change(next: T) {
+      raw.change(next)
+    },
+    flush() {
+      return raw.flush()
+    },
+    onReplace(handler: (value: T) => void) {
+      const unsub = raw.onReplace(handler)
+      const fn = (() => unsub()) as (() => void) & { dispose(): void }
+      fn.dispose = () => unsub()
+      return fn
+    },
+    dispose() {
+      raw.dispose()
+    }
+  }
+}
+
+export async function startEditorSession(options?: {
+  hostAdapter?: AgentHostAdapter
   frameApi?: OrcaFrameApi
   debounceMs?: number
-}): Promise<EditorSession<OvsEditorDocument>> {
-  const api = options?.frameApi ?? (typeof orca !== 'undefined' ? orca : undefined)
-  const documentApi = api?.document
-  if (!documentApi) {
-    throw new Error('Orca custom editor document API (orca.document) is unavailable in this surface.')
+}): Promise<EditorSessionCompat<OvsEditorDocument>> {
+  const adapter =
+    options?.hostAdapter ??
+    createOrcaHostAdapter({
+      frameApi: options?.frameApi,
+      debounceMs: options?.debounceMs
+    })
+
+  if (adapter.sessionStorage.openStructuredSession) {
+    const structured = await adapter.sessionStorage.openStructuredSession<OvsEditorDocument>({
+      decode: decodeEditorContent,
+      encode: encodeEditorDocument,
+      merge: mergeEditorDocuments,
+      debounceMs: options?.debounceMs ?? 180
+    })
+    return wrapSessionCompat(structured)
   }
-  return documentApi.session<OvsEditorDocument>({
-    decode: decodeEditorContent,
-    encode: encodeEditorDocument,
-    merge: mergeEditorDocuments,
-    debounceMs: options?.debounceMs ?? 180
+
+  // Fallback for minimal `AgentHostAdapter` implementations that only provide
+  // `loadProject` / `saveProject` / `subscribeExternalChanges`.
+  const initial = await adapter.sessionStorage.loadProject()
+  let baseDoc = decodeEditorContent({ kind: 'text', text: initial.text })
+  let currentDoc = baseDoc
+  let revision = safeRevision(baseDoc.state.revision)
+  let dirty = false
+  let timer: ReturnType<typeof setTimeout> | null = null
+  const listeners = new Set<(value: OvsEditorDocument) => void>()
+
+  const notify = (doc: OvsEditorDocument) => {
+    for (const cb of listeners) cb(doc)
+  }
+
+  const flush = async (): Promise<void> => {
+    if (timer !== null) {
+      clearTimeout(timer)
+      timer = null
+    }
+    if (!dirty) return
+    const encoded = encodeEditorDocument(currentDoc)
+    const text = encoded.kind === 'text' ? encoded.text : ''
+    const saved = await adapter.sessionStorage.saveProject(text, revision)
+    if (saved.ok) {
+      revision = saved.revision
+      baseDoc = currentDoc
+      dirty = false
+      return
+    }
+    const latest = await adapter.sessionStorage.loadProject()
+    const outsideDoc = decodeEditorContent({ kind: 'text', text: latest.text })
+    const merged = mergeEditorDocuments(baseDoc, outsideDoc, currentDoc)
+    currentDoc = merged
+    const mergedEncoded = encodeEditorDocument(merged)
+    const mergedText = mergedEncoded.kind === 'text' ? mergedEncoded.text : ''
+    const retry = await adapter.sessionStorage.saveProject(mergedText, saved.revision)
+    revision = retry.revision
+    baseDoc = merged
+    dirty = false
+    notify(merged)
+  }
+
+  const unsubExternal = adapter.sessionStorage.subscribeExternalChanges((nextText) => {
+    const outsideDoc = decodeEditorContent({ kind: 'text', text: nextText })
+    if (dirty) {
+      const merged = mergeEditorDocuments(baseDoc, outsideDoc, currentDoc)
+      baseDoc = outsideDoc
+      currentDoc = merged
+      notify(merged)
+    } else {
+      baseDoc = outsideDoc
+      currentDoc = outsideDoc
+      notify(outsideDoc)
+    }
+  })
+
+  return wrapSessionCompat({
+    get value() {
+      return currentDoc
+    },
+    get readOnly() {
+      return false
+    },
+    change(next: OvsEditorDocument) {
+      currentDoc = next
+      dirty = true
+      if (timer !== null) clearTimeout(timer)
+      timer = setTimeout(() => {
+        void flush()
+      }, options?.debounceMs ?? 180)
+    },
+    flush,
+    onReplace(handler: (value: OvsEditorDocument) => void) {
+      listeners.add(handler)
+      return () => {
+        listeners.delete(handler)
+      }
+    },
+    dispose() {
+      if (timer !== null) clearTimeout(timer)
+      unsubExternal()
+      listeners.clear()
+    }
   })
 }

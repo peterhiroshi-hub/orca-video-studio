@@ -711,9 +711,9 @@ test('OVS-18 <-> OVS-19 desktop interop: full ProjectDocument .ovs.json opens, m
   }
 })
 
-test('OVS-18 real @ovs/workbench-ui vendor bundle: pinned provenance, WorkbenchStore sync, and orca.plugin.request adapter', async () => {
+test('OVS-20 real @ovs/workbench-ui vendor bundle: pinned 8cac2bf7 provenance, WorkbenchStore sync, and AgentHostAdapter wiring', async () => {
   assert.equal(VENDOR_PROVENANCE.coreRepo, 'IcestoneTech/video-studio-core')
-  assert.equal(VENDOR_PROVENANCE.coreCommit, 'af9a1674c984e3dd8b6fb84794d6d5798359f022')
+  assert.equal(VENDOR_PROVENANCE.coreCommit, '8cac2bf7f4fa843f5fce3602a9cc872c8f15167b')
   assert.equal(VENDOR_PROVENANCE.packageName, '@ovs/workbench-ui')
 
   const worker = await mountWorker(workerMain)
@@ -1000,4 +1000,205 @@ test('P1-F1 regression: mergeEditorDocuments and orca.document.session handle ma
   assert.equal(mergedBridge.state.tracks.length, bridgeBase.state.tracks.length)
   assert.equal(mergedBridge.state.batches.length, 0)
   assert.equal(mergedBridge.pendingProposals.length, 0)
+})
+
+test('OVS-20 lossless bidirectional sync & concurrent 3-way merge of botPresence, botActions, pendingBotPatches, orcaConnection, and githubBinding', async () => {
+  const baseProject = createDesktopBrandEspressoProject()
+  const baseWithCollab: CoreProjectDocument = ProjectDocumentSchema.parse({
+    ...baseProject,
+    botPresence: [
+      {
+        botId: 'bot-director',
+        role: 'director-bot',
+        displayNameZh: '🎬 分镜导演 Bot',
+        colorHex: '#4F46E5',
+        status: 'working',
+        targetAnchor: 'track:V1',
+        actionBubbleZh: '正在整理开场镜头',
+        progressPct: 40,
+        updatedAtIso: '2026-12-02T01:00:00.000Z',
+        ttlMs: 8000
+      }
+    ],
+    botActions: [
+      {
+        id: 'act_01',
+        botId: 'bot-director',
+        role: 'director-bot',
+        targetAnchor: 'track:V1',
+        summaryZh: '已排布 3 段品牌镜头',
+        timestampIso: '2026-12-02T01:00:00.000Z'
+      }
+    ],
+    orcaConnection: {
+      hostMode: 'orca-custom-editor',
+      orcaRuntimeDetected: true,
+      connectedBotNames: ['director-bot'],
+      boundProjectPath: '/workspace/espresso.ovs.json',
+      liveSyncPhase: 'watching'
+    },
+    githubBinding: {
+      status: 'bound_clean',
+      repoFullName: 'peterhiroshi-hub/espresso-spot',
+      branch: 'main',
+      managedByBot: true
+    }
+  })
+
+  // 1. Exact lossless round-trip
+  const decoded = decodeEditorContent({ kind: 'text', text: JSON.stringify(baseWithCollab, null, 2) })
+  assert.equal(decoded.format, 'core-project')
+  const reencoded = encodeEditorDocument(decoded)
+  assert.equal(reencoded.kind, 'text')
+  assert.deepEqual(JSON.parse(reencoded.text), baseWithCollab)
+
+  // 2. Concurrent merge: local adds visual-grade-bot presence + pendingBotPatch + githubBinding.branch,
+  //    external adds audio-beat-bot presence + botAction + orcaConnection.liveSyncPhase
+  const localCore: CoreProjectDocument = ProjectDocumentSchema.parse({
+    ...baseWithCollab,
+    revision: baseWithCollab.revision + 1,
+    botPresence: [
+      ...(baseWithCollab.botPresence ?? []),
+      {
+        botId: 'bot-grade',
+        role: 'visual-grade-bot',
+        displayNameZh: '🎨 视觉调色 Bot',
+        colorHex: '#E11D48',
+        status: 'waiting_approval',
+        targetAnchor: 'zone:pro_inspector',
+        actionBubbleZh: '电影暖色提案待采纳',
+        progressPct: 100,
+        updatedAtIso: '2026-12-02T01:00:05.000Z',
+        ttlMs: 8000
+      }
+    ],
+    pendingBotPatches: [
+      {
+        patchId: 'patch_warm_01',
+        authorBotId: 'bot-grade',
+        mode: 'propose_only',
+        expectedRevision: baseWithCollab.revision,
+        gradeParams: { exposure: 0.25, contrast: 1.1 }
+      }
+    ],
+    githubBinding: {
+      ...baseWithCollab.githubBinding!,
+      branch: 'variant/warm-look'
+    }
+  })
+
+  const externalCore: CoreProjectDocument = ProjectDocumentSchema.parse({
+    ...baseWithCollab,
+    revision: baseWithCollab.revision + 2,
+    botPresence: [
+      ...(baseWithCollab.botPresence ?? []),
+      {
+        botId: 'bot-audio',
+        role: 'audio-beat-bot',
+        displayNameZh: '🎵 音频节拍 Bot',
+        colorHex: '#059669',
+        status: 'working',
+        targetAnchor: 'track:A1',
+        actionBubbleZh: '正在执行 -14 LUFS 混音',
+        progressPct: 80,
+        updatedAtIso: '2026-12-02T01:00:06.000Z',
+        ttlMs: 8000
+      }
+    ],
+    botActions: [
+      ...(baseWithCollab.botActions ?? []),
+      {
+        id: 'act_02',
+        botId: 'bot-audio',
+        role: 'audio-beat-bot',
+        targetAnchor: 'track:A1',
+        summaryZh: '已对齐 120 BPM 鼓点',
+        timestampIso: '2026-12-02T01:00:06.000Z'
+      }
+    ],
+    orcaConnection: {
+      ...baseWithCollab.orcaConnection!,
+      liveSyncPhase: 'bots_active'
+    }
+  })
+
+  const baseDoc = decoded
+  const localDoc = applyCoreProjectToEditorDocument(baseDoc, localCore, 'one_click')
+  const externalDoc = applyCoreProjectToEditorDocument(baseDoc, externalCore, 'one_click')
+  const merged = mergeEditorDocuments(baseDoc, externalDoc, localDoc)
+
+  assert.equal(merged.format, 'core-project')
+  assert.ok(merged.coreProject)
+  const validated = ProjectDocumentSchema.parse(merged.coreProject)
+  assert.equal(validated.botPresence?.length, 3, 'All 3 distinct botPresence entries must survive concurrent merge')
+  assert.equal(validated.botActions?.length, 2, 'External botActions must merge cleanly')
+  assert.equal(validated.pendingBotPatches?.length, 1, 'Local pendingBotPatches must survive merge')
+  assert.equal(validated.orcaConnection?.liveSyncPhase, 'bots_active')
+  assert.equal(validated.githubBinding?.branch, 'variant/warm-look')
+})
+
+test('OVS-20 WorkbenchUiHostAdapter: probeOrcaHost returns ready and studio.apply_bot_patch enforces propose_only & UNAUTHORIZED_APPLY via trusted worker', async () => {
+  const worker = await mountWorker(workerMain)
+  const desktopProject = createDesktopBrandEspressoProject()
+  const host = mockEditorHost({ text: JSON.stringify(desktopProject, null, 2) }, { colorScheme: 'dark' })
+
+  const bridgedFrameApi = {
+    ...host.orca,
+    plugin: {
+      ...host.orca.plugin,
+      request: (name: string, input?: unknown) =>
+        worker.request(name as never, input as never, { panel: 'ovs-project-editor' })
+    }
+  }
+
+  try {
+    const uiAdapter = createWorkbenchUiHostAdapter({
+      frameApi: bridgedFrameApi as typeof host.orca,
+      subscribeExternalCoreProject: () => () => {}
+    })
+
+    const probe = await uiAdapter.probeOrcaHost!()
+    assert.equal(probe.status, 'ready')
+    assert.equal(probe.runtimeReachable, true)
+    assert.equal(probe.pluginInstalled, true)
+
+    const workerState = await uiAdapter.invokeWorker<{ actor: string }, { revision: number }>(
+      'studio.get_state',
+      { actor: LOCKED_HOST_ACTOR }
+    )
+    const patchRes = await uiAdapter.applyBotPatch!({
+      expectedRevision: workerState.revision,
+      actor: LOCKED_HOST_ACTOR,
+      applyMode: 'propose_only',
+      patch: {
+        patchId: 'patch_worker_ui_01',
+        authorBotId: 'visual-grade-bot',
+        mode: 'propose_only',
+        expectedRevision: workerState.revision,
+        gradeParams: { exposure: 0.15, contrast: 1.05 }
+      }
+    })
+    assert.equal(patchRes.ok, true)
+    assert.equal(patchRes.committed, false)
+
+    await assert.rejects(
+      () =>
+        uiAdapter.applyBotPatch!({
+          expectedRevision: workerState.revision,
+          actor: LOCKED_HOST_ACTOR,
+          applyMode: 'commit',
+          patch: {
+            patchId: 'patch_worker_ui_bad',
+            authorBotId: 'visual-grade-bot',
+            mode: 'human_confirmed_apply',
+            expectedRevision: workerState.revision,
+            gradeParams: { exposure: 0.5 }
+          }
+        })
+    )
+    assert.deepEqual(worker.refusals, [])
+  } finally {
+    host.dispose()
+    await worker.deactivate()
+  }
 })

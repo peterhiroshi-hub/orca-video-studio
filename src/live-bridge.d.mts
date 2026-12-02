@@ -144,3 +144,23 @@ export declare function postLiveInvokeExternalConnector(
   bridge: BridgeStatus
   body?: Record<string, unknown>
 }>
+
+export declare function postLiveApplyBotPatch(
+  rawWorkbenchUrl: string,
+  payload: Record<string, unknown>,
+  timeoutMs?: number
+): Promise<{
+  reachable: boolean
+  bridge: BridgeStatus
+  body?: Record<string, unknown>
+}>
+
+export declare function postLiveGitHubSyncAction(
+  rawWorkbenchUrl: string,
+  payload: Record<string, unknown>,
+  timeoutMs?: number
+): Promise<{
+  reachable: boolean
+  bridge: BridgeStatus
+  body?: Record<string, unknown>
+}>

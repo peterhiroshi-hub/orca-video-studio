@@ -1,0 +1,111 @@
+export type GitHubBindingStatus =
+  | 'not_connected'
+  | 'auth_required'
+  | 'bound_clean'
+  | 'dirty_changes'
+  | 'syncing'
+  | 'error'
+
+export interface GitHubBindingState {
+  status: GitHubBindingStatus
+  repoFullName?: string
+  branch?: string
+  lastCommitSha?: string
+  lastCommitSummary?: string
+  pendingChangeSummary?: string[]
+  openPrUrl?: string
+  authGuidanceText?: string
+  managedByBot: boolean
+  lastSyncedAtIso?: string
+}
+
+export type GitHubBotActionKind =
+  | 'connect_repo'
+  | 'init_backup'
+  | 'commit_version'
+  | 'create_variant_branch'
+  | 'open_review_pr'
+  | 'inspect_binding'
+
+export interface GitHubSyncActionInput {
+  schemaVersion?: string
+  bridgeProtocolVersion?: string
+  expectedRevision?: number
+  expectedProjectId?: string
+  action: GitHubBotActionKind
+  projectFilePath: string
+  repoFullName?: string
+  branchName?: string
+  commitMessage?: string
+  prTitle?: string
+  prBody?: string
+  includeExports?: boolean
+  actor?: string
+  applyMode?: string
+  reason?: string
+}
+
+export interface GitHubSyncActionResult {
+  ok: boolean
+  action: GitHubBotActionKind
+  binding: GitHubBindingState
+  code?: string
+  message: string
+  commitSha?: string
+  branch?: string
+  openPrUrl?: string
+  blockedFiles?: Array<{ path: string; sizeBytes: number }>
+}
+
+export interface ExecuteGitHubSyncActionOptions {
+  allowedRoots: readonly string[]
+  gitBinary?: string
+  ghBinary?: string
+  env?: Readonly<Record<string, string | undefined>>
+  allowNetworkPush?: boolean
+  timeoutMs?: number
+}
+
+export declare const OVS_GITHUB_MAX_MEDIA_FILE_BYTES: number
+export declare const GITHUB_AUTH_REQUIRED_GUIDANCE: string
+export declare const OVS_GITHUB_DEFAULT_GITIGNORE_ENTRIES: readonly string[]
+export declare const MANDATORY_GIT_CONFIG_OVERRIDES: readonly string[]
+
+export declare function buildSafeVcsEnv(
+  customEnv?: Readonly<Record<string, string | undefined>>
+): Record<string, string | undefined>
+
+export declare function isAllowedLocalGitConfigKey(rawKey: string): boolean
+export declare function isAllowedGitHubHttpsRemoteUrl(rawUrl: string): boolean
+export declare function isValidGitBranchName(branchName: string): boolean
+export declare function isValidGitHubRepoSlug(repoFullName: string): boolean
+export declare function isValidGitCommitMessage(message: string): boolean
+export declare function buildMergedGitignoreContent(existingContent?: string): string
+export declare function parseGitHubRepoSlugFromRemoteUrl(remoteUrl: string): string | undefined
+export declare function extractGitHubPrUrl(stdout: string): string | undefined
+export declare function resolvePathFollowingSymlinksStrict(targetPath: string, label?: string): string
+export declare function resolveSandboxPathStrict(
+  candidatePath: string,
+  allowedRoots: readonly string[],
+  label?: string
+): string
+
+export declare function inspectGitHubBinding(options: {
+  projectFilePath: string
+  allowedRoots: readonly string[]
+  gitBinary?: string
+  ghBinary?: string
+  env?: Readonly<Record<string, string | undefined>>
+  requireGitHubAuth?: boolean
+  timeoutMs?: number
+}): Promise<GitHubBindingState>
+
+export declare function executeGitHubSyncAction(
+  rawRequest: GitHubSyncActionInput,
+  options: ExecuteGitHubSyncActionOptions
+): Promise<GitHubSyncActionResult>
+
+export declare function executeGitHubSyncActionFromEnv(
+  rawRequest: GitHubSyncActionInput,
+  fallbackRoots?: readonly string[]
+): Promise<GitHubSyncActionResult>

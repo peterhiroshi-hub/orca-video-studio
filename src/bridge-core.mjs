@@ -7,7 +7,8 @@ export const OVS_BRIDGE_SCHEMA_VERSION = 'ovs.bridge.v1'
 export const OVS_CORE_SCHEMA_VERSION = '1.0.0'
 export const OVS_BRIDGE_PROTOCOL_VERSION = '1.0.0'
 export const OVS_BRIDGE_PROTOCOL_VERSION_V1_1 = '1.1.0'
-export const SUPPORTED_BRIDGE_PROTOCOL_VERSIONS = ['1.0.0', '1.1.0']
+export const OVS_BRIDGE_PROTOCOL_VERSION_V1_2 = '1.2.0'
+export const SUPPORTED_BRIDGE_PROTOCOL_VERSIONS = ['1.0.0', '1.1.0', '1.2.0']
 export const OVS_STORAGE_KEY = 'ovs.studioState.v1'
 export const DEFAULT_WORKBENCH_URL = 'http://127.0.0.1:5178'
 export const DEFAULT_FPS = 24
@@ -17,6 +18,22 @@ export const PROVIDER_IDS = ['veo', 'kling', 'runway', 'flux', 'comfyui', 'mock'
 export const ASSET_LOCK_KINDS = ['character', 'product', 'scene', 'brand_style']
 export const CONNECTOR_TIERS = ['builtin_baseline', 'external_enhanced']
 export const LIP_SYNC_MODES = ['none', 'builtin_vad', 'external_phoneme']
+export const BOT_PATCH_MODES = ['propose_only', 'human_confirmed_apply']
+export const BOT_TIMELINE_EDIT_ACTIONS = [
+  'replace_clip',
+  'trim_clip',
+  'snap_to_beats',
+  'upsert_subtitle',
+  'apply_ae_template'
+]
+export const GITHUB_BOT_ACTION_KINDS = [
+  'connect_repo',
+  'init_backup',
+  'commit_version',
+  'create_variant_branch',
+  'open_review_pr',
+  'inspect_binding'
+]
 
 export const EXTERNAL_CONNECTOR_CATALOG = [
   {
@@ -175,7 +192,8 @@ export const BRIDGE_ERROR_CODES = [
   'UNAUTHORIZED_APPLY',
   'INVARIANT_VIOLATION',
   'UNSUPPORTED_PROTOCOL_VERSION',
-  'UPSTREAM_ERROR'
+  'UPSTREAM_ERROR',
+  'SANDBOX_VIOLATION'
 ]
 
 export const BRIDGE_ACTORS = ['human-workbench', 'orca-plugin']
@@ -2749,6 +2767,286 @@ export function invokeExternalConnectorState(state, input, options = {}) {
     ok: true,
     committed: true,
     execution,
+    state: {
+      ...state,
+      revision: state.revision + 1,
+      updatedAt: now
+    }
+  }
+}
+
+function validateFiniteRange(value, min, max, label) {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < min || value > max) {
+    throw new BridgeContractError(
+      'INVARIANT_VIOLATION',
+      `${label} must be a finite number in [${min}, ${max}].`
+    )
+  }
+  return value
+}
+
+function validateBotDrivenParameterPatch(rawPatch, fallbackExpectedRevision) {
+  if (!rawPatch || typeof rawPatch !== 'object' || Array.isArray(rawPatch)) {
+    throw new BridgeContractError(
+      'INVARIANT_VIOLATION',
+      'patch must be a non-null BotDrivenParameterPatch object.'
+    )
+  }
+
+  const patchId = typeof rawPatch.patchId === 'string' ? rawPatch.patchId.trim() : ''
+  if (!patchId) {
+    throw new BridgeContractError('INVARIANT_VIOLATION', 'patch.patchId must be a non-empty string.')
+  }
+  const authorBotId = typeof rawPatch.authorBotId === 'string' ? rawPatch.authorBotId.trim() : ''
+  if (!authorBotId) {
+    throw new BridgeContractError(
+      'INVARIANT_VIOLATION',
+      'patch.authorBotId must be a non-empty string.'
+    )
+  }
+
+  const mode = rawPatch.mode ?? 'propose_only'
+  if (typeof mode !== 'string' || !BOT_PATCH_MODES.includes(mode)) {
+    throw new BridgeContractError(
+      'INVARIANT_VIOLATION',
+      `Unsupported patch.mode "${formatUntrustedValue(mode)}". Allowed: ${BOT_PATCH_MODES.join(', ')}.`
+    )
+  }
+
+  const patchExpectedRevision =
+    rawPatch.expectedRevision !== undefined ? rawPatch.expectedRevision : fallbackExpectedRevision
+  assertSafeRevision(patchExpectedRevision, 'patch.expectedRevision')
+
+  let gradeParams
+  if (rawPatch.gradeParams !== undefined) {
+    if (!rawPatch.gradeParams || typeof rawPatch.gradeParams !== 'object' || Array.isArray(rawPatch.gradeParams)) {
+      throw new BridgeContractError('INVARIANT_VIOLATION', 'patch.gradeParams must be an object.')
+    }
+    const g = rawPatch.gradeParams
+    gradeParams = {
+      ...(g.lutId !== undefined ? { lutId: g.lutId === null ? null : String(g.lutId).trim() } : {}),
+      ...(g.lutStrength !== undefined
+        ? { lutStrength: validateFiniteRange(g.lutStrength, 0, 1, 'gradeParams.lutStrength') }
+        : {}),
+      ...(g.exposure !== undefined
+        ? { exposure: validateFiniteRange(g.exposure, -2, 2, 'gradeParams.exposure') }
+        : {}),
+      ...(g.contrast !== undefined
+        ? { contrast: validateFiniteRange(g.contrast, 0.5, 1.5, 'gradeParams.contrast') }
+        : {}),
+      ...(g.saturation !== undefined
+        ? { saturation: validateFiniteRange(g.saturation, 0, 2, 'gradeParams.saturation') }
+        : {}),
+      ...(g.temperature !== undefined
+        ? { temperature: validateFiniteRange(g.temperature, -1, 1, 'gradeParams.temperature') }
+        : {}),
+      ...(g.tint !== undefined
+        ? { tint: validateFiniteRange(g.tint, -1, 1, 'gradeParams.tint') }
+        : {}),
+      ...(g.lift !== undefined
+        ? { lift: validateFiniteRange(g.lift, -0.5, 0.5, 'gradeParams.lift') }
+        : {}),
+      ...(g.gamma !== undefined
+        ? { gamma: validateFiniteRange(g.gamma, 0.5, 2.0, 'gradeParams.gamma') }
+        : {}),
+      ...(g.gain !== undefined
+        ? { gain: validateFiniteRange(g.gain, 0.5, 2.0, 'gradeParams.gain') }
+        : {})
+    }
+  }
+
+  let audioMixParams
+  if (rawPatch.audioMixParams !== undefined) {
+    if (
+      !rawPatch.audioMixParams ||
+      typeof rawPatch.audioMixParams !== 'object' ||
+      Array.isArray(rawPatch.audioMixParams)
+    ) {
+      throw new BridgeContractError('INVARIANT_VIOLATION', 'patch.audioMixParams must be an object.')
+    }
+    const a = rawPatch.audioMixParams
+    if (a.targetLufs !== undefined && a.targetLufs !== -14 && a.targetLufs !== -16) {
+      throw new BridgeContractError(
+        'INVARIANT_VIOLATION',
+        'audioMixParams.targetLufs must be -14 or -16.'
+      )
+    }
+    if (a.duckingEnabled !== undefined && typeof a.duckingEnabled !== 'boolean') {
+      throw new BridgeContractError(
+        'INVARIANT_VIOLATION',
+        'audioMixParams.duckingEnabled must be a boolean.'
+      )
+    }
+    audioMixParams = {
+      ...(a.targetLufs !== undefined ? { targetLufs: a.targetLufs } : {}),
+      ...(a.duckingEnabled !== undefined ? { duckingEnabled: a.duckingEnabled } : {}),
+      ...(a.duckingAttenuationDb !== undefined
+        ? {
+            duckingAttenuationDb: validateFiniteRange(
+              a.duckingAttenuationDb,
+              -24,
+              0,
+              'audioMixParams.duckingAttenuationDb'
+            )
+          }
+        : {}),
+      ...(a.voiceSpeakingRate !== undefined
+        ? {
+            voiceSpeakingRate: validateFiniteRange(
+              a.voiceSpeakingRate,
+              0.5,
+              2.0,
+              'audioMixParams.voiceSpeakingRate'
+            )
+          }
+        : {})
+    }
+  }
+
+  let timelineEdits
+  if (rawPatch.timelineEdits !== undefined) {
+    if (!Array.isArray(rawPatch.timelineEdits)) {
+      throw new BridgeContractError('INVARIANT_VIOLATION', 'patch.timelineEdits must be an array.')
+    }
+    timelineEdits = rawPatch.timelineEdits.map((edit, idx) => {
+      if (!edit || typeof edit !== 'object' || Array.isArray(edit)) {
+        throw new BridgeContractError(
+          'INVARIANT_VIOLATION',
+          `patch.timelineEdits[${idx}] must be an object.`
+        )
+      }
+      if (typeof edit.action !== 'string' || !BOT_TIMELINE_EDIT_ACTIONS.includes(edit.action)) {
+        throw new BridgeContractError(
+          'INVARIANT_VIOLATION',
+          `Unsupported timeline edit action "${formatUntrustedValue(edit.action)}". Allowed: ${BOT_TIMELINE_EDIT_ACTIONS.join(', ')}.`
+        )
+      }
+      const trackId = typeof edit.trackId === 'string' ? edit.trackId.trim() : ''
+      if (!trackId) {
+        throw new BridgeContractError(
+          'INVARIANT_VIOLATION',
+          `patch.timelineEdits[${idx}].trackId must be a non-empty string.`
+        )
+      }
+      const payload =
+        edit.payload && typeof edit.payload === 'object' && !Array.isArray(edit.payload)
+          ? redactSensitiveValue(edit.payload)
+          : {}
+      return {
+        action: edit.action,
+        trackId,
+        ...(typeof edit.clipId === 'string' && edit.clipId.trim()
+          ? { clipId: edit.clipId.trim() }
+          : {}),
+        payload
+      }
+    })
+  }
+
+  if (!gradeParams && !audioMixParams && (!timelineEdits || timelineEdits.length === 0)) {
+    throw new BridgeContractError(
+      'INVARIANT_VIOLATION',
+      'BotDrivenParameterPatch must specify at least one of gradeParams, audioMixParams, or timelineEdits.'
+    )
+  }
+
+  return {
+    patchId,
+    authorBotId,
+    mode,
+    expectedRevision: patchExpectedRevision,
+    ...(gradeParams ? { gradeParams } : {}),
+    ...(audioMixParams ? { audioMixParams } : {}),
+    ...(timelineEdits ? { timelineEdits } : {}),
+    ...(typeof rawPatch.summaryZh === 'string' && rawPatch.summaryZh.trim()
+      ? { summaryZh: redactSensitiveText(rawPatch.summaryZh.trim()) }
+      : {}),
+    ...(typeof rawPatch.targetAnchor === 'string' && rawPatch.targetAnchor.trim()
+      ? { targetAnchor: rawPatch.targetAnchor.trim() }
+      : {})
+  }
+}
+
+export function applyBotPatchState(state, input, options = {}) {
+  assertProtocolVersion(input)
+  const { actor, applyMode } = resolveActorAndApplyMode(input, {
+    trustedHostActor: options.trustedHostActor,
+    defaultApplyMode: options.defaultApplyMode ?? 'propose_only',
+    surface: options.surface ?? 'Bridge'
+  })
+
+  // Validate patch early and check UNAUTHORIZED_APPLY on patch.mode === 'human_confirmed_apply'
+  const rawPatch =
+    input?.patch && typeof input.patch === 'object' ? input.patch : input
+  const expectedRevision =
+    input?.expectedRevision !== undefined ? input.expectedRevision : rawPatch?.expectedRevision
+  assertSafeRevision(expectedRevision, 'expectedRevision')
+
+  if (
+    actor === LOCKED_HOST_ACTOR &&
+    (applyMode === 'commit' || rawPatch?.mode === 'human_confirmed_apply')
+  ) {
+    throw new BridgeContractError(
+      'UNAUTHORIZED_APPLY',
+      'Actor "orca-plugin" cannot directly commit or send patch.mode="human_confirmed_apply" for ovs_apply_bot_patch; use applyMode="propose_only" and patch.mode="propose_only".',
+      { committed: false, reason: 'unauthorized_direct_commit' }
+    )
+  }
+
+  if (
+    typeof input?.expectedProjectId === 'string' &&
+    input.expectedProjectId.trim() &&
+    input.expectedProjectId.trim() !== state.projectId
+  ) {
+    throw new BridgeContractError(
+      'INVARIANT_VIOLATION',
+      `Project ID mismatch: expected "${state.projectId}", received "${input.expectedProjectId}".`
+    )
+  }
+
+  const patch = validateBotDrivenParameterPatch(rawPatch, expectedRevision)
+
+  if (expectedRevision !== state.revision || patch.expectedRevision !== state.revision) {
+    const reportedExpected =
+      expectedRevision !== state.revision ? expectedRevision : patch.expectedRevision
+    throw new BridgeContractError(
+      'REVISION_CONFLICT',
+      `Expected revision ${reportedExpected} does not match current project revision ${state.revision}.`,
+      {
+        committed: false,
+        currentRevision: state.revision,
+        expectedRevision: reportedExpected
+      }
+    )
+  }
+
+  if (applyMode === 'propose_only' || patch.mode === 'propose_only') {
+    return {
+      ok: true,
+      committed: false,
+      proposal: {
+        schemaVersion: OVS_BRIDGE_SCHEMA_VERSION,
+        bridgeProtocolVersion: OVS_BRIDGE_PROTOCOL_VERSION_V1_2,
+        coreSchemaVersion: OVS_CORE_SCHEMA_VERSION,
+        operation: 'ovs_apply_bot_patch',
+        actor,
+        applyMode: 'propose_only',
+        projectId: state.projectId,
+        expectedRevision: state.revision,
+        patch,
+        ...(typeof input?.reason === 'string' ? { reason: redactSensitiveText(input.reason) } : {})
+      },
+      patch,
+      state
+    }
+  }
+
+  assertNextSafeRevision(state.revision)
+  const now = nonNegativeInt(options.now ?? Date.now(), 0)
+  return {
+    ok: true,
+    committed: true,
+    patch,
     state: {
       ...state,
       revision: state.revision + 1,

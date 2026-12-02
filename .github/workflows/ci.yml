@@ -75,9 +75,13 @@ jobs:
         run: |
           node --check src/bridge-core.mjs
           node --check src/live-bridge.mjs
+          node --check src/github-sync.mjs
           node --check src/mcp-server.mjs
           node --check src/mcp-server.test.mjs
           node --check src/skills-contract.test.mjs
+          node --check src/host-boundary.test.mjs
+          node --check src/github-sync-security.test.mjs
+          node --check src/adapters/generic-mcp-node-storage.mjs
           node --check scripts/sync-workbench-ui.mjs
           if [ -f .orca/types/tsconfig.json ]; then
             ./node_modules/.bin/tsc -p .
@@ -94,18 +98,20 @@ jobs:
               --moduleResolution Bundler \
               --isolatedModules \
               src/bridge-contract.ts \
+              src/adapters/host-bridge.ts \
+              src/adapters/generic-mcp-host-adapter.ts \
               src/editor/history.ts \
               src/editor/styles.ts \
               src/editor/vendor/workbench-ui.d.ts
           fi
 
-      - name: Run MCP server stdio & lock-fence test suite
+      - name: Run MCP server stdio, lock-fence & OVS-20 security test suites
         if: steps.changes.outputs.docs_only != 'true'
-        run: node --test src/mcp-server.test.mjs
+        run: node --test src/mcp-server.test.mjs src/github-sync-security.test.mjs
 
-      - name: Run Skills zero-drift contract test suite
+      - name: Run Skills zero-drift & Oracle #20 host boundary test suites
         if: steps.changes.outputs.docs_only != 'true'
-        run: node --test src/skills-contract.test.mjs
+        run: node --test src/skills-contract.test.mjs src/host-boundary.test.mjs
 
       - name: Verify orca-plugin.json manifest & plugin size budgets
         if: steps.changes.outputs.docs_only != 'true'
@@ -222,8 +228,9 @@ jobs:
               throw new Error("Missing src/editor/vendor/provenance.json");
             }
             const prov = JSON.parse(fs.readFileSync(provPath, "utf8"));
-            if (prov.pinnedCommit !== "af9a1674c984e3dd8b6fb84794d6d5798359f022") {
-              throw new Error(`Unexpected vendor pinnedCommit: ${prov.pinnedCommit}`);
+            const EXPECTED_CORE_SHA = "8cac2bf7f4fa843f5fce3602a9cc872c8f15167b";
+            if (prov.pinnedCommit !== EXPECTED_CORE_SHA || prov.sourceCommit !== EXPECTED_CORE_SHA) {
+              throw new Error(`Unexpected vendor commit: pinned=${prov.pinnedCommit} source=${prov.sourceCommit}`);
             }
             if (!Array.isArray(prov.files) || prov.files.length === 0) {
               throw new Error("provenance.json missing non-empty files manifest");
