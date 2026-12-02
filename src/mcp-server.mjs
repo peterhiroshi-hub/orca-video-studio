@@ -13,9 +13,13 @@ import readline from 'node:readline'
 import { fileURLToPath } from 'node:url'
 import {
   AI_MODEL_IDS,
+  applyBotPatchState,
   ASSET_LOCK_KINDS,
   assertLockedHostActor,
   assertProtocolVersion,
+  assertSafeRevision,
+  BOT_PATCH_MODES,
+  BOT_TIMELINE_EDIT_ACTIONS,
   BRIDGE_APPLY_MODES,
   BridgeContractError,
   buildExportPlan,
@@ -25,6 +29,7 @@ import {
   EXPORT_FORMATS,
   formatUntrustedValue,
   getSelectionState,
+  GITHUB_BOT_ACTION_KINDS,
   GRADE_PRESET_IDS,
   invokeExternalConnectorState,
   isLoopbackWorkbenchUrl,
@@ -43,11 +48,14 @@ import {
   upsertAssetLockState,
   upsertVoiceProfileState
 } from './bridge-core.mjs'
+import { executeGitHubSyncAction } from './github-sync.mjs'
 import {
   fetchLiveBridgeSelection,
   fetchLiveBridgeState,
   fetchLiveExternalConnectors,
+  postLiveApplyBotPatch,
   postLiveExportPlan,
+  postLiveGitHubSyncAction,
   postLiveInvokeExternalConnector,
   postLivePromoteTake,
   postLiveProposeAvSync,
@@ -707,6 +715,89 @@ export const TOOLS = [
       },
       additionalProperties: false
     }
+  },
+  {
+    name: 'ovs_apply_bot_patch',
+    description:
+      'Propose a Bots-First full-parameter patch (gradeParams, audioMixParams, and timelineEdits: replace_clip, trim_clip, snap_to_beats, upsert_subtitle, apply_ae_template). Host actor is hard-locked to "orca-plugin" with applyMode="propose_only" and patch.mode="propose_only"; direct commit or human_confirmed_apply rejects with UNAUTHORIZED_APPLY and stale expectedRevision rejects with REVISION_CONFLICT.',
+    inputSchema: {
+      type: 'object',
+      required: ['expectedRevision', 'patch'],
+      properties: {
+        schemaVersion: { type: 'string' },
+        bridgeProtocolVersion: { type: 'string' },
+        expectedRevision: { type: 'integer', minimum: 0, maximum: MAX_SAFE_REVISION_SCHEMA },
+        expectedProjectId: { type: 'string' },
+        patch: {
+          type: 'object',
+          required: ['patchId', 'authorBotId', 'mode', 'expectedRevision'],
+          properties: {
+            patchId: { type: 'string' },
+            authorBotId: { type: 'string' },
+            mode: { type: 'string', enum: BOT_PATCH_MODES },
+            expectedRevision: { type: 'integer', minimum: 0, maximum: MAX_SAFE_REVISION_SCHEMA },
+            gradeParams: { type: 'object' },
+            audioMixParams: { type: 'object' },
+            timelineEdits: {
+              type: 'array',
+              items: {
+                type: 'object',
+                required: ['action', 'trackId', 'payload'],
+                properties: {
+                  action: { type: 'string', enum: BOT_TIMELINE_EDIT_ACTIONS },
+                  trackId: { type: 'string' },
+                  clipId: { type: 'string' },
+                  payload: { type: 'object' }
+                },
+                additionalProperties: false
+              }
+            },
+            summaryZh: { type: 'string' },
+            targetAnchor: { type: 'string' }
+          },
+          additionalProperties: false
+        },
+        actor: {
+          type: 'string',
+          enum: [LOCKED_HOST_ACTOR],
+          description: 'Host actor identity (hard-locked to "orca-plugin").'
+        },
+        applyMode: { type: 'string', enum: BRIDGE_APPLY_MODES },
+        reason: { type: 'string' }
+      },
+      additionalProperties: false
+    }
+  },
+  {
+    name: 'ovs_github_sync_action',
+    description:
+      'Execute a hardened bot-managed Git/GitHub version sync action (connect_repo, init_backup, commit_version, create_variant_branch, open_review_pr, inspect_binding) with shell:false, strict repo-local .git/config allowlist, >5 MiB media binary guard, and zero plaintext token collection.',
+    inputSchema: {
+      type: 'object',
+      required: ['action', 'projectFilePath'],
+      properties: {
+        schemaVersion: { type: 'string' },
+        bridgeProtocolVersion: { type: 'string' },
+        expectedRevision: { type: 'integer', minimum: 0, maximum: MAX_SAFE_REVISION_SCHEMA },
+        expectedProjectId: { type: 'string' },
+        action: { type: 'string', enum: GITHUB_BOT_ACTION_KINDS },
+        projectFilePath: { type: 'string' },
+        repoFullName: { type: 'string' },
+        branchName: { type: 'string' },
+        commitMessage: { type: 'string' },
+        prTitle: { type: 'string' },
+        prBody: { type: 'string' },
+        includeExports: { type: 'boolean' },
+        actor: {
+          type: 'string',
+          enum: [LOCKED_HOST_ACTOR],
+          description: 'Host actor identity (hard-locked to "orca-plugin").'
+        },
+        applyMode: { type: 'string', enum: BRIDGE_APPLY_MODES },
+        reason: { type: 'string' }
+      },
+      additionalProperties: false
+    }
   }
 ]
 
@@ -950,6 +1041,50 @@ async function tryLiveBridgeToolCall(name, args, workbenchUrl) {
       return { handled: false }
     }
 
+    case 'ovs_apply_bot_patch': {
+      const rawPatch = args?.patch && typeof args.patch === 'object' ? args.patch : args
+      if (rawPatch?.mode === 'human_confirmed_apply') {
+        throw new BridgeContractError(
+          'UNAUTHORIZED_APPLY',
+          'Actor "orca-plugin" cannot send patch.mode="human_confirmed_apply" for ovs_apply_bot_patch; use mode="propose_only".',
+          { committed: false, reason: 'unauthorized_direct_commit' }
+        )
+      }
+      const live = await postLiveApplyBotPatch(
+        workbenchUrl,
+        {
+          ...args,
+          schemaVersion: OVS_BRIDGE_SCHEMA_VERSION,
+          actor,
+          applyMode,
+          ...(sanitizedReason !== undefined ? { reason: sanitizedReason } : {})
+        },
+        1500
+      )
+      if (live.reachable && live.body) {
+        return { handled: true, result: sanitizeToolResult(live.body) }
+      }
+      return { handled: false }
+    }
+
+    case 'ovs_github_sync_action': {
+      const live = await postLiveGitHubSyncAction(
+        workbenchUrl,
+        {
+          ...args,
+          schemaVersion: OVS_BRIDGE_SCHEMA_VERSION,
+          actor,
+          applyMode,
+          ...(sanitizedReason !== undefined ? { reason: sanitizedReason } : {})
+        },
+        1500
+      )
+      if (live.reachable && live.body) {
+        return { handled: true, result: sanitizeToolResult(live.body) }
+      }
+      return { handled: false }
+    }
+
     default:
       return { handled: false, unknownTool: true }
   }
@@ -962,13 +1097,23 @@ async function handleToolCall(name, args) {
   }
 
   // Enforce protocol version, locked host identity ("orca-plugin"), and applyMode ("propose_only")
-  // across ALL 11 MCP tools BEFORE any live-bridge HTTP request or local disk I/O.
+  // across ALL 13 MCP tools BEFORE any live-bridge HTTP request or local disk I/O.
   assertProtocolVersion(args)
   assertLockedHostActor(args, { surface: 'MCP' })
   resolveActorAndApplyMode(
     { actor: LOCKED_HOST_ACTOR, applyMode: args?.applyMode },
     { surface: 'MCP' }
   )
+  if (name === 'ovs_apply_bot_patch') {
+    const rawPatch = args?.patch && typeof args.patch === 'object' ? args.patch : args
+    if (rawPatch?.mode === 'human_confirmed_apply') {
+      throw new BridgeContractError(
+        'UNAUTHORIZED_APPLY',
+        'Actor "orca-plugin" cannot directly commit or send patch.mode="human_confirmed_apply" for ovs_apply_bot_patch; use applyMode="propose_only" and patch.mode="propose_only".',
+        { committed: false, reason: 'unauthorized_direct_commit' }
+      )
+    }
+  }
 
   const bridgeConfig = resolveLiveBridgeConfig()
   if (await shouldUseLiveBridge(bridgeConfig)) {
@@ -1104,6 +1249,61 @@ async function handleToolCall(name, args) {
         if (outcome.committed) {
           await writeStateAtomic(filePath, outcome.state, lockContext)
         }
+        return { ok: true, result: outcome }
+      }
+
+      case 'ovs_apply_bot_patch': {
+        const outcome = applyBotPatchState(
+          state,
+          { ...args, actor: LOCKED_HOST_ACTOR },
+          { surface: 'MCP' }
+        )
+        if (outcome.committed) {
+          await writeStateAtomic(filePath, outcome.state, lockContext)
+        }
+        return { ok: true, result: outcome }
+      }
+
+      case 'ovs_github_sync_action': {
+        if (args?.expectedRevision !== undefined) {
+          assertSafeRevision(args.expectedRevision, 'expectedRevision')
+          if (args.expectedRevision !== state.revision) {
+            throw new BridgeContractError(
+              'REVISION_CONFLICT',
+              `Expected revision ${args.expectedRevision} does not match current project revision ${state.revision}.`,
+              {
+                committed: false,
+                currentRevision: state.revision,
+                expectedRevision: args.expectedRevision
+              }
+            )
+          }
+        }
+        if (
+          typeof args?.expectedProjectId === 'string' &&
+          args.expectedProjectId.trim() &&
+          args.expectedProjectId.trim() !== state.projectId
+        ) {
+          throw new BridgeContractError(
+            'INVARIANT_VIOLATION',
+            `Project ID mismatch: expected "${state.projectId}", received "${args.expectedProjectId}".`
+          )
+        }
+        const envRoots = (process.env.OVS_GITHUB_ALLOWED_ROOTS || '')
+          .split(path.delimiter)
+          .map((s) => s.trim())
+          .filter(Boolean)
+        const allowedRoots =
+          envRoots.length > 0 ? envRoots : [process.cwd(), path.dirname(filePath)]
+        const outcome = await executeGitHubSyncAction(
+          { ...args, actor: LOCKED_HOST_ACTOR },
+          {
+            allowedRoots,
+            allowNetworkPush: process.env.OVS_GITHUB_ALLOW_NETWORK_PUSH === '1',
+            ...(process.env.OVS_GIT_BINARY ? { gitBinary: process.env.OVS_GIT_BINARY } : {}),
+            ...(process.env.OVS_GH_BINARY ? { ghBinary: process.env.OVS_GH_BINARY } : {})
+          }
+        )
         return { ok: true, result: outcome }
       }
 

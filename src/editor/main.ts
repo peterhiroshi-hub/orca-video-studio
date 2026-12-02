@@ -1,12 +1,16 @@
 // Orca Video Studio Custom Editor (`contributes.customEditors`, `frame: "isolated"`).
-// Mounts the real offline-bundled `@ovs/workbench-ui` `<WorkbenchApp />`
-// (`IcestoneTech/video-studio-core@af9a1674c984e3dd8b6fb84794d6d5798359f022`)
-// with `hostKind: "orca-custom-editor"`, `orca.plugin.request` worker RPCs,
-// `orca.document.session()` lossless conflict-free sync, in-frame Undo/Redo shortcuts,
-// and live Orca `--orca-*` theme calibration.
+// Mounts the offline-bundled All-in-One Bots-Driven `@ovs/workbench-ui` `<WorkbenchApp />`
+// (`IcestoneTech/video-studio-core@8cac2bf7f4fa843f5fce3602a9cc872c8f15167b`)
+// strictly through the platform-agnostic `AgentHostAdapter` / `StudioHostBridge` seam.
 //
-// Zero external network requests, zero CDN URLs, zero `eval`, zero infinite canvas / node-spaghetti UI.
-import type { OrcaFrameApi } from 'orca/frame'
+// Zero direct host runtime globals (Orca host bindings live exclusively in `src/adapters/orca-host-adapter.ts`),
+// zero 3-stage navigation tabs, zero external network requests, zero CDN URLs, zero `eval`.
+import type { AgentHostAdapter, StudioHostBridge } from '../adapters/host-bridge'
+import {
+  createOrcaHostAdapter,
+  isOrcaFrameRuntimeAvailable,
+  type OrcaFrameApi
+} from '../adapters/orca-host-adapter'
 import { LOCKED_HOST_ACTOR } from '../bridge-contract'
 import { bindUndoRedoShortcuts } from './history'
 import { createWorkbenchUiHostAdapter } from './host-adapter'
@@ -14,7 +18,6 @@ import { ORCA_WORKBENCH_THEME_CSS } from './styles'
 import {
   applyCoreProjectToEditorDocument,
   editorDocumentToCoreProject,
-  stageNumberToWorkbenchStage,
   startEditorSession,
   type OvsEditorDocument
 } from './sync'
@@ -23,17 +26,9 @@ import {
   mountWorkbenchUi,
   WorkbenchStore,
   type CoreProjectDocument,
-  type WorkbenchStage,
+  type WorkbenchLocale,
   type WorkbenchTheme
 } from './vendor/workbench-ui.js'
-
-// 3-Stage Minimalist Workflow stage labels aligned with PRD-OVS-12 v1.3.1
-// (`1. One-Click` -> `2. Guided Rough-Cut` -> `3. Pro Finishing`, zero infinite canvas).
-export const OVS_WORKBENCH_STAGE_LABELS: Readonly<Record<WorkbenchStage, string>> = Object.freeze({
-  one_click: '1. One-Click Production',
-  rough_cut: '2. Guided Rough-Cut',
-  finishing: '3. Pro Finishing'
-})
 
 function injectStyles(): void {
   if (typeof document === 'undefined') return
@@ -61,18 +56,26 @@ function detectInitialTheme(): WorkbenchTheme {
 
 export async function mountCustomEditor(options?: {
   root?: HTMLElement
+  hostBridge?: StudioHostBridge
   frameApi?: OrcaFrameApi
   debounceMs?: number
+  projectPath?: string
+  initialLocale?: WorkbenchLocale
+  initialTheme?: WorkbenchTheme
 }): Promise<{
   store: WorkbenchStore
+  hostBridge: AgentHostAdapter
   dispose: () => void
 }> {
   injectStyles()
 
-  const api = options?.frameApi ?? (typeof orca !== 'undefined' ? orca : undefined)
-  if (!api) {
-    throw new Error('Orca frame API (window.orca) is unavailable.')
-  }
+  const hostBridge: AgentHostAdapter =
+    options?.hostBridge ??
+    createOrcaHostAdapter({
+      frameApi: options?.frameApi,
+      debounceMs: options?.debounceMs,
+      projectPath: options?.projectPath
+    })
 
   const container =
     options?.root ??
@@ -87,13 +90,14 @@ export async function mountCustomEditor(options?: {
     })()
 
   const session = await startEditorSession({
-    frameApi: api,
+    hostAdapter: hostBridge,
     debounceMs: options?.debounceMs
   })
 
   let currentDoc: OvsEditorDocument = session.value
   let isApplyingExternal = false
   let lastCommittedJson = JSON.stringify(editorDocumentToCoreProject(currentDoc))
+  let lastPublishedPresenceJson = ''
 
   const externalListeners = new Set<(doc: CoreProjectDocument) => void>()
 
@@ -112,7 +116,8 @@ export async function mountCustomEditor(options?: {
   })
 
   const uiHostAdapter = createWorkbenchUiHostAdapter({
-    frameApi: api,
+    hostBridge,
+    projectPath: options?.projectPath,
     subscribeExternalCoreProject: (cb) => {
       externalListeners.add(cb)
       return () => {
@@ -122,13 +127,19 @@ export async function mountCustomEditor(options?: {
   })
 
   const initialCoreProject = editorDocumentToCoreProject(currentDoc)
-  const initialStage = stageNumberToWorkbenchStage(currentDoc.stage)
-  const store = new WorkbenchStore(initialCoreProject, { initialStage })
+  const store = new WorkbenchStore(initialCoreProject)
 
-  // Sync local edits from `@ovs/workbench-ui` back into `orca.document.session()`.
+  // Publish live Bot presence updates and sync local edits back into host session storage.
   const unsubStore = store.subscribe(() => {
-    if (isApplyingExternal || session.readOnly) return
     const snap = store.getSnapshot()
+    const presence = snap.project.botPresence ?? []
+    const presenceJson = JSON.stringify(presence)
+    if (presenceJson !== lastPublishedPresenceJson) {
+      lastPublishedPresenceJson = presenceJson
+      void hostBridge.presenceTransport.publishBotPresence(presence).catch(() => undefined)
+    }
+
+    if (isApplyingExternal || session.readOnly) return
     const serialized = JSON.stringify(snap.project)
     if (serialized === lastCommittedJson) return
     lastCommittedJson = serialized
@@ -136,8 +147,16 @@ export async function mountCustomEditor(options?: {
     session.change(currentDoc)
   })
 
-  // Keep Orca's root theme dataset synced alongside `<WorkbenchApp />` internal theme state.
-  const initialTheme = detectInitialTheme()
+  // Subscribe to external host presence updates when pushed over the outer adapter.
+  const unsubPresence = hostBridge.presenceTransport.subscribeBotPresence((incomingPresence) => {
+    const incomingJson = JSON.stringify(incomingPresence)
+    if (incomingJson === lastPublishedPresenceJson) return
+    lastPublishedPresenceJson = incomingJson
+    store.setBotPresence(incomingPresence)
+  })
+
+  // Keep root theme dataset synced alongside `<WorkbenchApp />` internal theme state.
+  const initialTheme = options?.initialTheme ?? detectInitialTheme()
   if (typeof document !== 'undefined') {
     document.documentElement.dataset.ovsTheme = initialTheme
   }
@@ -160,7 +179,12 @@ export async function mountCustomEditor(options?: {
         })
       : () => {}
 
-  // Non-blocking worker RPC probe via `orca.plugin.request` (verifies host worker connectivity).
+  // Probe host readiness cleanly through the outer host adapter.
+  const initialOrcaHostProbe = uiHostAdapter.probeOrcaHost
+    ? await uiHostAdapter.probeOrcaHost().catch(() => null)
+    : null
+
+  // Non-blocking worker RPC probe via `AgentHostAdapter.panelMessaging.request(...)`.
   void uiHostAdapter
     .invokeWorker('studio.list_external_connectors', { actor: LOCKED_HOST_ACTOR })
     .catch(() => undefined)
@@ -168,17 +192,21 @@ export async function mountCustomEditor(options?: {
   const mounted = mountWorkbenchUi(container, {
     store,
     hostAdapter: uiHostAdapter,
-    initialStage,
+    initialLocale: options?.initialLocale ?? 'zh-CN',
+    initialProInspectorOpen: false,
+    initialOrcaHostProbe,
     initialTheme
   })
 
   return {
     store,
+    hostBridge,
     dispose: () => {
       unbindShortcuts()
       unsubTheme()
+      unsubPresence()
       unsubStore()
-      unsubSessionReplace.dispose()
+      unsubSessionReplace()
       mounted.unmount()
       session.dispose()
     }
@@ -186,7 +214,11 @@ export async function mountCustomEditor(options?: {
 }
 
 // Auto-mount when loaded directly by Orca's `contributes.customEditors` isolated frame.
-if (typeof window !== 'undefined' && typeof document !== 'undefined' && typeof orca !== 'undefined') {
+if (
+  typeof window !== 'undefined' &&
+  typeof document !== 'undefined' &&
+  isOrcaFrameRuntimeAvailable()
+) {
   void mountCustomEditor().catch((err) => {
     console.error('[video-studio] custom editor mount failed', err)
   })

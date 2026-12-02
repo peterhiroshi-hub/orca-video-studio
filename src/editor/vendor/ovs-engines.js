@@ -1,5 +1,5 @@
-/* Bundled offline from IcestoneTech/video-studio-core@af9a1674c984e3dd8b6fb84794d6d5798359f022 (@ovs/workbench-ui) */
-import { e as se, u as ct, s as O, n as j, b as ie, a as qn, r as St, o as J, c as Z, C as Kn, P as rn, l as ge, d as Fi, Z as Je, O as Wn, f as Xn, g as W, v as on, G as _t, h as Pi, i as Q, j as tt, k as G, T as Ui, V as sn, A as Yn, m as Zn, p as Bi, q as Vi, t as zi, w as ji, x as nt, F as Jn, y as wt, z as Hi, B as q, D as oe, E as me, H as Gi, I as Se, J as Ee, L as Qn, K as ze, R as Mt, M as be, N as qi, Q as vt, W as xt, S as zt, U as Ki, X as Wi, Y as Xi, _ as Yi } from "./zod-schema.js";
+/* Bundled offline from IcestoneTech/video-studio-core@8cac2bf7f4fa843f5fce3602a9cc872c8f15167b (@ovs/workbench-ui) */
+import { e as se, u as ct, s as O, n as j, b as ie, a as qn, r as St, o as J, c as Z, C as Kn, P as rn, l as ge, d as Fi, Z as Je, O as Wn, f as Xn, g as W, v as on, G as _t, h as Pi, i as Q, j as tt, k as G, T as Ui, V as sn, A as Yn, m as Zn, p as Bi, q as zi, t as Vi, w as ji, x as nt, F as Jn, y as wt, z as Hi, B as q, D as oe, E as me, H as Gi, I as Se, J as Ee, L as Qn, K as Ve, R as Mt, M as be, N as qi, Q as vt, W as xt, S as Vt, U as Ki, X as Wi, Y as Xi, _ as Yi } from "./zod-schema.js";
 se([
   "DUPLICATE_CONNECTOR_ID",
   "CONNECTOR_NOT_FOUND",
@@ -56,6 +56,7 @@ const Zi = ct([
   /\bBearer\s+[A-Za-z0-9._~+/=-]+\b/gi,
   /\bsk-[A-Za-z0-9_-]{12,}\b/g,
   /\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{16,}\b/g,
+  /\bgithub_pat_[A-Za-z0-9_]{16,}\b/g,
   /\bAKIA[0-9A-Z]{16}\b/g,
   /\bAIza[0-9A-Za-z_-]{16,}\b/g,
   /\bya29\.[0-9A-Za-z._-]{8,}\b/g,
@@ -313,7 +314,9 @@ const ti = "1.0.0", ni = se([
   "export:fcpxml",
   "export:ffmpeg-render",
   "export:videotoolbox",
-  "export:edl"
+  "export:edl",
+  // Phase 2.1 Bot-Managed VCS Sync (OVS-20)
+  "vcs:github"
 ]), ca = /^x-[a-z0-9][a-z0-9-]*:[a-z0-9][a-z0-9-]*$/, da = O().regex(
   ca,
   "Custom capability tags must follow 'x-<vendor>:<capability>' lowercase format"
@@ -1692,7 +1695,7 @@ async function Tt(t, e, n = {}) {
     }
   );
 }
-const Ba = "1.0.0", Va = se([
+const Ba = "1.0.0", za = se([
   "local_aerender",
   "native_motion_webgpu",
   "ai_vfx_and_ffmpeg",
@@ -1702,7 +1705,7 @@ const Ba = "1.0.0", Va = se([
   "aep",
   "lottie_json",
   "ovs_native_template"
-]), za = se([
+]), Va = se([
   "ready",
   "not_installed",
   "binary_not_executable",
@@ -1760,7 +1763,7 @@ const ja = se([
   fps: j().finite().positive().default(24),
   durationSec: j().finite().positive().default(5)
 }), Ga = J({
-  status: za,
+  status: Va,
   platform: O().min(1),
   aerenderPath: O().min(1).nullable(),
   version: O().min(1).nullable(),
@@ -1803,7 +1806,7 @@ const Wa = J({
   compId: O().min(1),
   templateId: O().min(1),
   templateFormat: li,
-  executionMode: Va,
+  executionMode: za,
   fidelity: Xa,
   isMock: ie(),
   projectPath: O().min(1).optional(),
@@ -5539,18 +5542,18 @@ class $s {
             allowMockFallback: s,
             timeoutMs: c,
             signal: m,
-            onProgress: (V) => {
+            onProgress: (z) => {
               u({
                 type: "variant_progress",
                 batchId: n,
                 variantId: i.variantId,
                 providerId: l,
-                progress: V.progress,
-                ...V.stage ? { stage: V.stage } : {},
-                ...V.message ? { message: V.message } : {},
+                progress: z.progress,
+                ...z.stage ? { stage: z.stage } : {},
+                ...z.message ? { message: z.message } : {},
                 elapsedMs: Math.max(0, this.nowFn() - I),
                 ...A !== void 0 ? { estimatedCostUsd: A } : {},
-                isMock: V.isMock ?? b,
+                isMock: z.isMock ?? b,
                 timestamp: new Date(this.nowFn()).toISOString()
               });
             }
@@ -6106,7 +6109,7 @@ const Ur = 5, _i = /* @__PURE__ */ new Set([
   "character",
   "product_sku",
   "scene"
-]), Br = /^[a-zA-Z][a-zA-Z0-9+.-]*:\/\/.+$/, Vr = /^(?:javascript|vbscript):/i, zr = /^data:image\/[a-zA-Z0-9.+-]+(?:;[a-zA-Z0-9=.+-]+)*,/;
+]), Br = /^[a-zA-Z][a-zA-Z0-9+.-]*:\/\/.+$/, zr = /^(?:javascript|vbscript):/i, Vr = /^data:image\/[a-zA-Z0-9.+-]+(?:;[a-zA-Z0-9=.+-]+)*,/;
 function Ln() {
   const t = globalThis.performance;
   return t && typeof t.now == "function" ? t.now() : Date.now();
@@ -6115,7 +6118,7 @@ function fn(t) {
   if (typeof t != "string")
     return !1;
   const e = t.trim();
-  return e.length === 0 || /[\s\0]/.test(e) || Vr.test(e) ? !1 : e.startsWith("data:") ? zr.test(e) : e.startsWith("/") ? e.length > 1 : Br.test(e);
+  return e.length === 0 || /[\s\0]/.test(e) || zr.test(e) ? !1 : e.startsWith("data:") ? Vr.test(e) : e.startsWith("/") ? e.length > 1 : Br.test(e);
 }
 function jr(t) {
   return _i.has(t);
@@ -6142,11 +6145,11 @@ function ht(t, e, n, i, a, r) {
   });
 }
 function pn(t, e, n = {}, i = {}) {
-  const a = Ln(), r = i.validateSchemas ?? !0, o = i.requireVisualReferenceUris ?? !0, s = i.budgetMs ?? Ur, c = r ? t.map((I) => Vi.parse(I)) : t.map((I) => ({
+  const a = Ln(), r = i.validateSchemas ?? !0, o = i.requireVisualReferenceUris ?? !0, s = i.budgetMs ?? Ur, c = r ? t.map((I) => zi.parse(I)) : t.map((I) => ({
     ...I,
     canonicalTraitTokens: I.canonicalTraitTokens ?? [],
     referenceUris: I.referenceUris ?? []
-  })), d = r ? e.map((I) => zi.parse(I)) : [...e], m = [], u = [];
+  })), d = r ? e.map((I) => Vi.parse(I)) : [...e], m = [], u = [];
   for (const I of d)
     I.enabled ? Hr(I, n) || u.push(I.id) : m.push(I.id);
   const l = ji(
@@ -6289,7 +6292,7 @@ function Wr(t) {
     })
   );
 }
-function Ve(t) {
+function ze(t) {
   return Object.freeze({
     code: t.code,
     message: t.message,
@@ -6338,7 +6341,7 @@ function Mi(t, e = {}) {
   const i = e.tier ?? "builtin_baseline", a = Wr(n.effectiveLocks), r = [], o = [], s = [], c = /* @__PURE__ */ new Map(), d = [], m = [], u = /* @__PURE__ */ new Set(), l = [];
   for (const x of n.issues)
     l.push(
-      Ve({
+      ze({
         code: x.code,
         message: x.message,
         lockIds: [x.lockId],
@@ -6395,7 +6398,7 @@ function Mi(t, e = {}) {
   }
   const E = new Set(f.map((x) => x.value));
   E.size > 1 && p !== void 0 && l.push(
-    Ve({
+    ze({
       code: "SEED_ANCHOR_CONFLICT",
       message: `Multiple consistency locks specify conflicting seedAnchor values (${[...E].join(", ")}); selected highest-priority seedAnchor ${p}.`,
       lockIds: f.map((x) => x.lockId),
@@ -6404,7 +6407,7 @@ function Mi(t, e = {}) {
   );
   const C = new Set(b.map((x) => x.value));
   C.size > 1 && g !== void 0 && l.push(
-    Ve({
+    ze({
       code: "FRAMING_ANCHOR_CONFLICT",
       message: `Multiple consistency locks specify conflicting framingAnchor values (${[...C].join(", ")}); selected highest-priority framingAnchor '${g}'.`,
       lockIds: b.map((x) => x.lockId),
@@ -6438,14 +6441,14 @@ function Mi(t, e = {}) {
   });
 }
 function Jr(t, e, n, i = {}) {
-  const a = n.trim(), r = i.promptPlacement ?? "prefix", o = t.warnings.map(Ve), s = t.promptConstraintBlock.length === 0 ? a : a.length === 0 ? t.promptConstraintBlock : r === "suffix" ? `${a}
+  const a = n.trim(), r = i.promptPlacement ?? "prefix", o = t.warnings.map(ze), s = t.promptConstraintBlock.length === 0 ? a : a.length === 0 ? t.promptConstraintBlock : r === "suffix" ? `${a}
 
 ${t.promptConstraintBlock}` : `${t.promptConstraintBlock}
 
 ${a}`;
   let c = t.seedAnchor;
   if (t.seedAnchor !== void 0 && e.supportsSeed === !1 && (c = void 0, o.push(
-    Ve({
+    ze({
       code: "SEED_NOT_SUPPORTED_BY_PROVIDER",
       providerId: e.providerId,
       lockIds: t.appliedLockIds,
@@ -6454,7 +6457,7 @@ ${a}`;
   )), e.supportsReferenceImages) {
     const l = e.maxReferenceImages !== void 0 && Number.isInteger(e.maxReferenceImages) && e.maxReferenceImages > 0 ? e.maxReferenceImages : void 0, p = l !== void 0 && t.primaryReferenceUris.length > l ? t.primaryReferenceUris.slice(0, l) : [...t.primaryReferenceUris];
     return l !== void 0 && t.primaryReferenceUris.length > l && o.push(
-      Ve({
+      ze({
         code: "REFERENCE_IMAGES_TRUNCATED",
         providerId: e.providerId,
         lockIds: t.visualReferenceLockIds && t.visualReferenceLockIds.length > 0 ? t.visualReferenceLockIds : t.appliedLockIds,
@@ -6482,7 +6485,7 @@ ${a}`;
     (l) => !m.has(l)
   );
   return (d.length > 0 || t.primaryReferenceUris.length > 0) && o.push(
-    Ve({
+    ze({
       code: "CONSISTENCY_LOCK_IGNORED_BY_PROVIDER",
       providerId: e.providerId,
       lockIds: d,
@@ -6671,7 +6674,7 @@ function oo(t, e) {
     warnings: t.warnings
   });
 }
-class Vs {
+class zs {
   registry;
   builtinConnector;
   defaultPolicy;
@@ -7135,7 +7138,7 @@ function po(t, e, n, i, a, r) {
     metadata: { ovs: m }
   };
 }
-function zs(t, e = {}) {
+function Vs(t, e = {}) {
   const n = wt.parse(t), i = Hi.parse({
     schemaVersion: e.schemaVersion,
     includeTakeCandidates: e.includeTakeCandidates,
@@ -7630,7 +7633,7 @@ function Hs(t, e = {}) {
       v.mediaRef.uri,
       i.mediaPathMode,
       e.mediaRootDir
-    ), V = `${U}|${T ? "V" : ""}${D ? "A" : ""}`, H = g.get(V);
+    ), z = `${U}|${T ? "V" : ""}${D ? "A" : ""}`, H = g.get(z);
     if (H)
       return H.id;
     const K = `r${p++}`, Y = v.mediaRef.availableRange ?? v.sourceRange, ee = [
@@ -7651,7 +7654,7 @@ function Hs(t, e = {}) {
       "    </asset>"
     ].join(`
 `);
-    return g.set(V, { id: K, xml: ce }), K;
+    return g.set(z, { id: K, xml: ce }), K;
   }, w = [
     ...c,
     ...d,
@@ -7676,19 +7679,19 @@ function Hs(t, e = {}) {
           attachedLines: []
         }));
       }
-      const U = b(D, !0, !1), V = me(
+      const U = b(D, !0, !1), z = me(
         Q(D.timelineStart, D.sourceRange.duration)
       );
       C += 1, k.push({
         kind: "clip",
         start: D.timelineStart,
-        end: V,
+        end: z,
         duration: D.sourceRange.duration,
         mediaStart: D.sourceRange.startTime,
         clip: D,
         assetId: U,
         attachedLines: []
-      }), q(V, T) > 0 && (T = V);
+      }), q(z, T) > 0 && (T = z);
     }
     if (q(h, T) > 0) {
       const D = oe(h, T);
@@ -7712,30 +7715,30 @@ function Hs(t, e = {}) {
     });
   if (c.slice(1).forEach((v, T) => {
     const D = T + 1, U = [...v.clips].sort(
-      (V, H) => q(V.timelineStart, H.timelineStart)
+      (z, H) => q(z.timelineStart, H.timelineStart)
     );
-    for (const V of U) {
-      const H = b(V, !0, !1);
+    for (const z of U) {
+      const H = b(z, !0, !1);
       C += 1;
-      const K = Nt(k, V.timelineStart), Y = at(
+      const K = Nt(k, z.timelineStart), Y = at(
         K.mediaStart,
         K.start,
-        V.timelineStart
+        z.timelineStart
       ), ee = [
         F("ref", H),
         F("lane", String(D)),
         F("offset", te(Y)),
-        F("name", V.name),
-        F("start", te(V.sourceRange.startTime)),
-        F("duration", te(V.sourceRange.duration)),
+        F("name", z.name),
+        F("start", te(z.sourceRange.startTime)),
+        F("duration", te(z.sourceRange.duration)),
         F("tcFormat", "NDF")
       ];
-      (!V.enabled || v.muted) && ee.push(F("enabled", "0"));
-      const { note: ce, metadataEntries: pe } = Bn(V, o, s), ft = Ot(
-        V.markers,
-        V.beatMarkers,
-        V.sourceRange.startTime,
-        V.timelineStart,
+      (!z.enabled || v.muted) && ee.push(F("enabled", "0"));
+      const { note: ce, metadataEntries: pe } = Bn(z, o, s), ft = Ot(
+        z.markers,
+        z.beatMarkers,
+        z.sourceRange.startTime,
+        z.timelineStart,
         r,
         "                "
       );
@@ -7759,10 +7762,10 @@ function Hs(t, e = {}) {
       );
     }
   }), d.forEach((v, T) => {
-    const D = -(T + 1), U = `music.A${T + 1}`, V = [...v.clips].sort(
+    const D = -(T + 1), U = `music.A${T + 1}`, z = [...v.clips].sort(
       (H, K) => q(H.timelineStart, K.timelineStart)
     );
-    for (const H of V) {
+    for (const H of z) {
       const K = b(H, !1, !0);
       M += 1;
       const Y = Nt(k, H.timelineStart), ee = at(
@@ -7805,7 +7808,7 @@ function Hs(t, e = {}) {
         a.push(`Muted subtitle track "${D.id}" omitted from captions.`);
         return;
       }
-      const V = T + U;
+      const z = T + U;
       for (const H of D.clips)
         if (H.enabled)
           for (const K of H.subtitleCues) {
@@ -7816,7 +7819,7 @@ function Hs(t, e = {}) {
               K.range.startTime
             ), ce = `ts${v++}`;
             Y.attachedLines.push(
-              yo(K, ee, V, ce, "              ")
+              yo(K, ee, z, ce, "              ")
             );
           }
     });
@@ -7849,7 +7852,7 @@ function Hs(t, e = {}) {
       F("tcFormat", "NDF")
     ];
     (!T.enabled || R?.muted) && D.push(F("enabled", "0"));
-    const { note: U, metadataEntries: V } = Bn(T, o, s), H = Ot(
+    const { note: U, metadataEntries: z } = Bn(T, o, s), H = Ot(
       T.markers,
       T.beatMarkers,
       T.sourceRange.startTime,
@@ -7859,9 +7862,9 @@ function Hs(t, e = {}) {
     );
     S += H.count;
     const K = [];
-    if (U && K.push(`              <note>${It(U)}</note>`), K.push(...v.attachedLines), K.push(...H.lines), V.length > 0) {
+    if (U && K.push(`              <note>${It(U)}</note>`), K.push(...v.attachedLines), K.push(...H.lines), z.length > 0) {
       K.push("              <metadata>");
-      for (const Y of V)
+      for (const Y of z)
         K.push(
           `                <md ${F("key", Y.key)} ${F("value", Y.value)}/>`
         );
@@ -8265,7 +8268,7 @@ function Oo(t) {
 function No(t, e, n) {
   let i;
   if (e)
-    i = ze(e.duration);
+    i = Ve(e.duration);
   else {
     let a = G(0, t.settings.fps);
     for (const r of t.tracks)
@@ -8276,7 +8279,7 @@ function No(t, e, n) {
           );
           q(s, a) > 0 && (a = s);
         }
-    i = a.value > 0 ? ze(a) : 1;
+    i = a.value > 0 ? Ve(a) : 1;
   }
   if (n !== void 0) {
     if (!Number.isFinite(n) || n <= 0)
@@ -8378,13 +8381,13 @@ function Ks(t, e, n) {
     let $ = G(0, i.settings.fps);
     for (const { clip: v, localPath: T } of E) {
       if (q(v.timelineStart, $) > 0) {
-        const K = oe(v.timelineStart, $), Y = Lt(ze(K)), ee = `vgap${A.length}`;
+        const K = oe(v.timelineStart, $), Y = Lt(Ve(K)), ee = `vgap${A.length}`;
         y.push(
           `color=c=black:s=${a.width}x${a.height}:r=${p}:d=${Y},format=${d}[${ee}]`
         ), A.push(`[${ee}]`);
       }
-      const D = ze(v.sourceRange.startTime), U = Lt(
-        ze(v.sourceRange.duration)
+      const D = Ve(v.sourceRange.startTime), U = Lt(
+        Ve(v.sourceRange.duration)
       );
       D > 0 && S.push("-ss", Ro(D)), S.push("-t", U, "-i", T), _.push({
         kind: "local-file",
@@ -8392,10 +8395,10 @@ function Ks(t, e, n) {
         resolvedInput: T,
         clipId: v.id
       });
-      const V = `vseg${L}`;
+      const z = `vseg${L}`;
       y.push(
-        `[${L}:v]scale=${a.width}:${a.height}:force_original_aspect_ratio=decrease,pad=${a.width}:${a.height}:(ow-iw)/2:(oh-ih)/2,fps=${p},setsar=1,format=${d}[${V}]`
-      ), A.push(`[${V}]`), L += 1;
+        `[${L}:v]scale=${a.width}:${a.height}:force_original_aspect_ratio=decrease,pad=${a.width}:${a.height}:(ow-iw)/2:(oh-ih)/2,fps=${p},setsar=1,format=${d}[${z}]`
+      ), A.push(`[${z}]`), L += 1;
       const H = me(
         Q(v.timelineStart, v.sourceRange.duration)
       );
@@ -8521,7 +8524,7 @@ function Ks(t, e, n) {
     displayCommand: P
   };
 }
-class z extends Error {
+class V extends Error {
   code;
   details;
   issues;
@@ -8571,12 +8574,12 @@ function Ci(t, e = {}) {
 function Fo(t, e, n = Ti, i = {}) {
   const a = Mt.safeParse(e);
   if (!a.success)
-    throw new z(
+    throw new V(
       "INVALID_ARGUMENT",
       `Invalid RationalTime passed to snapTimeToBeatMarkers: ${a.error.message}`
     );
   if (!Number.isFinite(n) || n < 0)
-    throw new z(
+    throw new V(
       "INVALID_ARGUMENT",
       `snapTimeToBeatMarkers thresholdFrames must be a finite number >= 0 (received ${String(n)})`
     );
@@ -8607,7 +8610,7 @@ function Fo(t, e, n = Ti, i = {}) {
     distanceFrames: null
   };
 }
-const Po = 1024, Uo = 512, Bo = 250, Vo = 1.5, zo = 4, Zt = 32768, Vn = Zt * Zt, rt = 1e-4;
+const Po = 1024, Uo = 512, Bo = 250, zo = 1.5, Vo = 4, Zt = 32768, zn = Zt * Zt, rt = 1e-4;
 function et() {
   const t = globalThis.performance;
   return t && typeof t.now == "function" ? t.now() : Date.now();
@@ -8664,43 +8667,43 @@ function Go(t, e) {
 function qo(t) {
   const e = et();
   if (!(t.samples instanceof Float32Array) && !(t.samples instanceof Int16Array))
-    throw new z(
+    throw new V(
       "INVALID_ARGUMENT",
       "detectBeatsFromPcm requires samples to be a Float32Array or Int16Array"
     );
   if (!Number.isFinite(t.sampleRateHz) || t.sampleRateHz <= 0)
-    throw new z(
+    throw new V(
       "INVALID_ARGUMENT",
       `detectBeatsFromPcm sampleRateHz must be a positive finite number (received ${String(t.sampleRateHz)})`
     );
   if (!Number.isFinite(t.fps) || t.fps <= 0)
-    throw new z(
+    throw new V(
       "INVALID_ARGUMENT",
       `detectBeatsFromPcm fps must be a positive finite number (received ${String(t.fps)})`
     );
-  const n = t.frameSize ?? Po, i = t.hopSize ?? Uo, a = t.minBeatIntervalMs ?? Bo, r = t.thresholdMultiplier ?? Vo, o = t.beatsPerBar ?? zo, s = t.idPrefix?.trim() || "beat";
+  const n = t.frameSize ?? Po, i = t.hopSize ?? Uo, a = t.minBeatIntervalMs ?? Bo, r = t.thresholdMultiplier ?? zo, o = t.beatsPerBar ?? Vo, s = t.idPrefix?.trim() || "beat";
   if (!Number.isInteger(n) || n < 64)
-    throw new z(
+    throw new V(
       "INVALID_ARGUMENT",
       `frameSize must be an integer >= 64 (received ${String(n)})`
     );
   if (!Number.isInteger(i) || i < 32 || i > n)
-    throw new z(
+    throw new V(
       "INVALID_ARGUMENT",
       `hopSize must be an integer in [32, frameSize] (received ${String(i)})`
     );
   if (!Number.isFinite(a) || a <= 0)
-    throw new z(
+    throw new V(
       "INVALID_ARGUMENT",
       `minBeatIntervalMs must be a positive finite number (received ${String(a)})`
     );
   if (!Number.isFinite(r) || r <= 0)
-    throw new z(
+    throw new V(
       "INVALID_ARGUMENT",
       `thresholdMultiplier must be a positive finite number (received ${String(r)})`
     );
   if (!Number.isInteger(o) || o < 1)
-    throw new z(
+    throw new V(
       "INVALID_ARGUMENT",
       `beatsPerBar must be an integer >= 1 (received ${String(o)})`
     );
@@ -8719,13 +8722,13 @@ function qo(t) {
   if (n % i === 0) {
     const A = n / i, $ = l + A - 1, v = new Float64Array($);
     for (let U = 0; U < $; U += 1) {
-      const V = U * i, H = V + i;
+      const z = U * i, H = z + i;
       let K = 0;
-      for (let Y = V; Y < H; Y += 1) {
+      for (let Y = z; Y < H; Y += 1) {
         const ee = c[Y];
         K += ee * ee;
       }
-      v[U] = u ? K / Vn : K;
+      v[U] = u ? K / zn : K;
     }
     let T = 0;
     for (let U = 0; U < A; U += 1)
@@ -8733,16 +8736,16 @@ function qo(t) {
     const D = 1 / n;
     for (let U = 0; U < l; U += 1) {
       U > 0 && (T += v[U + A - 1] - v[U - 1]);
-      const V = Math.sqrt(T > 0 ? T * D : 0);
-      p[U] = V, V > f && (f = V);
+      const z = Math.sqrt(T > 0 ? T * D : 0);
+      p[U] = z, z > f && (f = z);
     }
   } else {
-    const A = u ? 1 / (n * Vn) : 1 / n;
+    const A = u ? 1 / (n * zn) : 1 / n;
     for (let $ = 0; $ < l; $ += 1) {
       const v = $ * i, T = v + n;
       let D = 0;
-      for (let V = v; V < T; V += 1) {
-        const H = c[V];
+      for (let z = v; z < T; z += 1) {
+        const H = c[z];
         D += H * H;
       }
       const U = Math.sqrt(D * A);
@@ -8781,7 +8784,7 @@ function qo(t) {
     const $ = g[A];
     if ($ <= k || A > 0 && $ < g[A - 1] || A + 1 < l && $ < g[A + 1])
       continue;
-    const v = A > h ? A - h : 0, T = A + h < l ? A + h : l - 1, D = T - v + 1, U = b[T + 1] - b[v], V = w[T + 1] - w[v], H = U / D, K = Math.max(0, V / D - H * H), Y = Math.sqrt(K), ee = Math.max(
+    const v = A > h ? A - h : 0, T = A + h < l ? A + h : l - 1, D = T - v + 1, U = b[T + 1] - b[v], z = w[T + 1] - w[v], H = U / D, K = Math.max(0, z / D - H * H), Y = Math.sqrt(K), ee = Math.max(
       k,
       H * r + Y * 0.35
     );
@@ -8824,14 +8827,14 @@ function qo(t) {
   for (const A of _)
     A.flux > x && (x = A.flux);
   const y = x > 0 ? x : 1, P = S.map((A, $) => {
-    const v = N === 0 ? $ : $ + (o - N), T = Math.floor(v / o), D = v % o, U = D === 0, V = Math.min(
+    const v = N === 0 ? $ : $ + (o - N), T = Math.floor(v / o), D = v % o, U = D === 0, z = Math.min(
       1,
       Math.max(0.05, Math.round(A.peak.flux / y * 1e4) / 1e4)
     );
     return qi.parse({
       id: `${s}_${String($).padStart(4, "0")}`,
       time: { value: A.frameValue, rate: t.fps },
-      strength: V,
+      strength: z,
       barIndex: T,
       beatIndex: D,
       isDownbeat: U,
@@ -8857,7 +8860,7 @@ function Jt(t, e) {
 }
 function Ri(t) {
   if (!Number.isSafeInteger(t) || t < 0 || t >= Number.MAX_SAFE_INTEGER - 1)
-    throw new z(
+    throw new V(
       "REVISION_OVERFLOW",
       `Cannot advance project.revision safely beyond ${String(t)}`
     );
@@ -8867,7 +8870,7 @@ function Qt(t) {
   const e = on(t);
   if (!e.valid) {
     const n = e.issues.map((i) => `[${i.code}] ${i.path}: ${i.message}`).join("; ");
-    throw new z(
+    throw new V(
       "INVALID_PROJECT_STATE",
       `AV sync edit rejected by validateProjectInvariants(): ${n}`,
       { issues: e.issues }
@@ -8878,7 +8881,7 @@ function Qt(t) {
 function gn(t, e) {
   const n = t.tracks.findIndex((a) => a.id === e), i = n >= 0 ? t.tracks[n] : void 0;
   if (!i)
-    throw new z(
+    throw new V(
       "TRACK_NOT_FOUND",
       `Track "${e}" not found in project "${t.id}"`,
       { details: { trackId: e } }
@@ -8887,7 +8890,7 @@ function gn(t, e) {
 }
 function Oi(t, e) {
   if (t.locked)
-    throw new z(
+    throw new V(
       "TRACK_LOCKED",
       `Cannot ${e}: track "${t.id}" (${t.name}) is locked`,
       { details: { trackId: t.id, operation: e } }
@@ -8923,7 +8926,7 @@ function Ko(t, e) {
     i = Ci(t), e.audioTrackId !== void 0 && (i = i.filter((a) => a.trackId === e.audioTrackId));
   return e.downbeatsOnly && (i = i.filter((a) => a.marker.isDownbeat)), i.sort((a, r) => a.timelineTime.value !== r.timelineTime.value ? a.timelineTime.value - r.timelineTime.value : a.marker.isDownbeat !== r.marker.isDownbeat ? a.marker.isDownbeat ? -1 : 1 : a.marker.strength !== r.marker.strength ? r.marker.strength - a.marker.strength : a.marker.id.localeCompare(r.marker.id)), i;
 }
-function zn(t, e, n, i, a) {
+function Vn(t, e, n, i, a) {
   if (n > i)
     return null;
   let r = null;
@@ -9066,17 +9069,17 @@ function tn(t, e, n, i, a) {
 function Wo(t, e) {
   const n = t.settings.fps, { track: i } = gn(t, e.trackId), a = e.minClipDurationFrames ?? 1, r = e.maxSnapDistanceFrames ?? Number.POSITIVE_INFINITY;
   if (!Number.isInteger(a) || a < 1)
-    throw new z(
+    throw new V(
       "INVALID_ARGUMENT",
       `minClipDurationFrames must be an integer >= 1 (received ${String(a)})`
     );
   if (!Number.isFinite(r) && r !== Number.POSITIVE_INFINITY)
-    throw new z(
+    throw new V(
       "INVALID_ARGUMENT",
       `maxSnapDistanceFrames must be >= 0 or Infinity (received ${String(r)})`
     );
   if (r < 0)
-    throw new z(
+    throw new V(
       "INVALID_ARGUMENT",
       `maxSnapDistanceFrames must be >= 0 (received ${String(r)})`
     );
@@ -9091,7 +9094,7 @@ function Wo(t, e) {
     });
   const m = s[0];
   if (m.timelineStart.value > 0) {
-    const u = m.timelineStart.value + st(m, n), l = zn(
+    const u = m.timelineStart.value + st(m, n), l = Vn(
       o,
       m.timelineStart.value,
       0,
@@ -9115,7 +9118,7 @@ function Wo(t, e) {
       d += 1;
   }
   for (let u = 1; u < s.length; u += 1) {
-    const l = s[u - 1], p = s[u], f = l.timelineStart.value, g = st(l, n), b = f + g, w = p.timelineStart.value, I = st(p, n), h = w + I, E = b === w ? f + a : b, C = h - a, M = zn(
+    const l = s[u - 1], p = s[u], f = l.timelineStart.value, g = st(l, n), b = f + g, w = p.timelineStart.value, I = st(p, n), h = w + I, E = b === w ? f + a : b, C = h - a, M = Vn(
       o,
       w,
       E,
@@ -9223,29 +9226,29 @@ function Yo(t, e, n = 1) {
 }
 function Zo(t) {
   if (!Number.isFinite(t.audioDurationSec) || t.audioDurationSec <= 0)
-    throw new z(
+    throw new V(
       "INVALID_ARGUMENT",
       `alignSubtitlesToAudioDuration audioDurationSec must be > 0 (received ${String(t.audioDurationSec)})`
     );
   if (!Number.isFinite(t.fps) || t.fps <= 0)
-    throw new z(
+    throw new V(
       "INVALID_ARGUMENT",
       `alignSubtitlesToAudioDuration fps must be > 0 (received ${String(t.fps)})`
     );
   const e = t.timelineOffsetSec ?? 0;
   if (!Number.isFinite(e) || e < 0)
-    throw new z(
+    throw new V(
       "INVALID_ARGUMENT",
       `alignSubtitlesToAudioDuration timelineOffsetSec must be >= 0 (received ${String(e)})`
     );
   if (t.targetSlotDurationSec !== void 0 && (!Number.isFinite(t.targetSlotDurationSec) || t.targetSlotDurationSec <= 0))
-    throw new z(
+    throw new V(
       "INVALID_ARGUMENT",
       `alignSubtitlesToAudioDuration targetSlotDurationSec must be > 0 (received ${String(t.targetSlotDurationSec)})`
     );
   const n = t.fps, i = t.toleranceMs ?? 1e3 / n;
   if (!Number.isFinite(i) || i < 0)
-    throw new z(
+    throw new V(
       "INVALID_ARGUMENT",
       `alignSubtitlesToAudioDuration toleranceMs must be >= 0 (received ${String(i)})`
     );
@@ -9257,16 +9260,16 @@ function Zo(t) {
       let R, N, x, y;
       if (Xo(_)) {
         const v = xt.parse(_);
-        R = v.word.trim(), N = ze(v.startTime), x = ze(v.endTime), y = v.confidence;
+        R = v.word.trim(), N = Ve(v.startTime), x = Ve(v.endTime), y = v.confidence;
       } else
         R = _.word.trim(), N = _.startSec, x = _.endSec, y = _.confidence ?? 0.96;
       if (R.length === 0)
-        throw new z(
+        throw new V(
           "INVALID_ARGUMENT",
           "WordTiming.word must not be empty"
         );
       if (!Number.isFinite(N) || !Number.isFinite(x) || N < 0 || x < N)
-        throw new z(
+        throw new V(
           "INVALID_ARGUMENT",
           `Invalid word timing span for "${R}": [${String(N)}, ${String(x)}]`
         );
@@ -9311,7 +9314,7 @@ function Zo(t) {
       });
     }
     S.forEach((_, R) => {
-      const N = _.entries[0], x = _.entries[_.entries.length - 1], y = N.timing.startTime.value, L = Math.max(y + 1, x.timing.endTime.value) - y, A = zt.parse({
+      const N = _.entries[0], x = _.entries[_.entries.length - 1], y = N.timing.startTime.value, L = Math.max(y + 1, x.timing.endTime.value) - y, A = Vt.parse({
         id: `${u}_${String(R + 1).padStart(3, "0")}`,
         range: Q(
           G(y, n),
@@ -9347,17 +9350,17 @@ function Zo(t) {
     ), _ = Yo(S, M, 1);
     let R = I;
     for (let N = 0; N < l.length; N += 1) {
-      const x = l[N], y = _[N], P = G(R, n), L = zt.parse({
+      const x = l[N], y = _[N], P = G(R, n), L = Vt.parse({
         id: `${u}_${String(N + 1).padStart(3, "0")}`,
         range: Q(P, G(y, n)),
         text: x,
         ...t.speaker ? { speaker: t.speaker } : {}
       });
       p.push(L);
-      const A = x.split(/\s+/).filter(Boolean), $ = A.map((U) => Math.max(1, U.length)), v = $.reduce((U, V) => U + V, 0);
+      const A = x.split(/\s+/).filter(Boolean), $ = A.map((U) => Math.max(1, U.length)), v = $.reduce((U, z) => U + z, 0);
       let T = 0, D = R;
       for (let U = 0; U < A.length; U += 1) {
-        const V = A[U], H = $[U], K = D;
+        const z = A[U], H = $[U], K = D;
         T += H;
         const Y = U === A.length - 1 ? R + y : Math.min(
           R + y,
@@ -9368,7 +9371,7 @@ function Zo(t) {
         );
         f.push(
           xt.parse({
-            word: V,
+            word: z,
             startTime: G(K, n),
             endTime: G(Y, n),
             confidence: 0.75
@@ -9444,7 +9447,7 @@ function Zo(t) {
 function Xs(t, e) {
   if (!e.alignment.ok) {
     const m = e.alignment.errors[0];
-    throw new z(
+    throw new V(
       "DURATION_MISMATCH",
       m?.message ?? "Cannot apply aligned subtitles: alignment reported DURATION_MISMATCH",
       {
@@ -9459,7 +9462,7 @@ function Xs(t, e) {
   Oi(i, "apply aligned subtitles");
   const a = i.clips.find((m) => m.id === e.clipId);
   if (!a)
-    throw new z(
+    throw new V(
       "CLIP_NOT_FOUND",
       `Clip "${e.clipId}" not found on track "${e.trackId}"`,
       { details: { trackId: e.trackId, clipId: e.clipId } }
@@ -9517,7 +9520,7 @@ class es {
   }
   async invoke(e, n) {
     if (n?.signal?.aborted)
-      throw new z(
+      throw new V(
         "INVALID_ARGUMENT",
         "BuiltinAvSyncConnector invocation aborted"
       );
@@ -9528,7 +9531,7 @@ class es {
     if (e.capability === "av:frame-locked-mux") {
       const { videoDurationMs: i, audioDurationMs: a, fps: r, sampleRateHz: o, measuredAt: s } = e.payload;
       if (!Number.isFinite(r) || r <= 0)
-        throw new z(
+        throw new V(
           "INVALID_ARGUMENT",
           `Invalid fps for av:frame-locked-mux verification: ${String(r)}`
         );
@@ -9544,7 +9547,7 @@ class es {
         ...s ? { measuredAt: s } : {}
       });
     }
-    throw new z(
+    throw new V(
       "INVALID_ARGUMENT",
       `Unsupported BuiltinAvSyncConnector capability: ${String(e.capability)}`
     );
@@ -9565,7 +9568,7 @@ function ts(t) {
 }
 function Ne(t) {
   if (!Number.isSafeInteger(t) || t < 0 || t >= Number.MAX_SAFE_INTEGER - 1)
-    throw new z(
+    throw new V(
       "REVISION_OVERFLOW",
       `Cannot advance project.revision safely beyond ${String(t)}`
     );
@@ -9575,7 +9578,7 @@ function fe(t) {
   const e = on(t);
   if (!e.valid) {
     const n = e.issues.map((i) => `[${i.code}] ${i.path}: ${i.message}`).join("; ");
-    throw new z(
+    throw new V(
       "INVALID_PROJECT_STATE",
       `Timeline edit rejected by validateProjectInvariants(): ${n}`,
       { issues: e.issues }
@@ -9586,7 +9589,7 @@ function fe(t) {
 function ut(t, e) {
   const n = t.tracks.findIndex((a) => a.id === e), i = n >= 0 ? t.tracks[n] : void 0;
   if (!i)
-    throw new z(
+    throw new V(
       "TRACK_NOT_FOUND",
       `Track "${e}" not found in project "${t.id}"`,
       { details: { trackId: e } }
@@ -9601,7 +9604,7 @@ function mt(t, e) {
     if (r)
       return { track: i, trackIndex: n, clip: r, clipIndex: a };
   }
-  throw new z(
+  throw new V(
     "CLIP_NOT_FOUND",
     `Clip "${e}" not found in project "${t.id}"`,
     { details: { clipId: e } }
@@ -9609,7 +9612,7 @@ function mt(t, e) {
 }
 function Oe(t, e) {
   if (t.locked)
-    throw new z(
+    throw new V(
       "TRACK_LOCKED",
       `Cannot ${e}: track "${t.id}" (${t.name}) is locked`,
       { details: { trackId: t.id, operation: e } }
@@ -9630,7 +9633,7 @@ function $i(t, e, n, i) {
         a.sourceRange.duration
       );
       if (Wi(r, e))
-        throw new z(
+        throw new V(
           "CLIP_OVERLAP",
           `Clip "${n}" overlaps existing clip "${a.id}" on ${t.kind} track "${t.id}"`,
           {
@@ -9684,12 +9687,12 @@ function bn(t, e, n) {
 function Zs(t, e, n, i, a = {}) {
   const r = Mt.safeParse(i);
   if (!r.success)
-    throw new z(
+    throw new V(
       "INVALID_ARGUMENT",
       `Invalid newTimelineStart for moveClip: ${r.error.message}`
     );
   if (r.data.value < 0)
-    throw new z(
+    throw new V(
       "NEGATIVE_TIMELINE_START",
       `Cannot move clip "${e}" to negative timeline start (${r.data.value})`,
       { details: { clipId: e, startValue: r.data.value } }
@@ -9704,7 +9707,7 @@ function Zs(t, e, n, i, a = {}) {
     }).time;
   }
   if (l.value < 0)
-    throw new z(
+    throw new V(
       "NEGATIVE_TIMELINE_START",
       `Resolved timeline start for clip "${e}" cannot be negative (${l.value})`,
       { details: { clipId: e, startValue: l.value } }
@@ -9721,13 +9724,13 @@ function Zs(t, e, n, i, a = {}) {
 }
 function Js(t, e, n, i) {
   if (n !== "in" && n !== "out")
-    throw new z(
+    throw new V(
       "INVALID_ARGUMENT",
       `Invalid trim edge "${String(n)}"; expected "in" or "out"`
     );
   const a = Mt.safeParse(i);
   if (!a.success)
-    throw new z(
+    throw new V(
       "INVALID_ARGUMENT",
       `Invalid delta for trimClip: ${a.error.message}`
     );
@@ -9738,7 +9741,7 @@ function Js(t, e, n, i) {
   let u = c.timelineStart, l = c.sourceRange.startTime, p = c.sourceRange.duration;
   if (n === "in") {
     if (u = Se(c.timelineStart, m, o), u.value < 0)
-      throw new z(
+      throw new V(
         "NEGATIVE_TIMELINE_START",
         `Trimming in-edge of clip "${e}" would move timelineStart below 0 (${u.value})`,
         { details: { clipId: e, nextTimelineStart: u } }
@@ -9749,7 +9752,7 @@ function Js(t, e, n, i) {
       I,
       d
     ), l.value < 0)
-      throw new z(
+      throw new V(
         "SOURCE_RANGE_OUT_OF_BOUNDS",
         `Trimming in-edge of clip "${e}" would move sourceRange.startTime below 0 (${l.value})`,
         { details: { clipId: e, nextSourceStart: l } }
@@ -9770,7 +9773,7 @@ function Js(t, e, n, i) {
   if (u.value === c.timelineStart.value && l.value === c.sourceRange.startTime.value && p.value === c.sourceRange.duration.value)
     return fe(r);
   if (p.value <= 0)
-    throw new z(
+    throw new V(
       "NON_POSITIVE_DURATION",
       `Trimming ${n}-edge of clip "${e}" would produce non-positive duration (${p.value})`,
       { details: { clipId: e, edge: n, nextSourceDuration: p } }
@@ -9779,7 +9782,7 @@ function Js(t, e, n, i) {
   if (c.mediaRef.availableRange) {
     const I = c.mediaRef.availableRange.startTime, h = me(c.mediaRef.availableRange), k = me(f);
     if (q(l, I) < 0 || q(k, h) > 0)
-      throw new z(
+      throw new V(
         "SOURCE_RANGE_OUT_OF_BOUNDS",
         `Trimming ${n}-edge of clip "${e}" exceeds mediaRef.availableRange bounds`,
         { details: { clipId: e, edge: n, nextSourceRange: f, availableRange: c.mediaRef.availableRange } }
@@ -9819,7 +9822,7 @@ function Js(t, e, n, i) {
 function Qs(t, e, n, i = {}) {
   const a = Mt.safeParse(n);
   if (!a.success)
-    throw new z(
+    throw new V(
       "INVALID_ARGUMENT",
       `Invalid splitTime for splitClipAtTime: ${a.error.message}`
     );
@@ -9829,14 +9832,14 @@ function Qs(t, e, n, i = {}) {
     Q(m, c.sourceRange.duration)
   );
   if (q(a.data, m) <= 0 || q(a.data, u) >= 0)
-    throw new z(
+    throw new V(
       "INVALID_SPLIT_TIME",
       `splitTime (${a.data.value}/${a.data.rate}) must lie strictly inside clip "${e}"`,
       { details: { clipId: e, splitTime: a.data, clipStart: m, origEnd: u } }
     );
   const l = Ce(a.data, o);
   if (q(l, m) <= 0 || q(l, u) >= 0)
-    throw new z(
+    throw new V(
       "INVALID_SPLIT_TIME",
       `Rescaled splitTime (${l.value}/${o}) must lie strictly inside clip "${e}"`,
       { details: { clipId: e, splitAtFps: l, clipStart: m, origEnd: u } }
@@ -9847,7 +9850,7 @@ function Qs(t, e, n, i = {}) {
     f
   );
   if (g.value <= 0 || w.value <= 0)
-    throw new z(
+    throw new V(
       "INVALID_SPLIT_TIME",
       `Splitting clip "${e}" at ${l.value}/${o} would produce a zero-duration segment at source rate ${f}`,
       { details: { clipId: e, leftSourceDuration: g, rightSourceDuration: w } }
@@ -9860,12 +9863,12 @@ function Qs(t, e, n, i = {}) {
   let k;
   if (i.rightClipId !== void 0) {
     if (i.rightClipId.trim().length === 0)
-      throw new z(
+      throw new V(
         "INVALID_ARGUMENT",
         "options.rightClipId must be a non-empty string"
       );
     if (h.clipIds.has(i.rightClipId))
-      throw new z(
+      throw new V(
         "DUPLICATE_ID",
         `Requested rightClipId "${i.rightClipId}" already exists`,
         { details: { rightClipId: i.rightClipId } }
@@ -9969,7 +9972,7 @@ function nc(t, e, n) {
   Oe(a, "promote take candidate");
   const o = r.takes.find((c) => c.id === n);
   if (!o)
-    throw new z(
+    throw new V(
       "TAKE_NOT_FOUND",
       `Take "${n}" not found on clip "${e}"`,
       { details: { clipId: e, takeId: n } }
@@ -9980,9 +9983,9 @@ function nc(t, e, n) {
   })), i.revision = Ne(i.revision)), fe(i);
 }
 function ic(t, e, n, i) {
-  const a = zt.safeParse(i);
+  const a = Vt.safeParse(i);
   if (!a.success)
-    throw new z(
+    throw new V(
       "INVALID_ARGUMENT",
       `Invalid subtitle cue for upsertSubtitleCue: ${a.error.message}`
     );
@@ -9990,36 +9993,36 @@ function ic(t, e, n, i) {
   Oe(s, "upsert subtitle cue");
   const c = s.clips.find((u) => u.id === n);
   if (!c)
-    throw new z(
+    throw new V(
       "CLIP_NOT_FOUND",
       `Clip "${n}" not found on track "${e}"`,
       { details: { trackId: e, clipId: n } }
     );
   const d = W(a.data);
   if (d.text.trim().length === 0)
-    throw new z(
+    throw new V(
       "INVALID_ARGUMENT",
       `SubtitleCue "${d.id}" text must not be blank`
     );
   if (d.range.startTime.value < 0)
-    throw new z(
+    throw new V(
       "NEGATIVE_TIMELINE_START",
       `SubtitleCue "${d.id}" startTime cannot be negative (${d.range.startTime.value})`
     );
   if (d.range.duration.value <= 0)
-    throw new z(
+    throw new V(
       "NON_POSITIVE_DURATION",
       `SubtitleCue "${d.id}" duration must be positive (${d.range.duration.value})`
     );
   if (!Pe(d.range.startTime.rate, o) || !Pe(d.range.duration.rate, o))
-    throw new z(
+    throw new V(
       "RATE_MISMATCH",
       `SubtitleCue "${d.id}" range rates must match project fps (${o})`
     );
   for (const u of r.tracks)
     for (const l of u.clips)
       if (!(l.id === c.id && u.id === s.id) && l.subtitleCues.some((p) => p.id === d.id))
-        throw new z(
+        throw new V(
           "DUPLICATE_ID",
           `SubtitleCue id "${d.id}" already exists on clip "${l.id}"`,
           { details: { cueId: d.id, conflictingClipId: l.id } }
@@ -10035,14 +10038,14 @@ function ac(t, e, n, i) {
   Oe(r, "delete subtitle cue");
   const o = r.clips.find((c) => c.id === n);
   if (!o)
-    throw new z(
+    throw new V(
       "CLIP_NOT_FOUND",
       `Clip "${n}" not found on track "${e}"`,
       { details: { trackId: e, clipId: n } }
     );
   const s = o.subtitleCues.findIndex((c) => c.id === i);
   if (s < 0)
-    throw new z(
+    throw new V(
       "SUBTITLE_CUE_NOT_FOUND",
       `SubtitleCue "${i}" not found on clip "${n}"`,
       { details: { trackId: e, clipId: n, cueId: i } }
@@ -10051,7 +10054,7 @@ function ac(t, e, n, i) {
 }
 function rc(t, e, n) {
   if (n !== "muted" && n !== "solo" && n !== "locked")
-    throw new z(
+    throw new V(
       "INVALID_ARGUMENT",
       `Invalid track toggle field "${String(n)}"`
     );
@@ -10421,13 +10424,13 @@ function ms(t, e) {
       }
       const C = Math.floor(h), M = Math.floor(k), S = Math.min(n - 1, C + 1), _ = Math.min(i - 1, M + 1), R = h - C, N = k - M, x = (M * n + C) * 4, y = (M * n + S) * 4, P = (_ * n + C) * 4, L = (_ * n + S) * 4;
       for (let A = 0; A < 4; A++) {
-        const $ = t.data[x + A] ?? 0, v = t.data[y + A] ?? 0, T = t.data[P + A] ?? 0, D = t.data[L + A] ?? 0, U = $ + (v - $) * R, V = T + (D - T) * R, H = U + (V - U) * N;
+        const $ = t.data[x + A] ?? 0, v = t.data[y + A] ?? 0, T = t.data[P + A] ?? 0, D = t.data[L + A] ?? 0, U = $ + (v - $) * R, z = T + (D - T) * R, H = U + (z - U) * N;
         a[E + A] = Math.round(A === 3 ? H * l : H);
       }
     }
   return { width: n, height: i, data: a };
 }
-function Vt(t, e, n) {
+function zt(t, e, n) {
   switch (n) {
     case "normal":
       return e;
@@ -10446,7 +10449,7 @@ function fs(t, e, n, i) {
   for (let c = 0; c < r; c++) {
     const d = Math.min(e.height - 1, Math.floor(c / Math.max(1, r) * e.height));
     for (let m = 0; m < a; m++) {
-      const u = Math.min(e.width - 1, Math.floor(m / Math.max(1, a) * e.width)), l = (c * a + m) * 4, p = (d * e.width + u) * 4, f = (t.data[l] ?? 0) / 255, g = (t.data[l + 1] ?? 0) / 255, b = (t.data[l + 2] ?? 0) / 255, w = (t.data[l + 3] ?? 255) / 255, I = (e.data[p] ?? 0) / 255, h = (e.data[p + 1] ?? 0) / 255, k = (e.data[p + 2] ?? 0) / 255, E = (e.data[p + 3] ?? 255) / 255 * s, C = Vt(f, I, n), M = Vt(g, h, n), S = Vt(b, k, n);
+      const u = Math.min(e.width - 1, Math.floor(m / Math.max(1, a) * e.width)), l = (c * a + m) * 4, p = (d * e.width + u) * 4, f = (t.data[l] ?? 0) / 255, g = (t.data[l + 1] ?? 0) / 255, b = (t.data[l + 2] ?? 0) / 255, w = (t.data[l + 3] ?? 255) / 255, I = (e.data[p] ?? 0) / 255, h = (e.data[p + 1] ?? 0) / 255, k = (e.data[p + 2] ?? 0) / 255, E = (e.data[p + 3] ?? 255) / 255 * s, C = zt(f, I, n), M = zt(g, h, n), S = zt(b, k, n);
       o[l] = ne(f + (C - f) * E), o[l + 1] = ne(g + (M - g) * E), o[l + 2] = ne(b + (S - b) * E), o[l + 3] = ne(Math.min(1, w + E * (1 - w)));
     }
   }
@@ -11333,7 +11336,7 @@ class cc {
         }
         const P = y.id === E && !C(y.id, _), L = P ? null : b(`ovs-node-${y.id}`), A = L ? L.createView() : I;
         if (P && (S = !0), y.kind === "blur" || y.kind === "vfx_gaussian_blur") {
-          const v = y.params.radius, T = y.kind === "vfx_gaussian_blur" ? y.params.sigma : Math.max(0.5, y.params.radius * 0.5), D = (U, V, H, K, Y) => {
+          const v = y.params.radius, T = y.kind === "vfx_gaussian_blur" ? y.params.sigma : Math.max(0.5, y.params.radius * 0.5), D = (U, z, H, K, Y) => {
             const ee = this.createUniformBuffer(
               i.device,
               `ovs-u-blur-${U}`,
@@ -11345,7 +11348,7 @@ class cc {
               layout: i.blurPipeline.getBindGroupLayout(0),
               entries: [
                 { binding: 0, resource: i.linearSampler },
-                { binding: 1, resource: V.createView() },
+                { binding: 1, resource: z.createView() },
                 { binding: 2, resource: { buffer: ee } }
               ]
             }), pe = w.beginRenderPass({
@@ -11365,8 +11368,8 @@ class cc {
             const U = b(`ovs-blur-h-${y.id}`);
             D(`${y.id}-h`, N, U.createView(), 1 / Math.max(1, d), 0), D(`${y.id}-v`, U, A, 0, 1 / Math.max(1, m));
           } else {
-            const U = y.params.direction === "vertical" ? 0 : 1 / Math.max(1, d), V = y.params.direction === "horizontal" ? 0 : 1 / Math.max(1, m);
-            D(y.id, N, A, U, V);
+            const U = y.params.direction === "vertical" ? 0 : 1 / Math.max(1, d), z = y.params.direction === "horizontal" ? 0 : 1 / Math.max(1, m);
+            D(y.id, N, A, U, z);
           }
           L && h.set(y.id, L);
           continue;
@@ -11602,7 +11605,7 @@ export {
   ec as Q,
   tc as R,
   ic as S,
-  z as T,
+  V as T,
   ac as U,
   cc as W,
   Ks as a,
@@ -11617,13 +11620,13 @@ export {
   Ys as j,
   it as k,
   B as l,
-  Vs as m,
+  zs as m,
   pn as n,
   Mi as o,
   As as p,
   Ps as q,
   an as r,
-  zs as s,
+  Vs as s,
   Us as t,
   Fs as u,
   Gs as v,

@@ -1,50 +1,50 @@
-/* Bundled offline from IcestoneTech/video-studio-core@af9a1674c984e3dd8b6fb84794d6d5798359f022 (@ovs/workbench-ui) */
-var E;
+/* Bundled offline from IcestoneTech/video-studio-core@8cac2bf7f4fa843f5fce3602a9cc872c8f15167b (@ovs/workbench-ui) */
+var V;
 (function(t) {
-  t.assertEqual = (s) => {
+  t.assertEqual = (i) => {
   };
-  function e(s) {
+  function e(i) {
   }
   t.assertIs = e;
-  function a(s) {
+  function a(i) {
     throw new Error();
   }
-  t.assertNever = a, t.arrayToEnum = (s) => {
-    const i = {};
-    for (const r of s)
-      i[r] = r;
-    return i;
-  }, t.getValidEnumValues = (s) => {
-    const i = t.objectKeys(s).filter((o) => typeof s[s[o]] != "number"), r = {};
+  t.assertNever = a, t.arrayToEnum = (i) => {
+    const s = {};
     for (const o of i)
-      r[o] = s[o];
-    return t.objectValues(r);
-  }, t.objectValues = (s) => t.objectKeys(s).map(function(i) {
-    return s[i];
-  }), t.objectKeys = typeof Object.keys == "function" ? (s) => Object.keys(s) : (s) => {
-    const i = [];
-    for (const r in s)
-      Object.prototype.hasOwnProperty.call(s, r) && i.push(r);
-    return i;
-  }, t.find = (s, i) => {
+      s[o] = o;
+    return s;
+  }, t.getValidEnumValues = (i) => {
+    const s = t.objectKeys(i).filter((r) => typeof i[i[r]] != "number"), o = {};
     for (const r of s)
-      if (i(r))
-        return r;
-  }, t.isInteger = typeof Number.isInteger == "function" ? (s) => Number.isInteger(s) : (s) => typeof s == "number" && Number.isFinite(s) && Math.floor(s) === s;
-  function n(s, i = " | ") {
-    return s.map((r) => typeof r == "string" ? `'${r}'` : r).join(i);
+      o[r] = i[r];
+    return t.objectValues(o);
+  }, t.objectValues = (i) => t.objectKeys(i).map(function(s) {
+    return i[s];
+  }), t.objectKeys = typeof Object.keys == "function" ? (i) => Object.keys(i) : (i) => {
+    const s = [];
+    for (const o in i)
+      Object.prototype.hasOwnProperty.call(i, o) && s.push(o);
+    return s;
+  }, t.find = (i, s) => {
+    for (const o of i)
+      if (s(o))
+        return o;
+  }, t.isInteger = typeof Number.isInteger == "function" ? (i) => Number.isInteger(i) : (i) => typeof i == "number" && Number.isFinite(i) && Math.floor(i) === i;
+  function n(i, s = " | ") {
+    return i.map((o) => typeof o == "string" ? `'${o}'` : o).join(s);
   }
-  t.joinValues = n, t.jsonStringifyReplacer = (s, i) => typeof i == "bigint" ? i.toString() : i;
-})(E || (E = {}));
-var ht;
+  t.joinValues = n, t.jsonStringifyReplacer = (i, s) => typeof s == "bigint" ? s.toString() : s;
+})(V || (V = {}));
+var bt;
 (function(t) {
   t.mergeShapes = (e, a) => ({
     ...e,
     ...a
     // second overwrites first
   });
-})(ht || (ht = {}));
-const g = E.arrayToEnum([
+})(bt || (bt = {}));
+const y = V.arrayToEnum([
   "string",
   "nan",
   "number",
@@ -65,28 +65,28 @@ const g = E.arrayToEnum([
   "never",
   "map",
   "set"
-]), de = (t) => {
+]), me = (t) => {
   switch (typeof t) {
     case "undefined":
-      return g.undefined;
+      return y.undefined;
     case "string":
-      return g.string;
+      return y.string;
     case "number":
-      return Number.isNaN(t) ? g.nan : g.number;
+      return Number.isNaN(t) ? y.nan : y.number;
     case "boolean":
-      return g.boolean;
+      return y.boolean;
     case "function":
-      return g.function;
+      return y.function;
     case "bigint":
-      return g.bigint;
+      return y.bigint;
     case "symbol":
-      return g.symbol;
+      return y.symbol;
     case "object":
-      return Array.isArray(t) ? g.array : t === null ? g.null : t.then && typeof t.then == "function" && t.catch && typeof t.catch == "function" ? g.promise : typeof Map < "u" && t instanceof Map ? g.map : typeof Set < "u" && t instanceof Set ? g.set : typeof Date < "u" && t instanceof Date ? g.date : g.object;
+      return Array.isArray(t) ? y.array : t === null ? y.null : t.then && typeof t.then == "function" && t.catch && typeof t.catch == "function" ? y.promise : typeof Map < "u" && t instanceof Map ? y.map : typeof Set < "u" && t instanceof Set ? y.set : typeof Date < "u" && t instanceof Date ? y.date : y.object;
     default:
-      return g.unknown;
+      return y.unknown;
   }
-}, l = E.arrayToEnum([
+}, p = V.arrayToEnum([
   "invalid_type",
   "invalid_literal",
   "custom",
@@ -104,7 +104,7 @@ const g = E.arrayToEnum([
   "not_multiple_of",
   "not_finite"
 ]);
-class re extends Error {
+class ue extends Error {
   get errors() {
     return this.issues;
   }
@@ -118,139 +118,139 @@ class re extends Error {
     Object.setPrototypeOf ? Object.setPrototypeOf(this, a) : this.__proto__ = a, this.name = "ZodError", this.issues = e;
   }
   format(e) {
-    const a = e || function(i) {
-      return i.message;
-    }, n = { _errors: [] }, s = (i) => {
-      for (const r of i.issues)
-        if (r.code === "invalid_union")
-          r.unionErrors.map(s);
-        else if (r.code === "invalid_return_type")
-          s(r.returnTypeError);
-        else if (r.code === "invalid_arguments")
-          s(r.argumentsError);
-        else if (r.path.length === 0)
-          n._errors.push(a(r));
+    const a = e || function(s) {
+      return s.message;
+    }, n = { _errors: [] }, i = (s) => {
+      for (const o of s.issues)
+        if (o.code === "invalid_union")
+          o.unionErrors.map(i);
+        else if (o.code === "invalid_return_type")
+          i(o.returnTypeError);
+        else if (o.code === "invalid_arguments")
+          i(o.argumentsError);
+        else if (o.path.length === 0)
+          n._errors.push(a(o));
         else {
-          let o = n, c = 0;
-          for (; c < r.path.length; ) {
-            const u = r.path[c];
-            c === r.path.length - 1 ? (o[u] = o[u] || { _errors: [] }, o[u]._errors.push(a(r))) : o[u] = o[u] || { _errors: [] }, o = o[u], c++;
+          let r = n, c = 0;
+          for (; c < o.path.length; ) {
+            const l = o.path[c];
+            c === o.path.length - 1 ? (r[l] = r[l] || { _errors: [] }, r[l]._errors.push(a(o))) : r[l] = r[l] || { _errors: [] }, r = r[l], c++;
           }
         }
     };
-    return s(this), n;
+    return i(this), n;
   }
   static assert(e) {
-    if (!(e instanceof re))
+    if (!(e instanceof ue))
       throw new Error(`Not a ZodError: ${e}`);
   }
   toString() {
     return this.message;
   }
   get message() {
-    return JSON.stringify(this.issues, E.jsonStringifyReplacer, 2);
+    return JSON.stringify(this.issues, V.jsonStringifyReplacer, 2);
   }
   get isEmpty() {
     return this.issues.length === 0;
   }
   flatten(e = (a) => a.message) {
     const a = {}, n = [];
-    for (const s of this.issues)
-      if (s.path.length > 0) {
-        const i = s.path[0];
-        a[i] = a[i] || [], a[i].push(e(s));
+    for (const i of this.issues)
+      if (i.path.length > 0) {
+        const s = i.path[0];
+        a[s] = a[s] || [], a[s].push(e(i));
       } else
-        n.push(e(s));
+        n.push(e(i));
     return { formErrors: n, fieldErrors: a };
   }
   get formErrors() {
     return this.flatten();
   }
 }
-re.create = (t) => new re(t);
-const et = (t, e) => {
+ue.create = (t) => new ue(t);
+const at = (t, e) => {
   let a;
   switch (t.code) {
-    case l.invalid_type:
-      t.received === g.undefined ? a = "Required" : a = `Expected ${t.expected}, received ${t.received}`;
+    case p.invalid_type:
+      t.received === y.undefined ? a = "Required" : a = `Expected ${t.expected}, received ${t.received}`;
       break;
-    case l.invalid_literal:
-      a = `Invalid literal value, expected ${JSON.stringify(t.expected, E.jsonStringifyReplacer)}`;
+    case p.invalid_literal:
+      a = `Invalid literal value, expected ${JSON.stringify(t.expected, V.jsonStringifyReplacer)}`;
       break;
-    case l.unrecognized_keys:
-      a = `Unrecognized key(s) in object: ${E.joinValues(t.keys, ", ")}`;
+    case p.unrecognized_keys:
+      a = `Unrecognized key(s) in object: ${V.joinValues(t.keys, ", ")}`;
       break;
-    case l.invalid_union:
+    case p.invalid_union:
       a = "Invalid input";
       break;
-    case l.invalid_union_discriminator:
-      a = `Invalid discriminator value. Expected ${E.joinValues(t.options)}`;
+    case p.invalid_union_discriminator:
+      a = `Invalid discriminator value. Expected ${V.joinValues(t.options)}`;
       break;
-    case l.invalid_enum_value:
-      a = `Invalid enum value. Expected ${E.joinValues(t.options)}, received '${t.received}'`;
+    case p.invalid_enum_value:
+      a = `Invalid enum value. Expected ${V.joinValues(t.options)}, received '${t.received}'`;
       break;
-    case l.invalid_arguments:
+    case p.invalid_arguments:
       a = "Invalid function arguments";
       break;
-    case l.invalid_return_type:
+    case p.invalid_return_type:
       a = "Invalid function return type";
       break;
-    case l.invalid_date:
+    case p.invalid_date:
       a = "Invalid date";
       break;
-    case l.invalid_string:
-      typeof t.validation == "object" ? "includes" in t.validation ? (a = `Invalid input: must include "${t.validation.includes}"`, typeof t.validation.position == "number" && (a = `${a} at one or more positions greater than or equal to ${t.validation.position}`)) : "startsWith" in t.validation ? a = `Invalid input: must start with "${t.validation.startsWith}"` : "endsWith" in t.validation ? a = `Invalid input: must end with "${t.validation.endsWith}"` : E.assertNever(t.validation) : t.validation !== "regex" ? a = `Invalid ${t.validation}` : a = "Invalid";
+    case p.invalid_string:
+      typeof t.validation == "object" ? "includes" in t.validation ? (a = `Invalid input: must include "${t.validation.includes}"`, typeof t.validation.position == "number" && (a = `${a} at one or more positions greater than or equal to ${t.validation.position}`)) : "startsWith" in t.validation ? a = `Invalid input: must start with "${t.validation.startsWith}"` : "endsWith" in t.validation ? a = `Invalid input: must end with "${t.validation.endsWith}"` : V.assertNever(t.validation) : t.validation !== "regex" ? a = `Invalid ${t.validation}` : a = "Invalid";
       break;
-    case l.too_small:
+    case p.too_small:
       t.type === "array" ? a = `Array must contain ${t.exact ? "exactly" : t.inclusive ? "at least" : "more than"} ${t.minimum} element(s)` : t.type === "string" ? a = `String must contain ${t.exact ? "exactly" : t.inclusive ? "at least" : "over"} ${t.minimum} character(s)` : t.type === "number" ? a = `Number must be ${t.exact ? "exactly equal to " : t.inclusive ? "greater than or equal to " : "greater than "}${t.minimum}` : t.type === "bigint" ? a = `Number must be ${t.exact ? "exactly equal to " : t.inclusive ? "greater than or equal to " : "greater than "}${t.minimum}` : t.type === "date" ? a = `Date must be ${t.exact ? "exactly equal to " : t.inclusive ? "greater than or equal to " : "greater than "}${new Date(Number(t.minimum))}` : a = "Invalid input";
       break;
-    case l.too_big:
+    case p.too_big:
       t.type === "array" ? a = `Array must contain ${t.exact ? "exactly" : t.inclusive ? "at most" : "less than"} ${t.maximum} element(s)` : t.type === "string" ? a = `String must contain ${t.exact ? "exactly" : t.inclusive ? "at most" : "under"} ${t.maximum} character(s)` : t.type === "number" ? a = `Number must be ${t.exact ? "exactly" : t.inclusive ? "less than or equal to" : "less than"} ${t.maximum}` : t.type === "bigint" ? a = `BigInt must be ${t.exact ? "exactly" : t.inclusive ? "less than or equal to" : "less than"} ${t.maximum}` : t.type === "date" ? a = `Date must be ${t.exact ? "exactly" : t.inclusive ? "smaller than or equal to" : "smaller than"} ${new Date(Number(t.maximum))}` : a = "Invalid input";
       break;
-    case l.custom:
+    case p.custom:
       a = "Invalid input";
       break;
-    case l.invalid_intersection_types:
+    case p.invalid_intersection_types:
       a = "Intersection results could not be merged";
       break;
-    case l.not_multiple_of:
+    case p.not_multiple_of:
       a = `Number must be a multiple of ${t.multipleOf}`;
       break;
-    case l.not_finite:
+    case p.not_finite:
       a = "Number must be finite";
       break;
     default:
-      a = e.defaultError, E.assertNever(t);
+      a = e.defaultError, V.assertNever(t);
   }
   return { message: a };
 };
-let oa = et;
-function da() {
-  return oa;
+let va = at;
+function ka() {
+  return va;
 }
-const ca = (t) => {
-  const { data: e, path: a, errorMaps: n, issueData: s } = t, i = [...a, ...s.path || []], r = {
-    ...s,
-    path: i
+const ya = (t) => {
+  const { data: e, path: a, errorMaps: n, issueData: i } = t, s = [...a, ...i.path || []], o = {
+    ...i,
+    path: s
   };
-  if (s.message !== void 0)
+  if (i.message !== void 0)
     return {
-      ...s,
-      path: i,
-      message: s.message
+      ...i,
+      path: s,
+      message: i.message
     };
-  let o = "";
-  const c = n.filter((u) => !!u).slice().reverse();
-  for (const u of c)
-    o = u(r, { data: e, defaultError: o }).message;
+  let r = "";
+  const c = n.filter((l) => !!l).slice().reverse();
+  for (const l of c)
+    r = l(o, { data: e, defaultError: r }).message;
   return {
-    ...s,
-    path: i,
-    message: o
+    ...i,
+    path: s,
+    message: r
   };
 };
-function h(t, e) {
-  const a = da(), n = ca({
+function _(t, e) {
+  const a = ka(), n = ya({
     issueData: e,
     data: t.data,
     path: t.path,
@@ -261,13 +261,13 @@ function h(t, e) {
       // then schema-bound map if available
       a,
       // then global override map
-      a === et ? void 0 : et
+      a === at ? void 0 : at
       // then global default map
-    ].filter((s) => !!s)
+    ].filter((i) => !!i)
   });
   t.common.issues.push(n);
 }
-class K {
+class W {
   constructor() {
     this.value = "valid";
   }
@@ -279,52 +279,52 @@ class K {
   }
   static mergeArray(e, a) {
     const n = [];
-    for (const s of a) {
-      if (s.status === "aborted")
-        return S;
-      s.status === "dirty" && e.dirty(), n.push(s.value);
+    for (const i of a) {
+      if (i.status === "aborted")
+        return T;
+      i.status === "dirty" && e.dirty(), n.push(i.value);
     }
     return { status: e.value, value: n };
   }
   static async mergeObjectAsync(e, a) {
     const n = [];
-    for (const s of a) {
-      const i = await s.key, r = await s.value;
+    for (const i of a) {
+      const s = await i.key, o = await i.value;
       n.push({
-        key: i,
-        value: r
+        key: s,
+        value: o
       });
     }
-    return K.mergeObjectSync(e, n);
+    return W.mergeObjectSync(e, n);
   }
   static mergeObjectSync(e, a) {
     const n = {};
-    for (const s of a) {
-      const { key: i, value: r } = s;
-      if (i.status === "aborted" || r.status === "aborted")
-        return S;
-      i.status === "dirty" && e.dirty(), r.status === "dirty" && e.dirty(), i.value !== "__proto__" && (typeof r.value < "u" || s.alwaysSet) && (n[i.value] = r.value);
+    for (const i of a) {
+      const { key: s, value: o } = i;
+      if (s.status === "aborted" || o.status === "aborted")
+        return T;
+      s.status === "dirty" && e.dirty(), o.status === "dirty" && e.dirty(), s.value !== "__proto__" && (typeof o.value < "u" || i.alwaysSet) && (n[s.value] = o.value);
     }
     return { status: e.value, value: n };
   }
 }
-const S = Object.freeze({
+const T = Object.freeze({
   status: "aborted"
-}), we = (t) => ({ status: "dirty", value: t }), W = (t) => ({ status: "valid", value: t }), gt = (t) => t.status === "aborted", _t = (t) => t.status === "dirty", Se = (t) => t.status === "valid", je = (t) => typeof Promise < "u" && t instanceof Promise;
-var k;
+}), Me = (t) => ({ status: "dirty", value: t }), Q = (t) => ({ status: "valid", value: t }), St = (t) => t.status === "aborted", xt = (t) => t.status === "dirty", Re = (t) => t.status === "valid", Fe = (t) => typeof Promise < "u" && t instanceof Promise;
+var S;
 (function(t) {
   t.errToObj = (e) => typeof e == "string" ? { message: e } : e || {}, t.toString = (e) => typeof e == "string" ? e : e?.message;
-})(k || (k = {}));
-class te {
-  constructor(e, a, n, s) {
-    this._cachedPath = [], this.parent = e, this.data = a, this._path = n, this._key = s;
+})(S || (S = {}));
+class ne {
+  constructor(e, a, n, i) {
+    this._cachedPath = [], this.parent = e, this.data = a, this._path = n, this._key = i;
   }
   get path() {
     return this._cachedPath.length || (Array.isArray(this._key) ? this._cachedPath.push(...this._path, ...this._key) : this._cachedPath.push(...this._path, this._key)), this._cachedPath;
   }
 }
-const vt = (t, e) => {
-  if (Se(e))
+const Tt = (t, e) => {
+  if (Re(e))
     return { success: !0, data: e.value };
   if (!t.common.issues.length)
     throw new Error("Validation failed but no issues detected.");
@@ -333,34 +333,34 @@ const vt = (t, e) => {
     get error() {
       if (this._error)
         return this._error;
-      const a = new re(t.common.issues);
+      const a = new ue(t.common.issues);
       return this._error = a, this._error;
     }
   };
 };
-function A(t) {
+function C(t) {
   if (!t)
     return {};
-  const { errorMap: e, invalid_type_error: a, required_error: n, description: s } = t;
+  const { errorMap: e, invalid_type_error: a, required_error: n, description: i } = t;
   if (e && (a || n))
     throw new Error(`Can't use "invalid_type_error" or "required_error" in conjunction with custom error map.`);
-  return e ? { errorMap: e, description: s } : { errorMap: (r, o) => {
+  return e ? { errorMap: e, description: i } : { errorMap: (o, r) => {
     const { message: c } = t;
-    return r.code === "invalid_enum_value" ? { message: c ?? o.defaultError } : typeof o.data > "u" ? { message: c ?? n ?? o.defaultError } : r.code !== "invalid_type" ? { message: o.defaultError } : { message: c ?? a ?? o.defaultError };
-  }, description: s };
+    return o.code === "invalid_enum_value" ? { message: c ?? r.defaultError } : typeof r.data > "u" ? { message: c ?? n ?? r.defaultError } : o.code !== "invalid_type" ? { message: r.defaultError } : { message: c ?? a ?? r.defaultError };
+  }, description: i };
 }
-class N {
+class M {
   get description() {
     return this._def.description;
   }
   _getType(e) {
-    return de(e.data);
+    return me(e.data);
   }
   _getOrReturnCtx(e, a) {
     return a || {
       common: e.parent.common,
       data: e.data,
-      parsedType: de(e.data),
+      parsedType: me(e.data),
       schemaErrorMap: this._def.errorMap,
       path: e.path,
       parent: e.parent
@@ -368,11 +368,11 @@ class N {
   }
   _processInputParams(e) {
     return {
-      status: new K(),
+      status: new W(),
       ctx: {
         common: e.parent.common,
         data: e.data,
-        parsedType: de(e.data),
+        parsedType: me(e.data),
         schemaErrorMap: this._def.errorMap,
         path: e.path,
         parent: e.parent
@@ -381,7 +381,7 @@ class N {
   }
   _parseSync(e) {
     const a = this._parse(e);
-    if (je(a))
+    if (Fe(a))
       throw new Error("Synchronous parse encountered promise.");
     return a;
   }
@@ -406,9 +406,9 @@ class N {
       schemaErrorMap: this._def.errorMap,
       parent: null,
       data: e,
-      parsedType: de(e)
-    }, s = this._parseSync({ data: e, path: n.path, parent: n });
-    return vt(n, s);
+      parsedType: me(e)
+    }, i = this._parseSync({ data: e, path: n.path, parent: n });
+    return Tt(n, i);
   }
   "~validate"(e) {
     const a = {
@@ -420,12 +420,12 @@ class N {
       schemaErrorMap: this._def.errorMap,
       parent: null,
       data: e,
-      parsedType: de(e)
+      parsedType: me(e)
     };
     if (!this["~standard"].async)
       try {
         const n = this._parseSync({ data: e, path: [], parent: a });
-        return Se(n) ? {
+        return Re(n) ? {
           value: n.value
         } : {
           issues: a.common.issues
@@ -436,7 +436,7 @@ class N {
           async: !0
         };
       }
-    return this._parseAsync({ data: e, path: [], parent: a }).then((n) => Se(n) ? {
+    return this._parseAsync({ data: e, path: [], parent: a }).then((n) => Re(n) ? {
       value: n.value
     } : {
       issues: a.common.issues
@@ -459,27 +459,27 @@ class N {
       schemaErrorMap: this._def.errorMap,
       parent: null,
       data: e,
-      parsedType: de(e)
-    }, s = this._parse({ data: e, path: n.path, parent: n }), i = await (je(s) ? s : Promise.resolve(s));
-    return vt(n, i);
+      parsedType: me(e)
+    }, i = this._parse({ data: e, path: n.path, parent: n }), s = await (Fe(i) ? i : Promise.resolve(i));
+    return Tt(n, s);
   }
   refine(e, a) {
-    const n = (s) => typeof a == "string" || typeof a > "u" ? { message: a } : typeof a == "function" ? a(s) : a;
-    return this._refinement((s, i) => {
-      const r = e(s), o = () => i.addIssue({
-        code: l.custom,
-        ...n(s)
+    const n = (i) => typeof a == "string" || typeof a > "u" ? { message: a } : typeof a == "function" ? a(i) : a;
+    return this._refinement((i, s) => {
+      const o = e(i), r = () => s.addIssue({
+        code: p.custom,
+        ...n(i)
       });
-      return typeof Promise < "u" && r instanceof Promise ? r.then((c) => c ? !0 : (o(), !1)) : r ? !0 : (o(), !1);
+      return typeof Promise < "u" && o instanceof Promise ? o.then((c) => c ? !0 : (r(), !1)) : o ? !0 : (r(), !1);
     });
   }
   refinement(e, a) {
-    return this._refinement((n, s) => e(n) ? !0 : (s.addIssue(typeof a == "function" ? a(n, s) : a), !1));
+    return this._refinement((n, i) => e(n) ? !0 : (i.addIssue(typeof a == "function" ? a(n, i) : a), !1));
   }
   _refinement(e) {
-    return new pe({
+    return new _e({
       schema: this,
-      typeName: T.ZodEffects,
+      typeName: R.ZodEffects,
       effect: { type: "refinement", refinement: e }
     });
   }
@@ -494,57 +494,57 @@ class N {
     };
   }
   optional() {
-    return se.create(this, this._def);
+    return de.create(this, this._def);
   }
   nullable() {
-    return he.create(this, this._def);
+    return ve.create(this, this._def);
   }
   nullish() {
     return this.nullable().optional();
   }
   array() {
-    return ee.create(this);
+    return ae.create(this);
   }
   promise() {
-    return ze.create(this, this._def);
+    return We.create(this, this._def);
   }
   or(e) {
-    return Ze.create([this, e], this._def);
+    return ze.create([this, e], this._def);
   }
   and(e) {
-    return Ue.create(this, e, this._def);
+    return He.create(this, e, this._def);
   }
   transform(e) {
-    return new pe({
-      ...A(this._def),
+    return new _e({
+      ...C(this._def),
       schema: this,
-      typeName: T.ZodEffects,
+      typeName: R.ZodEffects,
       effect: { type: "transform", transform: e }
     });
   }
   default(e) {
     const a = typeof e == "function" ? e : () => e;
-    return new Ke({
-      ...A(this._def),
+    return new Xe({
+      ...C(this._def),
       innerType: this,
       defaultValue: a,
-      typeName: T.ZodDefault
+      typeName: R.ZodDefault
     });
   }
   brand() {
-    return new Vt({
-      typeName: T.ZodBranded,
+    return new Ft({
+      typeName: R.ZodBranded,
       type: this,
-      ...A(this._def)
+      ...C(this._def)
     });
   }
   catch(e) {
     const a = typeof e == "function" ? e : () => e;
-    return new He({
-      ...A(this._def),
+    return new Je({
+      ...C(this._def),
       innerType: this,
       catchValue: a,
-      typeName: T.ZodCatch
+      typeName: R.ZodCatch
     });
   }
   describe(e) {
@@ -555,10 +555,10 @@ class N {
     });
   }
   pipe(e) {
-    return lt.create(this, e);
+    return pt.create(this, e);
   }
   readonly() {
-    return qe.create(this);
+    return Ye.create(this);
   }
   isOptional() {
     return this.safeParse(void 0).success;
@@ -567,251 +567,251 @@ class N {
     return this.safeParse(null).success;
   }
 }
-const ua = /^c[^\s-]{8,}$/i, la = /^[0-9a-z]+$/, ma = /^[0-9A-HJKMNP-TV-Z]{26}$/i, fa = /^[0-9a-fA-F]{8}\b-[0-9a-fA-F]{4}\b-[0-9a-fA-F]{4}\b-[0-9a-fA-F]{4}\b-[0-9a-fA-F]{12}$/i, pa = /^[a-z0-9_-]{21}$/i, ha = /^[A-Za-z0-9-_]+\.[A-Za-z0-9-_]+\.[A-Za-z0-9-_]*$/, ga = /^[-+]?P(?!$)(?:(?:[-+]?\d+Y)|(?:[-+]?\d+[.,]\d+Y$))?(?:(?:[-+]?\d+M)|(?:[-+]?\d+[.,]\d+M$))?(?:(?:[-+]?\d+W)|(?:[-+]?\d+[.,]\d+W$))?(?:(?:[-+]?\d+D)|(?:[-+]?\d+[.,]\d+D$))?(?:T(?=[\d+-])(?:(?:[-+]?\d+H)|(?:[-+]?\d+[.,]\d+H$))?(?:(?:[-+]?\d+M)|(?:[-+]?\d+[.,]\d+M$))?(?:[-+]?\d+(?:[.,]\d+)?S)?)??$/, _a = /^(?!\.)(?!.*\.\.)([A-Z0-9_'+\-\.]*)[A-Z0-9_+-]@([A-Z0-9][A-Z0-9\-]*\.)+[A-Z]{2,}$/i, va = "^(\\p{Extended_Pictographic}|\\p{Emoji_Component})+$";
-let Ye;
-const ka = /^(?:(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9][0-9]|[0-9])\.){3}(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9][0-9]|[0-9])$/, ya = /^(?:(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9][0-9]|[0-9])\.){3}(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9][0-9]|[0-9])\/(3[0-2]|[12]?[0-9])$/, Ia = /^(([0-9a-fA-F]{1,4}:){7,7}[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,7}:|([0-9a-fA-F]{1,4}:){1,6}:[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,5}(:[0-9a-fA-F]{1,4}){1,2}|([0-9a-fA-F]{1,4}:){1,4}(:[0-9a-fA-F]{1,4}){1,3}|([0-9a-fA-F]{1,4}:){1,3}(:[0-9a-fA-F]{1,4}){1,4}|([0-9a-fA-F]{1,4}:){1,2}(:[0-9a-fA-F]{1,4}){1,5}|[0-9a-fA-F]{1,4}:((:[0-9a-fA-F]{1,4}){1,6})|:((:[0-9a-fA-F]{1,4}){1,7}|:)|fe80:(:[0-9a-fA-F]{0,4}){0,4}%[0-9a-zA-Z]{1,}|::(ffff(:0{1,4}){0,1}:){0,1}((25[0-5]|(2[0-4]|1{0,1}[0-9]){0,1}[0-9])\.){3,3}(25[0-5]|(2[0-4]|1{0,1}[0-9]){0,1}[0-9])|([0-9a-fA-F]{1,4}:){1,4}:((25[0-5]|(2[0-4]|1{0,1}[0-9]){0,1}[0-9])\.){3,3}(25[0-5]|(2[0-4]|1{0,1}[0-9]){0,1}[0-9]))$/, ba = /^(([0-9a-fA-F]{1,4}:){7,7}[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,7}:|([0-9a-fA-F]{1,4}:){1,6}:[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,5}(:[0-9a-fA-F]{1,4}){1,2}|([0-9a-fA-F]{1,4}:){1,4}(:[0-9a-fA-F]{1,4}){1,3}|([0-9a-fA-F]{1,4}:){1,3}(:[0-9a-fA-F]{1,4}){1,4}|([0-9a-fA-F]{1,4}:){1,2}(:[0-9a-fA-F]{1,4}){1,5}|[0-9a-fA-F]{1,4}:((:[0-9a-fA-F]{1,4}){1,6})|:((:[0-9a-fA-F]{1,4}){1,7}|:)|fe80:(:[0-9a-fA-F]{0,4}){0,4}%[0-9a-zA-Z]{1,}|::(ffff(:0{1,4}){0,1}:){0,1}((25[0-5]|(2[0-4]|1{0,1}[0-9]){0,1}[0-9])\.){3,3}(25[0-5]|(2[0-4]|1{0,1}[0-9]){0,1}[0-9])|([0-9a-fA-F]{1,4}:){1,4}:((25[0-5]|(2[0-4]|1{0,1}[0-9]){0,1}[0-9])\.){3,3}(25[0-5]|(2[0-4]|1{0,1}[0-9]){0,1}[0-9]))\/(12[0-8]|1[01][0-9]|[1-9]?[0-9])$/, xa = /^([0-9a-zA-Z+/]{4})*(([0-9a-zA-Z+/]{2}==)|([0-9a-zA-Z+/]{3}=))?$/, Sa = /^([0-9a-zA-Z-_]{4})*(([0-9a-zA-Z-_]{2}(==)?)|([0-9a-zA-Z-_]{3}(=)?))?$/, Ot = "((\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-((0[13578]|1[02])-(0[1-9]|[12]\\d|3[01])|(0[469]|11)-(0[1-9]|[12]\\d|30)|(02)-(0[1-9]|1\\d|2[0-8])))", Ta = new RegExp(`^${Ot}$`);
-function $t(t) {
+const Ia = /^c[^\s-]{8,}$/i, ba = /^[0-9a-z]+$/, Sa = /^[0-9A-HJKMNP-TV-Z]{26}$/i, xa = /^[0-9a-fA-F]{8}\b-[0-9a-fA-F]{4}\b-[0-9a-fA-F]{4}\b-[0-9a-fA-F]{4}\b-[0-9a-fA-F]{12}$/i, Ta = /^[a-z0-9_-]{21}$/i, Ra = /^[A-Za-z0-9-_]+\.[A-Za-z0-9-_]+\.[A-Za-z0-9-_]*$/, Aa = /^[-+]?P(?!$)(?:(?:[-+]?\d+Y)|(?:[-+]?\d+[.,]\d+Y$))?(?:(?:[-+]?\d+M)|(?:[-+]?\d+[.,]\d+M$))?(?:(?:[-+]?\d+W)|(?:[-+]?\d+[.,]\d+W$))?(?:(?:[-+]?\d+D)|(?:[-+]?\d+[.,]\d+D$))?(?:T(?=[\d+-])(?:(?:[-+]?\d+H)|(?:[-+]?\d+[.,]\d+H$))?(?:(?:[-+]?\d+M)|(?:[-+]?\d+[.,]\d+M$))?(?:[-+]?\d+(?:[.,]\d+)?S)?)??$/, Na = /^(?!\.)(?!.*\.\.)([A-Z0-9_'+\-\.]*)[A-Z0-9_+-]@([A-Z0-9][A-Z0-9\-]*\.)+[A-Z]{2,}$/i, Ca = "^(\\p{Extended_Pictographic}|\\p{Emoji_Component})+$";
+let Qe;
+const wa = /^(?:(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9][0-9]|[0-9])\.){3}(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9][0-9]|[0-9])$/, Ea = /^(?:(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9][0-9]|[0-9])\.){3}(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9][0-9]|[0-9])\/(3[0-2]|[12]?[0-9])$/, Oa = /^(([0-9a-fA-F]{1,4}:){7,7}[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,7}:|([0-9a-fA-F]{1,4}:){1,6}:[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,5}(:[0-9a-fA-F]{1,4}){1,2}|([0-9a-fA-F]{1,4}:){1,4}(:[0-9a-fA-F]{1,4}){1,3}|([0-9a-fA-F]{1,4}:){1,3}(:[0-9a-fA-F]{1,4}){1,4}|([0-9a-fA-F]{1,4}:){1,2}(:[0-9a-fA-F]{1,4}){1,5}|[0-9a-fA-F]{1,4}:((:[0-9a-fA-F]{1,4}){1,6})|:((:[0-9a-fA-F]{1,4}){1,7}|:)|fe80:(:[0-9a-fA-F]{0,4}){0,4}%[0-9a-zA-Z]{1,}|::(ffff(:0{1,4}){0,1}:){0,1}((25[0-5]|(2[0-4]|1{0,1}[0-9]){0,1}[0-9])\.){3,3}(25[0-5]|(2[0-4]|1{0,1}[0-9]){0,1}[0-9])|([0-9a-fA-F]{1,4}:){1,4}:((25[0-5]|(2[0-4]|1{0,1}[0-9]){0,1}[0-9])\.){3,3}(25[0-5]|(2[0-4]|1{0,1}[0-9]){0,1}[0-9]))$/, $a = /^(([0-9a-fA-F]{1,4}:){7,7}[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,7}:|([0-9a-fA-F]{1,4}:){1,6}:[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,5}(:[0-9a-fA-F]{1,4}){1,2}|([0-9a-fA-F]{1,4}:){1,4}(:[0-9a-fA-F]{1,4}){1,3}|([0-9a-fA-F]{1,4}:){1,3}(:[0-9a-fA-F]{1,4}){1,4}|([0-9a-fA-F]{1,4}:){1,2}(:[0-9a-fA-F]{1,4}){1,5}|[0-9a-fA-F]{1,4}:((:[0-9a-fA-F]{1,4}){1,6})|:((:[0-9a-fA-F]{1,4}){1,7}|:)|fe80:(:[0-9a-fA-F]{0,4}){0,4}%[0-9a-zA-Z]{1,}|::(ffff(:0{1,4}){0,1}:){0,1}((25[0-5]|(2[0-4]|1{0,1}[0-9]){0,1}[0-9])\.){3,3}(25[0-5]|(2[0-4]|1{0,1}[0-9]){0,1}[0-9])|([0-9a-fA-F]{1,4}:){1,4}:((25[0-5]|(2[0-4]|1{0,1}[0-9]){0,1}[0-9])\.){3,3}(25[0-5]|(2[0-4]|1{0,1}[0-9]){0,1}[0-9]))\/(12[0-8]|1[01][0-9]|[1-9]?[0-9])$/, Ma = /^([0-9a-zA-Z+/]{4})*(([0-9a-zA-Z+/]{2}==)|([0-9a-zA-Z+/]{3}=))?$/, Pa = /^([0-9a-zA-Z-_]{4})*(([0-9a-zA-Z-_]{2}(==)?)|([0-9a-zA-Z-_]{3}(=)?))?$/, Dt = "((\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-((0[13578]|1[02])-(0[1-9]|[12]\\d|3[01])|(0[469]|11)-(0[1-9]|[12]\\d|30)|(02)-(0[1-9]|1\\d|2[0-8])))", Va = new RegExp(`^${Dt}$`);
+function jt(t) {
   let e = "[0-5]\\d";
   t.precision ? e = `${e}\\.\\d{${t.precision}}` : t.precision == null && (e = `${e}(\\.\\d+)?`);
   const a = t.precision ? "+" : "?";
   return `([01]\\d|2[0-3]):[0-5]\\d(:${e})${a}`;
 }
-function Aa(t) {
-  return new RegExp(`^${$t(t)}$`);
+function Ba(t) {
+  return new RegExp(`^${jt(t)}$`);
 }
-function Ra(t) {
-  let e = `${Ot}T${$t(t)}`;
+function La(t) {
+  let e = `${Dt}T${jt(t)}`;
   const a = [];
   return a.push(t.local ? "Z?" : "Z"), t.offset && a.push("([+-]\\d{2}:?\\d{2})"), e = `${e}(${a.join("|")})`, new RegExp(`^${e}$`);
 }
-function Ca(t, e) {
-  return !!((e === "v4" || !e) && ka.test(t) || (e === "v6" || !e) && Ia.test(t));
+function Da(t, e) {
+  return !!((e === "v4" || !e) && wa.test(t) || (e === "v6" || !e) && Oa.test(t));
 }
-function Na(t, e) {
-  if (!ha.test(t))
+function ja(t, e) {
+  if (!Ra.test(t))
     return !1;
   try {
     const [a] = t.split(".");
     if (!a)
       return !1;
-    const n = a.replace(/-/g, "+").replace(/_/g, "/").padEnd(a.length + (4 - a.length % 4) % 4, "="), s = JSON.parse(atob(n));
-    return !(typeof s != "object" || s === null || "typ" in s && s?.typ !== "JWT" || !s.alg || e && s.alg !== e);
+    const n = a.replace(/-/g, "+").replace(/_/g, "/").padEnd(a.length + (4 - a.length % 4) % 4, "="), i = JSON.parse(atob(n));
+    return !(typeof i != "object" || i === null || "typ" in i && i?.typ !== "JWT" || !i.alg || e && i.alg !== e);
   } catch {
     return !1;
   }
 }
-function wa(t, e) {
-  return !!((e === "v4" || !e) && ya.test(t) || (e === "v6" || !e) && ba.test(t));
+function Za(t, e) {
+  return !!((e === "v4" || !e) && Ea.test(t) || (e === "v6" || !e) && $a.test(t));
 }
-class ne extends N {
+class re extends M {
   _parse(e) {
-    if (this._def.coerce && (e.data = String(e.data)), this._getType(e) !== g.string) {
-      const i = this._getOrReturnCtx(e);
-      return h(i, {
-        code: l.invalid_type,
-        expected: g.string,
-        received: i.parsedType
-      }), S;
+    if (this._def.coerce && (e.data = String(e.data)), this._getType(e) !== y.string) {
+      const s = this._getOrReturnCtx(e);
+      return _(s, {
+        code: p.invalid_type,
+        expected: y.string,
+        received: s.parsedType
+      }), T;
     }
-    const n = new K();
-    let s;
-    for (const i of this._def.checks)
-      if (i.kind === "min")
-        e.data.length < i.value && (s = this._getOrReturnCtx(e, s), h(s, {
-          code: l.too_small,
-          minimum: i.value,
+    const n = new W();
+    let i;
+    for (const s of this._def.checks)
+      if (s.kind === "min")
+        e.data.length < s.value && (i = this._getOrReturnCtx(e, i), _(i, {
+          code: p.too_small,
+          minimum: s.value,
           type: "string",
           inclusive: !0,
           exact: !1,
-          message: i.message
+          message: s.message
         }), n.dirty());
-      else if (i.kind === "max")
-        e.data.length > i.value && (s = this._getOrReturnCtx(e, s), h(s, {
-          code: l.too_big,
-          maximum: i.value,
+      else if (s.kind === "max")
+        e.data.length > s.value && (i = this._getOrReturnCtx(e, i), _(i, {
+          code: p.too_big,
+          maximum: s.value,
           type: "string",
           inclusive: !0,
           exact: !1,
-          message: i.message
+          message: s.message
         }), n.dirty());
-      else if (i.kind === "length") {
-        const r = e.data.length > i.value, o = e.data.length < i.value;
-        (r || o) && (s = this._getOrReturnCtx(e, s), r ? h(s, {
-          code: l.too_big,
-          maximum: i.value,
+      else if (s.kind === "length") {
+        const o = e.data.length > s.value, r = e.data.length < s.value;
+        (o || r) && (i = this._getOrReturnCtx(e, i), o ? _(i, {
+          code: p.too_big,
+          maximum: s.value,
           type: "string",
           inclusive: !0,
           exact: !0,
-          message: i.message
-        }) : o && h(s, {
-          code: l.too_small,
-          minimum: i.value,
+          message: s.message
+        }) : r && _(i, {
+          code: p.too_small,
+          minimum: s.value,
           type: "string",
           inclusive: !0,
           exact: !0,
-          message: i.message
+          message: s.message
         }), n.dirty());
-      } else if (i.kind === "email")
-        _a.test(e.data) || (s = this._getOrReturnCtx(e, s), h(s, {
+      } else if (s.kind === "email")
+        Na.test(e.data) || (i = this._getOrReturnCtx(e, i), _(i, {
           validation: "email",
-          code: l.invalid_string,
-          message: i.message
+          code: p.invalid_string,
+          message: s.message
         }), n.dirty());
-      else if (i.kind === "emoji")
-        Ye || (Ye = new RegExp(va, "u")), Ye.test(e.data) || (s = this._getOrReturnCtx(e, s), h(s, {
+      else if (s.kind === "emoji")
+        Qe || (Qe = new RegExp(Ca, "u")), Qe.test(e.data) || (i = this._getOrReturnCtx(e, i), _(i, {
           validation: "emoji",
-          code: l.invalid_string,
-          message: i.message
+          code: p.invalid_string,
+          message: s.message
         }), n.dirty());
-      else if (i.kind === "uuid")
-        fa.test(e.data) || (s = this._getOrReturnCtx(e, s), h(s, {
+      else if (s.kind === "uuid")
+        xa.test(e.data) || (i = this._getOrReturnCtx(e, i), _(i, {
           validation: "uuid",
-          code: l.invalid_string,
-          message: i.message
+          code: p.invalid_string,
+          message: s.message
         }), n.dirty());
-      else if (i.kind === "nanoid")
-        pa.test(e.data) || (s = this._getOrReturnCtx(e, s), h(s, {
+      else if (s.kind === "nanoid")
+        Ta.test(e.data) || (i = this._getOrReturnCtx(e, i), _(i, {
           validation: "nanoid",
-          code: l.invalid_string,
-          message: i.message
+          code: p.invalid_string,
+          message: s.message
         }), n.dirty());
-      else if (i.kind === "cuid")
-        ua.test(e.data) || (s = this._getOrReturnCtx(e, s), h(s, {
+      else if (s.kind === "cuid")
+        Ia.test(e.data) || (i = this._getOrReturnCtx(e, i), _(i, {
           validation: "cuid",
-          code: l.invalid_string,
-          message: i.message
+          code: p.invalid_string,
+          message: s.message
         }), n.dirty());
-      else if (i.kind === "cuid2")
-        la.test(e.data) || (s = this._getOrReturnCtx(e, s), h(s, {
+      else if (s.kind === "cuid2")
+        ba.test(e.data) || (i = this._getOrReturnCtx(e, i), _(i, {
           validation: "cuid2",
-          code: l.invalid_string,
-          message: i.message
+          code: p.invalid_string,
+          message: s.message
         }), n.dirty());
-      else if (i.kind === "ulid")
-        ma.test(e.data) || (s = this._getOrReturnCtx(e, s), h(s, {
+      else if (s.kind === "ulid")
+        Sa.test(e.data) || (i = this._getOrReturnCtx(e, i), _(i, {
           validation: "ulid",
-          code: l.invalid_string,
-          message: i.message
+          code: p.invalid_string,
+          message: s.message
         }), n.dirty());
-      else if (i.kind === "url")
+      else if (s.kind === "url")
         try {
           new URL(e.data);
         } catch {
-          s = this._getOrReturnCtx(e, s), h(s, {
+          i = this._getOrReturnCtx(e, i), _(i, {
             validation: "url",
-            code: l.invalid_string,
-            message: i.message
+            code: p.invalid_string,
+            message: s.message
           }), n.dirty();
         }
-      else i.kind === "regex" ? (i.regex.lastIndex = 0, i.regex.test(e.data) || (s = this._getOrReturnCtx(e, s), h(s, {
+      else s.kind === "regex" ? (s.regex.lastIndex = 0, s.regex.test(e.data) || (i = this._getOrReturnCtx(e, i), _(i, {
         validation: "regex",
-        code: l.invalid_string,
-        message: i.message
-      }), n.dirty())) : i.kind === "trim" ? e.data = e.data.trim() : i.kind === "includes" ? e.data.includes(i.value, i.position) || (s = this._getOrReturnCtx(e, s), h(s, {
-        code: l.invalid_string,
-        validation: { includes: i.value, position: i.position },
-        message: i.message
-      }), n.dirty()) : i.kind === "toLowerCase" ? e.data = e.data.toLowerCase() : i.kind === "toUpperCase" ? e.data = e.data.toUpperCase() : i.kind === "startsWith" ? e.data.startsWith(i.value) || (s = this._getOrReturnCtx(e, s), h(s, {
-        code: l.invalid_string,
-        validation: { startsWith: i.value },
-        message: i.message
-      }), n.dirty()) : i.kind === "endsWith" ? e.data.endsWith(i.value) || (s = this._getOrReturnCtx(e, s), h(s, {
-        code: l.invalid_string,
-        validation: { endsWith: i.value },
-        message: i.message
-      }), n.dirty()) : i.kind === "datetime" ? Ra(i).test(e.data) || (s = this._getOrReturnCtx(e, s), h(s, {
-        code: l.invalid_string,
+        code: p.invalid_string,
+        message: s.message
+      }), n.dirty())) : s.kind === "trim" ? e.data = e.data.trim() : s.kind === "includes" ? e.data.includes(s.value, s.position) || (i = this._getOrReturnCtx(e, i), _(i, {
+        code: p.invalid_string,
+        validation: { includes: s.value, position: s.position },
+        message: s.message
+      }), n.dirty()) : s.kind === "toLowerCase" ? e.data = e.data.toLowerCase() : s.kind === "toUpperCase" ? e.data = e.data.toUpperCase() : s.kind === "startsWith" ? e.data.startsWith(s.value) || (i = this._getOrReturnCtx(e, i), _(i, {
+        code: p.invalid_string,
+        validation: { startsWith: s.value },
+        message: s.message
+      }), n.dirty()) : s.kind === "endsWith" ? e.data.endsWith(s.value) || (i = this._getOrReturnCtx(e, i), _(i, {
+        code: p.invalid_string,
+        validation: { endsWith: s.value },
+        message: s.message
+      }), n.dirty()) : s.kind === "datetime" ? La(s).test(e.data) || (i = this._getOrReturnCtx(e, i), _(i, {
+        code: p.invalid_string,
         validation: "datetime",
-        message: i.message
-      }), n.dirty()) : i.kind === "date" ? Ta.test(e.data) || (s = this._getOrReturnCtx(e, s), h(s, {
-        code: l.invalid_string,
+        message: s.message
+      }), n.dirty()) : s.kind === "date" ? Va.test(e.data) || (i = this._getOrReturnCtx(e, i), _(i, {
+        code: p.invalid_string,
         validation: "date",
-        message: i.message
-      }), n.dirty()) : i.kind === "time" ? Aa(i).test(e.data) || (s = this._getOrReturnCtx(e, s), h(s, {
-        code: l.invalid_string,
+        message: s.message
+      }), n.dirty()) : s.kind === "time" ? Ba(s).test(e.data) || (i = this._getOrReturnCtx(e, i), _(i, {
+        code: p.invalid_string,
         validation: "time",
-        message: i.message
-      }), n.dirty()) : i.kind === "duration" ? ga.test(e.data) || (s = this._getOrReturnCtx(e, s), h(s, {
+        message: s.message
+      }), n.dirty()) : s.kind === "duration" ? Aa.test(e.data) || (i = this._getOrReturnCtx(e, i), _(i, {
         validation: "duration",
-        code: l.invalid_string,
-        message: i.message
-      }), n.dirty()) : i.kind === "ip" ? Ca(e.data, i.version) || (s = this._getOrReturnCtx(e, s), h(s, {
+        code: p.invalid_string,
+        message: s.message
+      }), n.dirty()) : s.kind === "ip" ? Da(e.data, s.version) || (i = this._getOrReturnCtx(e, i), _(i, {
         validation: "ip",
-        code: l.invalid_string,
-        message: i.message
-      }), n.dirty()) : i.kind === "jwt" ? Na(e.data, i.alg) || (s = this._getOrReturnCtx(e, s), h(s, {
+        code: p.invalid_string,
+        message: s.message
+      }), n.dirty()) : s.kind === "jwt" ? ja(e.data, s.alg) || (i = this._getOrReturnCtx(e, i), _(i, {
         validation: "jwt",
-        code: l.invalid_string,
-        message: i.message
-      }), n.dirty()) : i.kind === "cidr" ? wa(e.data, i.version) || (s = this._getOrReturnCtx(e, s), h(s, {
+        code: p.invalid_string,
+        message: s.message
+      }), n.dirty()) : s.kind === "cidr" ? Za(e.data, s.version) || (i = this._getOrReturnCtx(e, i), _(i, {
         validation: "cidr",
-        code: l.invalid_string,
-        message: i.message
-      }), n.dirty()) : i.kind === "base64" ? xa.test(e.data) || (s = this._getOrReturnCtx(e, s), h(s, {
+        code: p.invalid_string,
+        message: s.message
+      }), n.dirty()) : s.kind === "base64" ? Ma.test(e.data) || (i = this._getOrReturnCtx(e, i), _(i, {
         validation: "base64",
-        code: l.invalid_string,
-        message: i.message
-      }), n.dirty()) : i.kind === "base64url" ? Sa.test(e.data) || (s = this._getOrReturnCtx(e, s), h(s, {
+        code: p.invalid_string,
+        message: s.message
+      }), n.dirty()) : s.kind === "base64url" ? Pa.test(e.data) || (i = this._getOrReturnCtx(e, i), _(i, {
         validation: "base64url",
-        code: l.invalid_string,
-        message: i.message
-      }), n.dirty()) : E.assertNever(i);
+        code: p.invalid_string,
+        message: s.message
+      }), n.dirty()) : V.assertNever(s);
     return { status: n.value, value: e.data };
   }
   _regex(e, a, n) {
-    return this.refinement((s) => e.test(s), {
+    return this.refinement((i) => e.test(i), {
       validation: a,
-      code: l.invalid_string,
-      ...k.errToObj(n)
+      code: p.invalid_string,
+      ...S.errToObj(n)
     });
   }
   _addCheck(e) {
-    return new ne({
+    return new re({
       ...this._def,
       checks: [...this._def.checks, e]
     });
   }
   email(e) {
-    return this._addCheck({ kind: "email", ...k.errToObj(e) });
+    return this._addCheck({ kind: "email", ...S.errToObj(e) });
   }
   url(e) {
-    return this._addCheck({ kind: "url", ...k.errToObj(e) });
+    return this._addCheck({ kind: "url", ...S.errToObj(e) });
   }
   emoji(e) {
-    return this._addCheck({ kind: "emoji", ...k.errToObj(e) });
+    return this._addCheck({ kind: "emoji", ...S.errToObj(e) });
   }
   uuid(e) {
-    return this._addCheck({ kind: "uuid", ...k.errToObj(e) });
+    return this._addCheck({ kind: "uuid", ...S.errToObj(e) });
   }
   nanoid(e) {
-    return this._addCheck({ kind: "nanoid", ...k.errToObj(e) });
+    return this._addCheck({ kind: "nanoid", ...S.errToObj(e) });
   }
   cuid(e) {
-    return this._addCheck({ kind: "cuid", ...k.errToObj(e) });
+    return this._addCheck({ kind: "cuid", ...S.errToObj(e) });
   }
   cuid2(e) {
-    return this._addCheck({ kind: "cuid2", ...k.errToObj(e) });
+    return this._addCheck({ kind: "cuid2", ...S.errToObj(e) });
   }
   ulid(e) {
-    return this._addCheck({ kind: "ulid", ...k.errToObj(e) });
+    return this._addCheck({ kind: "ulid", ...S.errToObj(e) });
   }
   base64(e) {
-    return this._addCheck({ kind: "base64", ...k.errToObj(e) });
+    return this._addCheck({ kind: "base64", ...S.errToObj(e) });
   }
   base64url(e) {
     return this._addCheck({
       kind: "base64url",
-      ...k.errToObj(e)
+      ...S.errToObj(e)
     });
   }
   jwt(e) {
-    return this._addCheck({ kind: "jwt", ...k.errToObj(e) });
+    return this._addCheck({ kind: "jwt", ...S.errToObj(e) });
   }
   ip(e) {
-    return this._addCheck({ kind: "ip", ...k.errToObj(e) });
+    return this._addCheck({ kind: "ip", ...S.errToObj(e) });
   }
   cidr(e) {
-    return this._addCheck({ kind: "cidr", ...k.errToObj(e) });
+    return this._addCheck({ kind: "cidr", ...S.errToObj(e) });
   }
   datetime(e) {
     return typeof e == "string" ? this._addCheck({
@@ -825,7 +825,7 @@ class ne extends N {
       precision: typeof e?.precision > "u" ? null : e?.precision,
       offset: e?.offset ?? !1,
       local: e?.local ?? !1,
-      ...k.errToObj(e?.message)
+      ...S.errToObj(e?.message)
     });
   }
   date(e) {
@@ -839,17 +839,17 @@ class ne extends N {
     }) : this._addCheck({
       kind: "time",
       precision: typeof e?.precision > "u" ? null : e?.precision,
-      ...k.errToObj(e?.message)
+      ...S.errToObj(e?.message)
     });
   }
   duration(e) {
-    return this._addCheck({ kind: "duration", ...k.errToObj(e) });
+    return this._addCheck({ kind: "duration", ...S.errToObj(e) });
   }
   regex(e, a) {
     return this._addCheck({
       kind: "regex",
       regex: e,
-      ...k.errToObj(a)
+      ...S.errToObj(a)
     });
   }
   includes(e, a) {
@@ -857,64 +857,64 @@ class ne extends N {
       kind: "includes",
       value: e,
       position: a?.position,
-      ...k.errToObj(a?.message)
+      ...S.errToObj(a?.message)
     });
   }
   startsWith(e, a) {
     return this._addCheck({
       kind: "startsWith",
       value: e,
-      ...k.errToObj(a)
+      ...S.errToObj(a)
     });
   }
   endsWith(e, a) {
     return this._addCheck({
       kind: "endsWith",
       value: e,
-      ...k.errToObj(a)
+      ...S.errToObj(a)
     });
   }
   min(e, a) {
     return this._addCheck({
       kind: "min",
       value: e,
-      ...k.errToObj(a)
+      ...S.errToObj(a)
     });
   }
   max(e, a) {
     return this._addCheck({
       kind: "max",
       value: e,
-      ...k.errToObj(a)
+      ...S.errToObj(a)
     });
   }
   length(e, a) {
     return this._addCheck({
       kind: "length",
       value: e,
-      ...k.errToObj(a)
+      ...S.errToObj(a)
     });
   }
   /**
    * Equivalent to `.min(1)`
    */
   nonempty(e) {
-    return this.min(1, k.errToObj(e));
+    return this.min(1, S.errToObj(e));
   }
   trim() {
-    return new ne({
+    return new re({
       ...this._def,
       checks: [...this._def.checks, { kind: "trim" }]
     });
   }
   toLowerCase() {
-    return new ne({
+    return new re({
       ...this._def,
       checks: [...this._def.checks, { kind: "toLowerCase" }]
     });
   }
   toUpperCase() {
-    return new ne({
+    return new re({
       ...this._def,
       checks: [...this._def.checks, { kind: "toUpperCase" }]
     });
@@ -980,75 +980,75 @@ class ne extends N {
     return e;
   }
 }
-ne.create = (t) => new ne({
+re.create = (t) => new re({
   checks: [],
-  typeName: T.ZodString,
+  typeName: R.ZodString,
   coerce: t?.coerce ?? !1,
-  ...A(t)
+  ...C(t)
 });
-function Ea(t, e) {
-  const a = (t.toString().split(".")[1] || "").length, n = (e.toString().split(".")[1] || "").length, s = a > n ? a : n, i = Number.parseInt(t.toFixed(s).replace(".", "")), r = Number.parseInt(e.toFixed(s).replace(".", ""));
-  return i % r / 10 ** s;
+function Fa(t, e) {
+  const a = (t.toString().split(".")[1] || "").length, n = (e.toString().split(".")[1] || "").length, i = a > n ? a : n, s = Number.parseInt(t.toFixed(i).replace(".", "")), o = Number.parseInt(e.toFixed(i).replace(".", ""));
+  return s % o / 10 ** i;
 }
-class Te extends N {
+class Ae extends M {
   constructor() {
     super(...arguments), this.min = this.gte, this.max = this.lte, this.step = this.multipleOf;
   }
   _parse(e) {
-    if (this._def.coerce && (e.data = Number(e.data)), this._getType(e) !== g.number) {
-      const i = this._getOrReturnCtx(e);
-      return h(i, {
-        code: l.invalid_type,
-        expected: g.number,
-        received: i.parsedType
-      }), S;
+    if (this._def.coerce && (e.data = Number(e.data)), this._getType(e) !== y.number) {
+      const s = this._getOrReturnCtx(e);
+      return _(s, {
+        code: p.invalid_type,
+        expected: y.number,
+        received: s.parsedType
+      }), T;
     }
     let n;
-    const s = new K();
-    for (const i of this._def.checks)
-      i.kind === "int" ? E.isInteger(e.data) || (n = this._getOrReturnCtx(e, n), h(n, {
-        code: l.invalid_type,
+    const i = new W();
+    for (const s of this._def.checks)
+      s.kind === "int" ? V.isInteger(e.data) || (n = this._getOrReturnCtx(e, n), _(n, {
+        code: p.invalid_type,
         expected: "integer",
         received: "float",
-        message: i.message
-      }), s.dirty()) : i.kind === "min" ? (i.inclusive ? e.data < i.value : e.data <= i.value) && (n = this._getOrReturnCtx(e, n), h(n, {
-        code: l.too_small,
-        minimum: i.value,
+        message: s.message
+      }), i.dirty()) : s.kind === "min" ? (s.inclusive ? e.data < s.value : e.data <= s.value) && (n = this._getOrReturnCtx(e, n), _(n, {
+        code: p.too_small,
+        minimum: s.value,
         type: "number",
-        inclusive: i.inclusive,
+        inclusive: s.inclusive,
         exact: !1,
-        message: i.message
-      }), s.dirty()) : i.kind === "max" ? (i.inclusive ? e.data > i.value : e.data >= i.value) && (n = this._getOrReturnCtx(e, n), h(n, {
-        code: l.too_big,
-        maximum: i.value,
+        message: s.message
+      }), i.dirty()) : s.kind === "max" ? (s.inclusive ? e.data > s.value : e.data >= s.value) && (n = this._getOrReturnCtx(e, n), _(n, {
+        code: p.too_big,
+        maximum: s.value,
         type: "number",
-        inclusive: i.inclusive,
+        inclusive: s.inclusive,
         exact: !1,
-        message: i.message
-      }), s.dirty()) : i.kind === "multipleOf" ? Ea(e.data, i.value) !== 0 && (n = this._getOrReturnCtx(e, n), h(n, {
-        code: l.not_multiple_of,
-        multipleOf: i.value,
-        message: i.message
-      }), s.dirty()) : i.kind === "finite" ? Number.isFinite(e.data) || (n = this._getOrReturnCtx(e, n), h(n, {
-        code: l.not_finite,
-        message: i.message
-      }), s.dirty()) : E.assertNever(i);
-    return { status: s.value, value: e.data };
+        message: s.message
+      }), i.dirty()) : s.kind === "multipleOf" ? Fa(e.data, s.value) !== 0 && (n = this._getOrReturnCtx(e, n), _(n, {
+        code: p.not_multiple_of,
+        multipleOf: s.value,
+        message: s.message
+      }), i.dirty()) : s.kind === "finite" ? Number.isFinite(e.data) || (n = this._getOrReturnCtx(e, n), _(n, {
+        code: p.not_finite,
+        message: s.message
+      }), i.dirty()) : V.assertNever(s);
+    return { status: i.value, value: e.data };
   }
   gte(e, a) {
-    return this.setLimit("min", e, !0, k.toString(a));
+    return this.setLimit("min", e, !0, S.toString(a));
   }
   gt(e, a) {
-    return this.setLimit("min", e, !1, k.toString(a));
+    return this.setLimit("min", e, !1, S.toString(a));
   }
   lte(e, a) {
-    return this.setLimit("max", e, !0, k.toString(a));
+    return this.setLimit("max", e, !0, S.toString(a));
   }
   lt(e, a) {
-    return this.setLimit("max", e, !1, k.toString(a));
+    return this.setLimit("max", e, !1, S.toString(a));
   }
-  setLimit(e, a, n, s) {
-    return new Te({
+  setLimit(e, a, n, i) {
+    return new Ae({
       ...this._def,
       checks: [
         ...this._def.checks,
@@ -1056,13 +1056,13 @@ class Te extends N {
           kind: e,
           value: a,
           inclusive: n,
-          message: k.toString(s)
+          message: S.toString(i)
         }
       ]
     });
   }
   _addCheck(e) {
-    return new Te({
+    return new Ae({
       ...this._def,
       checks: [...this._def.checks, e]
     });
@@ -1070,7 +1070,7 @@ class Te extends N {
   int(e) {
     return this._addCheck({
       kind: "int",
-      message: k.toString(e)
+      message: S.toString(e)
     });
   }
   positive(e) {
@@ -1078,7 +1078,7 @@ class Te extends N {
       kind: "min",
       value: 0,
       inclusive: !1,
-      message: k.toString(e)
+      message: S.toString(e)
     });
   }
   negative(e) {
@@ -1086,7 +1086,7 @@ class Te extends N {
       kind: "max",
       value: 0,
       inclusive: !1,
-      message: k.toString(e)
+      message: S.toString(e)
     });
   }
   nonpositive(e) {
@@ -1094,7 +1094,7 @@ class Te extends N {
       kind: "max",
       value: 0,
       inclusive: !0,
-      message: k.toString(e)
+      message: S.toString(e)
     });
   }
   nonnegative(e) {
@@ -1102,20 +1102,20 @@ class Te extends N {
       kind: "min",
       value: 0,
       inclusive: !0,
-      message: k.toString(e)
+      message: S.toString(e)
     });
   }
   multipleOf(e, a) {
     return this._addCheck({
       kind: "multipleOf",
       value: e,
-      message: k.toString(a)
+      message: S.toString(a)
     });
   }
   finite(e) {
     return this._addCheck({
       kind: "finite",
-      message: k.toString(e)
+      message: S.toString(e)
     });
   }
   safe(e) {
@@ -1123,12 +1123,12 @@ class Te extends N {
       kind: "min",
       inclusive: !0,
       value: Number.MIN_SAFE_INTEGER,
-      message: k.toString(e)
+      message: S.toString(e)
     })._addCheck({
       kind: "max",
       inclusive: !0,
       value: Number.MAX_SAFE_INTEGER,
-      message: k.toString(e)
+      message: S.toString(e)
     });
   }
   get minValue() {
@@ -1144,7 +1144,7 @@ class Te extends N {
     return e;
   }
   get isInt() {
-    return !!this._def.checks.find((e) => e.kind === "int" || e.kind === "multipleOf" && E.isInteger(e.value));
+    return !!this._def.checks.find((e) => e.kind === "int" || e.kind === "multipleOf" && V.isInteger(e.value));
   }
   get isFinite() {
     let e = null, a = null;
@@ -1156,13 +1156,13 @@ class Te extends N {
     return Number.isFinite(a) && Number.isFinite(e);
   }
 }
-Te.create = (t) => new Te({
+Ae.create = (t) => new Ae({
   checks: [],
-  typeName: T.ZodNumber,
+  typeName: R.ZodNumber,
   coerce: t?.coerce || !1,
-  ...A(t)
+  ...C(t)
 });
-class Oe extends N {
+class Ve extends M {
   constructor() {
     super(...arguments), this.min = this.gte, this.max = this.lte;
   }
@@ -1173,52 +1173,52 @@ class Oe extends N {
       } catch {
         return this._getInvalidInput(e);
       }
-    if (this._getType(e) !== g.bigint)
+    if (this._getType(e) !== y.bigint)
       return this._getInvalidInput(e);
     let n;
-    const s = new K();
-    for (const i of this._def.checks)
-      i.kind === "min" ? (i.inclusive ? e.data < i.value : e.data <= i.value) && (n = this._getOrReturnCtx(e, n), h(n, {
-        code: l.too_small,
+    const i = new W();
+    for (const s of this._def.checks)
+      s.kind === "min" ? (s.inclusive ? e.data < s.value : e.data <= s.value) && (n = this._getOrReturnCtx(e, n), _(n, {
+        code: p.too_small,
         type: "bigint",
-        minimum: i.value,
-        inclusive: i.inclusive,
-        message: i.message
-      }), s.dirty()) : i.kind === "max" ? (i.inclusive ? e.data > i.value : e.data >= i.value) && (n = this._getOrReturnCtx(e, n), h(n, {
-        code: l.too_big,
+        minimum: s.value,
+        inclusive: s.inclusive,
+        message: s.message
+      }), i.dirty()) : s.kind === "max" ? (s.inclusive ? e.data > s.value : e.data >= s.value) && (n = this._getOrReturnCtx(e, n), _(n, {
+        code: p.too_big,
         type: "bigint",
-        maximum: i.value,
-        inclusive: i.inclusive,
-        message: i.message
-      }), s.dirty()) : i.kind === "multipleOf" ? e.data % i.value !== BigInt(0) && (n = this._getOrReturnCtx(e, n), h(n, {
-        code: l.not_multiple_of,
-        multipleOf: i.value,
-        message: i.message
-      }), s.dirty()) : E.assertNever(i);
-    return { status: s.value, value: e.data };
+        maximum: s.value,
+        inclusive: s.inclusive,
+        message: s.message
+      }), i.dirty()) : s.kind === "multipleOf" ? e.data % s.value !== BigInt(0) && (n = this._getOrReturnCtx(e, n), _(n, {
+        code: p.not_multiple_of,
+        multipleOf: s.value,
+        message: s.message
+      }), i.dirty()) : V.assertNever(s);
+    return { status: i.value, value: e.data };
   }
   _getInvalidInput(e) {
     const a = this._getOrReturnCtx(e);
-    return h(a, {
-      code: l.invalid_type,
-      expected: g.bigint,
+    return _(a, {
+      code: p.invalid_type,
+      expected: y.bigint,
       received: a.parsedType
-    }), S;
+    }), T;
   }
   gte(e, a) {
-    return this.setLimit("min", e, !0, k.toString(a));
+    return this.setLimit("min", e, !0, S.toString(a));
   }
   gt(e, a) {
-    return this.setLimit("min", e, !1, k.toString(a));
+    return this.setLimit("min", e, !1, S.toString(a));
   }
   lte(e, a) {
-    return this.setLimit("max", e, !0, k.toString(a));
+    return this.setLimit("max", e, !0, S.toString(a));
   }
   lt(e, a) {
-    return this.setLimit("max", e, !1, k.toString(a));
+    return this.setLimit("max", e, !1, S.toString(a));
   }
-  setLimit(e, a, n, s) {
-    return new Oe({
+  setLimit(e, a, n, i) {
+    return new Ve({
       ...this._def,
       checks: [
         ...this._def.checks,
@@ -1226,13 +1226,13 @@ class Oe extends N {
           kind: e,
           value: a,
           inclusive: n,
-          message: k.toString(s)
+          message: S.toString(i)
         }
       ]
     });
   }
   _addCheck(e) {
-    return new Oe({
+    return new Ve({
       ...this._def,
       checks: [...this._def.checks, e]
     });
@@ -1242,7 +1242,7 @@ class Oe extends N {
       kind: "min",
       value: BigInt(0),
       inclusive: !1,
-      message: k.toString(e)
+      message: S.toString(e)
     });
   }
   negative(e) {
@@ -1250,7 +1250,7 @@ class Oe extends N {
       kind: "max",
       value: BigInt(0),
       inclusive: !1,
-      message: k.toString(e)
+      message: S.toString(e)
     });
   }
   nonpositive(e) {
@@ -1258,7 +1258,7 @@ class Oe extends N {
       kind: "max",
       value: BigInt(0),
       inclusive: !0,
-      message: k.toString(e)
+      message: S.toString(e)
     });
   }
   nonnegative(e) {
@@ -1266,14 +1266,14 @@ class Oe extends N {
       kind: "min",
       value: BigInt(0),
       inclusive: !0,
-      message: k.toString(e)
+      message: S.toString(e)
     });
   }
   multipleOf(e, a) {
     return this._addCheck({
       kind: "multipleOf",
       value: e,
-      message: k.toString(a)
+      message: S.toString(a)
     });
   }
   get minValue() {
@@ -1289,71 +1289,71 @@ class Oe extends N {
     return e;
   }
 }
-Oe.create = (t) => new Oe({
+Ve.create = (t) => new Ve({
   checks: [],
-  typeName: T.ZodBigInt,
+  typeName: R.ZodBigInt,
   coerce: t?.coerce ?? !1,
-  ...A(t)
+  ...C(t)
 });
-class tt extends N {
+class nt extends M {
   _parse(e) {
-    if (this._def.coerce && (e.data = !!e.data), this._getType(e) !== g.boolean) {
+    if (this._def.coerce && (e.data = !!e.data), this._getType(e) !== y.boolean) {
       const n = this._getOrReturnCtx(e);
-      return h(n, {
-        code: l.invalid_type,
-        expected: g.boolean,
+      return _(n, {
+        code: p.invalid_type,
+        expected: y.boolean,
         received: n.parsedType
-      }), S;
+      }), T;
     }
-    return W(e.data);
+    return Q(e.data);
   }
 }
-tt.create = (t) => new tt({
-  typeName: T.ZodBoolean,
+nt.create = (t) => new nt({
+  typeName: R.ZodBoolean,
   coerce: t?.coerce || !1,
-  ...A(t)
+  ...C(t)
 });
-class De extends N {
+class Ue extends M {
   _parse(e) {
-    if (this._def.coerce && (e.data = new Date(e.data)), this._getType(e) !== g.date) {
-      const i = this._getOrReturnCtx(e);
-      return h(i, {
-        code: l.invalid_type,
-        expected: g.date,
-        received: i.parsedType
-      }), S;
+    if (this._def.coerce && (e.data = new Date(e.data)), this._getType(e) !== y.date) {
+      const s = this._getOrReturnCtx(e);
+      return _(s, {
+        code: p.invalid_type,
+        expected: y.date,
+        received: s.parsedType
+      }), T;
     }
     if (Number.isNaN(e.data.getTime())) {
-      const i = this._getOrReturnCtx(e);
-      return h(i, {
-        code: l.invalid_date
-      }), S;
+      const s = this._getOrReturnCtx(e);
+      return _(s, {
+        code: p.invalid_date
+      }), T;
     }
-    const n = new K();
-    let s;
-    for (const i of this._def.checks)
-      i.kind === "min" ? e.data.getTime() < i.value && (s = this._getOrReturnCtx(e, s), h(s, {
-        code: l.too_small,
-        message: i.message,
+    const n = new W();
+    let i;
+    for (const s of this._def.checks)
+      s.kind === "min" ? e.data.getTime() < s.value && (i = this._getOrReturnCtx(e, i), _(i, {
+        code: p.too_small,
+        message: s.message,
         inclusive: !0,
         exact: !1,
-        minimum: i.value,
+        minimum: s.value,
         type: "date"
-      }), n.dirty()) : i.kind === "max" ? e.data.getTime() > i.value && (s = this._getOrReturnCtx(e, s), h(s, {
-        code: l.too_big,
-        message: i.message,
+      }), n.dirty()) : s.kind === "max" ? e.data.getTime() > s.value && (i = this._getOrReturnCtx(e, i), _(i, {
+        code: p.too_big,
+        message: s.message,
         inclusive: !0,
         exact: !1,
-        maximum: i.value,
+        maximum: s.value,
         type: "date"
-      }), n.dirty()) : E.assertNever(i);
+      }), n.dirty()) : V.assertNever(s);
     return {
       status: n.value,
       value: new Date(e.data.getTime())
     };
   }
   _addCheck(e) {
-    return new De({
+    return new Ue({
       ...this._def,
       checks: [...this._def.checks, e]
     });
@@ -1362,14 +1362,14 @@ class De extends N {
     return this._addCheck({
       kind: "min",
       value: e.getTime(),
-      message: k.toString(a)
+      message: S.toString(a)
     });
   }
   max(e, a) {
     return this._addCheck({
       kind: "max",
       value: e.getTime(),
-      message: k.toString(a)
+      message: S.toString(a)
     });
   }
   get minDate() {
@@ -1385,307 +1385,307 @@ class De extends N {
     return e != null ? new Date(e) : null;
   }
 }
-De.create = (t) => new De({
+Ue.create = (t) => new Ue({
   checks: [],
   coerce: t?.coerce || !1,
-  typeName: T.ZodDate,
-  ...A(t)
+  typeName: R.ZodDate,
+  ...C(t)
 });
-class kt extends N {
+class Rt extends M {
   _parse(e) {
-    if (this._getType(e) !== g.symbol) {
+    if (this._getType(e) !== y.symbol) {
       const n = this._getOrReturnCtx(e);
-      return h(n, {
-        code: l.invalid_type,
-        expected: g.symbol,
+      return _(n, {
+        code: p.invalid_type,
+        expected: y.symbol,
         received: n.parsedType
-      }), S;
+      }), T;
     }
-    return W(e.data);
+    return Q(e.data);
   }
 }
-kt.create = (t) => new kt({
-  typeName: T.ZodSymbol,
-  ...A(t)
+Rt.create = (t) => new Rt({
+  typeName: R.ZodSymbol,
+  ...C(t)
 });
-class at extends N {
+class it extends M {
   _parse(e) {
-    if (this._getType(e) !== g.undefined) {
+    if (this._getType(e) !== y.undefined) {
       const n = this._getOrReturnCtx(e);
-      return h(n, {
-        code: l.invalid_type,
-        expected: g.undefined,
+      return _(n, {
+        code: p.invalid_type,
+        expected: y.undefined,
         received: n.parsedType
-      }), S;
+      }), T;
     }
-    return W(e.data);
+    return Q(e.data);
   }
 }
-at.create = (t) => new at({
-  typeName: T.ZodUndefined,
-  ...A(t)
+it.create = (t) => new it({
+  typeName: R.ZodUndefined,
+  ...C(t)
 });
-class Be extends N {
+class Ge extends M {
   _parse(e) {
-    if (this._getType(e) !== g.null) {
+    if (this._getType(e) !== y.null) {
       const n = this._getOrReturnCtx(e);
-      return h(n, {
-        code: l.invalid_type,
-        expected: g.null,
+      return _(n, {
+        code: p.invalid_type,
+        expected: y.null,
         received: n.parsedType
-      }), S;
+      }), T;
     }
-    return W(e.data);
+    return Q(e.data);
   }
 }
-Be.create = (t) => new Be({
-  typeName: T.ZodNull,
-  ...A(t)
+Ge.create = (t) => new Ge({
+  typeName: R.ZodNull,
+  ...C(t)
 });
-class yt extends N {
+class At extends M {
   constructor() {
     super(...arguments), this._any = !0;
   }
   _parse(e) {
-    return W(e.data);
+    return Q(e.data);
   }
 }
-yt.create = (t) => new yt({
-  typeName: T.ZodAny,
-  ...A(t)
+At.create = (t) => new At({
+  typeName: R.ZodAny,
+  ...C(t)
 });
-class nt extends N {
+class st extends M {
   constructor() {
     super(...arguments), this._unknown = !0;
   }
   _parse(e) {
-    return W(e.data);
+    return Q(e.data);
   }
 }
-nt.create = (t) => new nt({
-  typeName: T.ZodUnknown,
-  ...A(t)
+st.create = (t) => new st({
+  typeName: R.ZodUnknown,
+  ...C(t)
 });
-class ce extends N {
+class pe extends M {
   _parse(e) {
     const a = this._getOrReturnCtx(e);
-    return h(a, {
-      code: l.invalid_type,
-      expected: g.never,
+    return _(a, {
+      code: p.invalid_type,
+      expected: y.never,
       received: a.parsedType
-    }), S;
+    }), T;
   }
 }
-ce.create = (t) => new ce({
-  typeName: T.ZodNever,
-  ...A(t)
+pe.create = (t) => new pe({
+  typeName: R.ZodNever,
+  ...C(t)
 });
-class It extends N {
+class Nt extends M {
   _parse(e) {
-    if (this._getType(e) !== g.undefined) {
+    if (this._getType(e) !== y.undefined) {
       const n = this._getOrReturnCtx(e);
-      return h(n, {
-        code: l.invalid_type,
-        expected: g.void,
+      return _(n, {
+        code: p.invalid_type,
+        expected: y.void,
         received: n.parsedType
-      }), S;
+      }), T;
     }
-    return W(e.data);
+    return Q(e.data);
   }
 }
-It.create = (t) => new It({
-  typeName: T.ZodVoid,
-  ...A(t)
+Nt.create = (t) => new Nt({
+  typeName: R.ZodVoid,
+  ...C(t)
 });
-class ee extends N {
+class ae extends M {
   _parse(e) {
-    const { ctx: a, status: n } = this._processInputParams(e), s = this._def;
-    if (a.parsedType !== g.array)
-      return h(a, {
-        code: l.invalid_type,
-        expected: g.array,
+    const { ctx: a, status: n } = this._processInputParams(e), i = this._def;
+    if (a.parsedType !== y.array)
+      return _(a, {
+        code: p.invalid_type,
+        expected: y.array,
         received: a.parsedType
-      }), S;
-    if (s.exactLength !== null) {
-      const r = a.data.length > s.exactLength.value, o = a.data.length < s.exactLength.value;
-      (r || o) && (h(a, {
-        code: r ? l.too_big : l.too_small,
-        minimum: o ? s.exactLength.value : void 0,
-        maximum: r ? s.exactLength.value : void 0,
+      }), T;
+    if (i.exactLength !== null) {
+      const o = a.data.length > i.exactLength.value, r = a.data.length < i.exactLength.value;
+      (o || r) && (_(a, {
+        code: o ? p.too_big : p.too_small,
+        minimum: r ? i.exactLength.value : void 0,
+        maximum: o ? i.exactLength.value : void 0,
         type: "array",
         inclusive: !0,
         exact: !0,
-        message: s.exactLength.message
+        message: i.exactLength.message
       }), n.dirty());
     }
-    if (s.minLength !== null && a.data.length < s.minLength.value && (h(a, {
-      code: l.too_small,
-      minimum: s.minLength.value,
+    if (i.minLength !== null && a.data.length < i.minLength.value && (_(a, {
+      code: p.too_small,
+      minimum: i.minLength.value,
       type: "array",
       inclusive: !0,
       exact: !1,
-      message: s.minLength.message
-    }), n.dirty()), s.maxLength !== null && a.data.length > s.maxLength.value && (h(a, {
-      code: l.too_big,
-      maximum: s.maxLength.value,
+      message: i.minLength.message
+    }), n.dirty()), i.maxLength !== null && a.data.length > i.maxLength.value && (_(a, {
+      code: p.too_big,
+      maximum: i.maxLength.value,
       type: "array",
       inclusive: !0,
       exact: !1,
-      message: s.maxLength.message
+      message: i.maxLength.message
     }), n.dirty()), a.common.async)
-      return Promise.all([...a.data].map((r, o) => s.type._parseAsync(new te(a, r, a.path, o)))).then((r) => K.mergeArray(n, r));
-    const i = [...a.data].map((r, o) => s.type._parseSync(new te(a, r, a.path, o)));
-    return K.mergeArray(n, i);
+      return Promise.all([...a.data].map((o, r) => i.type._parseAsync(new ne(a, o, a.path, r)))).then((o) => W.mergeArray(n, o));
+    const s = [...a.data].map((o, r) => i.type._parseSync(new ne(a, o, a.path, r)));
+    return W.mergeArray(n, s);
   }
   get element() {
     return this._def.type;
   }
   min(e, a) {
-    return new ee({
+    return new ae({
       ...this._def,
-      minLength: { value: e, message: k.toString(a) }
+      minLength: { value: e, message: S.toString(a) }
     });
   }
   max(e, a) {
-    return new ee({
+    return new ae({
       ...this._def,
-      maxLength: { value: e, message: k.toString(a) }
+      maxLength: { value: e, message: S.toString(a) }
     });
   }
   length(e, a) {
-    return new ee({
+    return new ae({
       ...this._def,
-      exactLength: { value: e, message: k.toString(a) }
+      exactLength: { value: e, message: S.toString(a) }
     });
   }
   nonempty(e) {
     return this.min(1, e);
   }
 }
-ee.create = (t, e) => new ee({
+ae.create = (t, e) => new ae({
   type: t,
   minLength: null,
   maxLength: null,
   exactLength: null,
-  typeName: T.ZodArray,
-  ...A(e)
+  typeName: R.ZodArray,
+  ...C(e)
 });
-function Ie(t) {
-  if (t instanceof Z) {
+function Se(t) {
+  if (t instanceof F) {
     const e = {};
     for (const a in t.shape) {
       const n = t.shape[a];
-      e[a] = se.create(Ie(n));
+      e[a] = de.create(Se(n));
     }
-    return new Z({
+    return new F({
       ...t._def,
       shape: () => e
     });
-  } else return t instanceof ee ? new ee({
+  } else return t instanceof ae ? new ae({
     ...t._def,
-    type: Ie(t.element)
-  }) : t instanceof se ? se.create(Ie(t.unwrap())) : t instanceof he ? he.create(Ie(t.unwrap())) : t instanceof me ? me.create(t.items.map((e) => Ie(e))) : t;
+    type: Se(t.element)
+  }) : t instanceof de ? de.create(Se(t.unwrap())) : t instanceof ve ? ve.create(Se(t.unwrap())) : t instanceof he ? he.create(t.items.map((e) => Se(e))) : t;
 }
-class Z extends N {
+class F extends M {
   constructor() {
     super(...arguments), this._cached = null, this.nonstrict = this.passthrough, this.augment = this.extend;
   }
   _getCached() {
     if (this._cached !== null)
       return this._cached;
-    const e = this._def.shape(), a = E.objectKeys(e);
+    const e = this._def.shape(), a = V.objectKeys(e);
     return this._cached = { shape: e, keys: a }, this._cached;
   }
   _parse(e) {
-    if (this._getType(e) !== g.object) {
-      const u = this._getOrReturnCtx(e);
-      return h(u, {
-        code: l.invalid_type,
-        expected: g.object,
-        received: u.parsedType
-      }), S;
+    if (this._getType(e) !== y.object) {
+      const l = this._getOrReturnCtx(e);
+      return _(l, {
+        code: p.invalid_type,
+        expected: y.object,
+        received: l.parsedType
+      }), T;
     }
-    const { status: n, ctx: s } = this._processInputParams(e), { shape: i, keys: r } = this._getCached(), o = [];
-    if (!(this._def.catchall instanceof ce && this._def.unknownKeys === "strip"))
-      for (const u in s.data)
-        r.includes(u) || o.push(u);
+    const { status: n, ctx: i } = this._processInputParams(e), { shape: s, keys: o } = this._getCached(), r = [];
+    if (!(this._def.catchall instanceof pe && this._def.unknownKeys === "strip"))
+      for (const l in i.data)
+        o.includes(l) || r.push(l);
     const c = [];
-    for (const u of r) {
-      const p = i[u], R = s.data[u];
+    for (const l of o) {
+      const u = s[l], I = i.data[l];
       c.push({
-        key: { status: "valid", value: u },
-        value: p._parse(new te(s, R, s.path, u)),
-        alwaysSet: u in s.data
+        key: { status: "valid", value: l },
+        value: u._parse(new ne(i, I, i.path, l)),
+        alwaysSet: l in i.data
       });
     }
-    if (this._def.catchall instanceof ce) {
-      const u = this._def.unknownKeys;
-      if (u === "passthrough")
-        for (const p of o)
+    if (this._def.catchall instanceof pe) {
+      const l = this._def.unknownKeys;
+      if (l === "passthrough")
+        for (const u of r)
           c.push({
-            key: { status: "valid", value: p },
-            value: { status: "valid", value: s.data[p] }
+            key: { status: "valid", value: u },
+            value: { status: "valid", value: i.data[u] }
           });
-      else if (u === "strict")
-        o.length > 0 && (h(s, {
-          code: l.unrecognized_keys,
-          keys: o
+      else if (l === "strict")
+        r.length > 0 && (_(i, {
+          code: p.unrecognized_keys,
+          keys: r
         }), n.dirty());
-      else if (u !== "strip") throw new Error("Internal ZodObject error: invalid unknownKeys value.");
+      else if (l !== "strip") throw new Error("Internal ZodObject error: invalid unknownKeys value.");
     } else {
-      const u = this._def.catchall;
-      for (const p of o) {
-        const R = s.data[p];
+      const l = this._def.catchall;
+      for (const u of r) {
+        const I = i.data[u];
         c.push({
-          key: { status: "valid", value: p },
-          value: u._parse(
-            new te(s, R, s.path, p)
+          key: { status: "valid", value: u },
+          value: l._parse(
+            new ne(i, I, i.path, u)
             //, ctx.child(key), value, getParsedType(value)
           ),
-          alwaysSet: p in s.data
+          alwaysSet: u in i.data
         });
       }
     }
-    return s.common.async ? Promise.resolve().then(async () => {
-      const u = [];
-      for (const p of c) {
-        const R = await p.key, b = await p.value;
-        u.push({
-          key: R,
-          value: b,
-          alwaysSet: p.alwaysSet
+    return i.common.async ? Promise.resolve().then(async () => {
+      const l = [];
+      for (const u of c) {
+        const I = await u.key, h = await u.value;
+        l.push({
+          key: I,
+          value: h,
+          alwaysSet: u.alwaysSet
         });
       }
-      return u;
-    }).then((u) => K.mergeObjectSync(n, u)) : K.mergeObjectSync(n, c);
+      return l;
+    }).then((l) => W.mergeObjectSync(n, l)) : W.mergeObjectSync(n, c);
   }
   get shape() {
     return this._def.shape();
   }
   strict(e) {
-    return k.errToObj, new Z({
+    return S.errToObj, new F({
       ...this._def,
       unknownKeys: "strict",
       ...e !== void 0 ? {
         errorMap: (a, n) => {
-          const s = this._def.errorMap?.(a, n).message ?? n.defaultError;
+          const i = this._def.errorMap?.(a, n).message ?? n.defaultError;
           return a.code === "unrecognized_keys" ? {
-            message: k.errToObj(e).message ?? s
+            message: S.errToObj(e).message ?? i
           } : {
-            message: s
+            message: i
           };
         }
       } : {}
     });
   }
   strip() {
-    return new Z({
+    return new F({
       ...this._def,
       unknownKeys: "strip"
     });
   }
   passthrough() {
-    return new Z({
+    return new F({
       ...this._def,
       unknownKeys: "passthrough"
     });
@@ -1708,7 +1708,7 @@ class Z extends N {
   //     }) as any;
   //   };
   extend(e) {
-    return new Z({
+    return new F({
       ...this._def,
       shape: () => ({
         ...this._def.shape(),
@@ -1722,14 +1722,14 @@ class Z extends N {
    * upgrade if you are experiencing issues.
    */
   merge(e) {
-    return new Z({
+    return new F({
       unknownKeys: e._def.unknownKeys,
       catchall: e._def.catchall,
       shape: () => ({
         ...this._def.shape(),
         ...e._def.shape()
       }),
-      typeName: T.ZodObject
+      typeName: R.ZodObject
     });
   }
   // merge<
@@ -1792,25 +1792,25 @@ class Z extends N {
   //   return merged;
   // }
   catchall(e) {
-    return new Z({
+    return new F({
       ...this._def,
       catchall: e
     });
   }
   pick(e) {
     const a = {};
-    for (const n of E.objectKeys(e))
+    for (const n of V.objectKeys(e))
       e[n] && this.shape[n] && (a[n] = this.shape[n]);
-    return new Z({
+    return new F({
       ...this._def,
       shape: () => a
     });
   }
   omit(e) {
     const a = {};
-    for (const n of E.objectKeys(this.shape))
+    for (const n of V.objectKeys(this.shape))
       e[n] || (a[n] = this.shape[n]);
-    return new Z({
+    return new F({
       ...this._def,
       shape: () => a
     });
@@ -1819,79 +1819,79 @@ class Z extends N {
    * @deprecated
    */
   deepPartial() {
-    return Ie(this);
+    return Se(this);
   }
   partial(e) {
     const a = {};
-    for (const n of E.objectKeys(this.shape)) {
-      const s = this.shape[n];
-      e && !e[n] ? a[n] = s : a[n] = s.optional();
+    for (const n of V.objectKeys(this.shape)) {
+      const i = this.shape[n];
+      e && !e[n] ? a[n] = i : a[n] = i.optional();
     }
-    return new Z({
+    return new F({
       ...this._def,
       shape: () => a
     });
   }
   required(e) {
     const a = {};
-    for (const n of E.objectKeys(this.shape))
+    for (const n of V.objectKeys(this.shape))
       if (e && !e[n])
         a[n] = this.shape[n];
       else {
-        let i = this.shape[n];
-        for (; i instanceof se; )
-          i = i._def.innerType;
-        a[n] = i;
+        let s = this.shape[n];
+        for (; s instanceof de; )
+          s = s._def.innerType;
+        a[n] = s;
       }
-    return new Z({
+    return new F({
       ...this._def,
       shape: () => a
     });
   }
   keyof() {
-    return Mt(E.objectKeys(this.shape));
+    return Zt(V.objectKeys(this.shape));
   }
 }
-Z.create = (t, e) => new Z({
+F.create = (t, e) => new F({
   shape: () => t,
   unknownKeys: "strip",
-  catchall: ce.create(),
-  typeName: T.ZodObject,
-  ...A(e)
+  catchall: pe.create(),
+  typeName: R.ZodObject,
+  ...C(e)
 });
-Z.strictCreate = (t, e) => new Z({
+F.strictCreate = (t, e) => new F({
   shape: () => t,
   unknownKeys: "strict",
-  catchall: ce.create(),
-  typeName: T.ZodObject,
-  ...A(e)
+  catchall: pe.create(),
+  typeName: R.ZodObject,
+  ...C(e)
 });
-Z.lazycreate = (t, e) => new Z({
+F.lazycreate = (t, e) => new F({
   shape: t,
   unknownKeys: "strip",
-  catchall: ce.create(),
-  typeName: T.ZodObject,
-  ...A(e)
+  catchall: pe.create(),
+  typeName: R.ZodObject,
+  ...C(e)
 });
-class Ze extends N {
+class ze extends M {
   _parse(e) {
     const { ctx: a } = this._processInputParams(e), n = this._def.options;
-    function s(i) {
-      for (const o of i)
-        if (o.result.status === "valid")
-          return o.result;
-      for (const o of i)
-        if (o.result.status === "dirty")
-          return a.common.issues.push(...o.ctx.common.issues), o.result;
-      const r = i.map((o) => new re(o.ctx.common.issues));
-      return h(a, {
-        code: l.invalid_union,
-        unionErrors: r
-      }), S;
+    function i(s) {
+      for (const r of s)
+        if (r.result.status === "valid")
+          return r.result;
+      for (const r of s)
+        if (r.result.status === "dirty")
+          return a.common.issues.push(...r.ctx.common.issues), r.result;
+      const o = s.map((r) => new ue(r.ctx.common.issues));
+      return _(a, {
+        code: p.invalid_union,
+        unionErrors: o
+      }), T;
     }
     if (a.common.async)
-      return Promise.all(n.map(async (i) => {
-        const r = {
+      return Promise.all(n.map(async (s) => {
+        const o = {
           ...a,
           common: {
             ...a.common,
@@ -1900,76 +1900,76 @@ class Ze extends N {
           parent: null
         };
         return {
-          result: await i._parseAsync({
+          result: await s._parseAsync({
             data: a.data,
             path: a.path,
-            parent: r
+            parent: o
           }),
-          ctx: r
+          ctx: o
         };
-      })).then(s);
+      })).then(i);
     {
-      let i;
-      const r = [];
+      let s;
+      const o = [];
       for (const c of n) {
-        const u = {
+        const l = {
           ...a,
           common: {
             ...a.common,
             issues: []
           },
           parent: null
-        }, p = c._parseSync({
+        }, u = c._parseSync({
           data: a.data,
           path: a.path,
-          parent: u
+          parent: l
         });
-        if (p.status === "valid")
-          return p;
-        p.status === "dirty" && !i && (i = { result: p, ctx: u }), u.common.issues.length && r.push(u.common.issues);
+        if (u.status === "valid")
+          return u;
+        u.status === "dirty" && !s && (s = { result: u, ctx: l }), l.common.issues.length && o.push(l.common.issues);
       }
-      if (i)
-        return a.common.issues.push(...i.ctx.common.issues), i.result;
-      const o = r.map((c) => new re(c));
-      return h(a, {
-        code: l.invalid_union,
-        unionErrors: o
-      }), S;
+      if (s)
+        return a.common.issues.push(...s.ctx.common.issues), s.result;
+      const r = o.map((c) => new ue(c));
+      return _(a, {
+        code: p.invalid_union,
+        unionErrors: r
+      }), T;
     }
   }
   get options() {
     return this._def.options;
   }
 }
-Ze.create = (t, e) => new Ze({
+ze.create = (t, e) => new ze({
   options: t,
-  typeName: T.ZodUnion,
-  ...A(e)
+  typeName: R.ZodUnion,
+  ...C(e)
 });
-const ae = (t) => t instanceof it ? ae(t.schema) : t instanceof pe ? ae(t.innerType()) : t instanceof Fe ? [t.value] : t instanceof fe ? t.options : t instanceof rt ? E.objectValues(t.enum) : t instanceof Ke ? ae(t._def.innerType) : t instanceof at ? [void 0] : t instanceof Be ? [null] : t instanceof se ? [void 0, ...ae(t.unwrap())] : t instanceof he ? [null, ...ae(t.unwrap())] : t instanceof Vt || t instanceof qe ? ae(t.unwrap()) : t instanceof He ? ae(t._def.innerType) : [];
-class ut extends N {
+const se = (t) => t instanceof ot ? se(t.schema) : t instanceof _e ? se(t.innerType()) : t instanceof qe ? [t.value] : t instanceof ge ? t.options : t instanceof dt ? V.objectValues(t.enum) : t instanceof Xe ? se(t._def.innerType) : t instanceof it ? [void 0] : t instanceof Ge ? [null] : t instanceof de ? [void 0, ...se(t.unwrap())] : t instanceof ve ? [null, ...se(t.unwrap())] : t instanceof Ft || t instanceof Ye ? se(t.unwrap()) : t instanceof Je ? se(t._def.innerType) : [];
+class mt extends M {
   _parse(e) {
     const { ctx: a } = this._processInputParams(e);
-    if (a.parsedType !== g.object)
-      return h(a, {
-        code: l.invalid_type,
-        expected: g.object,
+    if (a.parsedType !== y.object)
+      return _(a, {
+        code: p.invalid_type,
+        expected: y.object,
         received: a.parsedType
-      }), S;
-    const n = this.discriminator, s = a.data[n], i = this.optionsMap.get(s);
-    return i ? a.common.async ? i._parseAsync({
+      }), T;
+    const n = this.discriminator, i = a.data[n], s = this.optionsMap.get(i);
+    return s ? a.common.async ? s._parseAsync({
       data: a.data,
       path: a.path,
       parent: a
-    }) : i._parseSync({
+    }) : s._parseSync({
       data: a.data,
       path: a.path,
       parent: a
-    }) : (h(a, {
-      code: l.invalid_union_discriminator,
+    }) : (_(a, {
+      code: p.invalid_union_discriminator,
       options: Array.from(this.optionsMap.keys()),
       path: [n]
-    }), S);
+    }), T);
   }
   get discriminator() {
     return this._def.discriminator;
@@ -1989,61 +1989,61 @@ class ut extends N {
    * @param params
    */
   static create(e, a, n) {
-    const s = /* @__PURE__ */ new Map();
-    for (const i of a) {
-      const r = ae(i.shape[e]);
-      if (!r.length)
+    const i = /* @__PURE__ */ new Map();
+    for (const s of a) {
+      const o = se(s.shape[e]);
+      if (!o.length)
         throw new Error(`A discriminator value for key \`${e}\` could not be extracted from all schema options`);
-      for (const o of r) {
-        if (s.has(o))
-          throw new Error(`Discriminator property ${String(e)} has duplicate value ${String(o)}`);
-        s.set(o, i);
+      for (const r of o) {
+        if (i.has(r))
+          throw new Error(`Discriminator property ${String(e)} has duplicate value ${String(r)}`);
+        i.set(r, s);
       }
     }
-    return new ut({
-      typeName: T.ZodDiscriminatedUnion,
+    return new mt({
+      typeName: R.ZodDiscriminatedUnion,
       discriminator: e,
       options: a,
-      optionsMap: s,
-      ...A(n)
+      optionsMap: i,
+      ...C(n)
     });
   }
 }
-function st(t, e) {
-  const a = de(t), n = de(e);
+function rt(t, e) {
+  const a = me(t), n = me(e);
   if (t === e)
     return { valid: !0, data: t };
-  if (a === g.object && n === g.object) {
-    const s = E.objectKeys(e), i = E.objectKeys(t).filter((o) => s.indexOf(o) !== -1), r = { ...t, ...e };
-    for (const o of i) {
-      const c = st(t[o], e[o]);
+  if (a === y.object && n === y.object) {
+    const i = V.objectKeys(e), s = V.objectKeys(t).filter((r) => i.indexOf(r) !== -1), o = { ...t, ...e };
+    for (const r of s) {
+      const c = rt(t[r], e[r]);
       if (!c.valid)
         return { valid: !1 };
-      r[o] = c.data;
+      o[r] = c.data;
     }
-    return { valid: !0, data: r };
-  } else if (a === g.array && n === g.array) {
+    return { valid: !0, data: o };
+  } else if (a === y.array && n === y.array) {
     if (t.length !== e.length)
       return { valid: !1 };
-    const s = [];
-    for (let i = 0; i < t.length; i++) {
-      const r = t[i], o = e[i], c = st(r, o);
+    const i = [];
+    for (let s = 0; s < t.length; s++) {
+      const o = t[s], r = e[s], c = rt(o, r);
       if (!c.valid)
         return { valid: !1 };
-      s.push(c.data);
+      i.push(c.data);
     }
-    return { valid: !0, data: s };
-  } else return a === g.date && n === g.date && +t == +e ? { valid: !0, data: t } : { valid: !1 };
+    return { valid: !0, data: i };
+  } else return a === y.date && n === y.date && +t == +e ? { valid: !0, data: t } : { valid: !1 };
 }
-class Ue extends N {
+class He extends M {
   _parse(e) {
-    const { status: a, ctx: n } = this._processInputParams(e), s = (i, r) => {
-      if (gt(i) || gt(r))
-        return S;
-      const o = st(i.value, r.value);
-      return o.valid ? ((_t(i) || _t(r)) && a.dirty(), { status: a.value, value: o.data }) : (h(n, {
-        code: l.invalid_intersection_types
-      }), S);
+    const { status: a, ctx: n } = this._processInputParams(e), i = (s, o) => {
+      if (St(s) || St(o))
+        return T;
+      const r = rt(s.value, o.value);
+      return r.valid ? ((xt(s) || xt(o)) && a.dirty(), { status: a.value, value: r.data }) : (_(n, {
+        code: p.invalid_intersection_types
+      }), T);
     };
     return n.common.async ? Promise.all([
       this._def.left._parseAsync({
@@ -2056,7 +2056,7 @@ class Ue extends N {
         path: n.path,
         parent: n
       })
-    ]).then(([i, r]) => s(i, r)) : s(this._def.left._parseSync({
+    ]).then(([s, o]) => i(s, o)) : i(this._def.left._parseSync({
       data: n.data,
       path: n.path,
       parent: n
@@ -2067,63 +2067,63 @@ class Ue extends N {
     }));
   }
 }
-Ue.create = (t, e, a) => new Ue({
+He.create = (t, e, a) => new He({
   left: t,
   right: e,
-  typeName: T.ZodIntersection,
-  ...A(a)
+  typeName: R.ZodIntersection,
+  ...C(a)
 });
-class me extends N {
+class he extends M {
   _parse(e) {
     const { status: a, ctx: n } = this._processInputParams(e);
-    if (n.parsedType !== g.array)
-      return h(n, {
-        code: l.invalid_type,
-        expected: g.array,
+    if (n.parsedType !== y.array)
+      return _(n, {
+        code: p.invalid_type,
+        expected: y.array,
         received: n.parsedType
-      }), S;
+      }), T;
     if (n.data.length < this._def.items.length)
-      return h(n, {
-        code: l.too_small,
+      return _(n, {
+        code: p.too_small,
         minimum: this._def.items.length,
         inclusive: !0,
         exact: !1,
         type: "array"
-      }), S;
-    !this._def.rest && n.data.length > this._def.items.length && (h(n, {
-      code: l.too_big,
+      }), T;
+    !this._def.rest && n.data.length > this._def.items.length && (_(n, {
+      code: p.too_big,
       maximum: this._def.items.length,
       inclusive: !0,
       exact: !1,
       type: "array"
     }), a.dirty());
-    const i = [...n.data].map((r, o) => {
-      const c = this._def.items[o] || this._def.rest;
-      return c ? c._parse(new te(n, r, n.path, o)) : null;
-    }).filter((r) => !!r);
-    return n.common.async ? Promise.all(i).then((r) => K.mergeArray(a, r)) : K.mergeArray(a, i);
+    const s = [...n.data].map((o, r) => {
+      const c = this._def.items[r] || this._def.rest;
+      return c ? c._parse(new ne(n, o, n.path, r)) : null;
+    }).filter((o) => !!o);
+    return n.common.async ? Promise.all(s).then((o) => W.mergeArray(a, o)) : W.mergeArray(a, s);
   }
   get items() {
     return this._def.items;
   }
   rest(e) {
-    return new me({
+    return new he({
       ...this._def,
       rest: e
     });
   }
 }
-me.create = (t, e) => {
+he.create = (t, e) => {
   if (!Array.isArray(t))
     throw new Error("You must pass an array of schemas to z.tuple([ ... ])");
-  return new me({
+  return new he({
     items: t,
-    typeName: T.ZodTuple,
+    typeName: R.ZodTuple,
     rest: null,
-    ...A(e)
+    ...C(e)
   });
 };
-class Ge extends N {
+class Ke extends M {
   get keySchema() {
     return this._def.keyType;
   }
@@ -2132,39 +2132,39 @@ class Ge extends N {
   }
   _parse(e) {
     const { status: a, ctx: n } = this._processInputParams(e);
-    if (n.parsedType !== g.object)
-      return h(n, {
-        code: l.invalid_type,
-        expected: g.object,
+    if (n.parsedType !== y.object)
+      return _(n, {
+        code: p.invalid_type,
+        expected: y.object,
         received: n.parsedType
-      }), S;
-    const s = [], i = this._def.keyType, r = this._def.valueType;
-    for (const o in n.data)
-      s.push({
-        key: i._parse(new te(n, o, n.path, o)),
-        value: r._parse(new te(n, n.data[o], n.path, o)),
-        alwaysSet: o in n.data
+      }), T;
+    const i = [], s = this._def.keyType, o = this._def.valueType;
+    for (const r in n.data)
+      i.push({
+        key: s._parse(new ne(n, r, n.path, r)),
+        value: o._parse(new ne(n, n.data[r], n.path, r)),
+        alwaysSet: r in n.data
       });
-    return n.common.async ? K.mergeObjectAsync(a, s) : K.mergeObjectSync(a, s);
+    return n.common.async ? W.mergeObjectAsync(a, i) : W.mergeObjectSync(a, i);
   }
   get element() {
     return this._def.valueType;
   }
   static create(e, a, n) {
-    return a instanceof N ? new Ge({
+    return a instanceof M ? new Ke({
       keyType: e,
       valueType: a,
-      typeName: T.ZodRecord,
-      ...A(n)
-    }) : new Ge({
-      keyType: ne.create(),
+      typeName: R.ZodRecord,
+      ...C(n)
+    }) : new Ke({
+      keyType: re.create(),
       valueType: e,
-      typeName: T.ZodRecord,
-      ...A(a)
+      typeName: R.ZodRecord,
+      ...C(a)
     });
   }
 }
-class bt extends N {
+class Ct extends M {
   get keySchema() {
     return this._def.keyType;
   }
@@ -2173,93 +2173,93 @@ class bt extends N {
   }
   _parse(e) {
     const { status: a, ctx: n } = this._processInputParams(e);
-    if (n.parsedType !== g.map)
-      return h(n, {
-        code: l.invalid_type,
-        expected: g.map,
+    if (n.parsedType !== y.map)
+      return _(n, {
+        code: p.invalid_type,
+        expected: y.map,
         received: n.parsedType
-      }), S;
-    const s = this._def.keyType, i = this._def.valueType, r = [...n.data.entries()].map(([o, c], u) => ({
-      key: s._parse(new te(n, o, n.path, [u, "key"])),
-      value: i._parse(new te(n, c, n.path, [u, "value"]))
+      }), T;
+    const i = this._def.keyType, s = this._def.valueType, o = [...n.data.entries()].map(([r, c], l) => ({
+      key: i._parse(new ne(n, r, n.path, [l, "key"])),
+      value: s._parse(new ne(n, c, n.path, [l, "value"]))
     }));
     if (n.common.async) {
-      const o = /* @__PURE__ */ new Map();
+      const r = /* @__PURE__ */ new Map();
       return Promise.resolve().then(async () => {
-        for (const c of r) {
-          const u = await c.key, p = await c.value;
-          if (u.status === "aborted" || p.status === "aborted")
-            return S;
-          (u.status === "dirty" || p.status === "dirty") && a.dirty(), o.set(u.value, p.value);
+        for (const c of o) {
+          const l = await c.key, u = await c.value;
+          if (l.status === "aborted" || u.status === "aborted")
+            return T;
+          (l.status === "dirty" || u.status === "dirty") && a.dirty(), r.set(l.value, u.value);
         }
-        return { status: a.value, value: o };
+        return { status: a.value, value: r };
       });
     } else {
-      const o = /* @__PURE__ */ new Map();
-      for (const c of r) {
-        const u = c.key, p = c.value;
-        if (u.status === "aborted" || p.status === "aborted")
-          return S;
-        (u.status === "dirty" || p.status === "dirty") && a.dirty(), o.set(u.value, p.value);
+      const r = /* @__PURE__ */ new Map();
+      for (const c of o) {
+        const l = c.key, u = c.value;
+        if (l.status === "aborted" || u.status === "aborted")
+          return T;
+        (l.status === "dirty" || u.status === "dirty") && a.dirty(), r.set(l.value, u.value);
       }
-      return { status: a.value, value: o };
+      return { status: a.value, value: r };
     }
   }
 }
-bt.create = (t, e, a) => new bt({
+Ct.create = (t, e, a) => new Ct({
   valueType: e,
   keyType: t,
-  typeName: T.ZodMap,
-  ...A(a)
+  typeName: R.ZodMap,
+  ...C(a)
 });
-class $e extends N {
+class Be extends M {
   _parse(e) {
     const { status: a, ctx: n } = this._processInputParams(e);
-    if (n.parsedType !== g.set)
-      return h(n, {
-        code: l.invalid_type,
-        expected: g.set,
+    if (n.parsedType !== y.set)
+      return _(n, {
+        code: p.invalid_type,
+        expected: y.set,
         received: n.parsedType
-      }), S;
-    const s = this._def;
-    s.minSize !== null && n.data.size < s.minSize.value && (h(n, {
-      code: l.too_small,
-      minimum: s.minSize.value,
+      }), T;
+    const i = this._def;
+    i.minSize !== null && n.data.size < i.minSize.value && (_(n, {
+      code: p.too_small,
+      minimum: i.minSize.value,
       type: "set",
       inclusive: !0,
       exact: !1,
-      message: s.minSize.message
-    }), a.dirty()), s.maxSize !== null && n.data.size > s.maxSize.value && (h(n, {
-      code: l.too_big,
-      maximum: s.maxSize.value,
+      message: i.minSize.message
+    }), a.dirty()), i.maxSize !== null && n.data.size > i.maxSize.value && (_(n, {
+      code: p.too_big,
+      maximum: i.maxSize.value,
       type: "set",
       inclusive: !0,
       exact: !1,
-      message: s.maxSize.message
+      message: i.maxSize.message
     }), a.dirty());
-    const i = this._def.valueType;
-    function r(c) {
-      const u = /* @__PURE__ */ new Set();
-      for (const p of c) {
-        if (p.status === "aborted")
-          return S;
-        p.status === "dirty" && a.dirty(), u.add(p.value);
+    const s = this._def.valueType;
+    function o(c) {
+      const l = /* @__PURE__ */ new Set();
+      for (const u of c) {
+        if (u.status === "aborted")
+          return T;
+        u.status === "dirty" && a.dirty(), l.add(u.value);
       }
-      return { status: a.value, value: u };
+      return { status: a.value, value: l };
     }
-    const o = [...n.data.values()].map((c, u) => i._parse(new te(n, c, n.path, u)));
-    return n.common.async ? Promise.all(o).then((c) => r(c)) : r(o);
+    const r = [...n.data.values()].map((c, l) => s._parse(new ne(n, c, n.path, l)));
+    return n.common.async ? Promise.all(r).then((c) => o(c)) : o(r);
   }
   min(e, a) {
-    return new $e({
+    return new Be({
       ...this._def,
-      minSize: { value: e, message: k.toString(a) }
+      minSize: { value: e, message: S.toString(a) }
     });
   }
   max(e, a) {
-    return new $e({
+    return new Be({
       ...this._def,
-      maxSize: { value: e, message: k.toString(a) }
+      maxSize: { value: e, message: S.toString(a) }
     });
   }
   size(e, a) {
@@ -2269,14 +2269,14 @@ class $e extends N {
     return this.min(1, e);
   }
 }
-$e.create = (t, e) => new $e({
+Be.create = (t, e) => new Be({
   valueType: t,
   minSize: null,
   maxSize: null,
-  typeName: T.ZodSet,
-  ...A(e)
+  typeName: R.ZodSet,
+  ...C(e)
 });
-class it extends N {
+class ot extends M {
   get schema() {
     return this._def.getter();
   }
@@ -2285,20 +2285,20 @@ class it extends N {
     return this._def.getter()._parse({ data: a.data, path: a.path, parent: a });
   }
 }
-it.create = (t, e) => new it({
+ot.create = (t, e) => new ot({
   getter: t,
-  typeName: T.ZodLazy,
-  ...A(e)
+  typeName: R.ZodLazy,
+  ...C(e)
 });
-class Fe extends N {
+class qe extends M {
   _parse(e) {
     if (e.data !== this._def.value) {
       const a = this._getOrReturnCtx(e);
-      return h(a, {
+      return _(a, {
         received: a.data,
-        code: l.invalid_literal,
+        code: p.invalid_literal,
         expected: this._def.value
-      }), S;
+      }), T;
     }
     return { status: "valid", value: e.data };
   }
@@ -2306,37 +2306,37 @@ class Fe extends N {
     return this._def.value;
   }
 }
-Fe.create = (t, e) => new Fe({
+qe.create = (t, e) => new qe({
   value: t,
-  typeName: T.ZodLiteral,
-  ...A(e)
+  typeName: R.ZodLiteral,
+  ...C(e)
 });
-function Mt(t, e) {
-  return new fe({
+function Zt(t, e) {
+  return new ge({
     values: t,
-    typeName: T.ZodEnum,
-    ...A(e)
+    typeName: R.ZodEnum,
+    ...C(e)
   });
 }
-class fe extends N {
+class ge extends M {
   _parse(e) {
     if (typeof e.data != "string") {
       const a = this._getOrReturnCtx(e), n = this._def.values;
-      return h(a, {
-        expected: E.joinValues(n),
+      return _(a, {
+        expected: V.joinValues(n),
         received: a.parsedType,
-        code: l.invalid_type
-      }), S;
+        code: p.invalid_type
+      }), T;
     }
     if (this._cache || (this._cache = new Set(this._def.values)), !this._cache.has(e.data)) {
       const a = this._getOrReturnCtx(e), n = this._def.values;
-      return h(a, {
+      return _(a, {
         received: a.data,
-        code: l.invalid_enum_value,
+        code: p.invalid_enum_value,
         options: n
-      }), S;
+      }), T;
     }
-    return W(e.data);
+    return Q(e.data);
   }
   get options() {
     return this._def.values;
@@ -2360,196 +2360,196 @@ class fe extends N {
     return e;
   }
   extract(e, a = this._def) {
-    return fe.create(e, {
+    return ge.create(e, {
       ...this._def,
       ...a
     });
   }
   exclude(e, a = this._def) {
-    return fe.create(this.options.filter((n) => !e.includes(n)), {
+    return ge.create(this.options.filter((n) => !e.includes(n)), {
       ...this._def,
       ...a
     });
   }
 }
-fe.create = Mt;
-class rt extends N {
+ge.create = Zt;
+class dt extends M {
   _parse(e) {
-    const a = E.getValidEnumValues(this._def.values), n = this._getOrReturnCtx(e);
-    if (n.parsedType !== g.string && n.parsedType !== g.number) {
-      const s = E.objectValues(a);
-      return h(n, {
-        expected: E.joinValues(s),
+    const a = V.getValidEnumValues(this._def.values), n = this._getOrReturnCtx(e);
+    if (n.parsedType !== y.string && n.parsedType !== y.number) {
+      const i = V.objectValues(a);
+      return _(n, {
+        expected: V.joinValues(i),
         received: n.parsedType,
-        code: l.invalid_type
-      }), S;
+        code: p.invalid_type
+      }), T;
     }
-    if (this._cache || (this._cache = new Set(E.getValidEnumValues(this._def.values))), !this._cache.has(e.data)) {
-      const s = E.objectValues(a);
-      return h(n, {
+    if (this._cache || (this._cache = new Set(V.getValidEnumValues(this._def.values))), !this._cache.has(e.data)) {
+      const i = V.objectValues(a);
+      return _(n, {
         received: n.data,
-        code: l.invalid_enum_value,
-        options: s
-      }), S;
+        code: p.invalid_enum_value,
+        options: i
+      }), T;
     }
-    return W(e.data);
+    return Q(e.data);
   }
   get enum() {
     return this._def.values;
   }
 }
-rt.create = (t, e) => new rt({
+dt.create = (t, e) => new dt({
   values: t,
-  typeName: T.ZodNativeEnum,
-  ...A(e)
+  typeName: R.ZodNativeEnum,
+  ...C(e)
 });
-class ze extends N {
+class We extends M {
   unwrap() {
     return this._def.type;
   }
   _parse(e) {
     const { ctx: a } = this._processInputParams(e);
-    if (a.parsedType !== g.promise && a.common.async === !1)
-      return h(a, {
-        code: l.invalid_type,
-        expected: g.promise,
+    if (a.parsedType !== y.promise && a.common.async === !1)
+      return _(a, {
+        code: p.invalid_type,
+        expected: y.promise,
         received: a.parsedType
-      }), S;
-    const n = a.parsedType === g.promise ? a.data : Promise.resolve(a.data);
-    return W(n.then((s) => this._def.type.parseAsync(s, {
+      }), T;
+    const n = a.parsedType === y.promise ? a.data : Promise.resolve(a.data);
+    return Q(n.then((i) => this._def.type.parseAsync(i, {
       path: a.path,
       errorMap: a.common.contextualErrorMap
     })));
   }
 }
-ze.create = (t, e) => new ze({
+We.create = (t, e) => new We({
   type: t,
-  typeName: T.ZodPromise,
-  ...A(e)
+  typeName: R.ZodPromise,
+  ...C(e)
 });
-class pe extends N {
+class _e extends M {
   innerType() {
     return this._def.schema;
   }
   sourceType() {
-    return this._def.schema._def.typeName === T.ZodEffects ? this._def.schema.sourceType() : this._def.schema;
+    return this._def.schema._def.typeName === R.ZodEffects ? this._def.schema.sourceType() : this._def.schema;
   }
   _parse(e) {
-    const { status: a, ctx: n } = this._processInputParams(e), s = this._def.effect || null, i = {
-      addIssue: (r) => {
-        h(n, r), r.fatal ? a.abort() : a.dirty();
+    const { status: a, ctx: n } = this._processInputParams(e), i = this._def.effect || null, s = {
+      addIssue: (o) => {
+        _(n, o), o.fatal ? a.abort() : a.dirty();
       },
       get path() {
         return n.path;
       }
     };
-    if (i.addIssue = i.addIssue.bind(i), s.type === "preprocess") {
-      const r = s.transform(n.data, i);
+    if (s.addIssue = s.addIssue.bind(s), i.type === "preprocess") {
+      const o = i.transform(n.data, s);
       if (n.common.async)
-        return Promise.resolve(r).then(async (o) => {
+        return Promise.resolve(o).then(async (r) => {
           if (a.value === "aborted")
-            return S;
+            return T;
           const c = await this._def.schema._parseAsync({
-            data: o,
+            data: r,
             path: n.path,
             parent: n
           });
-          return c.status === "aborted" ? S : c.status === "dirty" || a.value === "dirty" ? we(c.value) : c;
+          return c.status === "aborted" ? T : c.status === "dirty" || a.value === "dirty" ? Me(c.value) : c;
         });
       {
         if (a.value === "aborted")
-          return S;
-        const o = this._def.schema._parseSync({
-          data: r,
+          return T;
+        const r = this._def.schema._parseSync({
+          data: o,
           path: n.path,
           parent: n
         });
-        return o.status === "aborted" ? S : o.status === "dirty" || a.value === "dirty" ? we(o.value) : o;
+        return r.status === "aborted" ? T : r.status === "dirty" || a.value === "dirty" ? Me(r.value) : r;
       }
     }
-    if (s.type === "refinement") {
-      const r = (o) => {
-        const c = s.refinement(o, i);
+    if (i.type === "refinement") {
+      const o = (r) => {
+        const c = i.refinement(r, s);
         if (n.common.async)
           return Promise.resolve(c);
         if (c instanceof Promise)
           throw new Error("Async refinement encountered during synchronous parse operation. Use .parseAsync instead.");
-        return o;
+        return r;
       };
-      if (n.common.async === !1) {
-        const o = this._def.schema._parseSync({
-          data: n.data,
-          path: n.path,
-          parent: n
-        });
-        return o.status === "aborted" ? S : (o.status === "dirty" && a.dirty(), r(o.value), { status: a.value, value: o.value });
-      } else
-        return this._def.schema._parseAsync({ data: n.data, path: n.path, parent: n }).then((o) => o.status === "aborted" ? S : (o.status === "dirty" && a.dirty(), r(o.value).then(() => ({ status: a.value, value: o.value }))));
-    }
-    if (s.type === "transform")
       if (n.common.async === !1) {
         const r = this._def.schema._parseSync({
           data: n.data,
           path: n.path,
           parent: n
         });
-        if (!Se(r))
-          return S;
-        const o = s.transform(r.value, i);
-        if (o instanceof Promise)
-          throw new Error("Asynchronous transform encountered during synchronous parse operation. Use .parseAsync instead.");
-        return { status: a.value, value: o };
+        return r.status === "aborted" ? T : (r.status === "dirty" && a.dirty(), o(r.value), { status: a.value, value: r.value });
       } else
-        return this._def.schema._parseAsync({ data: n.data, path: n.path, parent: n }).then((r) => Se(r) ? Promise.resolve(s.transform(r.value, i)).then((o) => ({
+        return this._def.schema._parseAsync({ data: n.data, path: n.path, parent: n }).then((r) => r.status === "aborted" ? T : (r.status === "dirty" && a.dirty(), o(r.value).then(() => ({ status: a.value, value: r.value }))));
+    }
+    if (i.type === "transform")
+      if (n.common.async === !1) {
+        const o = this._def.schema._parseSync({
+          data: n.data,
+          path: n.path,
+          parent: n
+        });
+        if (!Re(o))
+          return T;
+        const r = i.transform(o.value, s);
+        if (r instanceof Promise)
+          throw new Error("Asynchronous transform encountered during synchronous parse operation. Use .parseAsync instead.");
+        return { status: a.value, value: r };
+      } else
+        return this._def.schema._parseAsync({ data: n.data, path: n.path, parent: n }).then((o) => Re(o) ? Promise.resolve(i.transform(o.value, s)).then((r) => ({
           status: a.value,
-          value: o
-        })) : S);
-    E.assertNever(s);
+          value: r
+        })) : T);
+    V.assertNever(i);
   }
 }
-pe.create = (t, e, a) => new pe({
+_e.create = (t, e, a) => new _e({
   schema: t,
-  typeName: T.ZodEffects,
+  typeName: R.ZodEffects,
   effect: e,
-  ...A(a)
+  ...C(a)
 });
-pe.createWithPreprocess = (t, e, a) => new pe({
+_e.createWithPreprocess = (t, e, a) => new _e({
   schema: e,
   effect: { type: "preprocess", transform: t },
-  typeName: T.ZodEffects,
-  ...A(a)
+  typeName: R.ZodEffects,
+  ...C(a)
 });
-class se extends N {
+class de extends M {
   _parse(e) {
-    return this._getType(e) === g.undefined ? W(void 0) : this._def.innerType._parse(e);
+    return this._getType(e) === y.undefined ? Q(void 0) : this._def.innerType._parse(e);
   }
   unwrap() {
     return this._def.innerType;
   }
 }
-se.create = (t, e) => new se({
+de.create = (t, e) => new de({
   innerType: t,
-  typeName: T.ZodOptional,
-  ...A(e)
+  typeName: R.ZodOptional,
+  ...C(e)
 });
-class he extends N {
+class ve extends M {
   _parse(e) {
-    return this._getType(e) === g.null ? W(null) : this._def.innerType._parse(e);
+    return this._getType(e) === y.null ? Q(null) : this._def.innerType._parse(e);
   }
   unwrap() {
     return this._def.innerType;
   }
 }
-he.create = (t, e) => new he({
+ve.create = (t, e) => new ve({
   innerType: t,
-  typeName: T.ZodNullable,
-  ...A(e)
+  typeName: R.ZodNullable,
+  ...C(e)
 });
-class Ke extends N {
+class Xe extends M {
   _parse(e) {
     const { ctx: a } = this._processInputParams(e);
     let n = a.data;
-    return a.parsedType === g.undefined && (n = this._def.defaultValue()), this._def.innerType._parse({
+    return a.parsedType === y.undefined && (n = this._def.defaultValue()), this._def.innerType._parse({
       data: n,
       path: a.path,
       parent: a
@@ -2559,13 +2559,13 @@ class Ke extends N {
     return this._def.innerType;
   }
 }
-Ke.create = (t, e) => new Ke({
+Xe.create = (t, e) => new Xe({
   innerType: t,
-  typeName: T.ZodDefault,
+  typeName: R.ZodDefault,
   defaultValue: typeof e.default == "function" ? e.default : () => e.default,
-  ...A(e)
+  ...C(e)
 });
-class He extends N {
+class Je extends M {
   _parse(e) {
     const { ctx: a } = this._processInputParams(e), n = {
       ...a,
@@ -2573,26 +2573,26 @@ class He extends N {
         ...a.common,
         issues: []
       }
-    }, s = this._def.innerType._parse({
+    }, i = this._def.innerType._parse({
       data: n.data,
       path: n.path,
       parent: {
         ...n
       }
     });
-    return je(s) ? s.then((i) => ({
+    return Fe(i) ? i.then((s) => ({
       status: "valid",
-      value: i.status === "valid" ? i.value : this._def.catchValue({
+      value: s.status === "valid" ? s.value : this._def.catchValue({
         get error() {
-          return new re(n.common.issues);
+          return new ue(n.common.issues);
         },
         input: n.data
       })
     })) : {
       status: "valid",
-      value: s.status === "valid" ? s.value : this._def.catchValue({
+      value: i.status === "valid" ? i.value : this._def.catchValue({
         get error() {
-          return new re(n.common.issues);
+          return new ue(n.common.issues);
         },
         input: n.data
       })
@@ -2602,30 +2602,30 @@ class He extends N {
     return this._def.innerType;
   }
 }
-He.create = (t, e) => new He({
+Je.create = (t, e) => new Je({
   innerType: t,
-  typeName: T.ZodCatch,
+  typeName: R.ZodCatch,
   catchValue: typeof e.catch == "function" ? e.catch : () => e.catch,
-  ...A(e)
+  ...C(e)
 });
-class xt extends N {
+class wt extends M {
   _parse(e) {
-    if (this._getType(e) !== g.nan) {
+    if (this._getType(e) !== y.nan) {
       const n = this._getOrReturnCtx(e);
-      return h(n, {
-        code: l.invalid_type,
-        expected: g.nan,
+      return _(n, {
+        code: p.invalid_type,
+        expected: y.nan,
         received: n.parsedType
-      }), S;
+      }), T;
     }
     return { status: "valid", value: e.data };
   }
 }
-xt.create = (t) => new xt({
-  typeName: T.ZodNaN,
-  ...A(t)
+wt.create = (t) => new wt({
+  typeName: R.ZodNaN,
+  ...C(t)
 });
-class Vt extends N {
+class Ft extends M {
   _parse(e) {
     const { ctx: a } = this._processInputParams(e), n = a.data;
     return this._def.type._parse({
@@ -2638,87 +2638,87 @@ class Vt extends N {
     return this._def.type;
   }
 }
-class lt extends N {
+class pt extends M {
   _parse(e) {
     const { status: a, ctx: n } = this._processInputParams(e);
     if (n.common.async)
       return (async () => {
-        const i = await this._def.in._parseAsync({
+        const s = await this._def.in._parseAsync({
           data: n.data,
           path: n.path,
           parent: n
         });
-        return i.status === "aborted" ? S : i.status === "dirty" ? (a.dirty(), we(i.value)) : this._def.out._parseAsync({
-          data: i.value,
+        return s.status === "aborted" ? T : s.status === "dirty" ? (a.dirty(), Me(s.value)) : this._def.out._parseAsync({
+          data: s.value,
           path: n.path,
           parent: n
         });
       })();
     {
-      const s = this._def.in._parseSync({
+      const i = this._def.in._parseSync({
         data: n.data,
         path: n.path,
         parent: n
       });
-      return s.status === "aborted" ? S : s.status === "dirty" ? (a.dirty(), {
+      return i.status === "aborted" ? T : i.status === "dirty" ? (a.dirty(), {
         status: "dirty",
-        value: s.value
+        value: i.value
       }) : this._def.out._parseSync({
-        data: s.value,
+        data: i.value,
         path: n.path,
         parent: n
       });
     }
   }
   static create(e, a) {
-    return new lt({
+    return new pt({
       in: e,
       out: a,
-      typeName: T.ZodPipeline
+      typeName: R.ZodPipeline
     });
   }
 }
-class qe extends N {
+class Ye extends M {
   _parse(e) {
-    const a = this._def.innerType._parse(e), n = (s) => (Se(s) && (s.value = Object.freeze(s.value)), s);
-    return je(a) ? a.then((s) => n(s)) : n(a);
+    const a = this._def.innerType._parse(e), n = (i) => (Re(i) && (i.value = Object.freeze(i.value)), i);
+    return Fe(a) ? a.then((i) => n(i)) : n(a);
   }
   unwrap() {
     return this._def.innerType;
   }
 }
-qe.create = (t, e) => new qe({
+Ye.create = (t, e) => new Ye({
   innerType: t,
-  typeName: T.ZodReadonly,
-  ...A(e)
+  typeName: R.ZodReadonly,
+  ...C(e)
 });
-var T;
+var R;
 (function(t) {
   t.ZodString = "ZodString", t.ZodNumber = "ZodNumber", t.ZodNaN = "ZodNaN", t.ZodBigInt = "ZodBigInt", t.ZodBoolean = "ZodBoolean", t.ZodDate = "ZodDate", t.ZodSymbol = "ZodSymbol", t.ZodUndefined = "ZodUndefined", t.ZodNull = "ZodNull", t.ZodAny = "ZodAny", t.ZodUnknown = "ZodUnknown", t.ZodNever = "ZodNever", t.ZodVoid = "ZodVoid", t.ZodArray = "ZodArray", t.ZodObject = "ZodObject", t.ZodUnion = "ZodUnion", t.ZodDiscriminatedUnion = "ZodDiscriminatedUnion", t.ZodIntersection = "ZodIntersection", t.ZodTuple = "ZodTuple", t.ZodRecord = "ZodRecord", t.ZodMap = "ZodMap", t.ZodSet = "ZodSet", t.ZodFunction = "ZodFunction", t.ZodLazy = "ZodLazy", t.ZodLiteral = "ZodLiteral", t.ZodEnum = "ZodEnum", t.ZodEffects = "ZodEffects", t.ZodNativeEnum = "ZodNativeEnum", t.ZodOptional = "ZodOptional", t.ZodNullable = "ZodNullable", t.ZodDefault = "ZodDefault", t.ZodCatch = "ZodCatch", t.ZodPromise = "ZodPromise", t.ZodBranded = "ZodBranded", t.ZodPipeline = "ZodPipeline", t.ZodReadonly = "ZodReadonly";
-})(T || (T = {}));
-const d = ne.create, m = Te.create, U = tt.create, ns = Be.create, Ce = nt.create;
-ce.create;
-const w = ee.create, _ = Z.create, We = Ze.create, Pe = ut.create;
-Ue.create;
-const Oa = me.create, ve = Ge.create, M = Fe.create, y = fe.create;
-ze.create;
-se.create;
-he.create;
-const Ae = 1e-6, Me = Number.MAX_SAFE_INTEGER, F = _({
+})(R || (R = {}));
+const d = re.create, m = Ae.create, D = nt.create, ji = Ge.create, ye = st.create;
+pe.create;
+const N = ae.create, g = F.create, Oe = ze.create, De = mt.create;
+He.create;
+const Ua = he.create, fe = Ke.create, P = qe.create, v = ge.create;
+We.create;
+de.create;
+ve.create;
+const Ne = 1e-6, Le = Number.MAX_SAFE_INTEGER, K = g({
   value: m().int().refine(Number.isSafeInteger, {
     message: "RationalTime.value must be a safe integer"
   }),
-  rate: m().finite().positive({ message: "RationalTime.rate must be a positive finite number" }).min(Ae, {
-    message: `RationalTime.rate must be >= ${Ae}`
-  }).max(Me, {
+  rate: m().finite().positive({ message: "RationalTime.rate must be a positive finite number" }).min(Ne, {
+    message: `RationalTime.rate must be >= ${Ne}`
+  }).max(Le, {
     message: "RationalTime.rate must be <= Number.MAX_SAFE_INTEGER"
   })
-}), q = _({
-  startTime: F,
-  duration: F.refine((t) => t.value >= 0, {
+}), Y = g({
+  startTime: K,
+  duration: K.refine((t) => t.value >= 0, {
     message: "TimeRange.duration.value must be non-negative"
   })
-}), $a = [
+}), Ga = [
   { approx: 24e3 / 1001, num: 24000n, den: 1001n },
   { approx: 23.976, num: 24000n, den: 1001n },
   { approx: 3e4 / 1001, num: 30000n, den: 1001n },
@@ -2726,292 +2726,285 @@ const Ae = 1e-6, Me = Number.MAX_SAFE_INTEGER, F = _({
   { approx: 6e4 / 1001, num: 60000n, den: 1001n },
   { approx: 59.94, num: 60000n, den: 1001n }
 ];
-function ge(t) {
+function Ce(t) {
   return t < 0n ? -t : t;
 }
-function Pt(t, e) {
-  let a = ge(t), n = ge(e);
+function Ut(t, e) {
+  let a = Ce(t), n = Ce(e);
   for (; n !== 0n; ) {
-    const s = a % n;
-    a = n, n = s;
+    const i = a % n;
+    a = n, n = i;
   }
   return a === 0n ? 1n : a;
 }
-function Ma(t, e) {
-  return t === 0n || e === 0n ? 0n : ge(t / Pt(t, e) * e);
+function za(t, e) {
+  return t === 0n || e === 0n ? 0n : Ce(t / Ut(t, e) * e);
 }
-function Re(t, e) {
+function we(t, e) {
   if (e === 0n)
     throw new RangeError("Denominator cannot be zero");
-  const a = e < 0n ? -1n : 1n, n = t * a, s = ge(e), i = Pt(n, s);
-  return { num: n / i, den: s / i };
+  const a = e < 0n ? -1n : 1n, n = t * a, i = Ce(e), s = Ut(n, i);
+  return { num: n / s, den: i / s };
 }
-function ie(t) {
-  if (!Number.isFinite(t) || t < Ae || t > Me)
+function ce(t) {
+  if (!Number.isFinite(t) || t < Ne || t > Le)
     throw new RangeError(
-      `Invalid RationalTime rate (must be within [${Ae}, ${Me}]): ${String(t)}`
+      `Invalid RationalTime rate (must be within [${Ne}, ${Le}]): ${String(t)}`
     );
   if (Number.isSafeInteger(t))
     return { num: BigInt(t), den: 1n };
-  for (const u of $a)
-    if (Math.abs(t - u.approx) < 1e-6)
-      return Re(u.num, u.den);
-  const e = t.toString().toLowerCase(), [a = "0", n = "0"] = e.split("e"), s = Number.parseInt(n, 10);
-  if (!Number.isFinite(s) || Math.abs(s) > 30)
+  for (const l of Ga)
+    if (Math.abs(t - l.approx) < 1e-6)
+      return we(l.num, l.den);
+  const e = t.toString().toLowerCase(), [a = "0", n = "0"] = e.split("e"), i = Number.parseInt(n, 10);
+  if (!Number.isFinite(i) || Math.abs(i) > 30)
     throw new RangeError(`RationalTime rate exponent out of bounds: ${String(t)}`);
-  const [i = "0", r = ""] = a.split("."), o = BigInt(i + r);
-  if (o <= 0n)
+  const [s = "0", o = ""] = a.split("."), r = BigInt(s + o);
+  if (r <= 0n)
     throw new RangeError(`Invalid RationalTime rate: ${String(t)}`);
-  const c = s - r.length;
-  return c >= 0 ? { num: o * 10n ** BigInt(c), den: 1n } : Re(o, 10n ** BigInt(-c));
+  const c = i - o.length;
+  return c >= 0 ? { num: r * 10n ** BigInt(c), den: 1n } : we(r, 10n ** BigInt(-c));
 }
-function xe(t, e) {
+function Te(t, e) {
   const a = Number(t);
   if (!Number.isSafeInteger(a))
     throw new RangeError(`${e} exceeded JS safe integer bounds: ${t.toString()}`);
   return a;
 }
-function Q(t) {
-  F.parse(t);
-  const e = ie(t.rate);
-  return Re(BigInt(t.value) * e.den, e.num);
+function oe(t) {
+  K.parse(t);
+  const e = ce(t.rate);
+  return we(BigInt(t.value) * e.den, e.num);
 }
-function V(t, e) {
-  return F.parse({ value: t, rate: e });
+function A(t, e) {
+  return K.parse({ value: t, rate: e });
 }
-function H(t, e) {
-  return q.parse({ startTime: t, duration: e });
+function U(t, e) {
+  return Y.parse({ startTime: t, duration: e });
 }
-function Xe(t, e, a) {
+function ft(t, e, a) {
   if (e <= 0n)
     throw new RangeError("Denominator must be positive");
-  const n = t / e, s = t % e;
-  if (s === 0n)
+  const n = t / e, i = t % e;
+  if (i === 0n)
     return n;
   if (a === "exact")
     throw new RangeError(
       `Non-exact rational conversion: ${t.toString()} / ${e.toString()}`
     );
-  return a === "floor" ? t < 0n ? n - 1n : n : a === "ceil" ? t > 0n ? n + 1n : n : ge(s) * 2n >= e ? t >= 0n ? n + 1n : n - 1n : n;
+  return a === "floor" ? t < 0n ? n - 1n : n : a === "ceil" ? t > 0n ? n + 1n : n : Ce(i) * 2n >= e ? t >= 0n ? n + 1n : n - 1n : n;
 }
-function Va(t, e, a = "nearest") {
-  F.parse(t);
-  const n = ie(e), s = ie(t.rate);
-  if (s.num === n.num && s.den === n.den)
+function Ha(t, e, a = "nearest") {
+  K.parse(t);
+  const n = ce(e), i = ce(t.rate);
+  if (i.num === n.num && i.den === n.den)
     return { value: t.value, rate: e };
-  const i = BigInt(t.value) * n.num * s.den, r = n.den * s.num, o = Xe(i, r, a);
+  const s = BigInt(t.value) * n.num * i.den, o = n.den * i.num, r = ft(s, o, a);
   return {
-    value: xe(o, "rescaleRationalTime"),
+    value: Te(r, "rescaleRationalTime"),
     rate: e
   };
 }
-function ss(t, e) {
-  const a = Q(t), n = Q(e), s = a.num * n.den, i = n.num * a.den;
-  return s < i ? -1 : s > i ? 1 : 0;
+function Zi(t, e) {
+  const a = oe(t), n = oe(e), i = a.num * n.den, s = n.num * a.den;
+  return i < s ? -1 : i > s ? 1 : 0;
 }
-function Lt(t, e, a, n) {
-  F.parse(t), F.parse(e);
-  const s = ie(t.rate), i = ie(e.rate);
-  if (s.num === i.num && s.den === i.den) {
-    const b = BigInt(t.value) + a * BigInt(e.value), x = {
-      value: xe(b, "combineRationalTimes"),
+function Gt(t, e, a, n) {
+  K.parse(t), K.parse(e);
+  const i = ce(t.rate), s = ce(e.rate);
+  if (i.num === s.num && i.den === s.den) {
+    const h = BigInt(t.value) + a * BigInt(e.value), x = {
+      value: Te(h, "combineRationalTimes"),
       rate: t.rate
     };
-    return n === void 0 ? x : Va(x, n, "nearest");
+    return n === void 0 ? x : Ha(x, n, "nearest");
   }
-  const r = Q(t), o = Q(e), c = Re(
-    r.num * o.den + a * o.num * r.den,
-    r.den * o.den
+  const o = oe(t), r = oe(e), c = we(
+    o.num * r.den + a * r.num * o.den,
+    o.den * r.den
   );
   if (n !== void 0) {
-    const b = ie(n), x = c.num * b.num, j = c.den * b.den, O = Xe(x, j, "nearest");
+    const h = ce(n), x = c.num * h.num, L = c.den * h.den, E = ft(x, L, "nearest");
     return {
-      value: xe(O, "combineRationalTimes(targetRate)"),
+      value: Te(E, "combineRationalTimes(targetRate)"),
       rate: n
     };
   }
-  const u = Ma(s.num, i.num), p = Number(u);
-  if (s.den === 1n && i.den === 1n && Number.isSafeInteger(p) && c.num * u % c.den === 0n) {
-    const b = c.num * u / c.den;
+  const l = za(i.num, s.num), u = Number(l);
+  if (i.den === 1n && s.den === 1n && Number.isSafeInteger(u) && c.num * l % c.den === 0n) {
+    const h = c.num * l / c.den;
     return {
-      value: xe(b, "combineRationalTimes(commonRate)"),
-      rate: p
+      value: Te(h, "combineRationalTimes(commonRate)"),
+      rate: u
     };
   }
-  const R = Number(c.den);
-  if (Number.isSafeInteger(R) && R > 0)
+  const I = Number(c.den);
+  if (Number.isSafeInteger(I) && I > 0)
     return {
-      value: xe(c.num, "combineRationalTimes(exactDen)"),
-      rate: R
+      value: Te(c.num, "combineRationalTimes(exactDen)"),
+      rate: I
     };
   throw new RangeError(
     `Exact rational denominator exceeds JS safe integer bounds: ${c.den.toString()}`
   );
 }
-function Pa(t, e, a) {
-  return Lt(t, e, 1n, a);
+function Ka(t, e, a) {
+  return Gt(t, e, 1n, a);
 }
-function is(t, e, a) {
-  return Lt(t, e, -1n, a);
+function Fi(t, e, a) {
+  return Gt(t, e, -1n, a);
 }
-function Ve(t) {
-  const e = Q(t);
+function Ee(t) {
+  const e = oe(t);
   return Number(e.num) / Number(e.den);
 }
-function La(t, e) {
+function le(t, e) {
   if (!Number.isFinite(t))
     throw new RangeError(`seconds must be finite, received: ${String(t)}`);
-  const a = ie(e), n = t === 0 ? { num: 0n, den: 1n } : (() => {
-    const i = t < 0 ? -1n : 1n, o = Math.abs(t).toFixed(9).replace(/0+$/, ""), u = o.split(".")[1]?.length ?? 0, p = 10n ** BigInt(u), R = BigInt(o.replace(".", "")) * i;
-    return Re(R, p);
-  })(), s = Xe(n.num * a.num, n.den * a.den, "nearest");
+  const a = ce(e), n = t === 0 ? { num: 0n, den: 1n } : (() => {
+    const s = t < 0 ? -1n : 1n, r = Math.abs(t).toFixed(9).replace(/0+$/, ""), l = r.split(".")[1]?.length ?? 0, u = 10n ** BigInt(l), I = BigInt(r.replace(".", "")) * s;
+    return we(I, u);
+  })(), i = ft(n.num * a.num, n.den * a.den, "nearest");
   return {
-    value: xe(s, "secondsToRationalTime"),
+    value: Te(i, "secondsToRationalTime"),
     rate: e
   };
 }
-function Je(t) {
-  return q.parse(t), Pa(t.startTime, t.duration);
+function et(t) {
+  return Y.parse(t), Ka(t.startTime, t.duration);
 }
-function St(t, e) {
-  return Re(t.num * e.den + e.num * t.den, t.den * e.den);
+function Et(t, e) {
+  return we(t.num * e.den + e.num * t.den, t.den * e.den);
 }
-function Tt(t, e) {
+function Ot(t, e) {
   const a = t.num * e.den, n = e.num * t.den;
   return a < n ? -1 : a > n ? 1 : 0;
 }
-function ja(t, e) {
-  if (q.parse(t), q.parse(e), t.duration.value === 0 || e.duration.value === 0)
+function qa(t, e) {
+  if (Y.parse(t), Y.parse(e), t.duration.value === 0 || e.duration.value === 0)
     return !1;
-  const a = Q(t.startTime), n = St(a, Q(t.duration)), s = Q(e.startTime), i = St(s, Q(e.duration));
-  return Tt(a, i) < 0 && Tt(s, n) < 0;
+  const a = oe(t.startTime), n = Et(a, oe(t.duration)), i = oe(e.startTime), s = Et(i, oe(e.duration));
+  return Ot(a, s) < 0 && Ot(i, n) < 0;
 }
-function le(t) {
+function Ze(t) {
   return t.toString().padStart(2, "0");
 }
-function Da(t) {
-  return t.toString().padStart(3, "0");
+function Ui(t) {
+  K.parse(t);
+  const e = BigInt(Math.max(1, Math.round(t.rate))), a = t.value < 0, n = Ce(BigInt(t.value)), i = n % e, s = n / e, o = s % 60n, r = s / 60n, c = r % 60n, l = r / 60n;
+  return `${a ? "-" : ""}${Ze(l)}:${Ze(c)}:${Ze(o)}:${Ze(i)}`;
 }
-function rs(t) {
-  F.parse(t);
-  const e = BigInt(Math.max(1, Math.round(t.rate))), a = t.value < 0, n = ge(BigInt(t.value)), s = n % e, i = n / e, r = i % 60n, o = i / 60n, c = o % 60n, u = o / 60n;
-  return `${a ? "-" : ""}${le(u)}:${le(c)}:${le(r)}:${le(s)}`;
-}
-function os(t) {
-  const e = Q(t), a = e.num < 0n, n = ge(e.num), s = Xe(n * 1000n, e.den, "nearest"), i = s % 1000n, r = s / 1000n, o = r % 60n, c = r / 60n, u = c % 60n, p = c / 60n;
-  return `${a ? "-" : ""}${le(p)}:${le(u)}:${le(o)}.${Da(i)}`;
-}
-const Le = y([
+const je = v([
   "veo",
   "kling",
   "runway",
   "flux",
   "comfyui",
   "mock"
-]), Ba = y([
+]), Wa = v([
   "video",
   "take-candidates",
   "audio",
   "subtitle"
-]), Za = y([
+]), Xa = v([
   "candidate",
   "active",
   "rejected",
   "archived"
-]), Ua = y([
+]), Ja = v([
   "comment",
   "chapter",
   "beat",
   "qc-flag"
-]), jt = _({
+]), zt = g({
   uri: d().min(1),
-  kind: y(["video", "audio", "image", "generated", "missing"]),
-  availableRange: q.optional(),
+  kind: v(["video", "audio", "image", "generated", "missing"]),
+  availableRange: Y.optional(),
   mimeType: d().min(1).optional(),
-  metadata: ve(d(), Ce()).optional()
-}), Ga = _({
+  metadata: fe(d(), ye()).optional()
+}), Ya = g({
   id: d().min(1),
   clipId: d().min(1),
   batchId: d().min(1).optional(),
   variantId: d().min(1).optional(),
-  providerId: Le,
+  providerId: je,
   label: d().min(1),
-  status: Za,
-  mediaRef: jt,
+  status: Xa,
+  mediaRef: zt,
   prompt: d().optional(),
   seed: m().int().optional(),
   score: m().min(0).max(1).optional(),
   createdAt: d().min(1)
-}), Dt = _({
+}), Ht = g({
   id: d().min(1).default("beat_0"),
-  time: F,
+  time: K,
   strength: m().finite().min(0).max(1),
   barIndex: m().int().nonnegative().default(0),
   beatIndex: m().int().nonnegative().default(0),
-  isDownbeat: U(),
+  isDownbeat: D(),
   bpmEstimate: m().finite().positive().optional()
-}), Fa = _({
+}), Qa = g({
   id: d().min(1),
-  range: q,
+  range: Y,
   text: d().min(1),
   speaker: d().min(1).optional(),
-  style: _({
-    position: y(["bottom", "top", "center"]).default("bottom"),
+  style: g({
+    position: v(["bottom", "top", "center"]).default("bottom"),
     color: d().default("#FFFFFF"),
     fontSize: m().positive().default(24)
   }).optional()
-}), Bt = _({
+}), Kt = g({
   id: d().min(1),
   name: d().min(1),
-  kind: Ua,
-  time: F,
-  duration: F.optional(),
+  kind: Ja,
+  time: K,
+  duration: K.optional(),
   color: d().optional(),
   note: d().optional(),
-  beat: Dt.optional()
-}), za = _({
+  beat: Ht.optional()
+}), en = g({
   id: d().min(1),
   name: d().min(1),
-  sourceRange: q,
-  timelineStart: F,
-  mediaRef: jt,
+  sourceRange: Y,
+  timelineStart: K,
+  mediaRef: zt,
   activeTakeId: d().min(1).nullable().optional(),
-  takes: w(Ga).default([]),
+  takes: N(Ya).default([]),
   nodeGraphId: d().min(1).nullable().optional(),
-  markers: w(Bt).default([]),
-  subtitleCues: w(Fa).default([]),
-  beatMarkers: w(Dt).default([]),
-  enabled: U().default(!0),
-  metadata: ve(d(), Ce()).optional()
-}), Ka = _({
+  markers: N(Kt).default([]),
+  subtitleCues: N(Qa).default([]),
+  beatMarkers: N(Ht).default([]),
+  enabled: D().default(!0),
+  metadata: fe(d(), ye()).optional()
+}), tn = g({
   id: d().min(1),
   name: d().min(1),
-  kind: Ba,
-  clips: w(za).default([]),
-  markers: w(Bt).default([]),
-  muted: U().default(!1),
-  solo: U().default(!1),
-  locked: U().default(!1),
-  metadata: ve(d(), Ce()).optional()
-}), Ha = y([
+  kind: Wa,
+  clips: N(en).default([]),
+  markers: N(Kt).default([]),
+  muted: D().default(!1),
+  solo: D().default(!1),
+  locked: D().default(!1),
+  metadata: fe(d(), ye()).optional()
+}), an = v([
   "queued",
   "running",
   "succeeded",
   "failed",
   "cancelled"
-]), qa = y([
+]), nn = v([
   "pending",
   "running",
   "completed",
   "partial",
   "failed",
   "cancelled"
-]), Wa = _({
+]), sn = g({
   id: d().min(1),
   batchId: d().min(1),
-  providerId: Le,
+  providerId: je,
   modelName: d().min(1),
-  status: Ha,
+  status: an,
   seed: m().int().optional(),
   costEstimateUsd: m().nonnegative().optional(),
   latencyMs: m().nonnegative().optional(),
@@ -3020,40 +3013,40 @@ const Le = y([
   error: d().optional(),
   createdAt: d().min(1),
   completedAt: d().min(1).optional()
-}), ds = _({
+}), Gi = g({
   prompt: d().min(1),
   negativePrompt: d().optional(),
-  aspectRatio: y(["16:9", "9:16", "1:1", "4:5", "2.39:1"]).default("16:9"),
+  aspectRatio: v(["16:9", "9:16", "1:1", "4:5", "2.39:1"]).default("16:9"),
   durationSeconds: m().positive(),
   fps: m().positive().default(24),
   seed: m().int().optional(),
   referenceImageUri: d().min(1).optional(),
-  providerOptions: ve(d(), Ce()).optional()
-}), Xa = _({
+  providerOptions: fe(d(), ye()).optional()
+}), rn = g({
   id: d().min(1),
   projectId: d().min(1),
   targetTrackId: d().min(1).optional(),
   targetClipId: d().min(1).optional(),
   prompt: d().min(1),
   negativePrompt: d().optional(),
-  aspectRatio: y(["16:9", "9:16", "1:1", "4:5", "2.39:1"]).default("16:9"),
+  aspectRatio: v(["16:9", "9:16", "1:1", "4:5", "2.39:1"]).default("16:9"),
   durationSeconds: m().positive(),
-  providers: w(Le).min(1),
-  variants: w(Wa).default([]),
-  status: qa,
+  providers: N(je).min(1),
+  variants: N(sn).default([]),
+  status: nn,
   createdAt: d().min(1)
 });
-_({
+g({
   maxDurationSeconds: m().positive(),
-  supportsImageToVideo: U(),
-  supportsNegativePrompt: U(),
-  supportsSeed: U(),
+  supportsImageToVideo: D(),
+  supportsNegativePrompt: D(),
+  supportsSeed: D(),
   maxConcurrentJobs: m().int().positive()
 });
-const Ee = Oa([m(), m(), m()]), mt = _({
-  lift: Ee.default([0, 0, 0]),
-  gamma: Ee.default([1, 1, 1]),
-  gain: Ee.default([1, 1, 1]),
+const Pe = Ua([m(), m(), m()]), ht = g({
+  lift: Pe.default([0, 0, 0]),
+  gamma: Pe.default([1, 1, 1]),
+  gain: Pe.default([1, 1, 1]),
   exposure: m().min(-6).max(6).default(0),
   contrast: m().min(0).max(3).default(1),
   saturation: m().min(0).max(3).default(1),
@@ -3062,30 +3055,30 @@ const Ee = Oa([m(), m(), m()]), mt = _({
   highlights: m().min(-1).max(1).default(0),
   shadows: m().min(-1).max(1).default(0),
   lutIntensity: m().min(0).max(1).default(1)
-}), Ya = mt.parse({}), Zt = _({
+}), on = ht.parse({}), qt = g({
   id: d().min(1),
   title: d().min(1),
   size: m().int().min(2).max(65),
-  domainMin: Ee.default([0, 0, 0]),
-  domainMax: Ee.default([1, 1, 1]),
-  data: w(m().finite())
+  domainMin: Pe.default([0, 0, 0]),
+  domainMax: Pe.default([1, 1, 1]),
+  data: N(m().finite())
 }).superRefine((t, e) => {
   const a = t.size * t.size * t.size * 3;
   t.data.length !== a && e.addIssue({
-    code: l.custom,
+    code: p.custom,
     path: ["data"],
     message: `CubeLut3D.data length must equal size^3 * 3 (${a}), received ${t.data.length}`
   });
   for (let n = 0; n < 3; n++) {
-    const s = t.domainMin[n], i = t.domainMax[n];
-    s !== void 0 && i !== void 0 && s >= i && e.addIssue({
-      code: l.custom,
+    const i = t.domainMin[n], s = t.domainMax[n];
+    i !== void 0 && s !== void 0 && i >= s && e.addIssue({
+      code: p.custom,
       path: ["domainMax", n],
       message: `CubeLut3D.domainMax[${n}] must be greater than domainMin[${n}]`
     });
   }
 });
-y([
+v([
   "input",
   "color_grade",
   "lut_3d",
@@ -3094,37 +3087,37 @@ y([
   "blur",
   "output"
 ]);
-const Ja = y([
+const dn = v([
   "normal",
   "multiply",
   "screen",
   "overlay",
   "add"
-]), Qa = _({
+]), cn = g({
   x: m().finite(),
   y: m().finite()
-}), ke = _({
+}), Ie = g({
   id: d().min(1),
   label: d().min(1),
-  position: Qa,
-  enabled: U().default(!0)
-}), en = ke.extend({
-  kind: M("input"),
-  params: _({
+  position: cn,
+  enabled: D().default(!0)
+}), ln = Ie.extend({
+  kind: P("input"),
+  params: g({
     sourceSlot: d().min(1).default("primary")
   })
-}), tn = ke.extend({
-  kind: M("color_grade"),
-  params: mt
-}), an = ke.extend({
-  kind: M("lut_3d"),
-  params: _({
+}), un = Ie.extend({
+  kind: P("color_grade"),
+  params: ht
+}), mn = Ie.extend({
+  kind: P("lut_3d"),
+  params: g({
     lutId: d().min(1).nullable(),
     intensity: m().min(0).max(1).default(1)
   })
-}), nn = ke.extend({
-  kind: M("transform"),
-  params: _({
+}), pn = Ie.extend({
+  kind: P("transform"),
+  params: g({
     translateX: m().finite().default(0),
     translateY: m().finite().default(0),
     scaleX: m().finite().default(1),
@@ -3132,50 +3125,50 @@ const Ja = y([
     rotationDeg: m().finite().default(0),
     opacity: m().min(0).max(1).default(1)
   })
-}), sn = ke.extend({
-  kind: M("blend"),
-  params: _({
-    mode: Ja.default("normal"),
+}), fn = Ie.extend({
+  kind: P("blend"),
+  params: g({
+    mode: dn.default("normal"),
     opacity: m().min(0).max(1).default(1)
   })
-}), rn = ke.extend({
-  kind: M("blur"),
-  params: _({
+}), hn = Ie.extend({
+  kind: P("blur"),
+  params: g({
     radius: m().min(0).max(256).default(0),
-    direction: y(["both", "horizontal", "vertical"]).default("both")
+    direction: v(["both", "horizontal", "vertical"]).default("both")
   })
-}), on = ke.extend({
-  kind: M("output"),
-  params: _({
-    colorspace: y(["rec709", "srgb", "p3"]).default("rec709")
+}), gn = Ie.extend({
+  kind: P("output"),
+  params: g({
+    colorspace: v(["rec709", "srgb", "p3"]).default("rec709")
   })
-}), dn = Pe("kind", [
-  en,
-  tn,
-  an,
-  nn,
-  sn,
-  rn,
-  on
-]), cn = _({
+}), _n = De("kind", [
+  ln,
+  un,
+  mn,
+  pn,
+  fn,
+  hn,
+  gn
+]), vn = g({
   id: d().min(1),
   fromNodeId: d().min(1),
   fromPort: d().min(1).default("out"),
   toNodeId: d().min(1),
   toPort: d().min(1).default("in")
-}), un = _({
+}), kn = g({
   id: d().min(1),
   name: d().min(1),
-  nodes: w(dn),
-  edges: w(cn)
+  nodes: N(_n),
+  edges: N(vn)
 });
-function ln(t, e, a = 2) {
-  const n = [], s = Math.max(1, a - 1);
-  for (let i = 0; i < a; i++)
-    for (let r = 0; r < a; r++)
-      for (let o = 0; o < a; o++)
-        n.push(o / s, r / s, i / s);
-  return Zt.parse({
+function Wt(t, e, a = 2) {
+  const n = [], i = Math.max(1, a - 1);
+  for (let s = 0; s < a; s++)
+    for (let o = 0; o < a; o++)
+      for (let r = 0; r < a; r++)
+        n.push(r / i, o / i, s / i);
+  return qt.parse({
     id: t,
     title: e,
     size: a,
@@ -3184,15 +3177,17 @@ function ln(t, e, a = 2) {
     data: n
   });
 }
-const cs = y([
+const X = m().int().nonnegative().refine((t) => Number.isSafeInteger(t) && t < Number.MAX_SAFE_INTEGER, {
+  message: "Revision must be a non-negative safe integer strictly less than Number.MAX_SAFE_INTEGER"
+}), zi = v([
   "external_enhanced",
   "builtin_baseline",
   "dev_mock_only"
-]), Ut = y([
+]), Xt = v([
   "builtin_baseline",
   "external_enhanced"
 ]);
-y([
+v([
   "ai:character-consistency",
   "ai:product-sku-consistency",
   "ai:style-palette-lock",
@@ -3204,353 +3199,591 @@ y([
   "subtitle:alignment",
   "video:lip-sync",
   "av:frame-locked-mux",
-  "mcp:tool-proxy"
+  "mcp:tool-proxy",
+  "vcs:github"
 ]);
-const mn = y([
+const yn = v([
   "neutral",
   "warm",
   "energetic",
   "confident",
   "calm"
-]), fn = /^[a-zA-Z]{2,3}(?:-[a-zA-Z0-9]{2,8})*$/, Gt = _({
+]), In = /^[a-zA-Z]{2,3}(?:-[a-zA-Z0-9]{2,8})*$/, Jt = g({
   id: d().min(1),
   displayName: d().min(1),
-  tier: Ut,
+  tier: Xt,
   connectorId: d().min(1),
   externalVoiceId: d().min(1),
   referenceSampleUri: d().min(1).optional(),
   language: d().regex(
-    fn,
+    In,
     "language must be a valid BCP-47 language tag (e.g. 'en-US', 'zh-CN')"
   ),
   speakingRate: m().finite().min(0.5).max(2),
-  emotion: mn,
+  emotion: yn,
   pitchSemitones: m().finite().min(-6).max(6),
-  locked: U()
-}), pn = _({
-  enabled: U(),
-  dialogueTrackIds: w(d().min(1)),
-  bgmTrackIds: w(d().min(1)),
+  locked: D()
+}), bn = g({
+  enabled: D(),
+  dialogueTrackIds: N(d().min(1)),
+  bgmTrackIds: N(d().min(1)),
   attenuationDb: m().finite().max(0),
   attackMs: m().finite().nonnegative(),
   releaseMs: m().finite().nonnegative(),
   thresholdDb: m().finite().max(0)
-}), Ft = We([
-  M(48e3),
-  M(44100)
-]), zt = _({
-  sampleRateHz: Ft,
+}), Yt = Oe([
+  P(48e3),
+  P(44100)
+]), Qt = g({
+  sampleRateHz: Yt,
   targetLufs: m().finite(),
   truePeakDbtp: m().finite().max(0),
   loudnessRangeLu: m().finite().positive(),
-  ducking: pn
+  ducking: bn
 });
-_({
+g({
   integratedLufs: m().finite(),
   truePeakDbtp: m().finite(),
   loudnessRangeLu: m().finite().nonnegative(),
-  withinTolerance: U()
+  withinTolerance: D()
 });
-const hn = y([
+const Sn = v([
   "beat_cut",
   "lip_sync",
   "word_subtitle",
   "av_frame_lock"
-]), us = _({
+]), Hi = g({
   word: d().min(1),
-  startTime: F,
-  endTime: F,
+  startTime: K,
+  endTime: K,
   confidence: m().finite().min(0).max(1)
 }).superRefine((t, e) => {
-  Ve(t.endTime) < Ve(t.startTime) && e.addIssue({
-    code: l.custom,
+  Ee(t.endTime) < Ee(t.startTime) && e.addIssue({
+    code: p.custom,
     path: ["endTime"],
     message: "WordTiming.endTime must be greater than or equal to startTime"
   });
-}), gn = _({
-  tier: Ut,
+}), xn = g({
+  tier: Xt,
   connectorId: d().min(1),
   measuredDriftMs: m().finite().nonnegative().optional()
-}), Kt = _({
+}), ea = g({
   id: d().min(1),
-  kind: hn,
+  kind: Sn,
   videoTrackId: d().min(1),
   videoClipId: d().min(1),
   audioTrackId: d().min(1),
   audioClipId: d().min(1),
-  videoTime: F,
-  audioTime: F,
+  videoTime: K,
+  audioTime: K,
   toleranceMs: m().finite().positive().default(42),
-  provenance: gn.optional()
-}), ls = _({
+  provenance: xn.optional()
+}), Ki = g({
   videoDurationMs: m().finite().nonnegative(),
   audioDurationMs: m().finite().nonnegative(),
   driftMs: m().finite().nonnegative(),
   fps: m().finite().positive(),
-  sampleRateHz: Ft,
+  sampleRateHz: Yt,
   maxAllowedDriftMs: m().finite().positive(),
-  withinOneFrame: U(),
+  withinOneFrame: D(),
   measuredAt: d().min(1).optional()
-}), _n = y([
+}), ta = v([
+  "director-bot",
+  "visual-grade-bot",
+  "audio-beat-bot",
+  "edit-export-bot"
+]), Tn = [
+  "zone:preview",
+  "zone:split_compare",
+  "zone:pro_inspector",
+  "track:V1",
+  "track:T1",
+  "track:A1",
+  "track:S1"
+], Rn = /^clip:[A-Za-z0-9._:-]+$/, gt = Oe([
+  v(Tn),
+  d().regex(
+    Rn,
+    "Clip target anchor must match /^clip:[A-Za-z0-9._:-]+$/"
+  )
+]), An = v([
+  "working",
+  "waiting_approval",
+  "idle"
+]), Nn = g({
+  x: m().finite().min(0).max(1),
+  y: m().finite().min(0).max(1)
+}), Cn = g({
+  botId: d().min(1),
+  role: ta,
+  displayNameZh: d().min(1),
+  colorHex: d().regex(/^#[0-9A-Fa-f]{6}$/, "colorHex must be a 6-digit hex color (#RRGGBB)"),
+  status: An,
+  targetAnchor: gt,
+  relativeOffset: Nn.optional(),
+  actionBubbleZh: d().min(1),
+  progressPct: m().finite().min(0).max(100).optional(),
+  updatedAtIso: d().min(1),
+  ttlMs: m().int().positive().default(8e3)
+}), wn = g({
+  id: d().min(1),
+  botId: d().min(1),
+  role: ta,
+  targetAnchor: gt,
+  summaryZh: d().min(1),
+  timestampIso: d().min(1),
+  proposalId: d().min(1).optional()
+}), En = Object.freeze({
+  "director-bot": Object.freeze({
+    role: "director-bot",
+    displayNameZh: "🎬 分镜导演 Bot",
+    colorHex: "#4F46E5",
+    defaultAnchor: "track:V1",
+    responsibilityZh: "规划镜头分镜、替换主轨画面并整理候选镜头版本"
+  }),
+  "visual-grade-bot": Object.freeze({
+    role: "visual-grade-bot",
+    displayNameZh: "🎨 视觉调色 Bot",
+    colorHex: "#E11D48",
+    defaultAnchor: "zone:pro_inspector",
+    responsibilityZh: "调整画面明暗、对比、饱和、冷暖、色轮和风格滤镜强度"
+  }),
+  "audio-beat-bot": Object.freeze({
+    role: "audio-beat-bot",
+    displayNameZh: "🎵 音频节拍 Bot",
+    colorHex: "#059669",
+    defaultAnchor: "track:A1",
+    responsibilityZh: "优化配音语速、响度均衡、人声自动压低背景乐以及画面卡点对齐"
+  }),
+  "edit-export-bot": Object.freeze({
+    role: "edit-export-bot",
+    displayNameZh: "✂️ 字幕导出 Bot",
+    colorHex: "#D97706",
+    defaultAnchor: "track:S1",
+    responsibilityZh: "更新字幕内容、套用片头片尾动态模板并准备成片导出与版本备份"
+  })
+}), On = v([
+  "propose_only",
+  "human_confirmed_apply"
+]), $n = g({
+  lutId: d().min(1).nullable().optional(),
+  lutStrength: m().finite().min(0).max(1).optional(),
+  exposure: m().finite().min(-2).max(2).optional(),
+  contrast: m().finite().min(0.5).max(1.5).optional(),
+  saturation: m().finite().min(0).max(2).optional(),
+  temperature: m().finite().min(-1).max(1).optional(),
+  tint: m().finite().min(-1).max(1).optional(),
+  lift: m().finite().min(-0.5).max(0.5).optional(),
+  gamma: m().finite().min(0.5).max(2).optional(),
+  gain: m().finite().min(0.5).max(2).optional()
+}), Mn = g({
+  targetLufs: Oe([P(-14), P(-16)]).optional(),
+  duckingEnabled: D().optional(),
+  duckingAttenuationDb: m().finite().min(-24).max(0).optional(),
+  voiceSpeakingRate: m().finite().min(0.5).max(2).optional()
+}), Pn = v([
+  "replace_clip",
+  "trim_clip",
+  "snap_to_beats",
+  "upsert_subtitle",
+  "apply_ae_template"
+]), Vn = g({
+  action: Pn,
+  trackId: d().min(1),
+  clipId: d().min(1).optional(),
+  payload: fe(d(), ye())
+}), _t = g({
+  patchId: d().min(1),
+  authorBotId: d().min(1),
+  mode: On,
+  expectedRevision: X,
+  gradeParams: $n.optional(),
+  audioMixParams: Mn.optional(),
+  timelineEdits: N(Vn).optional(),
+  summaryZh: d().min(1).optional(),
+  targetAnchor: gt.optional()
+}), Bn = v([
+  "unbound",
+  "watching",
+  "bots_active",
+  "proposals_pending",
+  "sync_retrying",
+  "sync_error"
+]), Ln = v([
+  "orca-custom-editor",
+  "desktop-electron",
+  "web-standalone"
+]), Dn = g({
+  hostMode: Ln,
+  orcaRuntimeDetected: D(),
+  connectedBotNames: N(d()),
+  boundProjectPath: d().nullable(),
+  liveSyncPhase: Bn,
+  lastSyncAtIso: d().min(1).optional(),
+  errorMessage: d().optional()
+}), qi = "orca plugin install peterhiroshi-hub/orca-video-studio", jn = v([
+  "not_installed",
+  "installed_not_running",
+  "plugin_missing",
+  "ready"
+]), Wi = g({
+  status: jn,
+  orcaAppInstalled: D(),
+  orcaCliPath: d().min(1).nullable(),
+  runtimeReachable: D(),
+  pluginInstalled: D(),
+  recommendedActionZh: d().min(1),
+  installPluginCommand: d().min(1),
+  checkedAtIso: d().min(1)
+}), Zn = v([
+  "not_connected",
+  "auth_required",
+  "bound_clean",
+  "dirty_changes",
+  "syncing",
+  "error"
+]), Fn = g({
+  status: Zn,
+  repoFullName: d().min(1).optional(),
+  branch: d().min(1).optional(),
+  lastCommitSha: d().min(1).optional(),
+  lastCommitSummary: d().optional(),
+  pendingChangeSummary: N(d()).optional(),
+  openPrUrl: d().min(1).optional(),
+  authGuidanceText: d().optional(),
+  managedByBot: D(),
+  lastSyncedAtIso: d().min(1).optional()
+}), Un = v([
+  "connect_repo",
+  "init_backup",
+  "commit_version",
+  "create_variant_branch",
+  "open_review_pr"
+]), Gn = g({
+  action: Un,
+  projectFilePath: d().min(1),
+  repoFullName: d().min(1).optional(),
+  branchName: d().min(1).optional(),
+  commitMessage: d().min(1).optional(),
+  prTitle: d().min(1).optional(),
+  prBody: d().optional(),
+  includeExports: D().default(!0)
+}).strict(), Xi = [
+  "arm64",
+  "REC709",
+  "Schema OK",
+  "Connectors",
+  "AE Tier",
+  "FFmpeg Ready",
+  "macOS say",
+  "External MCP",
+  "Paste Reference JSON",
+  "Asset Consistency Pack",
+  "Auto-Duck",
+  "LUFS",
+  "WebGPU 3D LUT",
+  "48 kHz",
+  "Exposure",
+  "Contrast",
+  "Lift",
+  "Gamma"
+], zn = [
+  "director-bot",
+  "visual-grade-bot",
+  "audio-beat-bot",
+  "edit-export-bot"
+];
+function Ji(t) {
+  const e = t.projectFilePath.trim(), a = t.userIntentZh.trim();
+  if (!e || e.includes("\0"))
+    throw new Error(
+      "projectFilePath must be a non-empty path without NUL characters"
+    );
+  if (!a)
+    throw new Error("userIntentZh must be a non-empty creative intent");
+  const i = (t.roles && t.roles.length > 0 ? t.roles : zn).map((r, c) => {
+    const l = En[r];
+    return `${c + 1}. ${l.displayNameZh}（\`${l.role}\`，锚点 \`${l.defaultAnchor}\`）：${l.responsibilityZh}`;
+  }), s = [
+    "【Orca Video Studio 多 Bot 协同剪辑任务】",
+    ...t.projectName?.trim() ? [`项目名称：${t.projectName.trim()}`] : [],
+    `工程文件绝对路径：${e}`,
+    `创作意图：${a}`
+  ], o = [
+    "【强制协作与安全约束】",
+    "1. 全程仅使用 `propose_only` 模式提交 `ovs_apply_bot_patch` 提案；严禁 `orca-plugin` 直接执行 `commit` 或 `human_confirmed_apply`，所有修改必须等待创作者在工作台人工确认后应用。",
+    "2. 执行过程中必须实时更新 `botPresence`（包含 `botId`、`role`、`displayNameZh`、`colorHex`、`status`、`targetAnchor`、`actionBubbleZh`、`progressPct`、`updatedAtIso`、`ttlMs`），让创作者实时看到各位 Bot 的工作位置与进展。",
+    "3. 每次提交补丁前必须先读取当前工程版本号，并在请求与补丁内携带精确的 `expectedRevision`，避免多人/多 Bot 并发覆盖。",
+    "4. 涉及 GitHub 版本备份或分支评审时，仅通过受控 `ovs_github_sync_action` 发起请求，严禁在任何参数或日志中传入明文 Token。"
+  ];
+  return [
+    ...s,
+    "",
+    "【四角色分工协作】",
+    ...i,
+    "",
+    ...o
+  ].join(`
+`);
+}
+const Hn = v([
   "character",
   "product_sku",
   "scene",
   "brand_palette",
   "lut_preset"
-]), Ht = y([
+]), aa = v([
   "close_up",
   "medium",
   "wide",
   "product_hero"
-]), vn = /^[0-9a-fA-F]{64}$/, kn = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/, qt = _({
+]), Kn = /^[0-9a-fA-F]{64}$/, qn = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/, na = g({
   id: d().min(1),
-  kind: _n,
+  kind: Hn,
   name: d().min(1),
   description: d(),
-  canonicalTraitTokens: w(d().min(1)).default([]),
-  referenceUris: w(d().min(1)).default([]),
+  canonicalTraitTokens: N(d().min(1)).default([]),
+  referenceUris: N(d().min(1)).default([]),
   contentSha256: d().regex(
-    vn,
+    Kn,
     "contentSha256 must be a 64-character hexadecimal SHA-256 digest"
   ).optional(),
-  brandHexColors: w(
+  brandHexColors: N(
     d().regex(
-      kn,
+      qn,
       "brandHexColors entries must be valid hex color literals (#RGB, #RRGGBB, or #RRGGBBAA)"
     )
   ).optional(),
   lutId: d().min(1).optional(),
   seedAnchor: m().int().optional(),
-  framingAnchor: Ht.optional(),
-  metadata: ve(d(), Ce()).optional()
-}), yn = y(["project", "track", "clip"]), In = y(["strict", "guided"]), Wt = _({
+  framingAnchor: aa.optional(),
+  metadata: fe(d(), ye()).optional()
+}), Wn = v(["project", "track", "clip"]), Xn = v(["strict", "guided"]), ia = g({
   id: d().min(1),
   assetId: d().min(1),
-  scope: yn,
+  scope: Wn,
   targetId: d().min(1).optional(),
-  strength: In,
+  strength: Xn,
   weight: m().finite().min(0).max(1),
-  enabled: U()
+  enabled: D()
 }).superRefine((t, e) => {
   (t.scope === "track" || t.scope === "clip") && (t.targetId === void 0 || t.targetId.trim().length === 0) && e.addIssue({
-    code: l.custom,
+    code: p.custom,
     path: ["targetId"],
     message: `ConsistencyLock '${t.id}' with scope '${t.scope}' must declare a non-empty targetId`
   });
 });
-y([
+v([
   "ASSET_REFERENCE_MISSING",
   "DUPLICATE_LOCK_SAME_SCOPE"
 ]);
-y(["error", "warning"]);
-const At = {
+v(["error", "warning"]);
+const $t = {
   project: 1,
   track: 2,
   clip: 3
-}, bn = /* @__PURE__ */ new Set(["character", "product_sku", "scene"]);
-function be(t, e) {
+}, Jn = /* @__PURE__ */ new Set(["character", "product_sku", "scene"]);
+function xe(t, e) {
   if (t === null || typeof t != "object")
     return t;
   if (e.has(t))
     return e.get(t);
   if (t instanceof Date) {
-    const r = new Date(t.getTime());
-    return e.set(t, r), Object.freeze(r);
+    const o = new Date(t.getTime());
+    return e.set(t, o), Object.freeze(o);
   }
   if (t instanceof RegExp) {
-    const r = new RegExp(t.source, t.flags);
-    return r.lastIndex = t.lastIndex, e.set(t, r), Object.freeze(r);
+    const o = new RegExp(t.source, t.flags);
+    return o.lastIndex = t.lastIndex, e.set(t, o), Object.freeze(o);
   }
   if (ArrayBuffer.isView(t)) {
-    const r = new Uint8Array(
+    const o = new Uint8Array(
       t.buffer.slice(t.byteOffset, t.byteOffset + t.byteLength)
     );
-    return e.set(t, r), r;
+    return e.set(t, o), o;
   }
   if (Array.isArray(t)) {
-    const r = new Array(t.length);
-    e.set(t, r);
-    for (let o = 0; o < t.length; o += 1)
-      r[o] = be(t[o], e);
-    return Object.freeze(r);
+    const o = new Array(t.length);
+    e.set(t, o);
+    for (let r = 0; r < t.length; r += 1)
+      o[r] = xe(t[r], e);
+    return Object.freeze(o);
   }
   if (t instanceof Map) {
-    const r = /* @__PURE__ */ new Map();
-    e.set(t, r);
-    for (const [o, c] of t.entries())
-      r.set(
-        be(o, e),
-        be(c, e)
+    const o = /* @__PURE__ */ new Map();
+    e.set(t, o);
+    for (const [r, c] of t.entries())
+      o.set(
+        xe(r, e),
+        xe(c, e)
       );
-    return Object.freeze(r);
+    return Object.freeze(o);
   }
   if (t instanceof Set) {
-    const r = /* @__PURE__ */ new Set();
-    e.set(t, r);
-    for (const o of t.values())
-      r.add(be(o, e));
-    return Object.freeze(r);
+    const o = /* @__PURE__ */ new Set();
+    e.set(t, o);
+    for (const r of t.values())
+      o.add(xe(r, e));
+    return Object.freeze(o);
   }
   const n = Object.getPrototypeOf(t) === null ? /* @__PURE__ */ Object.create(null) : {};
   e.set(t, n);
-  const s = t, i = Object.keys(s);
-  for (let r = 0; r < i.length; r += 1) {
-    const o = i[r], c = be(s[o], e);
-    o === "__proto__" ? Object.defineProperty(n, o, {
+  const i = t, s = Object.keys(i);
+  for (let o = 0; o < s.length; o += 1) {
+    const r = s[o], c = xe(i[r], e);
+    r === "__proto__" ? Object.defineProperty(n, r, {
       value: c,
       enumerable: !0,
       writable: !1,
       configurable: !1
-    }) : n[o] = c;
+    }) : n[r] = c;
   }
   return Object.freeze(n);
 }
-function Qe(t) {
-  return be(
+function tt(t) {
+  return xe(
     t,
     /* @__PURE__ */ new WeakMap()
   );
 }
-function xn(t, e) {
+function Yn(t, e) {
   return t.enabled ? t.scope === "project" ? !0 : t.scope === "track" ? e.trackId !== void 0 && t.targetId !== void 0 && t.targetId === e.trackId : e.clipId !== void 0 && t.targetId !== void 0 && t.targetId === e.clipId : !1;
 }
-function ms(t, e, a = {}) {
+function Yi(t, e, a = {}) {
   const n = /* @__PURE__ */ new Map();
-  for (const p of t)
-    n.set(p.id, p);
-  const s = /* @__PURE__ */ new Map();
-  for (const p of e) {
-    if (!xn(p, a))
+  for (const u of t)
+    n.set(u.id, u);
+  const i = /* @__PURE__ */ new Map();
+  for (const u of e) {
+    if (!Yn(u, a))
       continue;
-    const R = s.get(p.assetId);
-    R ? R.push(p) : s.set(p.assetId, [p]);
+    const I = i.get(u.assetId);
+    I ? I.push(u) : i.set(u.assetId, [u]);
   }
-  const i = [...s.keys()].sort(
-    (p, R) => p.localeCompare(R)
-  ), r = [], o = [], c = [];
-  for (const p of i) {
-    const R = s.get(p) ?? [];
-    if (R.length === 0)
+  const s = [...i.keys()].sort(
+    (u, I) => u.localeCompare(I)
+  ), o = [], r = [], c = [];
+  for (const u of s) {
+    const I = i.get(u) ?? [];
+    if (I.length === 0)
       continue;
-    let b = R[0], x = At[b.scope];
-    const j = [];
-    for (let I = 1; I < R.length; I += 1) {
-      const P = R[I], f = At[P.scope];
-      f > x ? (b = P, x = f, j.length = 0) : f === x && (j.push(b), b = P);
+    let h = I[0], x = $t[h.scope];
+    const L = [];
+    for (let k = 1; k < I.length; k += 1) {
+      const O = I[k], f = $t[O.scope];
+      f > x ? (h = O, x = f, L.length = 0) : f === x && (L.push(h), h = O);
     }
-    j.length > 0 && c.push(
+    L.length > 0 && c.push(
       Object.freeze({
         code: "DUPLICATE_LOCK_SAME_SCOPE",
         severity: "warning",
-        lockId: b.id,
-        assetId: p,
-        scope: b.scope,
-        message: `Multiple enabled '${b.scope}' locks target asset '${p}'; '${b.id}' overrides [${j.map((I) => I.id).join(", ")}].`
+        lockId: h.id,
+        assetId: u,
+        scope: h.scope,
+        message: `Multiple enabled '${h.scope}' locks target asset '${u}'; '${h.id}' overrides [${L.map((k) => k.id).join(", ")}].`
       })
     );
-    const O = R.filter((I) => I.id !== b.id).map((I) => I.id), v = n.get(p) ?? null;
-    if (!v)
-      o.push(
+    const E = I.filter((k) => k.id !== h.id).map((k) => k.id), b = n.get(u) ?? null;
+    if (!b)
+      r.push(
         Object.freeze({
           code: "ASSET_REFERENCE_MISSING",
           severity: "error",
-          lockId: b.id,
-          assetId: p,
-          scope: b.scope,
-          message: `ConsistencyLock '${b.id}' references missing assetId '${p}'.`
+          lockId: h.id,
+          assetId: u,
+          scope: h.scope,
+          message: `ConsistencyLock '${h.id}' references missing assetId '${u}'.`
         })
       );
-    else if (bn.has(v.kind)) {
-      if (v.referenceUris.filter(
-        (P) => typeof P == "string" && P.trim().length > 0
+    else if (Jn.has(b.kind)) {
+      if (b.referenceUris.filter(
+        (O) => typeof O == "string" && O.trim().length > 0
       ).length === 0) {
-        const P = Object.freeze({
+        const O = Object.freeze({
           code: "ASSET_REFERENCE_MISSING",
-          severity: b.strength === "strict" ? "error" : "warning",
-          lockId: b.id,
-          assetId: p,
-          scope: b.scope,
-          message: `Asset '${v.id}' (${v.kind}) has no valid referenceUris required by ${b.strength} ConsistencyLock '${b.id}'.`
+          severity: h.strength === "strict" ? "error" : "warning",
+          lockId: h.id,
+          assetId: u,
+          scope: h.scope,
+          message: `Asset '${b.id}' (${b.kind}) has no valid referenceUris required by ${h.strength} ConsistencyLock '${h.id}'.`
         });
-        P.severity === "error" ? o.push(P) : c.push(P);
+        O.severity === "error" ? r.push(O) : c.push(O);
       }
-    } else if (v.kind === "brand_palette" && (!v.brandHexColors || v.brandHexColors.length === 0)) {
-      const I = Object.freeze({
+    } else if (b.kind === "brand_palette" && (!b.brandHexColors || b.brandHexColors.length === 0)) {
+      const k = Object.freeze({
         code: "ASSET_REFERENCE_MISSING",
-        severity: b.strength === "strict" ? "error" : "warning",
-        lockId: b.id,
-        assetId: p,
-        scope: b.scope,
-        message: `Brand palette asset '${v.id}' has no brandHexColors defined for ${b.strength} ConsistencyLock '${b.id}'.`
+        severity: h.strength === "strict" ? "error" : "warning",
+        lockId: h.id,
+        assetId: u,
+        scope: h.scope,
+        message: `Brand palette asset '${b.id}' has no brandHexColors defined for ${h.strength} ConsistencyLock '${h.id}'.`
       });
-      I.severity === "error" ? o.push(I) : c.push(I);
-    } else if (v.kind === "lut_preset" && !v.lutId) {
-      const I = Object.freeze({
+      k.severity === "error" ? r.push(k) : c.push(k);
+    } else if (b.kind === "lut_preset" && !b.lutId) {
+      const k = Object.freeze({
         code: "ASSET_REFERENCE_MISSING",
-        severity: b.strength === "strict" ? "error" : "warning",
-        lockId: b.id,
-        assetId: p,
-        scope: b.scope,
-        message: `LUT preset asset '${v.id}' is missing lutId for ${b.strength} ConsistencyLock '${b.id}'.`
+        severity: h.strength === "strict" ? "error" : "warning",
+        lockId: h.id,
+        assetId: u,
+        scope: h.scope,
+        message: `LUT preset asset '${b.id}' is missing lutId for ${h.strength} ConsistencyLock '${h.id}'.`
       });
-      I.severity === "error" ? o.push(I) : c.push(I);
+      k.severity === "error" ? r.push(k) : c.push(k);
     }
-    r.push(
+    o.push(
       Object.freeze({
-        assetId: p,
-        lock: Qe(b),
-        asset: v ? Qe(v) : null,
-        effectiveScope: b.scope,
-        overriddenLockIds: Object.freeze([...O])
+        assetId: u,
+        lock: tt(h),
+        asset: b ? tt(b) : null,
+        effectiveScope: h.scope,
+        overriddenLockIds: Object.freeze([...E])
       })
     );
   }
-  const u = Object.freeze([...o, ...c]);
+  const l = Object.freeze([...r, ...c]);
   return Object.freeze({
-    target: Qe(a),
-    effectiveLocks: Object.freeze(r),
-    valid: o.length === 0,
-    errors: Object.freeze(o),
+    target: tt(a),
+    effectiveLocks: Object.freeze(o),
+    valid: r.length === 0,
+    errors: Object.freeze(r),
     warnings: Object.freeze(c),
-    issues: u
+    issues: l
   });
 }
-const _e = "1.0.0", ot = "1.0.0", Y = "ovs.bridge.v1", J = m().int().nonnegative().refine((t) => Number.isSafeInteger(t) && t < Number.MAX_SAFE_INTEGER, {
-  message: "Revision must be a non-negative safe integer strictly less than Number.MAX_SAFE_INTEGER"
-});
-y([
+const ke = "1.0.0", ct = "1.0.0", J = "ovs.bridge.v1";
+v([
   "committed_clip",
   "committed_range",
   "candidate_take"
 ]);
-const oe = y(["human-workbench", "orca-plugin"]), ue = y(["propose_only", "commit"]), Xt = _({
-  anchorKind: M("committed_clip"),
+const te = v(["human-workbench", "orca-plugin"]), ie = v(["propose_only", "commit"]), sa = g({
+  anchorKind: P("committed_clip"),
   trackId: d().min(1),
   clipId: d().min(1),
-  timelineRange: q
-}), Yt = _({
-  anchorKind: M("committed_range"),
+  timelineRange: Y
+}), ra = g({
+  anchorKind: P("committed_range"),
   trackId: d().min(1),
-  timelineRange: q
-}), Jt = _({
-  anchorKind: M("candidate_take"),
+  timelineRange: Y
+}), oa = g({
+  anchorKind: P("candidate_take"),
   batchId: d().min(1),
   variantId: d().min(1),
   takeId: d().min(1)
 });
-Pe("anchorKind", [
-  Xt,
-  Yt,
-  Jt
+De("anchorKind", [
+  sa,
+  ra,
+  oa
 ]);
-y([
+v([
   "REVISION_CONFLICT",
   "ANCHOR_KIND_MISMATCH",
   "UNAUTHORIZED_APPLY",
   "INVARIANT_VIOLATION",
   "UNSUPPORTED_PROTOCOL_VERSION"
 ]);
-y([
+v([
   "ovs.project.getSnapshot",
   "ovs.selection.getAnchor",
   "ovs.generation.proposeBatch",
@@ -3558,45 +3791,45 @@ y([
   "ovs.timeline.proposePatch",
   "ovs.export.plan"
 ]);
-const Sn = Pe("anchorKind", [
-  Xt,
-  Yt
-]), Rt = _({
-  bridgeProtocolVersion: M(ot),
-  coreSchemaVersion: M(_e),
-  actor: oe,
-  applyMode: ue,
+const Qn = De("anchorKind", [
+  sa,
+  ra
+]), Mt = g({
+  bridgeProtocolVersion: P(ct),
+  coreSchemaVersion: P(ke),
+  actor: te,
+  applyMode: ie,
   projectId: d().min(1),
-  expectedProjectRevision: J,
-  targetAnchor: Sn,
-  candidateRef: Jt,
+  expectedProjectRevision: X,
+  targetAnchor: Qn,
+  candidateRef: oa,
   reason: d().optional()
-}), ft = y([
+}), vt = v([
   "veo",
   "kling",
   "runway",
   "flux",
   "comfyui"
 ]);
-function dt(t) {
+function lt(t) {
   return t === "mock" ? "comfyui" : t;
 }
-const Qt = y([
+const da = v([
   "rec709",
   "teal_orange",
   "kodak_2383",
   "bw_contrast"
-]), Tn = y(["Video", "Audio", "Subtitle"]), An = y([
+]), ei = v(["Video", "Audio", "Subtitle"]), ti = v([
   "ready",
   "promoted",
   "discarded"
 ]);
-y([
+v([
   "saved_clip",
   "saved_range",
   "candidate_take"
 ]);
-y([
+v([
   "studio.upsert_asset_lock",
   "studio.upsert_voice_profile",
   "studio.propose_av_sync",
@@ -3608,7 +3841,13 @@ y([
   "ovs_list_external_connectors",
   "ovs_invoke_external_connector"
 ]);
-y([
+v([
+  "studio.apply_bot_patch",
+  "studio.github_sync_action",
+  "ovs_apply_bot_patch",
+  "ovs_github_sync_action"
+]);
+v([
   "studio.get_state",
   "studio.get_selection",
   "studio.propose_generation",
@@ -3631,30 +3870,35 @@ y([
   "ovs_upsert_voice_profile",
   "ovs_propose_av_sync",
   "ovs_list_external_connectors",
-  "ovs_invoke_external_connector"
+  "ovs_invoke_external_connector",
+  // Phase 2.1 v1.2 additive operations (OVS-20)
+  "studio.apply_bot_patch",
+  "studio.github_sync_action",
+  "ovs_apply_bot_patch",
+  "ovs_github_sync_action"
 ]);
-const pt = _({
-  anchorKind: M("saved_clip"),
+const kt = g({
+  anchorKind: P("saved_clip"),
   trackId: d().min(1),
   clipId: d().min(1),
-  timelineRange: q
-}), ea = _({
-  anchorKind: M("saved_range"),
+  timelineRange: Y
+}), ca = g({
+  anchorKind: P("saved_range"),
   trackId: d().min(1),
-  timelineRange: q
-}), ta = _({
-  anchorKind: M("candidate_take"),
+  timelineRange: Y
+}), la = g({
+  anchorKind: P("candidate_take"),
   batchId: d().min(1),
   variantId: d().min(1),
   takeId: d().min(1),
   trackId: d().min(1).optional(),
   clipId: d().min(1).optional()
-}), Rn = Pe("anchorKind", [
-  pt,
-  ea,
-  ta
-]), Cn = _({
-  entityKind: M("saved_clip"),
+}), ai = De("anchorKind", [
+  kt,
+  ca,
+  la
+]), ni = g({
+  entityKind: P("saved_clip"),
   clipId: d().min(1),
   trackId: d().min(1),
   name: d().min(1),
@@ -3662,28 +3906,28 @@ const pt = _({
   durationSec: m().finite().positive(),
   sourceBatchId: d().min(1).nullable(),
   sourceTakeId: d().min(1).nullable(),
-  model: ft.nullable(),
+  model: vt.nullable(),
   modelName: d().min(1).nullable().optional(),
-  gradePreset: Qt,
+  gradePreset: da,
   lutIntensity: m().min(0).max(1)
-}), Nn = _({
+}), ii = g({
   id: d().min(1),
   trackId: d().min(1),
   coreTrackId: d().min(1),
   name: d().min(1),
-  kind: Tn,
-  clipIds: w(d().min(1)),
-  clips: w(Cn)
-}), aa = _({
-  entityKind: M("candidate_take"),
+  kind: ei,
+  clipIds: N(d().min(1)),
+  clips: N(ni)
+}), ua = g({
+  entityKind: P("candidate_take"),
   batchId: d().min(1),
   takeId: d().min(1),
   variantId: d().min(1),
-  providerId: Le,
-  model: ft,
+  providerId: je,
+  model: vt,
   modelName: d().min(1).optional(),
   prompt: d().min(1),
-  status: An,
+  status: ti,
   durationSec: m().finite().positive(),
   score: m().min(0).max(1),
   latencyMs: m().nonnegative(),
@@ -3691,264 +3935,284 @@ const pt = _({
   previewSummary: d().min(1),
   promotedClipId: d().min(1).nullable(),
   assetUri: d().min(1).optional()
-}), wn = _({
+}), si = g({
   batchId: d().min(1),
   prompt: d().min(1),
   status: d().min(1),
-  mode: y(["core-linked", "standalone"]),
+  mode: v(["core-linked", "standalone"]),
   createdAt: m().int().nonnegative(),
-  models: w(ft),
+  models: N(vt),
   targetTrackId: d().min(1).optional(),
   targetClipId: d().min(1).optional(),
-  providers: w(Le),
-  takes: w(aa)
-}), En = _({
-  mode: y(["core-linked", "standalone"]),
+  providers: N(je),
+  takes: N(ua)
+}), ri = g({
+  mode: v(["core-linked", "standalone"]),
   workbenchUrl: d().min(1),
-  reachable: U(),
+  reachable: D(),
   lastCheckedAt: m().int().nonnegative(),
   note: d()
-}), On = _({
-  schemaVersion: M(Y),
-  coreSchemaVersion: M(_e),
+}), oi = g({
+  schemaVersion: P(J),
+  coreSchemaVersion: P(ke),
   projectId: d().min(1),
   projectEpoch: d().min(1),
   projectName: d().min(1),
   fps: m().finite().positive(),
-  revision: J,
-  activeGradePreset: Qt,
-  bridge: En,
-  playhead: F,
-  selectionAnchor: Rn.nullable(),
-  tracks: w(Nn),
-  batches: w(wn),
-  activeTakes: ve(d(), d().nullable()),
+  revision: X,
+  activeGradePreset: da,
+  bridge: ri,
+  playhead: K,
+  selectionAnchor: ai.nullable(),
+  tracks: N(ii),
+  batches: N(si),
+  activeTakes: fe(d(), d().nullable()),
   updatedAt: m().int().nonnegative()
-}), $n = Pe("anchorKind", [
-  pt,
-  ea
-]), na = _({
-  schemaVersion: M(Y),
-  operation: y(["studio.promote_take", "ovs_promote_take"]),
-  actor: oe,
-  applyMode: ue,
+}), di = De("anchorKind", [
+  kt,
+  ca
+]), ma = g({
+  schemaVersion: P(J),
+  operation: v(["studio.promote_take", "ovs_promote_take"]),
+  actor: te,
+  applyMode: ie,
   projectId: d().min(1),
-  expectedRevision: J,
-  targetAnchor: $n,
-  candidateRef: ta,
+  expectedRevision: X,
+  targetAnchor: di,
+  candidateRef: la,
   reason: d().optional()
-}), sa = _({
-  schemaVersion: M(Y).optional(),
+}), pa = g({
+  schemaVersion: P(J).optional(),
   batchId: d().min(1),
   takeId: d().min(1),
   variantId: d().min(1).optional(),
   targetTrackId: d().min(1).optional(),
-  expectedRevision: J,
+  expectedRevision: X,
   expectedProjectId: d().min(1).optional(),
   clipName: d().min(1).optional(),
-  actor: oe.optional(),
-  applyMode: ue.optional(),
+  actor: te.optional(),
+  applyMode: ie.optional(),
   reason: d().optional()
 });
-We([
-  na,
-  sa
+Oe([
+  ma,
+  pa
 ]);
-_({
-  schemaVersion: M(Y),
-  operation: y(["studio.update_grade", "ovs_update_grade"]),
-  actor: oe,
-  applyMode: ue,
+g({
+  schemaVersion: P(J),
+  operation: v(["studio.update_grade", "ovs_update_grade"]),
+  actor: te,
+  applyMode: ie,
   projectId: d().min(1),
-  expectedRevision: J,
-  targetAnchor: pt,
+  expectedRevision: X,
+  targetAnchor: kt,
   graphId: d().min(1),
   nodeId: d().min(1),
-  gradeParams: mt.partial(),
+  gradeParams: ht.partial(),
   reason: d().optional()
 });
-const Mn = _({
-  schemaVersion: M(Y),
-  operation: y(["ovs_upsert_asset_lock", "studio.upsert_asset_lock"]),
-  actor: oe,
-  applyMode: ue,
+const ci = g({
+  schemaVersion: P(J),
+  operation: v(["ovs_upsert_asset_lock", "studio.upsert_asset_lock"]),
+  actor: te,
+  applyMode: ie,
   projectId: d().min(1),
-  expectedRevision: J,
-  assetReference: qt.optional(),
-  lock: Wt,
+  expectedRevision: X,
+  assetReference: na.optional(),
+  lock: ia,
   reason: d().optional()
-}), Vn = _({
-  schemaVersion: M(Y),
-  operation: y(["ovs_upsert_voice_profile", "studio.upsert_voice_profile"]),
-  actor: oe,
-  applyMode: ue,
+}), li = g({
+  schemaVersion: P(J),
+  operation: v(["ovs_upsert_voice_profile", "studio.upsert_voice_profile"]),
+  actor: te,
+  applyMode: ie,
   projectId: d().min(1),
-  expectedRevision: J,
-  voiceProfile: Gt,
-  audioMixSpec: zt.optional(),
+  expectedRevision: X,
+  voiceProfile: Jt,
+  audioMixSpec: Qt.optional(),
   reason: d().optional()
-}), Pn = _({
-  schemaVersion: M(Y),
-  operation: y(["ovs_propose_av_sync", "studio.propose_av_sync"]),
-  actor: oe,
-  applyMode: ue,
+}), ui = g({
+  schemaVersion: P(J),
+  operation: v(["ovs_propose_av_sync", "studio.propose_av_sync"]),
+  actor: te,
+  applyMode: ie,
   projectId: d().min(1),
-  expectedRevision: J,
-  syncAnchor: Kt,
+  expectedRevision: X,
+  syncAnchor: ea,
   reason: d().optional()
 });
-_({
-  schemaVersion: M(Y),
-  operation: y([
+g({
+  schemaVersion: P(J),
+  operation: v([
     "ovs_list_external_connectors",
     "studio.list_external_connectors"
   ]),
-  actor: oe.optional(),
+  actor: te.optional(),
   projectId: d().min(1).optional(),
   capability: d().min(1).optional()
 });
-const Ln = _({
-  schemaVersion: M(Y),
-  operation: y([
+const mi = g({
+  schemaVersion: P(J),
+  operation: v([
     "ovs_invoke_external_connector",
     "studio.invoke_external_connector"
   ]),
-  actor: oe,
-  applyMode: ue,
+  actor: te,
+  applyMode: ie,
   projectId: d().min(1),
-  expectedRevision: J,
+  expectedRevision: X,
   connectorId: d().min(1).optional(),
   capability: d().min(1),
   toolName: d().min(1).optional(),
-  args: ve(d(), Ce()),
+  args: fe(d(), ye()),
   reason: d().optional()
-});
-We([
-  Mn,
-  Vn,
-  Pn,
-  Ln
+}), fa = g({
+  schemaVersion: P(J),
+  operation: v(["ovs_apply_bot_patch", "studio.apply_bot_patch"]),
+  actor: te,
+  applyMode: ie,
+  projectId: d().min(1),
+  expectedRevision: X,
+  patch: _t,
+  reason: d().optional()
+}).strict(), ha = g({
+  schemaVersion: P(J),
+  operation: v(["ovs_github_sync_action", "studio.github_sync_action"]),
+  actor: te,
+  applyMode: ie.default("propose_only"),
+  projectId: d().min(1),
+  expectedRevision: X,
+  request: Gn,
+  reason: d().optional()
+}).strict();
+Oe([
+  ci,
+  li,
+  ui,
+  mi,
+  fa,
+  ha
 ]);
-function Ct(t, e) {
-  const a = (e ? t.nodeGraphs.find((r) => r.id === e) : void 0) ?? t.nodeGraphs[0];
-  let n = 0, s = a?.name ?? "";
+function Pt(t, e) {
+  const a = (e ? t.nodeGraphs.find((o) => o.id === e) : void 0) ?? t.nodeGraphs[0];
+  let n = 0, i = a?.name ?? "";
   if (a) {
-    const r = a.nodes.find((o) => o.kind === "lut_3d");
-    if (r && r.kind === "lut_3d") {
-      n = r.params.intensity;
-      const o = r.params.lutId ? t.luts.find((c) => c.id === r.params.lutId) : void 0;
-      o && (s = `${s} ${o.title}`);
+    const o = a.nodes.find((r) => r.kind === "lut_3d");
+    if (o && o.kind === "lut_3d") {
+      n = o.params.intensity;
+      const r = o.params.lutId ? t.luts.find((c) => c.id === o.params.lutId) : void 0;
+      r && (i = `${i} ${r.title}`);
     } else {
-      const o = a.nodes.find((c) => c.kind === "color_grade");
-      o && o.kind === "color_grade" && (n = o.params.lutIntensity);
+      const r = a.nodes.find((c) => c.kind === "color_grade");
+      r && r.kind === "color_grade" && (n = r.params.lutIntensity);
     }
   }
-  const i = s.toLowerCase();
-  return i.includes("teal") || i.includes("orange") ? { preset: "teal_orange", lutIntensity: n } : i.includes("kodak") || i.includes("2383") ? { preset: "kodak_2383", lutIntensity: n } : i.includes("bw") || i.includes("mono") || i.includes("noir") ? { preset: "bw_contrast", lutIntensity: n } : { preset: "rec709", lutIntensity: n };
+  const s = i.toLowerCase();
+  return s.includes("teal") || s.includes("orange") ? { preset: "teal_orange", lutIntensity: n } : s.includes("kodak") || s.includes("2383") ? { preset: "kodak_2383", lutIntensity: n } : s.includes("bw") || s.includes("mono") || s.includes("noir") ? { preset: "bw_contrast", lutIntensity: n } : { preset: "rec709", lutIntensity: n };
 }
-function jn(t) {
+function pi(t) {
   const e = /* @__PURE__ */ new Map(), a = [];
-  let n = 0, s = 0, i = 0;
-  for (const r of t.tracks)
-    if (r.kind !== "take-candidates") {
-      if (r.kind === "video") {
+  let n = 0, i = 0, s = 0;
+  for (const o of t.tracks)
+    if (o.kind !== "take-candidates") {
+      if (o.kind === "video") {
         n += 1;
-        const o = `V${n}`;
-        e.set(r.id, o), a.push({
-          coreTrack: r,
-          companionTrackId: o,
+        const r = `V${n}`;
+        e.set(o.id, r), a.push({
+          coreTrack: o,
+          companionTrackId: r,
           companionKind: "Video"
         });
-      } else if (r.kind === "audio") {
-        s += 1;
-        const o = `A${s}`;
-        e.set(r.id, o), a.push({
-          coreTrack: r,
-          companionTrackId: o,
+      } else if (o.kind === "audio") {
+        i += 1;
+        const r = `A${i}`;
+        e.set(o.id, r), a.push({
+          coreTrack: o,
+          companionTrackId: r,
           companionKind: "Audio"
         });
-      } else if (r.kind === "subtitle") {
-        i += 1;
-        const o = `S${i}`;
-        e.set(r.id, o), a.push({
-          coreTrack: r,
-          companionTrackId: o,
+      } else if (o.kind === "subtitle") {
+        s += 1;
+        const r = `S${s}`;
+        e.set(o.id, r), a.push({
+          coreTrack: o,
+          companionTrackId: r,
           companionKind: "Subtitle"
         });
       }
     }
   return { coreToCompanion: e, companionTracks: a };
 }
-function Nt(t) {
+function Vt(t) {
   return t === "active" ? "promoted" : t === "candidate" ? "ready" : "discarded";
 }
-function ia(t) {
+function ga(t) {
   const e = [];
-  for (const i of t.tracks)
-    for (const r of i.clips)
-      for (const o of r.takes)
-        e.push({ take: o, clip: r, track: i });
-  const a = /* @__PURE__ */ new Map(), n = [], s = /* @__PURE__ */ new Set();
-  for (const i of t.generationBatches) {
-    const r = [];
-    for (const o of i.variants) {
+  for (const s of t.tracks)
+    for (const o of s.clips)
+      for (const r of o.takes)
+        e.push({ take: r, clip: o, track: s });
+  const a = /* @__PURE__ */ new Map(), n = [], i = /* @__PURE__ */ new Set();
+  for (const s of t.generationBatches) {
+    const o = [];
+    for (const r of s.variants) {
       const c = e.find(
-        (x) => !s.has(x.take.id) && x.take.batchId === i.id && (x.take.variantId === o.id || x.take.variantId === void 0 && x.take.id === o.id)
-      ), u = c?.take.id ?? o.id;
-      c && s.add(c.take.id);
-      const p = c ? Nt(c.take.status) : o.status === "succeeded" ? "ready" : "discarded", R = c && c.take.status === "active" ? c.clip.id : null, b = aa.parse({
+        (x) => !i.has(x.take.id) && x.take.batchId === s.id && (x.take.variantId === r.id || x.take.variantId === void 0 && x.take.id === r.id)
+      ), l = c?.take.id ?? r.id;
+      c && i.add(c.take.id);
+      const u = c ? Vt(c.take.status) : r.status === "succeeded" ? "ready" : "discarded", I = c && c.take.status === "active" ? c.clip.id : null, h = ua.parse({
         entityKind: "candidate_take",
-        batchId: i.id,
-        takeId: u,
-        variantId: o.id,
-        providerId: o.providerId,
-        model: dt(o.providerId),
-        modelName: o.modelName,
-        prompt: c?.take.prompt ?? i.prompt,
-        status: p,
-        durationSec: i.durationSeconds,
+        batchId: s.id,
+        takeId: l,
+        variantId: r.id,
+        providerId: r.providerId,
+        model: lt(r.providerId),
+        modelName: r.modelName,
+        prompt: c?.take.prompt ?? s.prompt,
+        status: u,
+        durationSec: s.durationSeconds,
         score: c?.take.score ?? 0,
-        latencyMs: o.latencyMs ?? 0,
-        seed: c?.take.seed ?? o.seed ?? 0,
-        previewSummary: c?.take.label ?? `${o.providerId} (${o.modelName})`,
-        promotedClipId: R,
-        assetUri: c?.take.mediaRef.uri ?? o.assetUri
+        latencyMs: r.latencyMs ?? 0,
+        seed: c?.take.seed ?? r.seed ?? 0,
+        previewSummary: c?.take.label ?? `${r.providerId} (${r.modelName})`,
+        promotedClipId: I,
+        assetUri: c?.take.mediaRef.uri ?? r.assetUri
       });
-      r.push(b), n.push({
-        takeId: u,
-        batchId: i.id,
-        variantId: o.id,
-        status: p,
-        durationSec: i.durationSeconds,
+      o.push(h), n.push({
+        takeId: l,
+        batchId: s.id,
+        variantId: r.id,
+        status: u,
+        durationSec: s.durationSeconds,
         ownerClipId: c?.clip.id,
         ownerTrackKind: c?.track.kind,
-        batchTargetClipId: i.targetClipId,
-        candidateTake: b
+        batchTargetClipId: s.targetClipId,
+        candidateTake: h
       });
     }
-    a.set(i.id, r);
+    a.set(s.id, o);
   }
-  for (const i of e)
-    s.has(i.take.id) || n.push({
-      takeId: i.take.id,
-      batchId: i.take.batchId,
-      variantId: i.take.variantId,
-      status: Nt(i.take.status),
-      durationSec: Ve(i.clip.sourceRange.duration),
-      ownerClipId: i.clip.id,
-      ownerTrackKind: i.track.kind,
+  for (const s of e)
+    i.has(s.take.id) || n.push({
+      takeId: s.take.id,
+      batchId: s.take.batchId,
+      variantId: s.take.variantId,
+      status: Vt(s.take.status),
+      durationSec: Ee(s.clip.sourceRange.duration),
+      ownerClipId: s.clip.id,
+      ownerTrackKind: s.track.kind,
       batchTargetClipId: void 0,
       candidateTake: void 0
     });
   return { byBatch: a, entries: n };
 }
-function Dn(t) {
+function fi(t) {
   if (!t.selectedClipId) return null;
   for (const e of t.tracks) {
     const a = e.clips.find((n) => n.id === t.selectedClipId);
     if (a) {
       if (e.kind === "take-candidates") {
-        const n = a.takes.find((i) => i.status === "candidate") ?? a.takes[0];
+        const n = a.takes.find((s) => s.status === "candidate") ?? a.takes[0];
         if (n?.batchId && n.variantId)
           return {
             anchorKind: "candidate_take",
@@ -3956,25 +4220,25 @@ function Dn(t) {
             variantId: n.variantId,
             takeId: n.id
           };
-        const s = a.metadata;
-        return s && typeof s.batchId == "string" && s.batchId.length > 0 && typeof s.variantId == "string" && s.variantId.length > 0 && typeof s.takeId == "string" && s.takeId.length > 0 ? {
+        const i = a.metadata;
+        return i && typeof i.batchId == "string" && i.batchId.length > 0 && typeof i.variantId == "string" && i.variantId.length > 0 && typeof i.takeId == "string" && i.takeId.length > 0 ? {
           anchorKind: "candidate_take",
-          batchId: s.batchId,
-          variantId: s.variantId,
-          takeId: s.takeId
+          batchId: i.batchId,
+          variantId: i.variantId,
+          takeId: i.takeId
         } : null;
       }
       return {
         anchorKind: "committed_clip",
         trackId: e.id,
         clipId: a.id,
-        timelineRange: H(a.timelineStart, a.sourceRange.duration)
+        timelineRange: U(a.timelineStart, a.sourceRange.duration)
       };
     }
   }
   return null;
 }
-function Bn(t, e) {
+function hi(t, e) {
   return t ? t.anchorKind === "committed_clip" ? {
     anchorKind: "saved_clip",
     trackId: e?.get(t.trackId) ?? t.trackId,
@@ -3991,68 +4255,68 @@ function Bn(t, e) {
     takeId: t.takeId
   } : null;
 }
-function fs(t) {
+function Qi(t) {
   const e = {};
   for (const x of t.tracks)
     if (x.kind !== "take-candidates")
-      for (const j of x.clips)
-        e[j.id] = j.activeTakeId ?? null;
-  const a = Date.parse(t.updatedAt), n = Number.isFinite(a) && a >= 0 ? Math.trunc(a) : 0, { coreToCompanion: s, companionTracks: i } = jn(t), { byBatch: r } = ia(t), o = t.selectedClipId ? t.tracks.flatMap((x) => x.clips).find((x) => x.id === t.selectedClipId) : void 0, { preset: c } = Ct(
+      for (const L of x.clips)
+        e[L.id] = L.activeTakeId ?? null;
+  const a = Date.parse(t.updatedAt), n = Number.isFinite(a) && a >= 0 ? Math.trunc(a) : 0, { coreToCompanion: i, companionTracks: s } = pi(t), { byBatch: o } = ga(t), r = t.selectedClipId ? t.tracks.flatMap((x) => x.clips).find((x) => x.id === t.selectedClipId) : void 0, { preset: c } = Pt(
     t,
-    o?.nodeGraphId
-  ), u = /* @__PURE__ */ new Map();
+    r?.nodeGraphId
+  ), l = /* @__PURE__ */ new Map();
   for (const x of t.generationBatches)
-    for (const j of x.variants)
-      u.set(j.id, j.modelName);
-  const p = i.map(
-    ({ coreTrack: x, companionTrackId: j, companionKind: O }) => ({
-      id: j,
-      trackId: j,
+    for (const L of x.variants)
+      l.set(L.id, L.modelName);
+  const u = s.map(
+    ({ coreTrack: x, companionTrackId: L, companionKind: E }) => ({
+      id: L,
+      trackId: L,
       coreTrackId: x.id,
       name: x.name,
-      kind: O,
-      clipIds: x.clips.map((v) => v.id),
-      clips: x.clips.map((v) => {
-        const I = v.activeTakeId ? v.takes.find((C) => C.id === v.activeTakeId) : void 0, { preset: P, lutIntensity: f } = Ct(
+      kind: E,
+      clipIds: x.clips.map((b) => b.id),
+      clips: x.clips.map((b) => {
+        const k = b.activeTakeId ? b.takes.find(($) => $.id === b.activeTakeId) : void 0, { preset: O, lutIntensity: f } = Pt(
           t,
-          v.nodeGraphId
-        ), B = I ? dt(I.providerId) : null, L = I ? (I.variantId ? u.get(I.variantId) : void 0) ?? I.providerId : null;
+          b.nodeGraphId
+        ), j = k ? lt(k.providerId) : null, w = k ? (k.variantId ? l.get(k.variantId) : void 0) ?? k.providerId : null;
         return {
           entityKind: "saved_clip",
-          clipId: v.id,
-          trackId: j,
-          name: v.name,
-          startSec: Ve(v.timelineStart),
-          durationSec: Ve(v.sourceRange.duration),
-          sourceBatchId: I?.batchId ?? null,
-          sourceTakeId: v.activeTakeId ?? null,
-          model: B,
-          modelName: L,
-          gradePreset: P,
+          clipId: b.id,
+          trackId: L,
+          name: b.name,
+          startSec: Ee(b.timelineStart),
+          durationSec: Ee(b.sourceRange.duration),
+          sourceBatchId: k?.batchId ?? null,
+          sourceTakeId: b.activeTakeId ?? null,
+          model: j,
+          modelName: w,
+          gradePreset: O,
           lutIntensity: f
         };
       })
     })
-  ), R = t.generationBatches.map((x) => {
-    const j = Date.parse(x.createdAt), O = Number.isFinite(j) && j >= 0 ? Math.trunc(j) : 0, v = Array.from(
-      new Set(x.providers.map(dt))
+  ), I = t.generationBatches.map((x) => {
+    const L = Date.parse(x.createdAt), E = Number.isFinite(L) && L >= 0 ? Math.trunc(L) : 0, b = Array.from(
+      new Set(x.providers.map(lt))
     );
     return {
       batchId: x.id,
       prompt: x.prompt,
       status: x.status,
       mode: "core-linked",
-      createdAt: O,
-      models: v,
-      targetTrackId: x.targetTrackId ? s.get(x.targetTrackId) ?? x.targetTrackId : void 0,
+      createdAt: E,
+      models: b,
+      targetTrackId: x.targetTrackId ? i.get(x.targetTrackId) ?? x.targetTrackId : void 0,
       targetClipId: x.targetClipId,
       providers: x.providers,
-      takes: r.get(x.id) ?? []
+      takes: o.get(x.id) ?? []
     };
-  }), b = Dn(t);
-  return On.parse({
-    schemaVersion: Y,
-    coreSchemaVersion: _e,
+  }), h = fi(t);
+  return oi.parse({
+    schemaVersion: J,
+    coreSchemaVersion: ke,
     projectId: t.id,
     projectEpoch: `${t.id}:ep1`,
     projectName: t.name,
@@ -4067,36 +4331,36 @@ function fs(t) {
       note: "video-studio-core authoritative; plugin proposals use propose_only"
     },
     playhead: t.playhead,
-    selectionAnchor: Bn(b, s),
-    tracks: p,
-    batches: R,
+    selectionAnchor: hi(h, i),
+    tracks: u,
+    batches: I,
     activeTakes: e,
     updatedAt: n
   });
 }
-function wt(t, e) {
+function Bt(t, e) {
   if (!e)
-    return t.tracks.find((i) => i.kind === "video");
-  const a = t.tracks.find((i) => i.id === e);
+    return t.tracks.find((s) => s.kind === "video");
+  const a = t.tracks.find((s) => s.id === e);
   if (a) return a;
-  const n = e.toUpperCase(), s = /^([VAST])(\d+)$/.exec(n);
-  if (s) {
-    const i = s[1], r = Number.parseInt(s[2] ?? "1", 10);
-    if (r >= 1) {
-      if (i === "V") {
-        const o = t.tracks.filter((c) => c.kind === "video");
-        return o[r - 1] ? o[r - 1] : r === 2 ? t.tracks.find((c) => c.kind === "take-candidates") : void 0;
+  const n = e.toUpperCase(), i = /^([VAST])(\d+)$/.exec(n);
+  if (i) {
+    const s = i[1], o = Number.parseInt(i[2] ?? "1", 10);
+    if (o >= 1) {
+      if (s === "V") {
+        const r = t.tracks.filter((c) => c.kind === "video");
+        return r[o - 1] ? r[o - 1] : o === 2 ? t.tracks.find((c) => c.kind === "take-candidates") : void 0;
       }
-      if (i === "T")
-        return t.tracks.filter((o) => o.kind === "take-candidates")[r - 1];
-      if (i === "A")
-        return t.tracks.filter((o) => o.kind === "audio")[r - 1];
-      if (i === "S")
-        return t.tracks.filter((o) => o.kind === "subtitle")[r - 1];
+      if (s === "T")
+        return t.tracks.filter((r) => r.kind === "take-candidates")[o - 1];
+      if (s === "A")
+        return t.tracks.filter((r) => r.kind === "audio")[o - 1];
+      if (s === "S")
+        return t.tracks.filter((r) => r.kind === "subtitle")[o - 1];
     }
   }
 }
-function Et(t, e, a, n) {
+function Lt(t, e, a, n) {
   if (!t)
     return {
       ok: !1,
@@ -4127,14 +4391,14 @@ function Et(t, e, a, n) {
       code: "INVARIANT_VIOLATION",
       message: `Take "${n}" has variantId "${String(t.variantId ?? "none")}", not "${a}"`
     };
-  const s = a ?? t.variantId;
-  return s ? { ok: !0, entry: t, variantId: s } : {
+  const i = a ?? t.variantId;
+  return i ? { ok: !0, entry: t, variantId: i } : {
     ok: !1,
     code: "INVARIANT_VIOLATION",
     message: `Candidate take "${n}" is missing variantId provenance`
   };
 }
-function ps(t, e) {
+function es(t, e) {
   if (typeof t != "object" || t === null)
     return {
       ok: !1,
@@ -4142,36 +4406,36 @@ function ps(t, e) {
       message: "Promote take request must be a non-null object"
     };
   const a = t;
-  if ("schemaVersion" in a && a.schemaVersion !== void 0 && a.schemaVersion !== Y)
+  if ("schemaVersion" in a && a.schemaVersion !== void 0 && a.schemaVersion !== J)
     return {
       ok: !1,
       code: "UNSUPPORTED_PROTOCOL_VERSION",
       message: `Unsupported bridge schemaVersion: ${String(a.schemaVersion)}`
     };
-  const { entries: n } = ia(e);
+  const { entries: n } = ga(e);
   if ("targetAnchor" in a || "candidateRef" in a || "operation" in a) {
-    const O = a.targetAnchor, v = typeof O == "object" && O !== null ? O.anchorKind : void 0;
-    if (v !== "saved_clip" && v !== "saved_range")
+    const E = a.targetAnchor, b = typeof E == "object" && E !== null ? E.anchorKind : void 0;
+    if (b !== "saved_clip" && b !== "saved_range")
       return {
         ok: !1,
         code: "ANCHOR_KIND_MISMATCH",
-        message: `targetAnchor.anchorKind must be "saved_clip" or "saved_range", received "${String(v)}"`
+        message: `targetAnchor.anchorKind must be "saved_clip" or "saved_range", received "${String(b)}"`
       };
-    const I = a.candidateRef;
-    if (typeof I == "object" && I !== null && I.anchorKind !== "candidate_take")
+    const k = a.candidateRef;
+    if (typeof k == "object" && k !== null && k.anchorKind !== "candidate_take")
       return {
         ok: !1,
         code: "ANCHOR_KIND_MISMATCH",
-        message: `candidateRef.anchorKind must be "candidate_take", received "${String(I.anchorKind)}"`
+        message: `candidateRef.anchorKind must be "candidate_take", received "${String(k.anchorKind)}"`
       };
-    const P = na.safeParse(t);
-    if (!P.success)
+    const O = ma.safeParse(t);
+    if (!O.success)
       return {
         ok: !1,
         code: "INVARIANT_VIOLATION",
-        message: P.error.issues.map((D) => D.message).join("; ")
+        message: O.error.issues.map((Z) => Z.message).join("; ")
       };
-    const f = P.data;
+    const f = O.data;
     if (f.projectId !== e.id)
       return {
         ok: !1,
@@ -4191,135 +4455,135 @@ function ps(t, e) {
         code: "UNAUTHORIZED_APPLY",
         message: 'Actor "orca-plugin" cannot directly commit take promotion; use applyMode="propose_only"'
       };
-    const B = wt(e, f.targetAnchor.trackId);
-    if (!B)
+    const j = Bt(e, f.targetAnchor.trackId);
+    if (!j)
       return {
         ok: !1,
         code: "INVARIANT_VIOLATION",
         message: `Target track "${f.targetAnchor.trackId}" not found`
       };
-    if (B.kind === "take-candidates")
+    if (j.kind === "take-candidates")
       return {
         ok: !1,
         code: "ANCHOR_KIND_MISMATCH",
-        message: `Target track "${B.id}" is a take-candidates track, not saved timeline content`
+        message: `Target track "${j.id}" is a take-candidates track, not saved timeline content`
       };
-    let L;
+    let w;
     if (f.targetAnchor.anchorKind === "saved_clip") {
-      const D = f.targetAnchor.clipId, z = B.clips.find((Ne) => Ne.id === D);
-      if (!z)
+      const Z = f.targetAnchor.clipId, q = j.clips.find(($e) => $e.id === Z);
+      if (!q)
         return {
           ok: !1,
           code: "INVARIANT_VIOLATION",
-          message: `Target clip "${D}" not found on track "${B.id}"`
+          message: `Target clip "${Z}" not found on track "${j.id}"`
         };
-      L = {
+      w = {
         anchorKind: "committed_clip",
-        trackId: B.id,
-        clipId: z.id,
+        trackId: j.id,
+        clipId: q.id,
         timelineRange: f.targetAnchor.timelineRange
       };
     } else
-      L = {
+      w = {
         anchorKind: "committed_range",
-        trackId: B.id,
+        trackId: j.id,
         timelineRange: f.targetAnchor.timelineRange
       };
-    const C = n.find(
-      (D) => D.takeId === f.candidateRef.takeId && D.batchId === f.candidateRef.batchId && D.variantId === f.candidateRef.variantId
+    const $ = n.find(
+      (Z) => Z.takeId === f.candidateRef.takeId && Z.batchId === f.candidateRef.batchId && Z.variantId === f.candidateRef.variantId
     ) ?? n.find(
-      (D) => D.takeId === f.candidateRef.takeId && D.batchId === f.candidateRef.batchId
-    ) ?? n.find((D) => D.takeId === f.candidateRef.takeId), G = Et(
-      C,
+      (Z) => Z.takeId === f.candidateRef.takeId && Z.batchId === f.candidateRef.batchId
+    ) ?? n.find((Z) => Z.takeId === f.candidateRef.takeId), z = Lt(
+      $,
       f.candidateRef.batchId,
       f.candidateRef.variantId,
       f.candidateRef.takeId
     );
-    return G.ok ? { ok: !0, proposal: Rt.parse({
-      bridgeProtocolVersion: ot,
-      coreSchemaVersion: _e,
+    return z.ok ? { ok: !0, proposal: Mt.parse({
+      bridgeProtocolVersion: ct,
+      coreSchemaVersion: ke,
       actor: f.actor,
       applyMode: f.applyMode,
       projectId: f.projectId,
       expectedProjectRevision: f.expectedRevision,
-      targetAnchor: L,
+      targetAnchor: w,
       candidateRef: {
         anchorKind: "candidate_take",
         batchId: f.candidateRef.batchId,
-        variantId: G.variantId,
+        variantId: z.variantId,
         takeId: f.candidateRef.takeId
       },
       reason: f.reason
-    }), committed: !1 } : G;
+    }), committed: !1 } : z;
   }
-  const i = sa.safeParse(t);
-  if (!i.success)
+  const s = pa.safeParse(t);
+  if (!s.success)
     return {
       ok: !1,
       code: "INVARIANT_VIOLATION",
-      message: i.error.issues.map((O) => O.message).join("; ")
+      message: s.error.issues.map((E) => E.message).join("; ")
     };
-  const r = i.data, o = r.actor ?? "orca-plugin", c = r.applyMode ?? "propose_only";
-  if (r.expectedProjectId && r.expectedProjectId !== e.id)
+  const o = s.data, r = o.actor ?? "orca-plugin", c = o.applyMode ?? "propose_only";
+  if (o.expectedProjectId && o.expectedProjectId !== e.id)
     return {
       ok: !1,
       code: "INVARIANT_VIOLATION",
-      message: `Project ID mismatch: expected "${e.id}", received "${r.expectedProjectId}"`
+      message: `Project ID mismatch: expected "${e.id}", received "${o.expectedProjectId}"`
     };
-  if (r.expectedRevision !== e.revision)
+  if (o.expectedRevision !== e.revision)
     return {
       ok: !1,
       code: "REVISION_CONFLICT",
-      message: `Expected revision ${r.expectedRevision} does not match current project revision ${e.revision}`,
+      message: `Expected revision ${o.expectedRevision} does not match current project revision ${e.revision}`,
       currentRevision: e.revision
     };
-  if (o === "orca-plugin" && c === "commit")
+  if (r === "orca-plugin" && c === "commit")
     return {
       ok: !1,
       code: "UNAUTHORIZED_APPLY",
       message: 'Actor "orca-plugin" cannot directly commit take promotion; use applyMode="propose_only"'
     };
-  const u = wt(e, r.targetTrackId);
-  if (!u)
+  const l = Bt(e, o.targetTrackId);
+  if (!l)
     return {
       ok: !1,
       code: "INVARIANT_VIOLATION",
-      message: `Target track "${String(r.targetTrackId ?? "V1")}" not found`
+      message: `Target track "${String(o.targetTrackId ?? "V1")}" not found`
     };
-  if (u.kind === "take-candidates")
+  if (l.kind === "take-candidates")
     return {
       ok: !1,
       code: "ANCHOR_KIND_MISMATCH",
-      message: `Target track "${u.id}" is a take-candidates track, not saved timeline content`
+      message: `Target track "${l.id}" is a take-candidates track, not saved timeline content`
     };
-  const p = (r.variantId ? n.find(
-    (O) => O.takeId === r.takeId && O.batchId === r.batchId && O.variantId === r.variantId
-  ) : void 0) ?? n.find((O) => O.takeId === r.takeId && O.batchId === r.batchId) ?? n.find((O) => O.takeId === r.takeId), R = Et(
-    p,
-    r.batchId,
-    r.variantId,
-    r.takeId
+  const u = (o.variantId ? n.find(
+    (E) => E.takeId === o.takeId && E.batchId === o.batchId && E.variantId === o.variantId
+  ) : void 0) ?? n.find((E) => E.takeId === o.takeId && E.batchId === o.batchId) ?? n.find((E) => E.takeId === o.takeId), I = Lt(
+    u,
+    o.batchId,
+    o.variantId,
+    o.takeId
   );
-  if (!R.ok)
-    return R;
-  const b = (r.clipName ? u.clips.find((O) => O.name === r.clipName) : void 0) ?? (R.entry.ownerClipId ? u.clips.find((O) => O.id === R.entry.ownerClipId) : void 0) ?? (R.entry.batchTargetClipId ? u.clips.find((O) => O.id === R.entry.batchTargetClipId) : void 0) ?? (e.selectedClipId ? u.clips.find((O) => O.id === e.selectedClipId) : void 0) ?? u.clips[0], x = b ? {
+  if (!I.ok)
+    return I;
+  const h = (o.clipName ? l.clips.find((E) => E.name === o.clipName) : void 0) ?? (I.entry.ownerClipId ? l.clips.find((E) => E.id === I.entry.ownerClipId) : void 0) ?? (I.entry.batchTargetClipId ? l.clips.find((E) => E.id === I.entry.batchTargetClipId) : void 0) ?? (e.selectedClipId ? l.clips.find((E) => E.id === e.selectedClipId) : void 0) ?? l.clips[0], x = h ? {
     anchorKind: "committed_clip",
-    trackId: u.id,
-    clipId: b.id,
-    timelineRange: H(
-      b.timelineStart,
-      b.sourceRange.duration
+    trackId: l.id,
+    clipId: h.id,
+    timelineRange: U(
+      h.timelineStart,
+      h.sourceRange.duration
     )
   } : {
     anchorKind: "committed_range",
-    trackId: u.id,
-    timelineRange: H(
+    trackId: l.id,
+    timelineRange: U(
       e.playhead,
-      V(
+      A(
         Math.max(
           1,
-          La(
-            R.entry.durationSec ?? 5,
+          le(
+            I.entry.durationSec ?? 5,
             e.settings.fps
           ).value
         ),
@@ -4327,132 +4591,240 @@ function ps(t, e) {
       )
     )
   };
-  return { ok: !0, proposal: Rt.parse({
-    bridgeProtocolVersion: ot,
-    coreSchemaVersion: _e,
-    actor: o,
+  return { ok: !0, proposal: Mt.parse({
+    bridgeProtocolVersion: ct,
+    coreSchemaVersion: ke,
+    actor: r,
     applyMode: c,
     projectId: e.id,
-    expectedProjectRevision: r.expectedRevision,
+    expectedProjectRevision: o.expectedRevision,
     targetAnchor: x,
     candidateRef: {
       anchorKind: "candidate_take",
-      batchId: r.batchId,
-      variantId: R.variantId,
-      takeId: r.takeId
+      batchId: o.batchId,
+      variantId: I.variantId,
+      takeId: o.takeId
     },
-    reason: r.reason
+    reason: o.reason
   }), committed: !1 };
 }
-const Zn = _({
-  schemaVersion: y(["0.16", "0.17"]).default("0.16"),
-  includeTakeCandidates: U().default(!0),
-  includeMarkers: U().default(!0),
-  prettyPrint: U().default(!0)
-}), Un = _({
-  version: y(["1.10", "1.11"]).default("1.10"),
-  targetApp: y(["davinci-resolve", "final-cut-pro"]).default("davinci-resolve"),
-  mediaPathMode: y(["relative", "absolute"]).default("relative"),
-  includeSubtitles: U().default(!0)
-}), Gn = _({
-  container: y(["mp4", "mov", "webm"]).default("mp4"),
-  videoCodec: y(["h264_videotoolbox", "hevc_videotoolbox", "libx264", "prores_ks"]).default("h264_videotoolbox"),
-  audioCodec: y(["aac", "pcm_s16le"]).default("aac"),
+function gi(t, e, a, n, i) {
+  if (typeof t != "object" || t === null)
+    return {
+      ok: !1,
+      committed: !1,
+      code: "INVARIANT_VIOLATION",
+      message: `${n} request must be a non-null object`
+    };
+  const s = t;
+  if (s.schemaVersion !== J)
+    return {
+      ok: !1,
+      committed: !1,
+      code: "UNSUPPORTED_PROTOCOL_VERSION",
+      message: `Unsupported bridge schemaVersion: ${String(s.schemaVersion)}`
+    };
+  const o = a.safeParse(t);
+  if (!o.success)
+    return {
+      ok: !1,
+      committed: !1,
+      code: "INVARIANT_VIOLATION",
+      message: o.error.issues.map((c) => c.message).join("; ")
+    };
+  const r = o.data;
+  return r.projectId !== e.id ? {
+    ok: !1,
+    committed: !1,
+    code: "INVARIANT_VIOLATION",
+    message: `Project ID mismatch: expected "${e.id}", received "${r.projectId}"`
+  } : r.expectedRevision !== e.revision ? {
+    ok: !1,
+    committed: !1,
+    code: "REVISION_CONFLICT",
+    currentRevision: e.revision,
+    message: `Expected revision ${r.expectedRevision} does not match current project revision ${e.revision}`
+  } : r.actor === "orca-plugin" && r.applyMode === "commit" ? {
+    ok: !1,
+    committed: !1,
+    code: "UNAUTHORIZED_APPLY",
+    message: `Actor "orca-plugin" cannot directly commit "${r.operation}"; use applyMode="propose_only"`
+  } : {
+    ok: !0,
+    committed: !1,
+    proposal: r
+  };
+}
+function ts(t, e) {
+  if (typeof e != "object" || e === null)
+    return {
+      ok: !1,
+      committed: !1,
+      code: "INVARIANT_VIOLATION",
+      message: "ovs_apply_bot_patch request must be a non-null object"
+    };
+  const a = e;
+  if (a.schemaVersion !== J)
+    return {
+      ok: !1,
+      committed: !1,
+      code: "UNSUPPORTED_PROTOCOL_VERSION",
+      message: `Unsupported bridge schemaVersion: ${String(a.schemaVersion)}`
+    };
+  const n = fa.safeParse(e);
+  if (!n.success)
+    return {
+      ok: !1,
+      committed: !1,
+      code: "INVARIANT_VIOLATION",
+      message: n.error.issues.map((s) => s.message).join("; ")
+    };
+  const i = n.data;
+  if (i.projectId !== t.id)
+    return {
+      ok: !1,
+      committed: !1,
+      code: "INVARIANT_VIOLATION",
+      message: `Project ID mismatch: expected "${t.id}", received "${i.projectId}"`
+    };
+  if (i.expectedRevision !== t.revision || i.patch.expectedRevision !== t.revision) {
+    const s = i.expectedRevision !== t.revision ? i.expectedRevision : i.patch.expectedRevision;
+    return {
+      ok: !1,
+      committed: !1,
+      code: "REVISION_CONFLICT",
+      currentRevision: t.revision,
+      message: `Expected revision ${s} does not match current project revision ${t.revision}`
+    };
+  }
+  return i.actor === "orca-plugin" && (i.applyMode === "commit" || i.patch.mode === "human_confirmed_apply") ? {
+    ok: !1,
+    committed: !1,
+    code: "UNAUTHORIZED_APPLY",
+    message: 'Actor "orca-plugin" cannot commit or send human_confirmed_apply for "ovs_apply_bot_patch"; use applyMode="propose_only" and patch.mode="propose_only"'
+  } : {
+    ok: !0,
+    committed: !1,
+    proposal: i
+  };
+}
+function as(t, e) {
+  return gi(
+    e,
+    t,
+    ha,
+    "ovs_github_sync_action"
+  );
+}
+const _i = g({
+  schemaVersion: v(["0.16", "0.17"]).default("0.16"),
+  includeTakeCandidates: D().default(!0),
+  includeMarkers: D().default(!0),
+  prettyPrint: D().default(!0)
+}), vi = g({
+  version: v(["1.10", "1.11"]).default("1.10"),
+  targetApp: v(["davinci-resolve", "final-cut-pro"]).default("davinci-resolve"),
+  mediaPathMode: v(["relative", "absolute"]).default("relative"),
+  includeSubtitles: D().default(!0)
+}), ki = g({
+  container: v(["mp4", "mov", "webm"]).default("mp4"),
+  videoCodec: v(["h264_videotoolbox", "hevc_videotoolbox", "libx264", "prores_ks"]).default("h264_videotoolbox"),
+  audioCodec: v(["aac", "pcm_s16le"]).default("aac"),
   width: m().int().positive(),
   height: m().int().positive(),
   fps: m().finite().positive(),
   bitrateKbps: m().int().positive().default(18e3),
-  pixelFormat: y(["yuv420p", "yuv422p10le", "bgra"]).default("yuv420p"),
+  pixelFormat: v(["yuv420p", "yuv422p10le", "bgra"]).default("yuv420p"),
   outputFileName: d().min(1)
-}), Fn = y(["otio", "fcpxml", "local-render"]), zn = _({
+}), yi = v(["otio", "fcpxml", "local-render"]), Ii = g({
   id: d().min(1),
   projectId: d().min(1),
-  projectRevision: J,
-  format: Fn,
-  range: q.optional(),
-  otio: Zn.optional(),
-  fcpxml: Un.optional(),
-  localRender: Gn.optional(),
+  projectRevision: X,
+  format: yi,
+  range: Y.optional(),
+  otio: _i.optional(),
+  fcpxml: vi.optional(),
+  localRender: ki.optional(),
   createdAt: d().min(1)
 }).superRefine((t, e) => {
   t.format === "otio" && !t.otio && e.addIssue({
-    code: l.custom,
+    code: p.custom,
     path: ["otio"],
     message: "ExportManifest with format='otio' requires `otio` options"
   }), t.format === "fcpxml" && !t.fcpxml && e.addIssue({
-    code: l.custom,
+    code: p.custom,
     path: ["fcpxml"],
     message: "ExportManifest with format='fcpxml' requires `fcpxml` options"
   }), t.format === "local-render" && !t.localRender && e.addIssue({
-    code: l.custom,
+    code: p.custom,
     path: ["localRender"],
     message: "ExportManifest with format='local-render' requires `localRender` spec"
   });
-}), Kn = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/, Hn = y([
+}), bi = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/, Si = v([
   "static",
   "push_in",
   "pan",
   "orbit",
   "whip_cut"
-]), qn = y(["16:9", "9:16", "1:1"]), Wn = We([
-  M(-14),
-  M(-16)
-]), Xn = y([
+]), xi = v(["16:9", "9:16", "1:1"]), Ti = Oe([
+  P(-14),
+  P(-16)
+]), Ri = v([
   "auto_progressive",
   "builtin_baseline_only"
-]), Yn = _({
+]), Ai = g({
   shotIndex: m().int().nonnegative(),
   startSec: m().finite().nonnegative(),
   durationSec: m().finite().positive(),
-  framing: Ht,
-  cameraMotion: Hn,
+  framing: aa,
+  cameraMotion: Si,
   visualSummary: d().min(1),
   voiceoverLine: d().optional(),
   onScreenText: d().optional(),
-  cutOnBeat: U()
-}), Jn = _({
+  cutOnBeat: D()
+}), Ni = g({
   id: d().min(1),
   sourceVideoUri: d().min(1),
   durationSec: m().finite().positive(),
-  fps: m().finite().positive().min(Ae).max(Me),
-  aspectRatio: qn,
+  fps: m().finite().positive().min(Ne).max(Le),
+  aspectRatio: xi,
   estimatedBpm: m().finite().positive(),
-  dominantPaletteHex: w(
+  dominantPaletteHex: N(
     d().regex(
-      Kn,
+      bi,
       "dominantPaletteHex entries must be valid hex color literals (#RGB, #RRGGBB, or #RRGGBBAA)"
     )
   ),
   recommendedLutId: d().min(1),
-  shots: w(Yn)
-}), Qn = _({
+  shots: N(Ai)
+}), Ci = g({
   breakdownId: d().min(1),
   targetBrandName: d().min(1),
-  targetAssetIds: w(d().min(1)),
+  targetAssetIds: N(d().min(1)),
   targetVoiceProfileId: d().min(1),
-  targetLufs: Wn,
-  executionMode: Xn
+  targetLufs: Ti,
+  executionMode: Ri
 });
-function ct(t) {
+function ut(t) {
   if (t === null || typeof t != "object")
     return t;
   if (t instanceof Date)
     return new Date(t.getTime());
   if (Array.isArray(t))
-    return t.map((a) => ct(a));
+    return t.map((a) => ut(a));
   const e = {};
   for (const [a, n] of Object.entries(t))
-    e[a] = ct(n);
+    e[a] = ut(n);
   return e;
 }
-function es(t) {
+function wi(t) {
   const e = globalThis.structuredClone;
-  return typeof e == "function" ? e(t) : ct(t);
+  return typeof e == "function" ? e(t) : ut(t);
 }
-function X(t) {
-  return es(t);
+function ee(t) {
+  return wi(t);
 }
-class hs {
+class ns {
   _current;
   _undoStack = [];
   _redoStack = [];
@@ -4464,10 +4836,10 @@ class hs {
       throw new RangeError(
         `CommandHistory maxDepth must be an integer >= 1, received ${n}`
       );
-    this._current = X(e), this._maxDepth = n, this._now = a.now ?? (() => (/* @__PURE__ */ new Date()).toISOString());
+    this._current = ee(e), this._maxDepth = n, this._now = a.now ?? (() => (/* @__PURE__ */ new Date()).toISOString());
   }
   get current() {
-    return X(this._current);
+    return ee(this._current);
   }
   get canUndo() {
     return this._undoStack.length > 0;
@@ -4491,13 +4863,13 @@ class hs {
     return this._redoStack.map((e) => e.label);
   }
   execute(e) {
-    const a = X(this._current), n = X(this._current), s = X(e.apply(n));
+    const a = ee(this._current), n = ee(this._current), i = ee(e.apply(n));
     return this._undoStack.push({
       label: e.label,
       before: a,
-      after: s,
+      after: i,
       timestamp: this._now()
-    }), this._undoStack.length > this._maxDepth && this._undoStack.shift(), this._redoStack = [], this._current = s, X(this._current);
+    }), this._undoStack.length > this._maxDepth && this._undoStack.shift(), this._redoStack = [], this._current = i, ee(this._current);
   }
   push(e, a) {
     return this.execute({
@@ -4507,64 +4879,70 @@ class hs {
   }
   undo() {
     const e = this._undoStack.pop();
-    return e ? (this._redoStack.push(e), this._current = X(e.before), X(this._current)) : null;
+    return e ? (this._redoStack.push(e), this._current = ee(e.before), ee(this._current)) : null;
   }
   redo() {
     const e = this._redoStack.pop();
-    return e ? (this._undoStack.push(e), this._current = X(e.after), X(this._current)) : null;
+    return e ? (this._undoStack.push(e), this._current = ee(e.after), ee(this._current)) : null;
   }
   reset(e) {
-    this._current = X(e), this._undoStack = [], this._redoStack = [];
+    this._current = ee(e), this._undoStack = [], this._redoStack = [];
   }
 }
-const ts = _({
+const Ei = g({
   width: m().int().positive(),
   height: m().int().positive(),
-  fps: m().finite().positive().min(Ae).max(Me),
+  fps: m().finite().positive().min(Ne).max(Le),
   sampleRate: m().int().positive().default(48e3),
-  colorSpace: y(["rec709", "srgb", "p3"]).default("rec709")
-}), ra = _({
-  schemaVersion: M(_e),
+  colorSpace: v(["rec709", "srgb", "p3"]).default("rec709")
+}), yt = g({
+  schemaVersion: P(ke),
   id: d().min(1),
   name: d().min(1),
-  revision: J,
-  settings: ts,
-  tracks: w(Ka),
-  nodeGraphs: w(un),
-  luts: w(Zt),
-  generationBatches: w(Xa),
-  exportManifests: w(zn),
-  playhead: F,
+  revision: X,
+  settings: Ei,
+  tracks: N(tn),
+  nodeGraphs: N(kn),
+  luts: N(qt),
+  generationBatches: N(rn),
+  exportManifests: N(Ii),
+  playhead: K,
   selectedClipId: d().min(1).nullable().optional(),
   createdAt: d().min(1),
   updatedAt: d().min(1),
   // Phase 2 additive optional contracts (backward-compatible with Phase 1 documents)
-  assetReferences: w(qt).optional(),
-  consistencyLocks: w(Wt).optional(),
-  voiceProfiles: w(Gt).optional(),
-  audioMixSpec: zt.optional(),
-  avSyncAnchors: w(Kt).optional(),
-  referenceBreakdown: Jn.optional(),
-  brandReplicationBrief: Qn.optional()
+  assetReferences: N(na).optional(),
+  consistencyLocks: N(ia).optional(),
+  voiceProfiles: N(Jt).optional(),
+  audioMixSpec: Qt.optional(),
+  avSyncAnchors: N(ea).optional(),
+  referenceBreakdown: Ni.optional(),
+  brandReplicationBrief: Ci.optional(),
+  // Phase 2.1 additive optional contracts (OVS-20 Multi-Bot Presence, Bots-First Patches & GitHub Sync)
+  botPresence: N(Cn).optional(),
+  botActions: N(wn).optional(),
+  pendingBotPatches: N(_t).optional(),
+  orcaConnection: Dn.optional(),
+  githubBinding: Fn.optional()
 });
-function gs(t = {}) {
-  const e = t.id ?? "proj_ovs_promo_01", a = t.name ?? "Orca Product Launch — 15s Promo", n = t.fps ?? 24, s = t.width ?? 1920, i = t.height ?? 1080, r = t.timestamp ?? "2026-11-30T00:00:00.000Z", o = Math.max(1, Math.round(n)), c = o * 4, u = o * 6, p = o * 5, R = c + u + p, b = ln(
+function is(t = {}) {
+  const e = t.id ?? "proj_ovs_promo_01", a = t.name ?? "Orca Product Launch — 15s Promo", n = t.fps ?? 24, i = t.width ?? 1920, s = t.height ?? 1080, o = t.timestamp ?? "2026-11-30T00:00:00.000Z", r = Math.max(1, Math.round(n)), c = r * 4, l = r * 6, u = r * 5, I = c + l + u, h = Wt(
     "lut_rec709_clean",
     "Rec709 Clean Identity",
     2
-  ), x = "graph_hero_grade", j = {
-    schemaVersion: _e,
+  ), x = "graph_hero_grade", L = {
+    schemaVersion: ke,
     id: e,
     name: a,
     revision: 1,
     settings: {
-      width: s,
-      height: i,
+      width: i,
+      height: s,
       fps: n,
       sampleRate: 48e3,
       colorSpace: "rec709"
     },
-    luts: [b],
+    luts: [h],
     nodeGraphs: [
       {
         id: x,
@@ -4585,7 +4963,7 @@ function gs(t = {}) {
             position: { x: 240, y: 120 },
             enabled: !0,
             params: {
-              ...Ya,
+              ...on,
               contrast: 1.08,
               saturation: 1.05,
               temperature: 4
@@ -4598,7 +4976,7 @@ function gs(t = {}) {
             position: { x: 440, y: 120 },
             enabled: !0,
             params: {
-              lutId: b.id,
+              lutId: h.id,
               intensity: 0.85
             }
           },
@@ -4649,11 +5027,11 @@ function gs(t = {}) {
           {
             id: "clip_hook",
             name: "01 Hook — Macro Reveal",
-            sourceRange: H(
-              V(0, n),
-              V(c, n)
+            sourceRange: U(
+              A(0, n),
+              A(c, n)
             ),
-            timelineStart: V(0, n),
+            timelineStart: A(0, n),
             mediaRef: {
               uri: "ovs://media/hook-macro-reveal.mov",
               kind: "generated",
@@ -4676,7 +5054,7 @@ function gs(t = {}) {
                 prompt: "Macro studio dolly reveal of anodized aluminum chassis, rim light",
                 seed: 4201,
                 score: 0.94,
-                createdAt: r
+                createdAt: o
               }
             ],
             nodeGraphId: x,
@@ -4688,11 +5066,11 @@ function gs(t = {}) {
           {
             id: "clip_hero",
             name: "02 Hero — Product Orbit",
-            sourceRange: H(
-              V(0, n),
-              V(u, n)
+            sourceRange: U(
+              A(0, n),
+              A(l, n)
             ),
-            timelineStart: V(c, n),
+            timelineStart: A(c, n),
             mediaRef: {
               uri: "ovs://media/hero-orbit-kling.mov",
               kind: "generated",
@@ -4715,7 +5093,7 @@ function gs(t = {}) {
                 prompt: "Smooth 180-degree studio orbit, crisp specular highlights, dark cyclorama",
                 seed: 8821,
                 score: 0.96,
-                createdAt: r
+                createdAt: o
               },
               {
                 id: "take_hero_runway_02",
@@ -4732,7 +5110,7 @@ function gs(t = {}) {
                 prompt: "Smooth 180-degree studio orbit, crisp specular highlights, dark cyclorama",
                 seed: 8822,
                 score: 0.89,
-                createdAt: r
+                createdAt: o
               }
             ],
             nodeGraphId: x,
@@ -4741,7 +5119,7 @@ function gs(t = {}) {
                 id: "mrk_hero_peak",
                 name: "Specular Peak",
                 kind: "chapter",
-                time: V(c + o * 2, n),
+                time: A(c + r * 2, n),
                 color: "#38BDF8"
               }
             ],
@@ -4752,11 +5130,11 @@ function gs(t = {}) {
           {
             id: "clip_cta",
             name: "03 Endcard — Logo Lockup",
-            sourceRange: H(
-              V(0, n),
-              V(p, n)
+            sourceRange: U(
+              A(0, n),
+              A(u, n)
             ),
-            timelineStart: V(c + u, n),
+            timelineStart: A(c + l, n),
             mediaRef: {
               uri: "ovs://media/cta-endcard.mov",
               kind: "video",
@@ -4784,11 +5162,11 @@ function gs(t = {}) {
           {
             id: "clip_hero_alt_flux",
             name: "Alt Candidate — Flux Keyframe",
-            sourceRange: H(
-              V(0, n),
-              V(u, n)
+            sourceRange: U(
+              A(0, n),
+              A(l, n)
             ),
-            timelineStart: V(c, n),
+            timelineStart: A(c, n),
             mediaRef: {
               uri: "ovs://media/hero-alt-flux.png",
               kind: "image",
@@ -4812,7 +5190,7 @@ function gs(t = {}) {
                 prompt: "Smooth 180-degree studio orbit, crisp specular highlights, dark cyclorama",
                 seed: 8823,
                 score: 0.87,
-                createdAt: r
+                createdAt: o
               }
             ],
             nodeGraphId: null,
@@ -4835,11 +5213,11 @@ function gs(t = {}) {
           {
             id: "clip_bgm_01",
             name: "Upbeat Commercial Bed 120BPM",
-            sourceRange: H(
-              V(0, n),
-              V(R, n)
+            sourceRange: U(
+              A(0, n),
+              A(I, n)
             ),
-            timelineStart: V(0, n),
+            timelineStart: A(0, n),
             mediaRef: {
               uri: "ovs://media/bgm-120bpm.wav",
               kind: "audio",
@@ -4853,7 +5231,7 @@ function gs(t = {}) {
             beatMarkers: [
               {
                 id: "beat_01",
-                time: V(0, n),
+                time: A(0, n),
                 strength: 1,
                 barIndex: 0,
                 beatIndex: 0,
@@ -4861,7 +5239,7 @@ function gs(t = {}) {
               },
               {
                 id: "beat_02",
-                time: V(o * 2, n),
+                time: A(r * 2, n),
                 strength: 0.72,
                 barIndex: 1,
                 beatIndex: 0,
@@ -4869,7 +5247,7 @@ function gs(t = {}) {
               },
               {
                 id: "beat_03",
-                time: V(c, n),
+                time: A(c, n),
                 strength: 0.98,
                 barIndex: 2,
                 beatIndex: 0,
@@ -4877,7 +5255,7 @@ function gs(t = {}) {
               },
               {
                 id: "beat_04",
-                time: V(c + u, n),
+                time: A(c + l, n),
                 strength: 0.95,
                 barIndex: 5,
                 beatIndex: 0,
@@ -4900,11 +5278,11 @@ function gs(t = {}) {
           {
             id: "clip_sub_01",
             name: "Promo Captions",
-            sourceRange: H(
-              V(0, n),
-              V(R, n)
+            sourceRange: U(
+              A(0, n),
+              A(I, n)
             ),
-            timelineStart: V(0, n),
+            timelineStart: A(0, n),
             mediaRef: {
               uri: "ovs://subtitles/promo-en.srt",
               kind: "missing"
@@ -4917,25 +5295,25 @@ function gs(t = {}) {
             subtitleCues: [
               {
                 id: "cue_01",
-                range: H(
-                  V(0, n),
-                  V(c, n)
+                range: U(
+                  A(0, n),
+                  A(c, n)
                 ),
                 text: "Precision engineered for next-gen creators."
               },
               {
                 id: "cue_02",
-                range: H(
-                  V(c, n),
-                  V(u, n)
+                range: U(
+                  A(c, n),
+                  A(l, n)
                 ),
                 text: "Multi-model takes. Real-time WebGPU color."
               },
               {
                 id: "cue_03",
-                range: H(
-                  V(c + u, n),
-                  V(p, n)
+                range: U(
+                  A(c + l, n),
+                  A(u, n)
                 ),
                 text: "Orca Video Studio — Cut faster, finish in Resolve."
               }
@@ -4957,7 +5335,7 @@ function gs(t = {}) {
         durationSeconds: 6,
         providers: ["veo", "kling", "runway", "flux"],
         status: "completed",
-        createdAt: r,
+        createdAt: o,
         variants: [
           {
             id: "var_veo_01",
@@ -4969,8 +5347,8 @@ function gs(t = {}) {
             costEstimateUsd: 0.45,
             latencyMs: 18400,
             assetUri: "ovs://media/hook-macro-reveal.mov",
-            createdAt: r,
-            completedAt: r
+            createdAt: o,
+            completedAt: o
           },
           {
             id: "var_kling_01",
@@ -4982,8 +5360,8 @@ function gs(t = {}) {
             costEstimateUsd: 0.32,
             latencyMs: 14200,
             assetUri: "ovs://media/hero-orbit-kling.mov",
-            createdAt: r,
-            completedAt: r
+            createdAt: o,
+            completedAt: o
           },
           {
             id: "var_runway_01",
@@ -4995,8 +5373,8 @@ function gs(t = {}) {
             costEstimateUsd: 0.28,
             latencyMs: 11900,
             assetUri: "ovs://media/hero-push-runway.mov",
-            createdAt: r,
-            completedAt: r
+            createdAt: o,
+            completedAt: o
           },
           {
             id: "var_flux_01",
@@ -5008,8 +5386,8 @@ function gs(t = {}) {
             costEstimateUsd: 0.06,
             latencyMs: 3200,
             assetUri: "ovs://media/hero-alt-flux.png",
-            createdAt: r,
-            completedAt: r
+            createdAt: o,
+            completedAt: o
           }
         ]
       }
@@ -5026,328 +5404,644 @@ function gs(t = {}) {
           includeMarkers: !0,
           prettyPrint: !0
         },
-        createdAt: r
+        createdAt: o
       }
     ],
-    playhead: V(c, n),
+    playhead: A(c, n),
     selectedClipId: "clip_hero",
-    createdAt: r,
-    updatedAt: r
+    createdAt: o,
+    updatedAt: o
   };
-  return ra.parse(j);
+  return yt.parse(L);
 }
-function ye(t, e, a, n) {
+function It(t) {
+  return JSON.parse(JSON.stringify(t));
+}
+function Oi(t, e) {
+  const a = t.find((r) => r.id === e);
+  if (a) return a;
+  const n = e.toUpperCase(), i = /^(?:TRACK:)?([VAST])(\d+)$/.exec(n);
+  if (!i) return;
+  const s = i[1], o = Number.parseInt(i[2] ?? "1", 10);
+  if (!(o < 1)) {
+    if (s === "V")
+      return t.filter((r) => r.kind === "video")[o - 1];
+    if (s === "T")
+      return t.filter((r) => r.kind === "take-candidates")[o - 1];
+    if (s === "A")
+      return t.filter((r) => r.kind === "audio")[o - 1];
+    if (s === "S")
+      return t.filter((r) => r.kind === "subtitle")[o - 1];
+  }
+}
+function G(t) {
+  return typeof t == "number" && Number.isFinite(t) ? t : void 0;
+}
+function H(t) {
+  return typeof t == "string" && t.trim().length > 0 ? t.trim() : void 0;
+}
+function _a(t) {
+  if (!(t.kind !== "video" && t.kind !== "subtitle")) {
+    t.clips.sort((e, a) => e.timelineStart.value - a.timelineStart.value);
+    for (let e = 1; e < t.clips.length; e += 1) {
+      const a = t.clips[e - 1], n = t.clips[e], i = a.timelineStart.value + a.sourceRange.duration.value;
+      n.timelineStart.value < i && (n.timelineStart = A(i, n.timelineStart.rate));
+    }
+  }
+}
+function $i(t, e, a) {
+  const n = e.payload, i = e.clipId ?? H(n.clipId), s = i ? t.clips.find((l) => l.id === i) : t.clips[0];
+  if (!s)
+    return;
+  const o = H(n.name);
+  o && (s.name = o);
+  const r = H(n.activeTakeId) ?? H(n.takeId);
+  if (r) {
+    const l = s.takes.find((u) => u.id === r);
+    if (l) {
+      for (const u of s.takes)
+        u.id === l.id ? u.status = "active" : u.status === "active" && (u.status = "candidate");
+      s.activeTakeId = l.id, s.mediaRef = It(l.mediaRef);
+    }
+  }
+  const c = n.mediaRef;
+  if (c && typeof c == "object") {
+    const l = c, u = H(l.uri), I = l.kind;
+    if (u && (I === "video" || I === "audio" || I === "image" || I === "generated" || I === "missing")) {
+      const h = {
+        uri: u,
+        kind: I,
+        ...H(l.mimeType) ? { mimeType: H(l.mimeType) } : {}
+      };
+      s.mediaRef = h;
+    }
+  } else {
+    const l = H(n.mediaUri) ?? H(n.uri);
+    if (l) {
+      const u = n.mediaKind, I = u === "video" || u === "audio" || u === "image" || u === "generated" || u === "missing" ? u : s.mediaRef.kind;
+      s.mediaRef = {
+        ...s.mediaRef,
+        uri: l,
+        kind: I,
+        ...H(n.mimeType) ? { mimeType: H(n.mimeType) } : {}
+      };
+    }
+  }
+  s.metadata = {
+    ...s.metadata ?? {},
+    lastReplacedByBotId: a.authorBotId,
+    lastBotPatchId: a.patchId
+  };
+}
+function Mi(t, e, a) {
+  const n = e.payload, i = e.clipId ?? H(n.clipId), s = i ? t.clips.find((h) => h.id === i) : t.clips[0];
+  if (!s)
+    return;
+  const o = G(n.durationFrames), r = G(n.durationSec) ?? G(n.newDurationSec), c = G(n.sourceStartFrames), l = G(n.sourceStartSec), u = G(n.timelineStartFrames), I = G(n.timelineStartSec);
+  if (o !== void 0) {
+    const h = Math.max(1, Math.round(o));
+    s.sourceRange = U(
+      s.sourceRange.startTime,
+      A(h, s.sourceRange.duration.rate)
+    );
+  } else if (r !== void 0 && r > 0) {
+    const h = le(
+      r,
+      s.sourceRange.duration.rate
+    );
+    s.sourceRange = U(
+      s.sourceRange.startTime,
+      A(
+        Math.max(1, h.value),
+        s.sourceRange.duration.rate
+      )
+    );
+  }
+  if (c !== void 0) {
+    const h = Math.max(0, Math.round(c));
+    s.sourceRange = U(
+      A(h, s.sourceRange.startTime.rate),
+      s.sourceRange.duration
+    );
+  } else if (l !== void 0 && l >= 0) {
+    const h = le(
+      l,
+      s.sourceRange.startTime.rate
+    );
+    s.sourceRange = U(
+      A(
+        Math.max(0, h.value),
+        s.sourceRange.startTime.rate
+      ),
+      s.sourceRange.duration
+    );
+  }
+  if (u !== void 0)
+    s.timelineStart = A(
+      Math.max(0, Math.round(u)),
+      a
+    );
+  else if (I !== void 0 && I >= 0) {
+    const h = le(I, a);
+    s.timelineStart = A(Math.max(0, h.value), a);
+  }
+  _a(t);
+}
+function Pi(t, e) {
+  const a = t.settings.fps, n = e.payload, i = n.beatFrames;
+  if (Array.isArray(i)) {
+    const r = i.filter((c) => typeof c == "number" && Number.isFinite(c) && c >= 0).map((c) => Math.round(c));
+    if (r.length > 0)
+      return [...new Set(r)].sort((c, l) => c - l);
+  }
+  const s = n.beatTimesSec;
+  if (Array.isArray(s)) {
+    const r = s.filter((c) => typeof c == "number" && Number.isFinite(c) && c >= 0).map((c) => Math.max(0, le(c, a).value));
+    if (r.length > 0)
+      return [...new Set(r)].sort((c, l) => c - l);
+  }
+  const o = [];
+  for (const r of t.tracks)
+    if (r.kind === "audio")
+      for (const c of r.clips)
+        for (const l of c.beatMarkers) {
+          const u = Ee(l.time);
+          o.push(Math.max(0, le(u, a).value));
+        }
+  return [...new Set(o)].sort((r, c) => r - c);
+}
+function Vi(t, e, a, n) {
+  const i = t.settings.fps, s = Pi(t, a), o = G(a.payload.toleranceSec), r = G(a.payload.maxSnapFrames) ?? (o !== void 0 ? Math.max(1, Math.round(o * i)) : Math.max(1, Math.round(i * 2)));
+  if (s.length > 0 && e.clips.length > 0) {
+    e.clips.sort((c, l) => c.timelineStart.value - l.timelineStart.value);
+    for (let c = 1; c < e.clips.length; c += 1) {
+      const l = e.clips[c - 1], u = e.clips[c];
+      if (a.clipId && u.id !== a.clipId && l.id !== a.clipId)
+        continue;
+      const I = u.timelineStart.value;
+      let h, x = Number.POSITIVE_INFINITY;
+      for (const j of s) {
+        const w = Math.abs(j - I);
+        w < x && w <= r && (x = w, h = j);
+      }
+      if (h === void 0 || h === I)
+        continue;
+      const L = l.timelineStart.value + 1, E = u.timelineStart.value + u.sourceRange.duration.value, b = E - 1, k = Math.max(L, Math.min(b, h));
+      if (k < L || k > b)
+        continue;
+      const O = k - l.timelineStart.value, f = E - k;
+      O >= 1 && f >= 1 && (l.sourceRange = U(
+        l.sourceRange.startTime,
+        A(O, l.sourceRange.duration.rate)
+      ), u.timelineStart = A(k, i), u.sourceRange = U(
+        u.sourceRange.startTime,
+        A(f, u.sourceRange.duration.rate)
+      ));
+    }
+    _a(e);
+  }
+  e.metadata = {
+    ...e.metadata ?? {},
+    lastSnappedToBeatsAt: n,
+    beatSnapCount: s.length
+  };
+}
+function Bi(t, e, a) {
+  const n = t.settings.fps, i = a.payload, s = e.kind === "subtitle" ? e : t.tracks.find((w) => w.kind === "subtitle") ?? e, o = a.clipId ?? H(i.clipId), r = o ? s.clips.find((w) => w.id === o) : s.clips[0];
+  if (!r)
+    return;
+  const c = H(i.cueId) ?? H(i.id) ?? `cue_bot_${r.subtitleCues.length + 1}`, l = H(i.text);
+  if (!l)
+    return;
+  const u = r.timelineStart.value, I = r.sourceRange.duration.value, h = u + I, x = G(i.startFrames) ?? (G(i.startSec) !== void 0 ? le(G(i.startSec), n).value : u), L = G(i.durationFrames) ?? (G(i.durationSec) !== void 0 ? le(G(i.durationSec), n).value : G(i.endFrames) !== void 0 ? G(i.endFrames) - x : G(i.endSec) !== void 0 ? le(G(i.endSec), n).value - x : Math.min(I, Math.max(1, Math.round(n * 2)))), E = Math.max(
+    u,
+    Math.min(h - 1, Math.round(x))
+  ), b = Math.max(1, h - E), k = Math.max(1, Math.min(b, Math.round(L))), O = H(i.speaker), f = {
+    id: c,
+    range: U(
+      A(E, n),
+      A(k, n)
+    ),
+    text: l,
+    ...O ? { speaker: O } : {}
+  }, j = r.subtitleCues.findIndex((w) => w.id === c);
+  j >= 0 ? r.subtitleCues[j] = f : r.subtitleCues.push(f);
+}
+function Li(t, e, a, n) {
+  const i = e.payload, s = e.clipId ?? H(i.clipId), o = s ? t.clips.find((c) => c.id === s) : t.clips[0], r = {
+    ...It(i),
+    appliedByBotId: a.authorBotId,
+    patchId: a.patchId,
+    appliedAt: n
+  };
+  o ? o.metadata = {
+    ...o.metadata ?? {},
+    aeTemplate: r
+  } : t.metadata = {
+    ...t.metadata ?? {},
+    aeTemplate: r
+  };
+}
+function ss(t, e, a = {}) {
+  const n = _t.parse(e);
+  if (n.expectedRevision !== t.revision)
+    throw new Error(
+      `REVISION_CONFLICT: Expected revision ${n.expectedRevision} does not match current project revision ${t.revision}`
+    );
+  const i = X.parse(t.revision + 1), s = a.timestamp ?? (/* @__PURE__ */ new Date()).toISOString(), o = It(t);
+  if (n.gradeParams) {
+    const r = n.gradeParams, c = o.selectedClipId ? o.tracks.flatMap((u) => u.clips).find((u) => u.id === o.selectedClipId) : void 0, l = (c?.nodeGraphId ? o.nodeGraphs.find((u) => u.id === c.nodeGraphId) : void 0) ?? o.nodeGraphs[0];
+    if (l) {
+      const u = l.nodes.find((h) => h.kind === "color_grade");
+      u && u.kind === "color_grade" && (r.exposure !== void 0 && (u.params.exposure = r.exposure), r.contrast !== void 0 && (u.params.contrast = r.contrast), r.saturation !== void 0 && (u.params.saturation = r.saturation), r.temperature !== void 0 && (u.params.temperature = Math.round(r.temperature * 100 * 1e3) / 1e3), r.tint !== void 0 && (u.params.tint = Math.round(r.tint * 100 * 1e3) / 1e3), r.lift !== void 0 && (u.params.lift = [r.lift, r.lift, r.lift]), r.gamma !== void 0 && (u.params.gamma = [r.gamma, r.gamma, r.gamma]), r.gain !== void 0 && (u.params.gain = [r.gain, r.gain, r.gain]), r.lutStrength !== void 0 && (u.params.lutIntensity = r.lutStrength));
+      const I = l.nodes.find((h) => h.kind === "lut_3d");
+      I && I.kind === "lut_3d" && (r.lutId !== void 0 && (r.lutId === null ? I.params.lutId = null : (o.luts.some((h) => h.id === r.lutId) || o.luts.push(Wt(r.lutId, r.lutId, 2)), I.params.lutId = r.lutId)), r.lutStrength !== void 0 && (I.params.intensity = r.lutStrength));
+    }
+  }
+  if (n.audioMixParams) {
+    const r = n.audioMixParams;
+    if (r.targetLufs !== void 0 || r.duckingEnabled !== void 0 || r.duckingAttenuationDb !== void 0) {
+      const c = o.tracks.filter((u) => u.kind === "audio").map((u) => u.id), l = o.audioMixSpec ?? {
+        sampleRateHz: 48e3,
+        targetLufs: -14,
+        truePeakDbtp: -1,
+        loudnessRangeLu: 7,
+        ducking: {
+          enabled: !0,
+          dialogueTrackIds: [],
+          bgmTrackIds: c,
+          attenuationDb: -8,
+          attackMs: 25,
+          releaseMs: 180,
+          thresholdDb: -24
+        }
+      };
+      o.audioMixSpec = {
+        ...l,
+        ...r.targetLufs !== void 0 ? { targetLufs: r.targetLufs } : {},
+        ducking: {
+          ...l.ducking,
+          ...r.duckingEnabled !== void 0 ? { enabled: r.duckingEnabled } : {},
+          ...r.duckingAttenuationDb !== void 0 ? { attenuationDb: r.duckingAttenuationDb } : {}
+        }
+      };
+    }
+    r.voiceSpeakingRate !== void 0 && (o.voiceProfiles && o.voiceProfiles.length > 0 ? o.voiceProfiles[0] = {
+      ...o.voiceProfiles[0],
+      speakingRate: r.voiceSpeakingRate
+    } : o.voiceProfiles = [
+      {
+        id: "voice_builtin_default",
+        displayName: "默认旁白配音",
+        tier: "builtin_baseline",
+        connectorId: "audio.builtin.tts",
+        externalVoiceId: "builtin-default",
+        language: "zh-CN",
+        speakingRate: r.voiceSpeakingRate,
+        emotion: "neutral",
+        pitchSemitones: 0,
+        locked: !1
+      }
+    ]);
+  }
+  if (n.timelineEdits && n.timelineEdits.length > 0)
+    for (const r of n.timelineEdits) {
+      const c = Oi(o.tracks, r.trackId);
+      if (c)
+        switch (r.action) {
+          case "replace_clip":
+            $i(c, r, n);
+            break;
+          case "trim_clip":
+            Mi(c, r, o.settings.fps);
+            break;
+          case "snap_to_beats":
+            Vi(o, c, r, s);
+            break;
+          case "upsert_subtitle":
+            Bi(o, c, r);
+            break;
+          case "apply_ae_template":
+            Li(c, r, n, s);
+            break;
+        }
+    }
+  return o.pendingBotPatches && (o.pendingBotPatches = o.pendingBotPatches.filter(
+    (r) => r.patchId !== n.patchId
+  )), o.revision = i, o.updatedAt = s, yt.parse(o);
+}
+function be(t, e, a, n) {
   try {
-    const s = ie(t), i = ie(e);
-    return s.num === i.num && s.den === i.den;
-  } catch (s) {
+    const i = ce(t), s = ce(e);
+    return i.num === s.num && i.den === s.den;
+  } catch (i) {
     return n.push({
       code: "RATIONAL_TIME_OUT_OF_BOUNDS",
       path: a,
-      message: s instanceof Error ? s.message : String(s)
+      message: i instanceof Error ? i.message : String(i)
     }), !0;
   }
 }
-function as(t) {
-  const e = new Set(t.nodes.map((r) => r.id)), a = /* @__PURE__ */ new Map(), n = /* @__PURE__ */ new Map();
-  for (const r of t.nodes)
-    a.set(r.id, 0), n.set(r.id, []);
-  for (const r of t.edges) {
-    if (!e.has(r.fromNodeId) || !e.has(r.toNodeId))
+function Di(t) {
+  const e = new Set(t.nodes.map((o) => o.id)), a = /* @__PURE__ */ new Map(), n = /* @__PURE__ */ new Map();
+  for (const o of t.nodes)
+    a.set(o.id, 0), n.set(o.id, []);
+  for (const o of t.edges) {
+    if (!e.has(o.fromNodeId) || !e.has(o.toNodeId))
       continue;
-    const o = n.get(r.fromNodeId);
-    o && o.push(r.toNodeId), a.set(r.toNodeId, (a.get(r.toNodeId) ?? 0) + 1);
+    const r = n.get(o.fromNodeId);
+    r && r.push(o.toNodeId), a.set(o.toNodeId, (a.get(o.toNodeId) ?? 0) + 1);
   }
-  const s = [];
-  for (const [r, o] of a.entries())
-    o === 0 && s.push(r);
   const i = [];
-  for (; s.length > 0; ) {
-    const r = s.shift();
-    if (r === void 0) break;
-    i.push(r);
-    const o = n.get(r) ?? [];
-    for (const c of o) {
-      const u = (a.get(c) ?? 0) - 1;
-      a.set(c, u), u === 0 && s.push(c);
+  for (const [o, r] of a.entries())
+    r === 0 && i.push(o);
+  const s = [];
+  for (; i.length > 0; ) {
+    const o = i.shift();
+    if (o === void 0) break;
+    s.push(o);
+    const r = n.get(o) ?? [];
+    for (const c of r) {
+      const l = (a.get(c) ?? 0) - 1;
+      a.set(c, l), l === 0 && i.push(c);
     }
   }
-  if (i.length !== e.size) {
-    const r = new Set(i);
+  if (s.length !== e.size) {
+    const o = new Set(s);
     return {
       hasCycle: !0,
-      cycleNodeIds: [...e].filter((c) => !r.has(c)),
-      topologicalOrder: i
+      cycleNodeIds: [...e].filter((c) => !o.has(c)),
+      topologicalOrder: s
     };
   }
   return {
     hasCycle: !1,
     cycleNodeIds: [],
-    topologicalOrder: i
+    topologicalOrder: s
   };
 }
-function _s(t) {
-  const e = [], a = ra.safeParse(t);
+function rs(t) {
+  const e = [], a = yt.safeParse(t);
   if (!a.success) {
-    for (const v of a.error.issues)
+    for (const b of a.error.issues)
       e.push({
         code: "SCHEMA_INVALID",
-        path: v.path.join(".") || "project",
-        message: v.message
+        path: b.path.join(".") || "project",
+        message: b.message
       });
     return { valid: !1, issues: e };
   }
-  const n = (v, I, P, f) => {
-    v.has(I) ? e.push({
+  const n = (b, k, O, f) => {
+    b.has(k) ? e.push({
       code: "DUPLICATE_ID",
-      path: P,
-      message: `Duplicate ${f} id "${I}"`
-    }) : v.add(I);
-  }, s = t.settings.fps;
+      path: O,
+      message: `Duplicate ${f} id "${k}"`
+    }) : b.add(k);
+  }, i = t.settings.fps;
   t.playhead.value < 0 && e.push({
     code: "NEGATIVE_TIMELINE_START",
     path: "playhead.value",
     message: `Project playhead cannot be negative (${t.playhead.value})`
-  }), ye(t.playhead.rate, s, "playhead.rate", e) || e.push({
+  }), be(t.playhead.rate, i, "playhead.rate", e) || e.push({
     code: "RATE_MISMATCH",
     path: "playhead.rate",
-    message: `Project playhead rate (${t.playhead.rate}) does not match project.settings.fps (${s})`
+    message: `Project playhead rate (${t.playhead.rate}) does not match project.settings.fps (${i})`
   });
-  const i = /* @__PURE__ */ new Set();
-  t.luts.forEach((v, I) => {
-    n(i, v.id, `luts[${I}].id`, "CubeLut3D");
+  const s = /* @__PURE__ */ new Set();
+  t.luts.forEach((b, k) => {
+    n(s, b.id, `luts[${k}].id`, "CubeLut3D");
   });
-  const r = /* @__PURE__ */ new Set();
-  t.nodeGraphs.forEach((v, I) => {
-    n(r, v.id, `nodeGraphs[${I}].id`, "NodeGraph");
-    const P = /* @__PURE__ */ new Set();
+  const o = /* @__PURE__ */ new Set();
+  t.nodeGraphs.forEach((b, k) => {
+    n(o, b.id, `nodeGraphs[${k}].id`, "NodeGraph");
+    const O = /* @__PURE__ */ new Set();
     let f = !1;
-    v.nodes.forEach((C, G) => {
+    b.nodes.forEach(($, z) => {
       n(
-        P,
-        C.id,
-        `nodeGraphs[${I}].nodes[${G}].id`,
+        O,
+        $.id,
+        `nodeGraphs[${k}].nodes[${z}].id`,
         "CompositorNode"
-      ), C.kind === "output" && (f = !0), C.kind === "lut_3d" && C.params.lutId !== null && (i.has(C.params.lutId) || e.push({
+      ), $.kind === "output" && (f = !0), $.kind === "lut_3d" && $.params.lutId !== null && (s.has($.params.lutId) || e.push({
         code: "MISSING_LUT_REF",
-        path: `nodeGraphs[${I}].nodes[${G}].params.lutId`,
-        message: `LUT node "${C.id}" references missing CubeLut3D "${C.params.lutId}"`
+        path: `nodeGraphs[${k}].nodes[${z}].params.lutId`,
+        message: `LUT node "${$.id}" references missing CubeLut3D "${$.params.lutId}"`
       }));
     }), f || e.push({
       code: "NODE_GRAPH_MISSING_OUTPUT",
-      path: `nodeGraphs[${I}].nodes`,
-      message: `NodeGraph "${v.id}" must contain at least one output node`
+      path: `nodeGraphs[${k}].nodes`,
+      message: `NodeGraph "${b.id}" must contain at least one output node`
     });
-    const B = /* @__PURE__ */ new Set();
-    v.edges.forEach((C, G) => {
+    const j = /* @__PURE__ */ new Set();
+    b.edges.forEach(($, z) => {
       n(
-        B,
-        C.id,
-        `nodeGraphs[${I}].edges[${G}].id`,
+        j,
+        $.id,
+        `nodeGraphs[${k}].edges[${z}].id`,
         "CompositorEdge"
-      ), P.has(C.fromNodeId) || e.push({
+      ), O.has($.fromNodeId) || e.push({
         code: "NODE_GRAPH_MISSING_NODE",
-        path: `nodeGraphs[${I}].edges[${G}].fromNodeId`,
-        message: `Edge "${C.id}" references missing fromNodeId "${C.fromNodeId}"`
-      }), P.has(C.toNodeId) || e.push({
+        path: `nodeGraphs[${k}].edges[${z}].fromNodeId`,
+        message: `Edge "${$.id}" references missing fromNodeId "${$.fromNodeId}"`
+      }), O.has($.toNodeId) || e.push({
         code: "NODE_GRAPH_MISSING_NODE",
-        path: `nodeGraphs[${I}].edges[${G}].toNodeId`,
-        message: `Edge "${C.id}" references missing toNodeId "${C.toNodeId}"`
-      }), C.fromNodeId === C.toNodeId && e.push({
+        path: `nodeGraphs[${k}].edges[${z}].toNodeId`,
+        message: `Edge "${$.id}" references missing toNodeId "${$.toNodeId}"`
+      }), $.fromNodeId === $.toNodeId && e.push({
         code: "NODE_GRAPH_SELF_LOOP",
-        path: `nodeGraphs[${I}].edges[${G}]`,
-        message: `Edge "${C.id}" forms a self-loop on node "${C.fromNodeId}"`
+        path: `nodeGraphs[${k}].edges[${z}]`,
+        message: `Edge "${$.id}" forms a self-loop on node "${$.fromNodeId}"`
       });
     });
-    const L = as(v);
-    L.hasCycle && e.push({
+    const w = Di(b);
+    w.hasCycle && e.push({
       code: "NODE_GRAPH_CYCLE",
-      path: `nodeGraphs[${I}].edges`,
-      message: `NodeGraph "${v.id}" contains a cycle involving nodes: ${L.cycleNodeIds.join(", ")}`
+      path: `nodeGraphs[${k}].edges`,
+      message: `NodeGraph "${b.id}" contains a cycle involving nodes: ${w.cycleNodeIds.join(", ")}`
     });
   });
-  const o = /* @__PURE__ */ new Set(), c = /* @__PURE__ */ new Set(), u = /* @__PURE__ */ new Set(), p = /* @__PURE__ */ new Set(), R = /* @__PURE__ */ new Set(), b = /* @__PURE__ */ new Set();
-  t.tracks.forEach((v, I) => {
-    n(o, v.id, `tracks[${I}].id`, "Track"), v.markers.forEach((f, B) => {
+  const r = /* @__PURE__ */ new Set(), c = /* @__PURE__ */ new Set(), l = /* @__PURE__ */ new Set(), u = /* @__PURE__ */ new Set(), I = /* @__PURE__ */ new Set(), h = /* @__PURE__ */ new Set();
+  t.tracks.forEach((b, k) => {
+    n(r, b.id, `tracks[${k}].id`, "Track"), b.markers.forEach((f, j) => {
       n(
-        p,
+        u,
         f.id,
-        `tracks[${I}].markers[${B}].id`,
+        `tracks[${k}].markers[${j}].id`,
         "Marker"
       );
     });
-    const P = [];
-    if (v.clips.forEach((f, B) => {
-      const L = `tracks[${I}].clips[${B}]`;
-      if (n(c, f.id, `${L}.id`, "Clip"), f.timelineStart.value < 0 && e.push({
+    const O = [];
+    if (b.clips.forEach((f, j) => {
+      const w = `tracks[${k}].clips[${j}]`;
+      if (n(c, f.id, `${w}.id`, "Clip"), f.timelineStart.value < 0 && e.push({
         code: "NEGATIVE_TIMELINE_START",
-        path: `${L}.timelineStart.value`,
+        path: `${w}.timelineStart.value`,
         message: `Clip "${f.id}" has negative timelineStart (${f.timelineStart.value})`
-      }), ye(
+      }), be(
         f.timelineStart.rate,
-        s,
-        `${L}.timelineStart.rate`,
+        i,
+        `${w}.timelineStart.rate`,
         e
       ) || e.push({
         code: "RATE_MISMATCH",
-        path: `${L}.timelineStart.rate`,
-        message: `Clip "${f.id}" timelineStart.rate (${f.timelineStart.rate}) does not match project.settings.fps (${s})`
-      }), ye(
+        path: `${w}.timelineStart.rate`,
+        message: `Clip "${f.id}" timelineStart.rate (${f.timelineStart.rate}) does not match project.settings.fps (${i})`
+      }), be(
         f.sourceRange.startTime.rate,
         f.sourceRange.duration.rate,
-        `${L}.sourceRange.duration.rate`,
+        `${w}.sourceRange.duration.rate`,
         e
       ) || e.push({
         code: "RATE_MISMATCH",
-        path: `${L}.sourceRange.duration.rate`,
+        path: `${w}.sourceRange.duration.rate`,
         message: `Clip "${f.id}" sourceRange startTime.rate (${f.sourceRange.startTime.rate}) differs from duration.rate (${f.sourceRange.duration.rate})`
       }), f.sourceRange.duration.value <= 0)
         e.push({
           code: "NON_POSITIVE_DURATION",
-          path: `${L}.sourceRange.duration.value`,
+          path: `${w}.sourceRange.duration.value`,
           message: `Clip "${f.id}" must have positive duration (received ${f.sourceRange.duration.value})`
         });
       else
         try {
-          const $ = H(
+          const B = U(
             f.timelineStart,
             f.sourceRange.duration
           );
-          Je($), Je(f.sourceRange), P.push({
+          et(B), et(f.sourceRange), O.push({
             clipId: f.id,
-            index: B,
-            range: $
+            index: j,
+            range: B
           });
-        } catch ($) {
+        } catch (B) {
           e.push({
             code: "INVALID_TIME_RANGE",
-            path: `${L}.timelineStart`,
-            message: $ instanceof Error ? $.message : String($)
+            path: `${w}.timelineStart`,
+            message: B instanceof Error ? B.message : String(B)
           });
         }
-      f.nodeGraphId && !r.has(f.nodeGraphId) && e.push({
+      f.nodeGraphId && !o.has(f.nodeGraphId) && e.push({
         code: "MISSING_NODE_GRAPH",
-        path: `${L}.nodeGraphId`,
+        path: `${w}.nodeGraphId`,
         message: `Clip "${f.id}" references unknown nodeGraphId "${f.nodeGraphId}"`
       });
-      const C = [], G = /* @__PURE__ */ new Set();
-      f.takes.forEach(($, D) => {
-        const z = `${L}.takes[${D}]`;
-        n(u, $.id, `${z}.id`, "TakeCandidate"), G.add($.id), $.clipId !== f.id && e.push({
+      const $ = [], z = /* @__PURE__ */ new Set();
+      f.takes.forEach((B, Z) => {
+        const q = `${w}.takes[${Z}]`;
+        n(l, B.id, `${q}.id`, "TakeCandidate"), z.add(B.id), B.clipId !== f.id && e.push({
           code: "TAKE_CLIP_MISMATCH",
-          path: `${z}.clipId`,
-          message: `Take "${$.id}" has clipId "${$.clipId}" but belongs to clip "${f.id}"`
-        }), $.status === "active" && C.push($.id);
-      }), C.length > 1 && e.push({
+          path: `${q}.clipId`,
+          message: `Take "${B.id}" has clipId "${B.clipId}" but belongs to clip "${f.id}"`
+        }), B.status === "active" && $.push(B.id);
+      }), $.length > 1 && e.push({
         code: "MULTIPLE_ACTIVE_TAKES",
-        path: `${L}.takes`,
-        message: `Clip "${f.id}" has multiple active takes: ${C.join(", ")}`
-      }), f.activeTakeId ? G.has(f.activeTakeId) ? C.includes(f.activeTakeId) || e.push({
+        path: `${w}.takes`,
+        message: `Clip "${f.id}" has multiple active takes: ${$.join(", ")}`
+      }), f.activeTakeId ? z.has(f.activeTakeId) ? $.includes(f.activeTakeId) || e.push({
         code: "INVALID_ACTIVE_TAKE",
-        path: `${L}.activeTakeId`,
+        path: `${w}.activeTakeId`,
         message: `Clip "${f.id}" activeTakeId "${f.activeTakeId}" does not have status="active"`
       }) : e.push({
         code: "INVALID_ACTIVE_TAKE",
-        path: `${L}.activeTakeId`,
+        path: `${w}.activeTakeId`,
         message: `Clip "${f.id}" activeTakeId "${f.activeTakeId}" does not exist in clip.takes`
-      }) : C.length > 0 && e.push({
+      }) : $.length > 0 && e.push({
         code: "INVALID_ACTIVE_TAKE",
-        path: `${L}.activeTakeId`,
-        message: `Clip "${f.id}" has active take "${C[0]}" but activeTakeId is unset`
-      }), f.markers.forEach(($, D) => {
+        path: `${w}.activeTakeId`,
+        message: `Clip "${f.id}" has active take "${$[0]}" but activeTakeId is unset`
+      }), f.markers.forEach((B, Z) => {
         n(
-          p,
-          $.id,
-          `${L}.markers[${D}].id`,
+          u,
+          B.id,
+          `${w}.markers[${Z}].id`,
           "Marker"
         );
-      }), f.beatMarkers.forEach(($, D) => {
-        const z = `${L}.beatMarkers[${D}]`;
-        n(b, $.id, `${z}.id`, "AudioBeatMarker"), ye($.time.rate, s, `${z}.time.rate`, e) || e.push({
+      }), f.beatMarkers.forEach((B, Z) => {
+        const q = `${w}.beatMarkers[${Z}]`;
+        n(h, B.id, `${q}.id`, "AudioBeatMarker"), be(B.time.rate, i, `${q}.time.rate`, e) || e.push({
           code: "RATE_MISMATCH",
-          path: `${z}.time.rate`,
-          message: `AudioBeatMarker "${$.id}" time.rate (${$.time.rate}) does not match project.settings.fps (${s})`
+          path: `${q}.time.rate`,
+          message: `AudioBeatMarker "${B.id}" time.rate (${B.time.rate}) does not match project.settings.fps (${i})`
         });
-      }), f.subtitleCues.forEach(($, D) => {
-        const z = `${L}.subtitleCues[${D}]`;
-        if (n(R, $.id, `${z}.id`, "SubtitleCue"), $.range.startTime.value < 0 && e.push({
+      }), f.subtitleCues.forEach((B, Z) => {
+        const q = `${w}.subtitleCues[${Z}]`;
+        if (n(I, B.id, `${q}.id`, "SubtitleCue"), B.range.startTime.value < 0 && e.push({
           code: "SUBTITLE_CUE_OUT_OF_RANGE",
-          path: `${z}.range.startTime.value`,
-          message: `SubtitleCue "${$.id}" has negative start time`
-        }), $.range.duration.value <= 0)
+          path: `${q}.range.startTime.value`,
+          message: `SubtitleCue "${B.id}" has negative start time`
+        }), B.range.duration.value <= 0)
           e.push({
             code: "NON_POSITIVE_DURATION",
-            path: `${z}.range.duration.value`,
-            message: `SubtitleCue "${$.id}" must have positive duration`
+            path: `${q}.range.duration.value`,
+            message: `SubtitleCue "${B.id}" must have positive duration`
           });
         else
           try {
-            Je($.range);
-          } catch (Ne) {
+            et(B.range);
+          } catch ($e) {
             e.push({
               code: "INVALID_TIME_RANGE",
-              path: `${z}.range`,
-              message: Ne instanceof Error ? Ne.message : String(Ne)
+              path: `${q}.range`,
+              message: $e instanceof Error ? $e.message : String($e)
             });
           }
-        (!ye(
-          $.range.startTime.rate,
-          s,
-          `${z}.range.startTime.rate`,
+        (!be(
+          B.range.startTime.rate,
+          i,
+          `${q}.range.startTime.rate`,
           e
-        ) || !ye(
-          $.range.duration.rate,
-          s,
-          `${z}.range.duration.rate`,
+        ) || !be(
+          B.range.duration.rate,
+          i,
+          `${q}.range.duration.rate`,
           e
         )) && e.push({
           code: "RATE_MISMATCH",
-          path: `${z}.range`,
-          message: `SubtitleCue "${$.id}" range rate must match project.settings.fps (${s})`
+          path: `${q}.range`,
+          message: `SubtitleCue "${B.id}" range rate must match project.settings.fps (${i})`
         });
       });
-    }), v.kind === "video" || v.kind === "subtitle")
-      for (let f = 0; f < P.length; f++)
-        for (let B = f + 1; B < P.length; B++) {
-          const L = P[f], C = P[B];
-          if (L && C)
+    }), b.kind === "video" || b.kind === "subtitle")
+      for (let f = 0; f < O.length; f++)
+        for (let j = f + 1; j < O.length; j++) {
+          const w = O[f], $ = O[j];
+          if (w && $)
             try {
-              ja(L.range, C.range) && e.push({
+              qa(w.range, $.range) && e.push({
                 code: "OVERLAPPING_CLIPS",
-                path: `tracks[${I}].clips[${C.index}]`,
-                message: `Clip "${C.clipId}" overlaps clip "${L.clipId}" on ${v.kind} track "${v.id}"`
+                path: `tracks[${k}].clips[${$.index}]`,
+                message: `Clip "${$.clipId}" overlaps clip "${w.clipId}" on ${b.kind} track "${b.id}"`
               });
-            } catch (G) {
+            } catch (z) {
               e.push({
                 code: "RATIONAL_TIME_OUT_OF_BOUNDS",
-                path: `tracks[${I}].clips[${C.index}]`,
-                message: G instanceof Error ? G.message : String(G)
+                path: `tracks[${k}].clips[${$.index}]`,
+                message: z instanceof Error ? z.message : String(z)
               });
             }
         }
   });
-  const x = /* @__PURE__ */ new Set(), j = /* @__PURE__ */ new Set();
-  t.generationBatches.forEach((v, I) => {
+  const x = /* @__PURE__ */ new Set(), L = /* @__PURE__ */ new Set();
+  t.generationBatches.forEach((b, k) => {
     n(
       x,
-      v.id,
-      `generationBatches[${I}].id`,
+      b.id,
+      `generationBatches[${k}].id`,
       "GenerationBatch"
-    ), v.variants.forEach((P, f) => {
+    ), b.variants.forEach((O, f) => {
       n(
-        j,
-        P.id,
-        `generationBatches[${I}].variants[${f}].id`,
+        L,
+        O.id,
+        `generationBatches[${k}].variants[${f}].id`,
         "TakeVariant"
       );
     });
   });
-  const O = /* @__PURE__ */ new Set();
-  return t.exportManifests.forEach((v, I) => {
+  const E = /* @__PURE__ */ new Set();
+  return t.exportManifests.forEach((b, k) => {
     n(
-      O,
-      v.id,
-      `exportManifests[${I}].id`,
+      E,
+      b.id,
+      `exportManifests[${k}].id`,
       "ExportManifest"
     );
   }), {
@@ -5356,68 +6050,81 @@ function _s(t) {
   };
 }
 export {
-  zn as $,
-  Ft as A,
-  ss as B,
-  cs as C,
-  is as D,
-  Je as E,
-  Ht as F,
-  ds as G,
-  Un as H,
-  Pa as I,
-  ie as J,
-  Ve as K,
-  Gn as L,
-  Va as M,
-  Dt as N,
-  _e as O,
-  Le as P,
-  Kt as Q,
-  F as R,
-  Fa as S,
-  Ga as T,
-  ls as U,
-  Gt as V,
-  us as W,
-  ja as X,
-  Zt as Y,
-  l as Z,
-  as as _,
-  ns as a,
-  rs as a0,
-  fs as a1,
-  ps as a2,
-  hs as a3,
-  gs as a4,
-  Jn as a5,
-  Qn as a6,
-  mt as a7,
-  os as a8,
-  Ya as a9,
-  U as b,
-  w as c,
-  Pe as d,
-  y as e,
-  Y as f,
-  es as g,
-  Xa as h,
-  H as i,
-  La as j,
-  V as k,
-  M as l,
-  Ut as m,
+  Ii as $,
+  Yt as A,
+  Zi as B,
+  zi as C,
+  Fi as D,
+  et as E,
+  aa as F,
+  Gi as G,
+  vi as H,
+  Ka as I,
+  ce as J,
+  Ee as K,
+  ki as L,
+  Ha as M,
+  Ht as N,
+  ke as O,
+  je as P,
+  ea as Q,
+  K as R,
+  Qa as S,
+  Ya as T,
+  Ki as U,
+  Jt as V,
+  Hi as W,
+  qa as X,
+  qt as Y,
+  p as Z,
+  Di as _,
+  ji as a,
+  Qi as a0,
+  es as a1,
+  ns as a2,
+  is as a3,
+  Ni as a4,
+  Ci as a5,
+  ht as a6,
+  ts as a7,
+  En as a8,
+  ss as a9,
+  Cn as aa,
+  wn as ab,
+  Dn as ac,
+  Fn as ad,
+  Ui as ae,
+  on as af,
+  qi as ag,
+  Ji as ah,
+  Xi as ai,
+  _t as aj,
+  Gn as ak,
+  Wi as al,
+  as as am,
+  D as b,
+  N as c,
+  De as d,
+  v as e,
+  J as f,
+  wi as g,
+  rn as h,
+  U as i,
+  le as j,
+  A as k,
+  P as l,
+  Xt as m,
   m as n,
-  _ as o,
-  zt as p,
-  qt as q,
-  ve as r,
+  g as o,
+  Qt as p,
+  na as q,
+  fe as r,
   d as s,
-  Wt as t,
-  We as u,
-  _s as v,
-  ms as w,
-  Qe as x,
-  ra as y,
-  Zn as z
+  ia as t,
+  Oe as u,
+  rs as v,
+  Yi as w,
+  tt as x,
+  yt as y,
+  _i as z
 };

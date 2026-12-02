@@ -1,9 +1,10 @@
 // Standalone TypeScript declarations for the offline-bundled `@ovs/workbench-ui` ESM chunks
-// built from IcestoneTech/video-studio-core@af9a1674c984e3dd8b6fb84794d6d5798359f022.
+// built from IcestoneTech/video-studio-core@8cac2bf7f4fa843f5fce3602a9cc872c8f15167b.
 // Zero external package dependencies so `tsc -p . --noEmit` runs 100% offline.
 
 export type WorkbenchStage = 'one_click' | 'rough_cut' | 'finishing'
 export type WorkbenchTheme = 'light' | 'dark'
+export type WorkbenchLocale = 'zh-CN' | 'en-US'
 export type WorkbenchHostKind = 'orca-custom-editor' | 'desktop-electron' | 'web-standalone'
 
 export type OvsWorkerMethod =
@@ -18,6 +19,171 @@ export type OvsWorkerMethod =
   | 'studio.propose_av_sync'
   | 'studio.list_external_connectors'
   | 'studio.invoke_external_connector'
+  | 'studio.apply_bot_patch'
+  | 'studio.github_sync_action'
+
+export type BotRoleId =
+  | 'director-bot'
+  | 'visual-grade-bot'
+  | 'audio-beat-bot'
+  | 'edit-export-bot'
+
+export type BotStaticTargetAnchor =
+  | 'zone:preview'
+  | 'zone:split_compare'
+  | 'zone:pro_inspector'
+  | 'track:V1'
+  | 'track:T1'
+  | 'track:A1'
+  | 'track:S1'
+
+export type BotClipTargetAnchor = `clip:${string}`
+export type BotTargetAnchor = BotStaticTargetAnchor | BotClipTargetAnchor
+export type BotPresenceStatus = 'working' | 'waiting_approval' | 'idle'
+
+export interface BotPresenceState {
+  botId: string
+  role: BotRoleId
+  displayNameZh: string
+  colorHex: string
+  status: BotPresenceStatus
+  targetAnchor: BotTargetAnchor
+  relativeOffset?: { x: number; y: number }
+  actionBubbleZh: string
+  progressPct?: number
+  updatedAtIso: string
+  ttlMs: number
+}
+
+export interface BotActionEvent {
+  id: string
+  botId: string
+  role: BotRoleId
+  targetAnchor: BotTargetAnchor
+  summaryZh: string
+  timestampIso: string
+  proposalId?: string
+}
+
+export interface BotDrivenGradeParams {
+  lutId?: string | null
+  lutStrength?: number
+  exposure?: number
+  contrast?: number
+  saturation?: number
+  temperature?: number
+  tint?: number
+  lift?: number
+  gamma?: number
+  gain?: number
+}
+
+export interface BotDrivenAudioMixParams {
+  targetLufs?: -14 | -16
+  duckingEnabled?: boolean
+  duckingAttenuationDb?: number
+  voiceSpeakingRate?: number
+}
+
+export type BotTimelineEditAction =
+  | 'replace_clip'
+  | 'trim_clip'
+  | 'snap_to_beats'
+  | 'upsert_subtitle'
+  | 'apply_ae_template'
+
+export interface BotTimelineEdit {
+  action: BotTimelineEditAction
+  trackId: string
+  clipId?: string
+  payload: Record<string, unknown>
+}
+
+export interface BotDrivenParameterPatch {
+  patchId: string
+  authorBotId: string
+  mode: 'propose_only' | 'human_confirmed_apply'
+  expectedRevision: number
+  gradeParams?: BotDrivenGradeParams
+  audioMixParams?: BotDrivenAudioMixParams
+  timelineEdits?: BotTimelineEdit[]
+  summaryZh?: string
+  targetAnchor?: BotTargetAnchor
+}
+
+export type OrcaLiveSyncPhase =
+  | 'unbound'
+  | 'watching'
+  | 'bots_active'
+  | 'proposals_pending'
+  | 'sync_retrying'
+  | 'sync_error'
+
+export interface OrcaBotsConnectionState {
+  hostMode: WorkbenchHostKind
+  orcaRuntimeDetected: boolean
+  connectedBotNames: string[]
+  boundProjectPath: string | null
+  liveSyncPhase: OrcaLiveSyncPhase
+  lastSyncAtIso?: string
+  errorMessage?: string
+}
+
+export type OrcaHostReadinessStatus =
+  | 'not_installed'
+  | 'installed_not_running'
+  | 'plugin_missing'
+  | 'ready'
+
+export interface OrcaHostProbeResult {
+  status: OrcaHostReadinessStatus
+  orcaAppInstalled: boolean
+  orcaCliPath: string | null
+  runtimeReachable: boolean
+  pluginInstalled: boolean
+  recommendedActionZh: string
+  installPluginCommand: string
+  checkedAtIso: string
+}
+
+export type GitHubBindingStatus =
+  | 'not_connected'
+  | 'auth_required'
+  | 'bound_clean'
+  | 'dirty_changes'
+  | 'syncing'
+  | 'error'
+
+export interface GitHubBindingState {
+  status: GitHubBindingStatus
+  repoFullName?: string
+  branch?: string
+  lastCommitSha?: string
+  lastCommitSummary?: string
+  pendingChangeSummary?: string[]
+  openPrUrl?: string
+  authGuidanceText?: string
+  managedByBot: boolean
+  lastSyncedAtIso?: string
+}
+
+export type GitHubBotActionKind =
+  | 'connect_repo'
+  | 'init_backup'
+  | 'commit_version'
+  | 'create_variant_branch'
+  | 'open_review_pr'
+
+export interface GitHubBotActionRequestInput {
+  action: GitHubBotActionKind
+  projectFilePath: string
+  repoFullName?: string
+  branchName?: string
+  commitMessage?: string
+  prTitle?: string
+  prBody?: string
+  includeExports?: boolean
+}
 
 export interface SaveExportArtifactRequest {
   readonly suggestedName: string
@@ -29,6 +195,52 @@ export interface SaveExportArtifactRequest {
 export interface SaveExportArtifactResult {
   readonly savedPath?: string
   readonly cancelled?: boolean
+}
+
+export interface ProjectFileSyncEvent {
+  readonly filePath: string
+  readonly project?: CoreProjectDocument
+  readonly error?: string
+  readonly retriesExhausted?: boolean
+}
+
+export interface ApplyBotPatchHostResult {
+  readonly ok: boolean
+  readonly committed: boolean
+  readonly code?: string
+  readonly message?: string
+  readonly currentRevision?: number
+  readonly project?: CoreProjectDocument
+}
+
+export interface GitHubActionHostResult {
+  readonly ok: boolean
+  readonly binding: GitHubBindingState
+  readonly commitSha?: string
+  readonly prUrl?: string
+  readonly errorCode?: string
+  readonly message?: string
+}
+
+export interface WorkbenchSystemDiagnostics {
+  readonly platform: string
+  readonly arch: string
+  readonly ffmpegAvailable: boolean
+  readonly localTtsAvailable: boolean
+  readonly externalMcpsCount: number
+  readonly boundProjectPath: string | null
+}
+
+export interface BindProjectFileResult {
+  readonly ok: boolean
+  readonly filePath: string | null
+  readonly cancelled?: boolean
+  readonly error?: string
+}
+
+export interface OpenProjectFileResult {
+  readonly filePath: string
+  readonly project: CoreProjectDocument
 }
 
 export interface WorkbenchUiHostAdapter {
@@ -43,6 +255,25 @@ export interface WorkbenchUiHostAdapter {
   ): () => void
   saveExportArtifact(req: SaveExportArtifactRequest): Promise<SaveExportArtifactResult>
   onThemeChange(cb: (theme: WorkbenchTheme) => void): () => void
+  probeOrcaHost?: () => Promise<OrcaHostProbeResult>
+  openOrcaApp?: () => Promise<{ readonly ok: boolean; readonly error?: string }>
+  openProjectFile?: () => Promise<OpenProjectFileResult | null>
+  saveProjectFile?: (
+    project: CoreProjectDocument,
+    existingPath?: string | null
+  ) => Promise<BindProjectFileResult>
+  bindAndWatchProjectFile?: (
+    project: CoreProjectDocument,
+    existingPath?: string | null
+  ) => Promise<BindProjectFileResult>
+  subscribeProjectFileChanges?: (
+    listener: (event: ProjectFileSyncEvent) => void
+  ) => () => void
+  applyBotPatch?: (rawRequest: unknown) => Promise<ApplyBotPatchHostResult>
+  inspectGitHubBinding?: (projectFilePath: string) => Promise<GitHubBindingState>
+  runGitHubAction?: (request: GitHubBotActionRequestInput) => Promise<GitHubActionHostResult>
+  getSystemDiagnostics?: () => Promise<WorkbenchSystemDiagnostics>
+  copyToClipboard?: (text: string) => Promise<boolean>
 }
 
 export interface CoreRationalTime {
@@ -143,6 +374,11 @@ export interface CoreProjectDocument {
   avSyncAnchors?: Array<{ id: string; [key: string]: unknown }>
   referenceBreakdown?: Record<string, unknown>
   brandReplicationBrief?: Record<string, unknown>
+  botPresence?: BotPresenceState[]
+  botActions?: BotActionEvent[]
+  pendingBotPatches?: BotDrivenParameterPatch[]
+  orcaConnection?: OrcaBotsConnectionState
+  githubBinding?: GitHubBindingState
 }
 
 export interface WorkbenchStoreSnapshot {
@@ -162,6 +398,14 @@ export interface WorkbenchStoreSnapshot {
   }
 }
 
+export interface FourBotDemoResult {
+  readonly ok: boolean
+  readonly elapsedMs: number
+  readonly patchIds: readonly string[]
+  readonly activeBotRoles: readonly BotRoleId[]
+  readonly messageZh: string
+}
+
 export declare class WorkbenchStore {
   constructor(
     initialProject?: CoreProjectDocument,
@@ -171,6 +415,23 @@ export declare class WorkbenchStore {
   getSnapshot(): WorkbenchStoreSnapshot
   setStage(stage: WorkbenchStage): void
   applyExternalProjectDocument(doc: CoreProjectDocument): void
+  mergeExternalProjectDocument(doc: CoreProjectDocument): void
+  setBotPresence(presenceList: readonly BotPresenceState[], actionEvent?: BotActionEvent): void
+  setOrcaConnection(patch: Partial<OrcaBotsConnectionState>): void
+  setGitHubBinding(bindingInput: GitHubBindingState): void
+  runFourBotDemoPipeline(options?: {
+    readonly templateId?: string
+    readonly promptZh?: string
+  }): Promise<FourBotDemoResult>
+  proposeBotPatch(rawRequest: unknown): {
+    readonly ok: boolean
+    readonly committed: boolean
+    readonly code?: string
+    readonly message?: string
+    readonly currentRevision?: number
+    readonly proposal?: unknown
+  }
+  acceptBotPatch(patchId: string): { readonly ok: boolean; readonly error?: string }
   undo(): boolean
   redo(): boolean
 }
@@ -179,8 +440,15 @@ export interface WorkbenchAppProps {
   readonly store?: WorkbenchStore
   readonly hostAdapter?: WorkbenchUiHostAdapter
   readonly initialStage?: WorkbenchStage
+  readonly initialLocale?: WorkbenchLocale
   readonly initialExportModalOpen?: boolean
+  readonly initialProInspectorOpen?: boolean
+  readonly initialOrcaPopoverOpen?: boolean
+  readonly initialGitHubPopoverOpen?: boolean
+  readonly initialSplitCompareOpen?: boolean
+  readonly initialOrcaHostProbe?: OrcaHostProbeResult | null
   readonly initialTheme?: WorkbenchTheme
+  readonly botClockNowMs?: number
 }
 
 export interface MountedWorkbenchHandle {
@@ -189,6 +457,21 @@ export interface MountedWorkbenchHandle {
 }
 
 export declare const OVS_CORE_SCHEMA_VERSION: '1.0.0'
+export declare const ORCA_PLUGIN_INSTALL_COMMAND: string
+export declare const ALL_IN_ONE_BANNED_JARGON_TOKENS: readonly string[]
+
+export declare const BOT_ROLE_DEFAULTS: Readonly<
+  Record<
+    BotRoleId,
+    Readonly<{
+      role: BotRoleId
+      displayNameZh: string
+      colorHex: string
+      defaultAnchor: BotTargetAnchor
+      responsibilityZh: string
+    }>
+  >
+>
 
 export declare const VENDOR_PROVENANCE: Readonly<{
   coreRepo: string
@@ -197,17 +480,48 @@ export declare const VENDOR_PROVENANCE: Readonly<{
   coreSchemaVersion: '1.0.0'
 }>
 
-export declare const WORKBENCH_STAGES: ReadonlyArray<{
-  readonly id: WorkbenchStage
-  readonly stepNumber: 1 | 2 | 3
-  readonly label: string
-  readonly subtitle: string
-}>
-
 export declare const ProjectDocumentSchema: {
   parse(input: unknown): CoreProjectDocument
   safeParse(input: unknown):
     | { success: true; data: CoreProjectDocument }
+    | { success: false; error: unknown }
+}
+
+export declare const BotPresenceStateSchema: {
+  parse(input: unknown): BotPresenceState
+  safeParse(input: unknown): { success: true; data: BotPresenceState } | { success: false; error: unknown }
+}
+
+export declare const BotActionEventSchema: {
+  parse(input: unknown): BotActionEvent
+  safeParse(input: unknown): { success: true; data: BotActionEvent } | { success: false; error: unknown }
+}
+
+export declare const BotDrivenParameterPatchSchema: {
+  parse(input: unknown): BotDrivenParameterPatch
+  safeParse(input: unknown):
+    | { success: true; data: BotDrivenParameterPatch }
+    | { success: false; error: unknown }
+}
+
+export declare const OrcaHostProbeResultSchema: {
+  parse(input: unknown): OrcaHostProbeResult
+  safeParse(input: unknown):
+    | { success: true; data: OrcaHostProbeResult }
+    | { success: false; error: unknown }
+}
+
+export declare const GitHubBindingStateSchema: {
+  parse(input: unknown): GitHubBindingState
+  safeParse(input: unknown):
+    | { success: true; data: GitHubBindingState }
+    | { success: false; error: unknown }
+}
+
+export declare const GitHubBotActionRequestSchema: {
+  parse(input: unknown): GitHubBotActionRequestInput
+  safeParse(input: unknown):
+    | { success: true; data: GitHubBotActionRequestInput }
     | { success: false; error: unknown }
 }
 
@@ -232,6 +546,51 @@ export declare function validateProjectInvariants(project: CoreProjectDocument):
 }
 
 export declare function toBridgeV1Snapshot(project: CoreProjectDocument): Record<string, unknown>
+
+export declare function applyConfirmedBotPatchToProject(
+  project: CoreProjectDocument,
+  patch: BotDrivenParameterPatch
+): CoreProjectDocument
+
+export declare function fromBridgeV1ApplyBotPatch(
+  project: CoreProjectDocument,
+  rawReq: unknown
+): {
+  readonly ok: boolean
+  readonly committed: boolean
+  readonly code?: string
+  readonly message?: string
+  readonly currentRevision?: number
+  readonly proposal?: unknown
+}
+
+export declare function fromBridgeV1GitHubSyncAction(
+  project: CoreProjectDocument,
+  rawReq: unknown
+): {
+  readonly ok: boolean
+  readonly committed: boolean
+  readonly code?: string
+  readonly message?: string
+  readonly currentRevision?: number
+  readonly proposal?: unknown
+}
+
+export declare function buildMultiBotCollabPrompt(input: {
+  readonly projectFilePath: string
+  readonly userIntentZh: string
+  readonly projectName?: string
+  readonly roles?: readonly BotRoleId[]
+}): string
+
+export declare function isBotPresenceActive(bot: BotPresenceState, nowMs?: number): boolean
+
+export declare function MultiBotCursorLayer(props: {
+  readonly presence: readonly BotPresenceState[]
+  readonly containerRef: { current: HTMLElement | null }
+  readonly hidden?: boolean
+  readonly nowMs?: number
+}): unknown
 
 export declare function mountWorkbenchUi(
   container: HTMLElement,

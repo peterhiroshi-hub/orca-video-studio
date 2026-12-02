@@ -127,7 +127,7 @@ test('OVS-7 Round 1 + Round 2 (P1-1 & P2-2): MCP tools/list safe-integer bounds,
     assert.equal(initRes.result.serverInfo.name, 'video-studio')
     client.notify('notifications/initialized', {})
 
-    // 2. tools/list -> exact 11 aligned tool names (6 Phase 1 + 5 Phase 2 v1.1) + P2-3 safe-integer schema bounds (0 .. 9007199254740990) + locked actor enum
+    // 2. tools/list -> exact 13 aligned tool names (6 Phase 1 + 5 Phase 2 v1.1 + 2 Phase 2.1 v1.2) + P2-3 safe-integer schema bounds (0 .. 9007199254740990) + locked actor enum
     const listRes = await client.request('tools/list', {})
     const tools = listRes.result.tools
     const toolNames = tools.map((t) => t.name)
@@ -142,7 +142,9 @@ test('OVS-7 Round 1 + Round 2 (P1-1 & P2-2): MCP tools/list safe-integer bounds,
       'ovs_upsert_voice_profile',
       'ovs_propose_av_sync',
       'ovs_list_external_connectors',
-      'ovs_invoke_external_connector'
+      'ovs_invoke_external_connector',
+      'ovs_apply_bot_patch',
+      'ovs_github_sync_action'
     ])
 
     const toolsWithRevision = [
@@ -153,7 +155,9 @@ test('OVS-7 Round 1 + Round 2 (P1-1 & P2-2): MCP tools/list safe-integer bounds,
       'ovs_upsert_asset_lock',
       'ovs_upsert_voice_profile',
       'ovs_propose_av_sync',
-      'ovs_invoke_external_connector'
+      'ovs_invoke_external_connector',
+      'ovs_apply_bot_patch',
+      'ovs_github_sync_action'
     ]
     for (const name of toolsWithRevision) {
       const tool = tools.find((t) => t.name === name)

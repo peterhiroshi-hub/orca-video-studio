@@ -1,5 +1,7 @@
 // Typed panel/editor <-> trusted-worker RPC and event contract (`ovs.bridge.v1` + v1.1).
 import type {
+  ApplyBotPatchInput,
+  ApplyBotPatchResult,
   BridgeActor,
   ExportPlanInput,
   InvokeExternalConnectorInput,
@@ -22,6 +24,7 @@ import type {
   UpsertVoiceProfileInput,
   UpsertVoiceProfileResult
 } from './bridge-contract'
+import type { GitHubSyncActionInput, GitHubSyncActionResult } from './github-sync.mjs'
 
 export {}
 
@@ -81,6 +84,16 @@ declare module 'orca' {
     'studio.invoke_external_connector': {
       input: InvokeExternalConnectorInput
       output: InvokeExternalConnectorResult
+    }
+    /** v1.2: Proposes a Bots-First full-parameter patch (grade/audio/timelineEdits, locked actor="orca-plugin", propose_only). */
+    'studio.apply_bot_patch': {
+      input: ApplyBotPatchInput
+      output: ApplyBotPatchResult
+    }
+    /** v1.2: Executes a hardened bot-managed Git/GitHub version sync action (shell:false, strict .git/config allowlist, zero token collection). */
+    'studio.github_sync_action': {
+      input: GitHubSyncActionInput
+      output: GitHubSyncActionResult
     }
     /** Resets the standalone trial project back to the clean demo commercial spot ("AI Product Launch 15s"). Requires explicit confirmStandaloneReset=true and is forbidden in core-linked mode. */
     'studio.resetTrialProject': {
