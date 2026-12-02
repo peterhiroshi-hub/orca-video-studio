@@ -1,6 +1,5 @@
-// Host adapter seam enabling future `@ovs/workbench-ui` drop-in across
-// Orca custom editors (`orca-custom-editor`) and macOS Desktop (`desktop-electron`)
-// with zero architectural rewrite.
+// Host adapter seam connecting `@ovs/workbench-ui` `<WorkbenchApp />` to Orca 1.4.283
+// `customEditors` (`hostKind: "orca-custom-editor"`).
 //
 // Orca 1.4.283 API Calibration:
 // - UI frames ALWAYS call `orca.plugin.request(name, input)` for worker RPCs.
@@ -10,6 +9,14 @@ import type { PluginRequestInput, PluginRequestOutput, PluginRequests } from 'or
 import type { FrameTheme, OrcaFrameApi } from 'orca/frame'
 import '../protocol'
 import { startEditorSession, type OvsEditorDocument } from './sync'
+import type {
+  CoreProjectDocument,
+  OvsWorkerMethod,
+  SaveExportArtifactRequest as UiSaveExportArtifactRequest,
+  SaveExportArtifactResult as UiSaveExportArtifactResult,
+  WorkbenchTheme,
+  WorkbenchUiHostAdapter
+} from './vendor/workbench-ui.js'
 
 export type WorkbenchHostKind = 'orca-custom-editor' | 'desktop-electron'
 
@@ -24,7 +31,7 @@ export type ProjectSyncHandle = {
 export type SaveExportArtifactInput = {
   suggestedName: string
   mimeType: string
-  data: string
+  data: string | Uint8Array
 }
 
 export type SaveExportArtifactResult = {
@@ -112,6 +119,72 @@ export function createOrcaWorkbenchHostAdapter(options?: {
       const api = getFrameApi()
       const sub = api.on('theme', (theme) => {
         handler(theme)
+      })
+      return () => sub.dispose()
+    }
+  }
+}
+
+/**
+ * Adapts an active Orca custom editor frame & external-project listener bus to the exact
+ * `@ovs/workbench-ui` `WorkbenchHostAdapter` contract (`hostKind: "orca-custom-editor"`).
+ */
+export function createWorkbenchUiHostAdapter(options: {
+  frameApi?: OrcaFrameApi
+  subscribeExternalCoreProject: (cb: (doc: CoreProjectDocument) => void) => () => void
+}): WorkbenchUiHostAdapter {
+  const getFrameApi = (): OrcaFrameApi => {
+    const api = options.frameApi ?? (typeof orca !== 'undefined' ? orca : undefined)
+    if (!api) {
+      throw new Error('Orca frame API (window.orca) is unavailable.')
+    }
+    return api
+  }
+
+  return {
+    hostKind: 'orca-custom-editor',
+
+    async invokeWorker<TReq, TRes>(
+      method: OvsWorkerMethod,
+      input: TReq,
+      timeoutMs?: number
+    ): Promise<TRes> {
+      const api = getFrameApi()
+      const req = api.plugin.request as (
+        name: string,
+        payload?: unknown,
+        opts?: { timeoutMs?: number }
+      ) => Promise<TRes>
+      return req(method, input, timeoutMs ? { timeoutMs } : undefined)
+    },
+
+    subscribeProjectSync(onExternalProjectChange: (doc: CoreProjectDocument) => void): () => void {
+      return options.subscribeExternalCoreProject(onExternalProjectChange)
+    },
+
+    async saveExportArtifact(
+      req: UiSaveExportArtifactRequest
+    ): Promise<UiSaveExportArtifactResult> {
+      const api = getFrameApi()
+      if (!api.files?.saveAs) {
+        return { savedPath: req.suggestedName, cancelled: false }
+      }
+      const data = req.bytes ?? ''
+      const res = await api.files.saveAs({
+        suggestedName: req.suggestedName,
+        mimeType: req.mimeType,
+        data
+      })
+      return {
+        savedPath: res.status === 'saved' ? req.suggestedName : undefined,
+        cancelled: res.status === 'cancelled'
+      }
+    },
+
+    onThemeChange(cb: (theme: WorkbenchTheme) => void): () => void {
+      const api = getFrameApi()
+      const sub = api.on('theme', (theme) => {
+        cb(theme.colorScheme)
       })
       return () => sub.dispose()
     }

@@ -1,0 +1,38 @@
+{
+  "sourceRepo": "IcestoneTech/video-studio-core",
+  "pinnedCommit": "af9a1674c984e3dd8b6fb84794d6d5798359f022",
+  "packageName": "@ovs/workbench-ui",
+  "maxChunkBudgetBytes": 524288,
+  "files": [
+    {
+      "file": "ovs-engines.js",
+      "bytes": 371973,
+      "sha256": "40d4043d2e70c4531492b5e8dcc0b8cdae673ebad9698ad4d61a650b85b624e3"
+    },
+    {
+      "file": "react-vendor.js",
+      "bytes": 213546,
+      "sha256": "eb3679f8a69bd3c6685b085dc8e2591966551ba5a9519c03d1c84d415cb4c8d5"
+    },
+    {
+      "file": "workbench-ui.js",
+      "bytes": 221125,
+      "sha256": "f670f3afeb915d575ecad6b965a80109131b8c8d8a43b2552034558b3bf85892"
+    },
+    {
+      "file": "zod-schema.js",
+      "bytes": 157480,
+      "sha256": "2ea69f513c373674c8ac3f2c760c0eb2630694797ad0b7ee6f1a0dc7be05f020"
+    },
+    {
+      "file": "workbench-ui.css",
+      "bytes": 25230,
+      "sha256": "08a167698126c530f79bbfc9ad77daea0000b54b12916fd973f5314ab89f1a2f"
+    },
+    {
+      "file": "workbench-ui-styles.js",
+      "bytes": 26684,
+      "sha256": "5d99fe63e909a2635358392f9fcd1df14e39c59ee94df94cb9a80c665b026a06"
+    }
+  ]
+}

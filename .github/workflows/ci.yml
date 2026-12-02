@@ -78,6 +78,7 @@ jobs:
           node --check src/mcp-server.mjs
           node --check src/mcp-server.test.mjs
           node --check src/skills-contract.test.mjs
+          node --check scripts/sync-workbench-ui.mjs
           if [ -f .orca/types/tsconfig.json ]; then
             ./node_modules/.bin/tsc -p .
           elif command -v orca >/dev/null 2>&1; then
@@ -94,7 +95,8 @@ jobs:
               --isolatedModules \
               src/bridge-contract.ts \
               src/editor/history.ts \
-              src/editor/styles.ts
+              src/editor/styles.ts \
+              src/editor/vendor/workbench-ui.d.ts
           fi
 
       - name: Run MCP server stdio & lock-fence test suite
@@ -109,6 +111,7 @@ jobs:
         if: steps.changes.outputs.docs_only != 'true'
         run: |
           node -e '
+            const crypto = require("node:crypto");
             const fs = require("node:fs");
             const path = require("node:path");
 
@@ -154,18 +157,85 @@ jobs:
               }
             }
 
-            // Guard sandboxed editor files against forbidden patterns (orca.panels.request, eval, external CDNs)
-            const editorFiles = fs.readdirSync("src/editor").filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts"));
-            for (const file of editorFiles) {
-              const src = fs.readFileSync(path.join("src/editor", file), "utf8");
-              if (/\borca\.panels\.request\b/.test(src)) {
-                throw new Error(`Forbidden orca.panels.request found in src/editor/${file}; use orca.plugin.request`);
+            // Guard sandboxed editor & vendored bundle files against forbidden patterns
+            // (orca.panels.request, eval/new Function, node:* imports, external CDNs/runtime URLs,
+            // runtime network APIs, and CSS @import directives)
+            function collectEditorFiles(dir) {
+              const out = [];
+              for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+                const full = path.join(dir, entry.name);
+                if (entry.isDirectory()) {
+                  out.push(...collectEditorFiles(full));
+                } else if (
+                  entry.isFile() &&
+                  /\.(ts|tsx|js|mjs|css)$/.test(entry.name) &&
+                  !entry.name.endsWith(".test.ts") &&
+                  !entry.name.endsWith(".d.ts")
+                ) {
+                  out.push(full);
+                }
               }
-              if (/\beval\s*\(/.test(src)) {
-                throw new Error(`Forbidden eval() found in src/editor/${file}`);
+              return out;
+            }
+            for (const file of collectEditorFiles("src/editor")) {
+              const src = fs.readFileSync(file, "utf8");
+              if (/\borca\.panels\.request\b/.test(src)) {
+                throw new Error(`Forbidden orca.panels.request found in ${file}; use orca.plugin.request`);
+              }
+              if (/\beval\s*\(|\bnew\s+Function\s*\(/.test(src)) {
+                throw new Error(`Forbidden eval()/new Function() found in ${file}`);
+              }
+              if (/\bfrom\s*["\x27]node:|import\s*\(\s*["\x27]node:|require\s*\(\s*["\x27]node:/.test(src)) {
+                throw new Error(`Forbidden node:* import found in ${file}`);
               }
               if (/https?:\/\/(?!127\.0\.0\.1|localhost)/i.test(src)) {
-                throw new Error(`Forbidden external network/CDN URL found in src/editor/${file}`);
+                throw new Error(`Forbidden external network/CDN URL found in ${file}`);
+              }
+              if (/\bfetch\s*\(|\bXMLHttpRequest\b|\bWebSocket\b/.test(src)) {
+                throw new Error(`Forbidden runtime network API (fetch/XMLHttpRequest/WebSocket) found in ${file}`);
+              }
+              if (/@import\s+(?:url\s*\(\s*)?["\x27]?https?:\/\//i.test(src)) {
+                throw new Error(`Forbidden external CSS @import URL found in ${file}`);
+              }
+              if (file.endsWith(".css") && /@import\b/i.test(src)) {
+                throw new Error(`Forbidden CSS @import found in ${file}`);
+              }
+            }
+            const provPath = "src/editor/vendor/provenance.json";
+            if (!fs.existsSync(provPath)) {
+              throw new Error("Missing src/editor/vendor/provenance.json");
+            }
+            const prov = JSON.parse(fs.readFileSync(provPath, "utf8"));
+            if (prov.pinnedCommit !== "af9a1674c984e3dd8b6fb84794d6d5798359f022") {
+              throw new Error(`Unexpected vendor pinnedCommit: ${prov.pinnedCommit}`);
+            }
+            if (!Array.isArray(prov.files) || prov.files.length === 0) {
+              throw new Error("provenance.json missing non-empty files manifest");
+            }
+            for (const entry of prov.files) {
+              if (!entry || typeof entry.file !== "string" || !entry.file) {
+                throw new Error(`Invalid provenance entry: ${JSON.stringify(entry)}`);
+              }
+              const vendorFile = path.join("src/editor/vendor", entry.file);
+              if (!fs.existsSync(vendorFile)) {
+                throw new Error(`Missing vendored file declared in provenance.json: ${vendorFile}`);
+              }
+              const buf = fs.readFileSync(vendorFile);
+              if (buf.length !== entry.bytes) {
+                throw new Error(
+                  `Vendor byte size drift for ${vendorFile}: expected ${entry.bytes}, got ${buf.length}`
+                );
+              }
+              const sha256 = crypto.createHash("sha256").update(buf).digest("hex");
+              if (sha256 !== entry.sha256) {
+                throw new Error(
+                  `Vendor SHA-256 drift for ${vendorFile}: expected ${entry.sha256}, got ${sha256}`
+                );
+              }
+              if (typeof prov.maxChunkBudgetBytes === "number" && buf.length > prov.maxChunkBudgetBytes) {
+                throw new Error(
+                  `Vendor file ${vendorFile} (${buf.length} bytes) exceeds maxChunkBudgetBytes (${prov.maxChunkBudgetBytes})`
+                );
               }
             }
 
@@ -218,6 +288,7 @@ jobs:
               execution: manifest.execution,
               customEditors: manifest.contributes.customEditors.length,
               newFiles: manifest.contributes.newFiles.length,
+              verifiedVendorFiles: prov.files.length,
               fileCount,
               totalBytes,
               maxFilePath,

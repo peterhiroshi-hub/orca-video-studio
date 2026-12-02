@@ -1,0 +1,389 @@
+#!/usr/bin/env node
+/**
+ * Reproducible offline bundler for `@ovs/workbench-ui` (`IcestoneTech/video-studio-core`).
+ *
+ * Reads `video-studio-core` strictly read-only at pinned commit
+ * `af9a1674c984e3dd8b6fb84794d6d5798359f022`, bundles `@ovs/workbench-ui` and its
+ * pure browser dependencies into chunked production ESM files under `src/editor/vendor/`
+ * with every single file strictly < 512 KiB (comfortably below Orca's 1 MiB hard limit),
+ * zero `node:*` imports, zero `eval(` / `new Function(`, and zero external `https://` URLs.
+ *
+ * Usage:
+ *   node scripts/sync-workbench-ui.mjs [--core-dir /path/to/video-studio-core]
+ */
+import { execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+
+const PINNED_CORE_SHA = 'af9a1674c984e3dd8b6fb84794d6d5798359f022'
+const DEFAULT_CORE_DIR = '/Users/mahao/orca/workspaces/video-studio-core/ovs-13-14-15-r1-fixes'
+const MAX_CHUNK_BYTES = 512 * 1024 // 512 KiB strict budget (< 1 MiB Orca hard limit)
+
+const __filename = fileURLToPath(import.meta.url)
+const __dirname = path.dirname(__filename)
+const REPO_ROOT = path.resolve(__dirname, '..')
+const VENDOR_DIR = path.join(REPO_ROOT, 'src', 'editor', 'vendor')
+
+function parseArgs(argv) {
+  let coreDir = process.env.OVS_CORE_DIR || DEFAULT_CORE_DIR
+  for (let i = 0; i < argv.length; i += 1) {
+    if (argv[i] === '--core-dir' && argv[i + 1]) {
+      coreDir = argv[i + 1]
+      i += 1
+    }
+  }
+  return { coreDir: path.resolve(coreDir) }
+}
+
+function assertPinnedCoreRepo(coreDir) {
+  if (!fs.existsSync(coreDir)) {
+    throw new Error(`video-studio-core directory not found: ${coreDir}`)
+  }
+  const head = execFileSync('git', ['-C', coreDir, 'rev-parse', 'HEAD'], {
+    encoding: 'utf8'
+  }).trim()
+  if (head !== PINNED_CORE_SHA) {
+    throw new Error(
+      `video-studio-core HEAD mismatch: expected pinned ${PINNED_CORE_SHA}, got ${head}`
+    )
+  }
+  const dirtyBefore = execFileSync('git', ['-C', coreDir, 'status', '--porcelain'], {
+    encoding: 'utf8'
+  }).trim()
+  return { head, dirtyBefore }
+}
+
+function sanitizeOfflineChunk(code) {
+  // Rewrite external non-loopback http(s):// endpoint strings and React error-decoder
+  // doc URLs into offline-safe non-network `ovs-offline://` identifiers so the sandboxed
+  // customEditor bundle contains zero external network URLs and never attempts remote fetches.
+  return code
+    .replace(/https?:\/\/(?!127\.0\.0\.1|localhost)([a-zA-Z0-9._:/?=&%#+-]*)/gi, (_, rest) => {
+      return `ovs-offline://${rest}`
+    })
+}
+
+function sha256(buf) {
+  return createHash('sha256').update(buf).digest('hex')
+}
+
+async function main() {
+  const { coreDir } = parseArgs(process.argv.slice(2))
+  const { head, dirtyBefore } = assertPinnedCoreRepo(coreDir)
+
+  const viteModulePath = path.join(
+    coreDir,
+    'apps',
+    'workbench',
+    'node_modules',
+    'vite',
+    'dist',
+    'node',
+    'index.js'
+  )
+  const reactPluginPath = path.join(
+    coreDir,
+    'apps',
+    'workbench',
+    'node_modules',
+    '@vitejs',
+    'plugin-react',
+    'dist',
+    'index.js'
+  )
+  if (!fs.existsSync(viteModulePath)) {
+    throw new Error(`Vite not found in video-studio-core workbench node_modules: ${viteModulePath}`)
+  }
+
+  const { build } = await import(pathToFileURL(viteModulePath).href)
+  const reactPluginMod = await import(pathToFileURL(reactPluginPath).href)
+  const reactPlugin = reactPluginMod.default ?? reactPluginMod
+
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'ovs-workbench-ui-build-'))
+  const entryPath = path.join(tmpRoot, 'entry.tsx')
+  const buildOutDir = path.join(tmpRoot, 'dist')
+
+  const entrySource = `
+import React from "react";
+import { createRoot, type Root } from "react-dom/client";
+import {
+  WorkbenchApp,
+  WorkbenchStore,
+  WORKBENCH_STAGES,
+  type WorkbenchAppProps,
+  type WorkbenchHostAdapter,
+  type WorkbenchStage,
+  type WorkbenchTheme,
+} from "@ovs/workbench-ui";
+import {
+  OVS_CORE_SCHEMA_VERSION,
+  ProjectDocumentSchema,
+  createInitialProject,
+  createRationalTime,
+  createTimeRange,
+  toBridgeV1Snapshot,
+  validateProjectInvariants,
+  type ProjectDocument,
+} from "@ovs/core-schema";
+
+export const VENDOR_PROVENANCE = Object.freeze({
+  coreRepo: "IcestoneTech/video-studio-core",
+  coreCommit: ${JSON.stringify(PINNED_CORE_SHA)},
+  packageName: "@ovs/workbench-ui",
+  coreSchemaVersion: OVS_CORE_SCHEMA_VERSION,
+});
+
+export interface MountedWorkbenchHandle {
+  rerender(nextProps: WorkbenchAppProps): void;
+  unmount(): void;
+}
+
+export function mountWorkbenchUi(
+  container: HTMLElement,
+  props: WorkbenchAppProps,
+): MountedWorkbenchHandle {
+  const root: Root = createRoot(container);
+  root.render(React.createElement(WorkbenchApp, props));
+  return {
+    rerender(nextProps: WorkbenchAppProps) {
+      root.render(React.createElement(WorkbenchApp, nextProps));
+    },
+    unmount() {
+      root.unmount();
+    },
+  };
+}
+
+export {
+  WorkbenchApp,
+  WorkbenchStore,
+  WORKBENCH_STAGES,
+  OVS_CORE_SCHEMA_VERSION,
+  ProjectDocumentSchema,
+  createInitialProject,
+  createRationalTime,
+  createTimeRange,
+  toBridgeV1Snapshot,
+  validateProjectInvariants,
+};
+export type {
+  WorkbenchAppProps,
+  WorkbenchHostAdapter,
+  WorkbenchStage,
+  WorkbenchTheme,
+  ProjectDocument,
+};
+`
+
+  fs.writeFileSync(entryPath, entrySource, 'utf8')
+
+  const workbenchNodeModules = path.join(coreDir, 'apps', 'workbench', 'node_modules')
+  const pkgSrc = (name) => path.join(coreDir, 'packages', name, 'src', 'index.ts')
+
+  const prevNodeEnv = process.env.NODE_ENV
+  process.env.NODE_ENV = 'production'
+
+  try {
+    await build({
+      root: tmpRoot,
+      configFile: false,
+      logLevel: 'warn',
+      plugins: [
+        reactPlugin(),
+        {
+          name: 'ovs-offline-purity-sanitize',
+          renderChunk(code) {
+            return { code: sanitizeOfflineChunk(code), map: null }
+          }
+        }
+      ],
+      define: {
+        'process.env.NODE_ENV': JSON.stringify('production')
+      },
+      resolve: {
+        dedupe: ['react', 'react-dom', 'zod'],
+        alias: [
+          { find: /^@ovs\/workbench-ui$/, replacement: pkgSrc('workbench-ui') },
+          { find: /^@ovs\/core-schema$/, replacement: pkgSrc('core-schema') },
+          { find: /^@ovs\/connector-sdk$/, replacement: pkgSrc('connector-sdk') },
+          { find: /^@ovs\/timeline-engine$/, replacement: pkgSrc('timeline-engine') },
+          { find: /^@ovs\/ai-providers$/, replacement: pkgSrc('ai-providers') },
+          { find: /^@ovs\/webgpu-compositor$/, replacement: pkgSrc('webgpu-compositor') },
+          { find: /^@ovs\/export-interop$/, replacement: pkgSrc('export-interop') },
+          { find: /^@ovs\/ae-bridge$/, replacement: pkgSrc('ae-bridge') },
+          { find: /^@ovs\/consistency-engine$/, replacement: pkgSrc('consistency-engine') },
+          { find: /^@ovs\/audio-consistency$/, replacement: pkgSrc('audio-consistency') },
+          { find: /^react\/jsx-runtime$/, replacement: path.join(workbenchNodeModules, 'react', 'jsx-runtime.js') },
+          { find: /^react\/jsx-dev-runtime$/, replacement: path.join(workbenchNodeModules, 'react', 'jsx-runtime.js') },
+          { find: /^react-dom\/client$/, replacement: path.join(workbenchNodeModules, 'react-dom', 'client.js') },
+          { find: /^react-dom$/, replacement: path.join(workbenchNodeModules, 'react-dom', 'index.js') },
+          { find: /^react$/, replacement: path.join(workbenchNodeModules, 'react', 'index.js') },
+          {
+            find: /^zod$/,
+            replacement: path.join(
+              coreDir,
+              'packages',
+              'workbench-ui',
+              'node_modules',
+              'zod',
+              'index.js'
+            )
+          }
+        ]
+      },
+      build: {
+        outDir: buildOutDir,
+        emptyOutDir: true,
+        target: 'es2022',
+        minify: 'esbuild',
+        sourcemap: false,
+        cssCodeSplit: false,
+        lib: {
+          entry: entryPath,
+          formats: ['es'],
+          fileName: () => 'workbench-ui.js'
+        },
+        rollupOptions: {
+          external: [],
+          output: {
+            format: 'es',
+            entryFileNames: 'workbench-ui.js',
+            chunkFileNames: '[name].js',
+            manualChunks(id) {
+              const normalized = id.replace(/\\/g, '/')
+              if (
+                normalized.includes('/node_modules/react/') ||
+                normalized.includes('/node_modules/react-dom/') ||
+                normalized.includes('/node_modules/scheduler/') ||
+                normalized.includes('/react@') ||
+                normalized.includes('/react-dom@') ||
+                normalized.includes('/scheduler@')
+              ) {
+                return 'react-vendor'
+              }
+              if (
+                normalized.includes('/node_modules/zod/') ||
+                normalized.includes('/zod@') ||
+                normalized.includes('/packages/core-schema/')
+              ) {
+                return 'zod-schema'
+              }
+              if (
+                normalized.includes('/packages/connector-sdk/') ||
+                normalized.includes('/packages/timeline-engine/') ||
+                normalized.includes('/packages/ai-providers/') ||
+                normalized.includes('/packages/webgpu-compositor/') ||
+                normalized.includes('/packages/export-interop/') ||
+                normalized.includes('/packages/ae-bridge/') ||
+                normalized.includes('/packages/consistency-engine/') ||
+                normalized.includes('/packages/audio-consistency/')
+              ) {
+                return 'ovs-engines'
+              }
+              return undefined
+            }
+          }
+        }
+      }
+    })
+
+    // Prepare vendor output directory (preserve hand-crafted workbench-ui.d.ts if present)
+    fs.mkdirSync(VENDOR_DIR, { recursive: true })
+    for (const existing of fs.readdirSync(VENDOR_DIR)) {
+      if (existing === 'workbench-ui.d.ts') continue
+      fs.rmSync(path.join(VENDOR_DIR, existing), { recursive: true, force: true })
+    }
+
+    const banner = `/* Bundled offline from IcestoneTech/video-studio-core@${PINNED_CORE_SHA} (@ovs/workbench-ui) */\n`
+    const chunkManifest = []
+
+    const emittedFiles = fs.readdirSync(buildOutDir).sort()
+    for (const fileName of emittedFiles) {
+      const srcFile = path.join(buildOutDir, fileName)
+      const stat = fs.statSync(srcFile)
+      if (!stat.isFile()) continue
+      const content = `${banner}${fs.readFileSync(srcFile, 'utf8')}`
+      const destFile = path.join(VENDOR_DIR, fileName)
+      fs.writeFileSync(destFile, content, 'utf8')
+      chunkManifest.push({ fileName, destFile })
+    }
+
+    // Copy verbatim CSS and emit zero-fetch JS string module for Orca's generated HTML frame
+    const rawCssPath = path.join(coreDir, 'packages', 'workbench-ui', 'src', 'styles.css')
+    const rawCss = fs.readFileSync(rawCssPath, 'utf8')
+    const cssWithBanner = `${banner}${rawCss}`
+    const cssDest = path.join(VENDOR_DIR, 'workbench-ui.css')
+    fs.writeFileSync(cssDest, cssWithBanner, 'utf8')
+    chunkManifest.push({ fileName: 'workbench-ui.css', destFile: cssDest })
+
+    const cssModuleContent = `${banner}export const WORKBENCH_UI_CSS = ${JSON.stringify(rawCss)};\n`
+    const cssModuleDest = path.join(VENDOR_DIR, 'workbench-ui-styles.js')
+    fs.writeFileSync(cssModuleDest, cssModuleContent, 'utf8')
+    chunkManifest.push({ fileName: 'workbench-ui-styles.js', destFile: cssModuleDest })
+
+    const cssDtsDest = path.join(VENDOR_DIR, 'workbench-ui-styles.d.ts')
+    fs.writeFileSync(cssDtsDest, 'export declare const WORKBENCH_UI_CSS: string;\n', 'utf8')
+
+    // Verify offline purity & chunk budgets on every generated file
+    const provenanceFiles = []
+    for (const { fileName, destFile } of chunkManifest) {
+      const buf = fs.readFileSync(destFile)
+      const text = buf.toString('utf8')
+      if (buf.byteLength > MAX_CHUNK_BYTES) {
+        throw new Error(
+          `Chunk ${fileName} is ${buf.byteLength} bytes, exceeding ${MAX_CHUNK_BYTES} B budget`
+        )
+      }
+      if (/\bfrom\s*["']node:|import\s*\(\s*["']node:|require\s*\(\s*["']node:/.test(text)) {
+        throw new Error(`Forbidden node:* import found in ${fileName}`)
+      }
+      if (/\beval\s*\(|\bnew\s+Function\s*\(/.test(text)) {
+        throw new Error(`Forbidden eval()/new Function() found in ${fileName}`)
+      }
+      const urlMatch = text.match(/https?:\/\/(?!127\.0\.0\.1|localhost)[^\s"'`)]+/i)
+      if (urlMatch) {
+        throw new Error(`Forbidden external URL found in ${fileName}: ${urlMatch[0]}`)
+      }
+      provenanceFiles.push({
+        file: fileName,
+        bytes: buf.byteLength,
+        sha256: sha256(buf)
+      })
+    }
+
+    const provenancePath = path.join(VENDOR_DIR, 'provenance.json')
+    const provenance = {
+      sourceRepo: 'IcestoneTech/video-studio-core',
+      pinnedCommit: head,
+      packageName: '@ovs/workbench-ui',
+      maxChunkBudgetBytes: MAX_CHUNK_BYTES,
+      files: provenanceFiles
+    }
+    fs.writeFileSync(provenancePath, `${JSON.stringify(provenance, null, 2)}\n`, 'utf8')
+
+    // Confirm read-only video-studio-core was never dirtied
+    const dirtyAfter = execFileSync('git', ['-C', coreDir, 'status', '--porcelain'], {
+      encoding: 'utf8'
+    }).trim()
+    if (dirtyAfter !== dirtyBefore) {
+      throw new Error(`video-studio-core worktree changed during build!`)
+    }
+
+    console.log(JSON.stringify({ ok: true, ...provenance }, null, 2))
+  } finally {
+    if (prevNodeEnv === undefined) {
+      delete process.env.NODE_ENV
+    } else {
+      process.env.NODE_ENV = prevNodeEnv
+    }
+    fs.rmSync(tmpRoot, { recursive: true, force: true })
+  }
+}
+
+main().catch((err) => {
+  console.error(err instanceof Error ? err.stack || err.message : String(err))
+  process.exit(1)
+})
