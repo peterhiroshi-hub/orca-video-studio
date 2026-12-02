@@ -384,4 +384,99 @@ export function createOrcaWorkerHostAdapter(workerApi: OrcaWorkerApi): AgentHost
   })
 }
 
+export interface OrcaDeclarativePanelBridge {
+  request(name: string, input?: unknown, opts?: { timeoutMs?: number }): Promise<unknown>
+}
+
+/**
+ * Declarative sidebar panel adapter (`ui: "components"`) wrapping Orca's panel `plugin.request`
+ * strictly inside `AgentHostAdapter` so `src/panel.tsx` never touches host globals directly
+ * and remains 100% testable with any injected `AgentHostAdapter`.
+ */
+export function createOrcaPanelHostAdapter(
+  panelPlugin: OrcaDeclarativePanelBridge
+): AgentHostAdapter {
+  const localHandlers = new Map<string, (input: unknown) => Promise<unknown>>()
+  const presenceListeners = new Set<(presence: BotPresenceState[]) => void>()
+
+  return {
+    hostId: 'orca',
+
+    sessionStorage: {
+      async loadProject(ref?: string) {
+        return { text: '{}', ...(ref ? { path: ref } : {}) }
+      },
+      async saveProject() {
+        return { ok: true, revision: 1 }
+      },
+      subscribeExternalChanges() {
+        return () => {}
+      }
+    },
+
+    panelMessaging: {
+      async request<TReq, TRes>(
+        method: string,
+        input: TReq,
+        timeoutMs?: number
+      ): Promise<TRes> {
+        const local = localHandlers.get(method)
+        if (local) {
+          return (await local(input)) as TRes
+        }
+        return (await panelPlugin.request(
+          method,
+          input,
+          timeoutMs ? { timeoutMs } : undefined
+        )) as TRes
+      },
+
+      handle<TReq, TRes>(method: string, fn: (input: TReq) => Promise<TRes>): () => void {
+        const wrapped = (input: unknown) => fn(input as TReq) as Promise<unknown>
+        localHandlers.set(method, wrapped)
+        return () => {
+          if (localHandlers.get(method) === wrapped) {
+            localHandlers.delete(method)
+          }
+        }
+      }
+    },
+
+    botDirectory: {
+      async listAvailableBots() {
+        return DEFAULT_OVS_HOST_BOTS.map((b) => ({ ...b }))
+      }
+    },
+
+    commandInvocation: {
+      async invokeHostCommand(commandId: string, args?: Record<string, unknown>) {
+        return panelPlugin.request(commandId, args)
+      }
+    },
+
+    fileOpenSave: {
+      async openFileDialog() {
+        return null
+      },
+      async saveAsDialog(suggestedName: string) {
+        return { savedPath: suggestedName, cancelled: false }
+      }
+    },
+
+    presenceTransport: {
+      async publishBotPresence(presence: BotPresenceState[]) {
+        for (const cb of presenceListeners) {
+          cb(presence.map((item) => ({ ...item })))
+        }
+      },
+      subscribeBotPresence(cb: (presence: BotPresenceState[]) => void) {
+        presenceListeners.add(cb)
+        return () => {
+          presenceListeners.delete(cb)
+        }
+      }
+    }
+  }
+}
+
 export type { OrcaFrameApi, OrcaWorkerApi }

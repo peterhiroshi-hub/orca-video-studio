@@ -19,13 +19,18 @@ import {
 } from './sync'
 import {
   ORCA_PLUGIN_INSTALL_COMMAND,
+  selectModelForShot,
+  type ActiveStudioSessionPointer,
+  type AgentModelRoutingDecision,
   type ApplyBotPatchHostResult,
   type CoreProjectDocument,
   type GitHubActionHostResult,
   type GitHubBindingState,
   type GitHubBotActionRequestInput,
+  type NeedsMeDecisionCard,
   type OpenProjectFileResult,
   type OrcaHostProbeResult,
+  type OrcaHostProbeResultV2,
   type OvsWorkerMethod,
   type SaveExportArtifactRequest as UiSaveExportArtifactRequest,
   type SaveExportArtifactResult as UiSaveExportArtifactResult,
@@ -296,6 +301,96 @@ export function createWorkbenchUiHostAdapter(options: {
         // Ignore clipboard denial in sandboxed contexts
       }
       return false
+    },
+
+    async syncNeedsMeDecision(card: NeedsMeDecisionCard): Promise<void> {
+      try {
+        await hostBridge.panelMessaging.request<Record<string, unknown>, unknown>(
+          'studio.sync_needs_me',
+          {
+            card,
+            activeProjectPath: options.projectPath ?? null,
+            carrier: 'orca_custom_editor',
+            actor: LOCKED_HOST_ACTOR
+          }
+        )
+      } catch {
+        // Non-fatal in isolated previews without trusted-worker
+      }
+    },
+
+    async selectShotModel(input: Record<string, unknown>): Promise<AgentModelRoutingDecision> {
+      try {
+        return await hostBridge.panelMessaging.request<
+          Record<string, unknown>,
+          AgentModelRoutingDecision
+        >('studio.select_shot_model', {
+          ...input,
+          actor: LOCKED_HOST_ACTOR
+        })
+      } catch {
+        return selectModelForShot(input)
+      }
+    },
+
+    async discoverStudioBots(input): Promise<OrcaHostProbeResultV2> {
+      return hostBridge.panelMessaging.request<Record<string, unknown>, OrcaHostProbeResultV2>(
+        'studio.list_studio_bots',
+        {
+          forceRefresh: Boolean(input?.forceRefresh),
+          activeProjectPath: input?.activeProjectPath ?? options.projectPath ?? null,
+          actor: LOCKED_HOST_ACTOR
+        }
+      )
+    },
+
+    async authorizeStudioBot(input) {
+      return hostBridge.panelMessaging.request('studio.authorize_studio_bot', {
+        ...input,
+        projectPath: input.projectPath ?? options.projectPath ?? null,
+        actor: LOCKED_HOST_ACTOR
+      })
+    },
+
+    async proposeNewStudioBot(input) {
+      return hostBridge.panelMessaging.request('studio.propose_new_studio_bot', {
+        ...input,
+        actor: LOCKED_HOST_ACTOR
+      })
+    },
+
+    async syncActiveSession(pointer: ActiveStudioSessionPointer) {
+      return hostBridge.panelMessaging.request<
+        Record<string, unknown>,
+        { readonly ok: true; readonly filePath?: string; readonly writeDurationMs?: number }
+      >('studio.sync_active_session', {
+        pointer,
+        actor: LOCKED_HOST_ACTOR
+      })
+    },
+
+    async getActiveSession(): Promise<ActiveStudioSessionPointer | null> {
+      try {
+        const res = await hostBridge.panelMessaging.request<
+          Record<string, unknown>,
+          { pointer?: ActiveStudioSessionPointer | null } | ActiveStudioSessionPointer | null
+        >('studio.get_active_session', { actor: LOCKED_HOST_ACTOR })
+        if (!res) return null
+        if (typeof res === 'object' && 'pointer' in res) {
+          return res.pointer ?? null
+        }
+        return res as ActiveStudioSessionPointer
+      } catch {
+        return null
+      }
+    },
+
+    async sendRoomMessage(input) {
+      return hostBridge.panelMessaging.request('studio.send_room_message', {
+        ...input,
+        sourceCarrier: input.sourceCarrier ?? 'orca-plugin',
+        actor: LOCKED_HOST_ACTOR
+      })
     }
   }
 }

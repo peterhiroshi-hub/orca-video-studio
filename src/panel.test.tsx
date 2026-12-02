@@ -1,161 +1,316 @@
-// Components panel tests for `src/panel.tsx` run via `orca plugin test . --json`.
-import { afterEach, assert, hostError, mockHost, mount, test, type TestPanel } from 'orca/testing'
-import {
-  buildExportPlan,
-  createDefaultTrialProject,
-  getSelectionState,
-  promoteTakeState,
-  proposeGenerationState,
-  updateGradeState,
-  type StudioProjectState
-} from './bridge-contract'
+// Pure Config + Display Sidebar Cockpit tests for `src/panel.tsx` (`Standard PRD v1.4` §4.8, TC-33).
+// Run via `orca plugin test . --json`.
+import { afterEach, assert, mockHost, mount, test, type TestPanel } from 'orca/testing'
+import { createGenericMcpHostAdapter } from './adapters/generic-mcp-host-adapter'
 import * as panel from './panel'
+import type { PluginSidebarCockpitSnapshot } from './panel'
 
 let activePanel: TestPanel | undefined
 afterEach(async () => {
   await activePanel?.unmount()
   activePanel = undefined
+  panel.resetPanelHostAdapter()
 })
 
-function createStatefulMockHost() {
-  let state: StudioProjectState = createDefaultTrialProject({ now: 1764517200000 })
-  const seenActors: string[] = []
-  return {
-    getState: () => state,
-    setState: (next: StudioProjectState) => {
-      state = next
-    },
-    seenActors,
-    host: mockHost({
-      requests: {
-        'studio.get_state': () => state,
-        'studio.get_selection': () => getSelectionState(state),
-        'studio.propose_generation': (input) => {
-          seenActors.push(String(input.actor ?? 'undefined'))
-          const result = proposeGenerationState(state, input, { now: 1764517210000 })
-          if (result.committed) state = result.state
-          return result
-        },
-        'studio.promote_take': (input) => {
-          seenActors.push(String(input.actor ?? 'undefined'))
-          if (input.expectedRevision !== state.revision) {
-            throw hostError(
-              'REVISION_CONFLICT',
-              `Expected revision ${input.expectedRevision} does not match current project revision ${state.revision}`
-            )
-          }
-          const result = promoteTakeState(state, input, { now: 1764517220000 })
-          if (result.committed) state = result.state
-          return result
-        },
-        'studio.update_grade': (input) => {
-          seenActors.push(String(input.actor ?? 'undefined'))
-          if (input.expectedRevision !== state.revision) {
-            throw hostError(
-              'REVISION_CONFLICT',
-              `Expected revision ${input.expectedRevision} does not match current project revision ${state.revision}`
-            )
-          }
-          const result = updateGradeState(state, input, { now: 1764517230000 })
-          if (result.committed) state = result.state
-          return result
-        },
-        'studio.export_plan': (input) => {
-          seenActors.push(String(input?.actor ?? 'undefined'))
-          return buildExportPlan(state, input)
-        },
-        'studio.resetTrialProject': (input) => {
-          seenActors.push(String(input?.actor ?? 'undefined'))
-          if (!input?.confirmStandaloneReset) {
-            throw hostError('UNAUTHORIZED_APPLY', 'Reset confirmation required')
-          }
-          state = createDefaultTrialProject({ now: 1764517240000 })
-          return state
+function makeCockpitHarness() {
+  let state: PluginSidebarCockpitSnapshot = {
+    activeProjectPath: '/Users/demo/brand-launch.ovs.json',
+    projectName: 'Brand Launch 15s',
+    projectId: 'proj_launch_15s',
+    revision: 3,
+    fps: 24,
+    editorOpen: false,
+    mcpServerStatus: 'running',
+    linkedGroupLabel: 'Orca Group (2 位联动就绪)',
+    defaultResponderBotId: 'director-bot',
+    discoveredBots: [
+      {
+        botId: 'director-bot',
+        displayName: '分镜导演',
+        agent: 'codex',
+        origin: 'orca_real_bot',
+        linkState: 'linked_ready',
+        paused: false,
+        isDefaultLead: true,
+        specialtySummary: '拆解剧本分镜与开场钩子',
+        signals: {
+          hasVideoStudioMcp: true,
+          installedOvsSkills: ['ovs-commercial-pipeline', 'ovs-timeline-edit'],
+          soulCapabilityTag: true,
+          explicitProjectBinding: true
+        }
+      },
+      {
+        botId: 'visual-grade-bot',
+        displayName: '视觉调色',
+        agent: 'claude',
+        origin: 'orca_real_bot',
+        linkState: 'linked_ready',
+        paused: false,
+        isDefaultLead: false,
+        specialtySummary: '画面影调与主轨色彩一致性',
+        signals: {
+          hasVideoStudioMcp: true,
+          installedOvsSkills: ['ovs-asset-consistency'],
+          soulCapabilityTag: true,
+          explicitProjectBinding: true
+        }
+      },
+      {
+        botId: 'audio-beat-bot',
+        displayName: '音频节拍',
+        agent: 'codex',
+        origin: 'orca_real_bot',
+        linkState: 'capable_unbound',
+        paused: false,
+        isDefaultLead: false,
+        specialtySummary: '音乐重拍卡点与人声闪避',
+        signals: {
+          hasVideoStudioMcp: true,
+          installedOvsSkills: ['ovs-av-sync-cut'],
+          soulCapabilityTag: false,
+          explicitProjectBinding: false
+        }
+      },
+      {
+        botId: 'calendar-helper-bot',
+        displayName: '日程助手',
+        agent: 'codex',
+        origin: 'orca_real_bot',
+        linkState: 'unrelated_hidden',
+        paused: false,
+        isDefaultLead: false,
+        specialtySummary: '普通日历提醒，无视频工具',
+        signals: {
+          hasVideoStudioMcp: false,
+          installedOvsSkills: [],
+          soulCapabilityTag: false,
+          explicitProjectBinding: false
         }
       }
-    })
+    ],
+    linkedCount: 2,
+    capableUnboundCount: 1,
+    unrelatedHiddenCount: 1,
+    defaultPermissionMode: 'ask_before_generating',
+    defaultCostCapUsd: 2.0,
+    costCaps: {
+      singleStepCapUsd: 2.0,
+      sessionCapUsd: 10.0,
+      cycleCapUsd: 30.0
+    },
+    recentProposals: [
+      {
+        proposalId: 'tlprop_abc123',
+        titleZh: '已按 120 BPM 重拍收紧 V1 开场剪辑点并闭合空隙',
+        authorBotName: '分镜导演',
+        targetAnchor: 'track:V1',
+        status: 'pending',
+        kind: 'timeline',
+        createdAtIso: '2026-12-02T12:00:00.000Z'
+      },
+      {
+        proposalId: 'needsme_del_01',
+        titleZh: '请求波纹删除冗余过渡镜头，是否确认执行？',
+        authorBotName: 'Orca Group (Needs Me)',
+        targetAnchor: 'clip:clip_hero',
+        status: 'pending',
+        kind: 'needs_me',
+        createdAtIso: '2026-12-02T12:01:00.000Z'
+      }
+    ]
+  }
+
+  const calls: Array<{ method: string; input: unknown }> = []
+
+  const requests = {
+    'studio.get_cockpit_state': (input: unknown) => {
+      calls.push({ method: 'studio.get_cockpit_state', input })
+      return state
+    },
+    'studio.open_editor': (input: unknown) => {
+      calls.push({ method: 'studio.open_editor', input })
+      state = { ...state, editorOpen: true }
+      return {
+        ok: true as const,
+        activeProjectPath: state.activeProjectPath!,
+        editorOpen: true,
+        messageZh: `已在多轨道编辑器中打开 ${state.activeProjectPath}。`
+      }
+    },
+    'studio.create_project': (input: unknown) => {
+      calls.push({ method: 'studio.create_project', input })
+      state = {
+        ...state,
+        activeProjectPath: '/Users/demo/new-spot.ovs.json',
+        revision: 1,
+        editorOpen: true
+      }
+      return {
+        ok: true as const,
+        activeProjectPath: state.activeProjectPath!,
+        state: {} as never,
+        messageZh: '已新建工程 /Users/demo/new-spot.ovs.json。'
+      }
+    },
+    'studio.update_policy_config': (input: Record<string, unknown>) => {
+      calls.push({ method: 'studio.update_policy_config', input })
+      const nextPermission =
+        input.permissionMode === 'auto_within_budget' ||
+        input.permissionMode === 'ask_before_generating'
+          ? input.permissionMode
+          : state.defaultPermissionMode
+      const nextLead =
+        input.defaultResponderBotId !== undefined
+          ? (input.defaultResponderBotId as string | null)
+          : state.defaultResponderBotId
+      const nextStep =
+        typeof input.singleStepCapUsd === 'number'
+          ? input.singleStepCapUsd
+          : state.costCaps!.singleStepCapUsd
+      const nextSession =
+        typeof input.sessionCapUsd === 'number'
+          ? input.sessionCapUsd
+          : state.costCaps!.sessionCapUsd
+      const nextCycle =
+        typeof input.cycleCapUsd === 'number'
+          ? input.cycleCapUsd
+          : state.costCaps!.cycleCapUsd
+      state = {
+        ...state,
+        defaultPermissionMode: nextPermission,
+        defaultResponderBotId: nextLead,
+        defaultCostCapUsd: nextStep,
+        costCaps: {
+          singleStepCapUsd: nextStep,
+          sessionCapUsd: nextSession,
+          cycleCapUsd: nextCycle
+        },
+        discoveredBots: state.discoveredBots.map((b) => ({
+          ...b,
+          isDefaultLead: b.botId === nextLead
+        }))
+      }
+      return { ok: true }
+    },
+    'studio.authorize_studio_bot': (input: { botId: string; action?: 'bind' | 'unbind' }) => {
+      calls.push({ method: 'studio.authorize_studio_bot', input })
+      const binding = input.action !== 'unbind'
+      state = {
+        ...state,
+        discoveredBots: state.discoveredBots.map((b) =>
+          b.botId === input.botId
+            ? {
+                ...b,
+                linkState: binding ? 'linked_ready' : 'capable_unbound',
+                signals: { ...b.signals, explicitProjectBinding: binding }
+              }
+            : b
+        )
+      }
+      return {
+        ok: true,
+        botId: input.botId,
+        action: binding ? ('bind' as const) : ('unbind' as const),
+        linkedBotIds: state.discoveredBots
+          .filter((b) => b.linkState === 'linked_ready')
+          .map((b) => b.botId),
+        mcpAttached: true,
+        messageZh: binding ? `已授权「${input.botId}」联动。` : `已解除「${input.botId}」绑定。`
+      }
+    },
+    'studio.propose_new_studio_bot': (input: unknown) => {
+      calls.push({ method: 'studio.propose_new_studio_bot', input })
+      return {
+        ok: true,
+        invokedOfferCli: true,
+        offerCommandPreview: 'orca bot create --offer --name video-director --purpose "..."',
+        messageZh: '已通过 orca bot create --offer 发起新建专属 Bot 提案。'
+      }
+    },
+    'studio.focus_editor_proposal': (input: { proposalId: string; targetAnchor?: string }) => {
+      calls.push({ method: 'studio.focus_editor_proposal', input })
+      return {
+        ok: true as const,
+        proposalId: input.proposalId,
+        targetAnchor: input.targetAnchor || 'track:V1',
+        openedSplitCompare: true,
+        messageZh: `已跳转至主多轨道编辑器聚焦 ${input.proposalId}（分屏对比）。`
+      }
+    }
+  }
+
+  return {
+    getState: () => state,
+    calls,
+    requests,
+    host: mockHost({ requests })
   }
 }
 
-test('dispatches propose-only RPCs with locked actor="orca-plugin", displays proposals, receives workbench stateChanged, exports OTIO, and resets', async () => {
-  const harness = createStatefulMockHost()
+test('TC-33: panel.tsx has 0 legacy generation forms (Hero Reveal/Select Models/Grade), 0 chat Textarea/Input, and renders pure 3-section Config + Display cockpit', async () => {
+  const harness = makeCockpitHarness()
   activePanel = await mount(panel, { host: harness.host })
 
-  assert.ok(activePanel.find({ text: 'AI Product Launch 15s' }))
-  assert.ok(activePanel.find({ text: '24 fps' }))
-  assert.ok(activePanel.find({ text: 'rev 1' }))
-  assert.ok(activePanel.find({ text: 'Standalone Trial' }))
-  assert.ok(activePanel.find({ text: 'V1 Main' }))
-  assert.ok(activePanel.find({ text: 'V2 Candidates' }))
-  assert.ok(activePanel.find({ text: 'A1 Audio' }))
-  assert.ok(activePanel.find({ text: 'S1 Subtitles' }))
+  // 1. ZERO legacy generation forms / prompt presets / grade buttons
+  assert.equal(activePanel.find({ text: /Hero Reveal/i }), null)
+  assert.equal(activePanel.find({ text: /Select Models/i }), null)
+  assert.equal(activePanel.find({ text: /Shot Prompt/i }), null)
+  assert.equal(activePanel.find({ text: /Generate Takes/i }), null)
+  assert.equal(activePanel.find({ text: /LUT \/ Grade Preset/i }), null)
+  assert.equal(activePanel.find({ text: /Grade Scope/i }), null)
+  assert.equal(activePanel.find({ text: /OTIO Export Preview/i }), null)
 
-  // Enable Flux in addition to default Veo, Kling, Runway and update prompt.
-  await activePanel.toggle({ label: 'Flux' })
-  await activePanel.type({ label: 'Shot Prompt' }, 'Titanium lens orbit in rain', { replace: true })
-  await activePanel.press({ text: 'Generate Takes' })
+  // 2. ZERO duplicate Bot chat Textarea / Input in sidebar panel
+  assert.equal(activePanel.find({ type: 'Textarea' }), null)
+  assert.equal(activePanel.find({ type: 'Input' }), null)
 
-  // Propose-only generation never mutates committed revision; panel renders proposal preview.
-  assert.ok(activePanel.find({ text: /Generation proposal ready/ }))
-  assert.ok(activePanel.find({ text: 'rev 1' }))
-  assert.ok(activePanel.find({ text: /Flux \(Black Forest Labs\)/ }))
+  // 3. Section 1: Active Project Entry
+  assert.ok(activePanel.find({ text: /活跃工程入口/ }))
+  assert.ok(activePanel.find({ text: /brand-launch\.ovs\.json/ }))
+  assert.ok(activePanel.find({ testId: 'btn-open-editor' }))
+  assert.ok(activePanel.find({ testId: 'btn-create-project' }))
 
-  // Simulate trusted human workbench committing the batch and broadcasting studio.stateChanged.
-  const committedBatch = proposeGenerationState(
-    harness.getState(),
-    {
-      prompt: 'Titanium lens orbit in rain',
-      models: ['veo', 'kling', 'runway', 'flux'],
-      actor: 'human-workbench',
-      applyMode: 'commit'
-    },
-    { now: 1764517210000, trustedHostActor: 'human-workbench' }
-  )
-  harness.setState(committedBatch.state)
-  await activePanel.post('studio.stateChanged', {
-    state: committedBatch.state,
-    reason: 'batch.dispatched'
-  })
+  await activePanel.press({ testId: 'btn-open-editor' })
+  assert.ok(activePanel.find({ text: /已打开多轨道编辑器/ }))
 
-  const latestBatch = harness.getState().batches[0]
-  assert.ok(latestBatch)
-  const veoTake = latestBatch.takes.find((t) => t.model === 'veo')
-  const fluxTake = latestBatch.takes.find((t) => t.model === 'flux')
-  assert.ok(veoTake && fluxTake)
+  // 4. Section 2: MCP Ready pill, Ask/Auto & 3-tier cost cap, 3-signal bots, Default Lead, --offer
+  assert.ok(activePanel.find({ text: '● MCP Ready' }))
+  assert.ok(activePanel.find({ text: /已联动就绪（2）/ }))
+  assert.ok(activePanel.find({ text: /可联动待授权（1）/ }))
+  // Unrelated bot hidden by default, collapsed count visible
+  assert.equal(activePanel.find({ text: /日程助手/ }), null)
+  assert.ok(activePanel.find({ text: /已折叠 1/ }))
 
-  // Normalized [0, 1] score displayed cleanly.
-  assert.ok(veoTake.score >= 0 && veoTake.score <= 1)
-  assert.ok(activePanel.find({ text: new RegExp(`Score ${veoTake.score.toFixed(2)}`) }))
-  assert.ok(activePanel.find({ text: 'rev 2' }))
-  assert.ok(activePanel.find({ testId: `promote-${veoTake.takeId}` }))
-  assert.ok(activePanel.find({ testId: `promote-${fluxTake.takeId}` }))
+  // Expand unrelated bots
+  await activePanel.press({ testId: 'btn-toggle-unrelated' })
+  assert.ok(activePanel.find({ text: /日程助手/ }))
 
-  // Propose promoting Veo take onto V1 Main (propose_only -> queued for workbench approval).
-  await activePanel.press({ testId: `promote-${veoTake.takeId}` })
-  assert.ok(activePanel.find({ text: /Promotion proposal created/ }))
-  assert.ok(activePanel.find({ text: 'rev 2' }))
+  // 1-click authorize capable_unbound bot
+  await activePanel.press({ testId: 'auth-audio-beat-bot' })
+  assert.ok(activePanel.find({ text: /已联动就绪（3）/ }))
 
-  // Propose LUT preset via quick button (propose_only -> awaits workbench confirmation).
-  await activePanel.press({ testId: 'lut-btn-kodak_2383' })
-  assert.ok(activePanel.find({ text: /Grade proposal \(Film Kodak 2383\)/ }))
-  assert.ok(activePanel.find({ text: 'rev 2' }))
+  // Switch Default Lead crown to visual-grade-bot
+  await activePanel.press({ testId: 'lead-visual-grade-bot' })
+  assert.equal(harness.getState().defaultResponderBotId, 'visual-grade-bot')
+  assert.ok(activePanel.find({ text: /★ 视觉调色/ }))
 
-  // Export OTIO preview via studio.export_plan.
-  await activePanel.press({ testId: 'btn-export-otio' })
-  assert.ok(activePanel.find({ text: /OTIO v0\.16\.0/ }))
-  assert.ok(activePanel.find({ type: 'KeyValue', label: 'OTIO Summary' }))
-  const codeView = activePanel.find({ type: 'CodeView', label: 'OpenTimelineIO JSON' })
-  assert.ok(codeView)
-  assert.match(String(codeView.props.code), /"OTIO_SCHEMA": "Timeline.1"/)
+  // Propose new dedicated bot (--offer ONLY)
+  await activePanel.press({ testId: 'btn-propose-new-bot' })
+  assert.ok(activePanel.find({ text: /--offer/ }))
 
-  // Reset trial project (sends confirmStandaloneReset: true + actor: "orca-plugin").
-  await activePanel.press({ testId: 'btn-reset' })
-  assert.ok(activePanel.find({ text: 'rev 1' }))
+  // 5. Section 3: Recent Proposals Display & 1-click Jump to Editor / Split Compare
+  assert.ok(activePanel.find({ text: /来自 Orca Group 的最近提案摘要/ }))
+  assert.ok(activePanel.find({ text: /120 BPM/ }))
+  assert.ok(activePanel.find({ text: /Needs Me/ }))
 
-  // Every panel RPC strictly used locked actor="orca-plugin".
-  assert.ok(harness.seenActors.length >= 5)
-  for (const actor of harness.seenActors) {
-    assert.equal(actor, 'orca-plugin')
+  await activePanel.press({ testId: 'focus-tlprop_abc123' })
+  assert.ok(activePanel.find({ text: /已跳转至编辑器分屏对比/ }))
+
+  // Verify every RPC used locked actor="orca-plugin"
+  assert.ok(harness.calls.length >= 6)
+  for (const c of harness.calls) {
+    assert.equal((c.input as { actor?: string })?.actor, 'orca-plugin')
   }
 
   assert.deepEqual(activePanel.errors, [])
@@ -163,61 +318,26 @@ test('dispatches propose-only RPCs with locked actor="orca-plugin", displays pro
   assert.deepEqual(activePanel.refusals, [])
 })
 
-test('recovers cleanly when worker rejects stale expectedRevision with REVISION_CONFLICT', async () => {
-  const harness = createStatefulMockHost()
-  // Seed a committed batch from trusted workbench so a ready take can be promoted.
-  const seeded = proposeGenerationState(
-    harness.getState(),
-    {
-      prompt: 'Conflict test batch',
-      models: ['veo', 'kling'],
-      actor: 'human-workbench',
-      applyMode: 'commit'
-    },
-    { now: 1764517210000, trustedHostActor: 'human-workbench' }
-  )
-  harness.setState(seeded.state)
+test('TC-33 + Oracle #20: panel.tsx operates cleanly over injected GenericMcpHostAdapter without direct host globals', async () => {
+  const harness = makeCockpitHarness()
+  const genericAdapter = createGenericMcpHostAdapter({
+    hostId: 'generic-mcp-test',
+    mcpRequest: async (method, input) => {
+      const fn = (harness.requests as Record<string, (arg: never) => unknown>)[method]
+      if (!fn) throw new Error(`Unexpected method: ${method}`)
+      return fn(input as never)
+    }
+  })
 
-  activePanel = await mount(panel, { host: harness.host })
-  assert.ok(activePanel.find({ text: 'rev 2' }))
-  const veoTake = harness.getState().batches[0].takes.find((t) => t.model === 'veo')
-  assert.ok(veoTake)
+  panel.setPanelHostAdapter(genericAdapter)
+  activePanel = await mount(panel, { host: mockHost({}) })
 
-  // Simulate an out-of-band human workbench commit advancing state to rev 3 before panel clicks Promote.
-  const outOfBand = updateGradeState(
-    harness.getState(),
-    {
-      gradePreset: 'teal_orange',
-      expectedRevision: 2,
-      actor: 'human-workbench',
-      applyMode: 'commit'
-    },
-    { trustedHostActor: 'human-workbench' }
-  )
-  harness.setState(outOfBand.state)
+  assert.ok(activePanel.find({ text: '● MCP Ready' }))
+  assert.equal(activePanel.find({ type: 'Textarea' }), null)
 
-  await activePanel.press({ testId: `promote-${veoTake.takeId}` })
-
-  // Panel surfaces REVISION_CONFLICT warning and refreshes to the latest revision (rev 3).
-  assert.ok(activePanel.find({ text: /Revision conflict detected/ }))
-  assert.ok(activePanel.find({ text: 'rev 3' }))
-  assert.equal(activePanel.find({ testId: 'badge-lut' })?.text, 'Teal & Orange')
-
-  // Worker broadcast also updates panel state live.
-  const next = updateGradeState(
-    harness.getState(),
-    {
-      gradePreset: 'bw_contrast',
-      expectedRevision: 3,
-      actor: 'human-workbench',
-      applyMode: 'commit'
-    },
-    { trustedHostActor: 'human-workbench' }
-  )
-  harness.setState(next.state)
-  await activePanel.post('studio.stateChanged', { state: next.state, reason: 'grade.updated' })
-  assert.ok(activePanel.find({ text: 'rev 4' }))
-  assert.equal(activePanel.find({ testId: 'badge-lut' })?.text, 'B&W Contrast')
+  await activePanel.press({ testId: 'btn-create-project' })
+  assert.ok(activePanel.find({ text: /new-spot\.ovs\.json/ }))
+  assert.ok(harness.calls.some((c) => c.method === 'studio.create_project'))
 
   assert.deepEqual(activePanel.errors, [])
   assert.deepEqual(activePanel.warnings, [])

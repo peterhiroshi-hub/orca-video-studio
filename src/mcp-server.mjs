@@ -46,8 +46,24 @@ import {
   resolveActorAndApplyMode,
   updateGradeState,
   upsertAssetLockState,
-  upsertVoiceProfileState
+  upsertVoiceProfileState,
+  EXECUTION_PERMISSION_MODES,
+  SHOT_SEMANTIC_CLASSES,
+  STUDIO_BOT_ROLES,
+  TIMELINE_EDIT_OP_TYPES,
+  buildActiveSessionPointerFromState,
+  inspectTimelineState,
+  postRoomMessageState,
+  proposeTimelineEditState,
+  selectModelForShotState,
+  sendRoomMessageState,
+  syncNeedsMeState
 } from './bridge-core.mjs'
+import {
+  discoverStudioCapableBots,
+  readActiveStudioSessionPointer,
+  writeActiveStudioSessionPointer
+} from './dual-carrier-runtime.mjs'
 import { executeGitHubSyncAction } from './github-sync.mjs'
 import {
   fetchLiveBridgeSelection,
@@ -798,6 +814,236 @@ export const TOOLS = [
       },
       additionalProperties: false
     }
+  },
+  {
+    name: 'ovs_timeline_inspect',
+    description:
+      'Read-only minimalist DaVinci timeline snapshot (<= 80ms): returns revision, fps, durationFrames, playheadFrame, selectedClipIds, tracks (solo/mute/locked + clip frame bounds), subtitles, beatMarkers, availableMedia, and gapsDetected.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        schemaVersion: { type: 'string' },
+        bridgeProtocolVersion: { type: 'string' },
+        projectPath: { type: ['string', 'null'] },
+        actor: {
+          type: 'string',
+          enum: [LOCKED_HOST_ACTOR],
+          description: 'Host actor identity (hard-locked to "orca-plugin").'
+        }
+      },
+      additionalProperties: false
+    }
+  },
+  {
+    name: 'ovs_propose_timeline_edit',
+    description:
+      'Atomically propose multi-op minimalist DaVinci timeline edits (split_clip, move_clip, trim_clip, ripple_delete_clip, insert_clip, close_gaps, snap_to_beats, upsert_subtitle_cue, toggle_track). Enforces mode="propose_only" (403 UNAUTHORIZED_APPLY), expectedRevision (409 REVISION_CONFLICT), 423 TRACK_LOCKED, 400 INVALID_FRAME_RANGE all-or-nothing rollback, min 6-frame invariant, cross-track kind guard, 4-color targetAnchor presence, and requiresNeedsMe=true + NeedsMeDecisionCard on ripple_delete_clip.',
+    inputSchema: {
+      type: 'object',
+      required: ['expectedRevision', 'mode', 'operations'],
+      properties: {
+        schemaVersion: { type: 'string' },
+        bridgeProtocolVersion: { type: 'string' },
+        projectPath: { type: ['string', 'null'] },
+        expectedRevision: { type: 'integer', minimum: 0, maximum: MAX_SAFE_REVISION_SCHEMA },
+        botId: { type: 'string' },
+        role: { type: 'string', enum: STUDIO_BOT_ROLES },
+        mode: { type: 'string', enum: ['propose_only', 'commit', 'human_confirmed_apply'] },
+        targetAnchor: { type: 'string' },
+        actionBubbleZh: { type: 'string' },
+        operations: {
+          type: 'array',
+          minItems: 1,
+          items: {
+            type: 'object',
+            required: ['op'],
+            properties: {
+              op: { type: 'string', enum: TIMELINE_EDIT_OP_TYPES },
+              trackId: { type: 'string' },
+              targetTrackId: { type: 'string' },
+              clipId: { type: 'string' },
+              clipIds: { type: 'array', items: { type: 'string' } },
+              atFrame: { type: 'integer' },
+              newStartFrame: { type: 'integer' },
+              edge: { type: 'string', enum: ['in', 'out'] },
+              newFrame: { type: 'integer' },
+              mediaAssetId: { type: 'string' },
+              durationFrames: { type: 'integer' },
+              mode: { type: 'string', enum: ['insert', 'append'] },
+              beatKind: { type: 'string', enum: ['downbeat', 'all'] },
+              cueId: { type: 'string' },
+              startFrame: { type: 'integer' },
+              endFrame: { type: 'integer' },
+              text: { type: 'string' },
+              flag: { type: 'string', enum: ['solo', 'mute', 'locked'] },
+              value: { type: 'boolean' }
+            },
+            additionalProperties: false
+          }
+        },
+        actor: {
+          type: 'string',
+          enum: [LOCKED_HOST_ACTOR],
+          description: 'Host actor identity (hard-locked to "orca-plugin").'
+        },
+        applyMode: { type: 'string', enum: BRIDGE_APPLY_MODES },
+        reason: { type: 'string' }
+      },
+      additionalProperties: false
+    }
+  },
+  {
+    name: 'ovs_get_active_session',
+    description:
+      'Atomically read ~/.orca/video-studio/active-session.json returning the active Video Studio project path, revision, carrier (orca_custom_editor | desktop_app), defaultResponderBotId, linkedStudioBots, permissionMode, and pendingNeedsMeIds (zero copy-paste path lookup).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        schemaVersion: { type: 'string' },
+        bridgeProtocolVersion: { type: 'string' },
+        actor: {
+          type: 'string',
+          enum: [LOCKED_HOST_ACTOR],
+          description: 'Host actor identity (hard-locked to "orca-plugin").'
+        }
+      },
+      additionalProperties: false
+    }
+  },
+  {
+    name: 'ovs_list_studio_bots',
+    description:
+      '3-signal Studio Bot discovery (orca bot list --json + bounded concurrency <= 4 orca bot tools --bot <name> --json + 2s cache + <= 1.2s budget, shell:false) classifying linked_ready, capable_unbound, needs_mcp_setup, unrelated_hidden, or honest offline_builtin perspectives.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        schemaVersion: { type: 'string' },
+        bridgeProtocolVersion: { type: 'string' },
+        forceRefresh: { type: 'boolean' },
+        activeProjectPath: { type: ['string', 'null'] },
+        actor: {
+          type: 'string',
+          enum: [LOCKED_HOST_ACTOR],
+          description: 'Host actor identity (hard-locked to "orca-plugin").'
+        }
+      },
+      additionalProperties: false
+    }
+  },
+  {
+    name: 'ovs_send_room_message',
+    description:
+      'Route a collaboration room message with Default Lead fallback, @mention peer routing (preserving defaultResponderBotId unchanged), and strict 409 DEFAULT_LEAD_UNAVAILABLE when the Default Lead is paused or missing video-studio MCP.',
+    inputSchema: {
+      type: 'object',
+      required: ['content'],
+      properties: {
+        schemaVersion: { type: 'string' },
+        bridgeProtocolVersion: { type: 'string' },
+        content: { type: 'string' },
+        senderId: { type: 'string' },
+        senderName: { type: 'string' },
+        explicitMentions: { type: 'array', items: { type: 'string' } },
+        attachments: { type: 'array', items: { type: 'object' } },
+        discoveredBots: { type: 'array', items: { type: 'object' } },
+        sourceCarrier: { type: 'string', enum: ['orca-plugin', 'desktop-standalone'] },
+        actor: {
+          type: 'string',
+          enum: [LOCKED_HOST_ACTOR],
+          description: 'Host actor identity (hard-locked to "orca-plugin").'
+        },
+        applyMode: { type: 'string', enum: BRIDGE_APPLY_MODES }
+      },
+      additionalProperties: false
+    }
+  },
+  {
+    name: 'ovs_post_room_message',
+    description:
+      'Append a Bot or System reply message with optional HarnessTurnTrace, linkedProposalId, and linkedDecisionId back into the active project collaborationRoom stream.',
+    inputSchema: {
+      type: 'object',
+      required: ['senderId', 'senderName', 'content'],
+      properties: {
+        schemaVersion: { type: 'string' },
+        bridgeProtocolVersion: { type: 'string' },
+        messageId: { type: 'string' },
+        senderType: { type: 'string', enum: ['bot', 'system', 'user'] },
+        senderId: { type: 'string' },
+        senderName: { type: 'string' },
+        content: { type: 'string' },
+        attachments: { type: 'array', items: { type: 'object' } },
+        mentions: { type: 'array', items: { type: 'string' } },
+        routedToBotIds: { type: 'array', items: { type: 'string' } },
+        sourceCarrier: { type: 'string', enum: ['orca-plugin', 'desktop-standalone'] },
+        turnTrace: { type: 'object' },
+        linkedProposalId: { type: 'string' },
+        linkedDecisionId: { type: 'string' },
+        createdAtIso: { type: 'string' },
+        actor: {
+          type: 'string',
+          enum: [LOCKED_HOST_ACTOR],
+          description: 'Host actor identity (hard-locked to "orca-plugin").'
+        },
+        applyMode: { type: 'string', enum: BRIDGE_APPLY_MODES }
+      },
+      additionalProperties: false
+    }
+  },
+  {
+    name: 'ovs_sync_needs_me',
+    description:
+      'Bidirectionally synchronize NeedsMeDecisionCard items (with orcaNativeNeedsYouSync=true) into the project document and atomically update ~/.orca/video-studio/active-session.json.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        schemaVersion: { type: 'string' },
+        bridgeProtocolVersion: { type: 'string' },
+        card: { type: 'object' },
+        dismissDecisionId: { type: 'string' },
+        activeProjectPath: { type: ['string', 'null'] },
+        carrier: { type: 'string', enum: ['orca_custom_editor', 'desktop_app'] },
+        actor: {
+          type: 'string',
+          enum: [LOCKED_HOST_ACTOR],
+          description: 'Host actor identity (hard-locked to "orca-plugin").'
+        },
+        applyMode: { type: 'string', enum: BRIDGE_APPLY_MODES }
+      },
+      additionalProperties: false
+    }
+  },
+  {
+    name: 'ovs_select_shot_model',
+    description:
+      'Shot-semantic model router enforcing $0.00 local Motion Graphic / AE priority for title_typography, infographic_motion, and brand_endcard shots, and on-demand fal selection strictly within user enabledModelIds pool.',
+    inputSchema: {
+      type: 'object',
+      required: ['shotId'],
+      properties: {
+        schemaVersion: { type: 'string' },
+        bridgeProtocolVersion: { type: 'string' },
+        shotId: { type: 'string' },
+        shotTitle: { type: 'string' },
+        prompt: { type: 'string' },
+        shotSemanticClass: { type: 'string', enum: SHOT_SEMANTIC_CLASSES },
+        requiresImageToVideo: { type: 'boolean' },
+        preferredStrengthTags: { type: 'array', items: { type: 'string' } },
+        dispatchMode: { type: 'string', enum: ['single_model', 'multi_model'] },
+        modelPool: { type: 'object' },
+        catalog: { type: 'array', items: { type: 'object' } },
+        hasConfiguredFalKey: { type: 'boolean' },
+        offlineMode: { type: 'boolean' },
+        remainingBudgetUsd: { type: 'number', minimum: 0 },
+        explicitForceExternalAi: { type: 'boolean' },
+        actor: {
+          type: 'string',
+          enum: [LOCKED_HOST_ACTOR],
+          description: 'Host actor identity (hard-locked to "orca-plugin").'
+        }
+      },
+      additionalProperties: false
+    }
   }
 ]
 
@@ -1307,6 +1553,116 @@ async function handleToolCall(name, args) {
         return { ok: true, result: outcome }
       }
 
+      case 'ovs_timeline_inspect': {
+        const snapshot = inspectTimelineState(state, {
+          projectPath: args?.projectPath
+        })
+        return { ok: true, result: snapshot }
+      }
+
+      case 'ovs_propose_timeline_edit': {
+        const outcome = proposeTimelineEditState(state, args, {
+          projectPath: args?.projectPath
+        })
+        if (!outcome.ok) {
+          return { ok: true, isToolError: true, result: outcome }
+        }
+        // Persist proposal, 4-color presence & NeedsMe card WITHOUT mutating committed tracks or revision.
+        await writeStateAtomic(filePath, outcome.state, lockContext)
+        if (outcome.requiresNeedsMe) {
+          const pointer = buildActiveSessionPointerFromState(outcome.state, {
+            activeProjectPath: args?.projectPath ?? outcome.state.activeProjectPath ?? null,
+            carrier: 'orca_custom_editor'
+          })
+          writeActiveStudioSessionPointer(pointer)
+        }
+        return { ok: true, result: outcome }
+      }
+
+      case 'ovs_get_active_session': {
+        const existing = readActiveStudioSessionPointer()
+        if (existing) {
+          return { ok: true, result: existing }
+        }
+        const fallbackPointer = buildActiveSessionPointerFromState(state, {
+          carrier: 'orca_custom_editor'
+        })
+        return { ok: true, result: fallbackPointer }
+      }
+
+      case 'ovs_list_studio_bots': {
+        const discovery = await discoverStudioCapableBots({
+          forceRefresh: Boolean(args?.forceRefresh),
+          activeProjectPath:
+            args?.activeProjectPath ?? state.activeProjectPath ?? state.orcaConnection?.boundProjectPath ?? null,
+          projectLinkedBotIds: state.collaborationRoom?.linkedBotIds ?? state.linkedBotIds ?? [],
+          projectDefaultResponderBotId:
+            state.collaborationRoom?.defaultResponderBotId ?? state.defaultResponderBotId ?? null
+        })
+        return { ok: true, result: discovery }
+      }
+
+      case 'ovs_send_room_message': {
+        const discovered = Array.isArray(args?.discoveredBots)
+          ? args.discoveredBots
+          : (
+              await discoverStudioCapableBots({
+                activeProjectPath:
+                  state.activeProjectPath ?? state.orcaConnection?.boundProjectPath ?? null,
+                projectLinkedBotIds:
+                  state.collaborationRoom?.linkedBotIds ?? state.linkedBotIds ?? [],
+                projectDefaultResponderBotId:
+                  state.collaborationRoom?.defaultResponderBotId ??
+                  state.defaultResponderBotId ??
+                  null
+              })
+            ).discoveredBots
+        const outcome = sendRoomMessageState(state, discovered, args)
+        if (!outcome.ok) {
+          return { ok: true, isToolError: true, result: outcome }
+        }
+        await writeStateAtomic(filePath, outcome.state, lockContext)
+        return { ok: true, result: outcome }
+      }
+
+      case 'ovs_post_room_message': {
+        const outcome = postRoomMessageState(state, args)
+        if (!outcome.ok) {
+          return { ok: true, isToolError: true, result: outcome }
+        }
+        await writeStateAtomic(filePath, outcome.state, lockContext)
+        return { ok: true, result: outcome }
+      }
+
+      case 'ovs_sync_needs_me': {
+        const outcome = syncNeedsMeState(state, args)
+        if (!outcome.ok) {
+          return { ok: true, isToolError: true, result: outcome }
+        }
+        await writeStateAtomic(filePath, outcome.state, lockContext)
+        const written = writeActiveStudioSessionPointer(outcome.sessionPointer)
+        return {
+          ok: true,
+          result: {
+            ...outcome,
+            activeSessionPath: written.filePath,
+            writeDurationMs: written.writeDurationMs
+          }
+        }
+      }
+
+      case 'ovs_select_shot_model': {
+        const effectivePool =
+          args?.modelPool && typeof args.modelPool === 'object'
+            ? args.modelPool
+            : state.modelPoolConfig
+        const decision = selectModelForShotState({
+          ...args,
+          ...(effectivePool ? { modelPool: effectivePool } : {})
+        })
+        return { ok: true, result: decision }
+      }
+
       default:
         return { ok: false, unknownTool: true }
     }
@@ -1359,7 +1715,7 @@ async function handleRequest(msg) {
         }
         if (hasId) {
           sendResult(id, {
-            isError: false,
+            isError: Boolean(outcome.isToolError),
             content: [{ type: 'text', text: JSON.stringify(outcome.result, null, 2) }],
             structuredContent: outcome.result
           })

@@ -202,6 +202,9 @@ export type TimelineTrack = {
   coreTrackId: string
   name: string
   kind: TrackKind
+  solo?: boolean
+  muted?: boolean
+  locked?: boolean
   clipIds: string[]
   clips: SavedClip[]
 }
@@ -274,6 +277,16 @@ export type ExternalConnectorStatus = {
   fallbackConnectorId: string | null
 }
 
+export type BridgeJsonValue =
+  | string
+  | number
+  | boolean
+  | null
+  | BridgeJsonValue[]
+  | { [key: string]: BridgeJsonValue }
+
+export type BridgeJsonObject = { [key: string]: BridgeJsonValue }
+
 export type StudioProjectState = {
   schemaVersion: 'ovs.bridge.v1'
   coreSchemaVersion: '1.0.0'
@@ -293,6 +306,27 @@ export type StudioProjectState = {
   syncAnchors: AvSyncAnchor[]
   activeTakes: Record<string, string | null>
   updatedAt: number
+  activeProjectPath?: string | null
+  botPresence?: BridgeJsonObject[]
+  botActions?: BridgeJsonObject[]
+  pendingBotPatches?: BridgeJsonObject[]
+  pendingTimelineProposals?: BridgeJsonObject[]
+  pendingNeedsMeCards?: BridgeJsonObject[]
+  orcaConnection?: BridgeJsonObject
+  githubBinding?: BridgeJsonObject
+  permissionMode?: 'ask_before_generating' | 'auto_within_budget'
+  budgetGuard?: {
+    singleStepCapUsd?: number
+    sessionCapUsd?: number
+    cycleCapUsd?: number
+    autoApproveThresholdUsd?: number
+  }
+  modelPoolConfig?: BridgeJsonObject
+  costLedger?: BridgeJsonObject[]
+  linkedBotIds?: string[]
+  defaultResponderBotId?: string | null
+  collaborationRoom?: BridgeJsonObject
+  beatMarkers?: BridgeJsonObject[]
 }
 
 export type OvsBridgeV1State = StudioProjectState

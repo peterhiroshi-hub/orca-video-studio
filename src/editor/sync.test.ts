@@ -18,6 +18,7 @@ import {
 import * as workerMain from '../worker'
 import { CommandHistory } from './history'
 import { createOrcaWorkbenchHostAdapter, createWorkbenchUiHostAdapter } from './host-adapter'
+import { buildActiveSessionPointer } from './main'
 import {
   applyCoreProjectToEditorDocument,
   decodeEditorContent,
@@ -29,6 +30,7 @@ import {
 } from './sync'
 import {
   createInitialProject,
+  createStudioHostCapabilities,
   ProjectDocumentSchema,
   validateProjectInvariants,
   VENDOR_PROVENANCE,
@@ -711,9 +713,9 @@ test('OVS-18 <-> OVS-19 desktop interop: full ProjectDocument .ovs.json opens, m
   }
 })
 
-test('OVS-20 real @ovs/workbench-ui vendor bundle: pinned 8cac2bf7 provenance, WorkbenchStore sync, and AgentHostAdapter wiring', async () => {
+test('OVS-22 real @ovs/workbench-ui vendor bundle: pinned 2fc2bc6a provenance, WorkbenchStore sync, and AgentHostAdapter wiring', async () => {
   assert.equal(VENDOR_PROVENANCE.coreRepo, 'IcestoneTech/video-studio-core')
-  assert.equal(VENDOR_PROVENANCE.coreCommit, '8cac2bf7f4fa843f5fce3602a9cc872c8f15167b')
+  assert.equal(VENDOR_PROVENANCE.coreCommit, '2fc2bc6a74b6f78d802e7a3e8338eb7c74737d4f')
   assert.equal(VENDOR_PROVENANCE.packageName, '@ovs/workbench-ui')
 
   const worker = await mountWorker(workerMain)
@@ -1201,4 +1203,116 @@ test('OVS-20 WorkbenchUiHostAdapter: probeOrcaHost returns ready and studio.appl
     host.dispose()
     await worker.deactivate()
   }
+})
+
+test('OVS-22 TC-25 & TC-32: carrierMode="orca-plugin" enforces embedBotChat=false, Wave 1/2/3 fields round-trip & 3-way merge losslessly, and buildActiveSessionPointer emits carrier="orca_custom_editor"', () => {
+  const pluginCaps = createStudioHostCapabilities('orca-plugin')
+  assert.equal(pluginCaps.carrierMode, 'orca-plugin')
+  assert.equal(pluginCaps.embedBotChat, false)
+  assert.equal(pluginCaps.showPluginConfigSidebar, true)
+
+  const baseCore: CoreProjectDocument = {
+    ...createInitialProject({ id: 'proj_wave3_sync', name: 'Wave 3 Sync Spot', fps: 24 }),
+    permissionMode: 'ask_before_generating',
+    budgetGuard: {
+      runCostCapUsd: 1.5,
+      projectCostCapUsd: 5.0,
+      cycleCostCapUsd: 20.0,
+      cyclePeriod: 'monthly',
+      maxRetriesPerStep: 2,
+      autoFallbackToAskOnCap: true
+    },
+    modelPoolConfig: {
+      localMotionGraphicAlwaysOn: true,
+      preferMotionGraphicForGraphics: true,
+      enabledModelIds: ['fal-ai/kling-video/v2/master/image-to-video'],
+      defaultDispatchMode: 'single',
+      maxConcurrentCompareModels: 2,
+      customFalEndpoints: []
+    },
+    linkedBotIds: ['director-bot'],
+    defaultResponderBotId: 'director-bot',
+    collaborationRoom: {
+      roomMode: 'orca_linked_group',
+      defaultResponderBotId: 'director-bot',
+      linkedBotIds: ['director-bot'],
+      messages: [
+        {
+          messageId: 'msg_base_01',
+          senderType: 'user',
+          senderId: 'creator',
+          senderName: '创作者',
+          content: '初始需求',
+          mentions: [],
+          routedToBotIds: ['director-bot'],
+          sourceCarrier: 'orca-plugin',
+          createdAtIso: '2026-12-02T10:00:00.000Z'
+        }
+      ]
+    },
+    pendingNeedsMeCards: []
+  }
+
+  const baseDoc = decodeEditorContent({ kind: 'text', text: JSON.stringify(baseCore, null, 2) })
+  assert.equal(baseDoc.format, 'core-project')
+  assert.equal(baseDoc.coreProject?.permissionMode, 'ask_before_generating')
+  assert.equal(baseDoc.coreProject?.defaultResponderBotId, 'director-bot')
+
+  const mineCore: CoreProjectDocument = {
+    ...baseCore,
+    revision: 2,
+    budgetGuard: { ...baseCore.budgetGuard!, runCostCapUsd: 3.0 },
+    updatedAt: '2026-12-02T10:01:00.000Z'
+  }
+  const outsideCore: CoreProjectDocument = {
+    ...baseCore,
+    revision: 2,
+    collaborationRoom: {
+      ...baseCore.collaborationRoom!,
+      messages: [
+        ...baseCore.collaborationRoom!.messages,
+        {
+          messageId: 'msg_bot_02',
+          senderType: 'bot',
+          senderId: 'director-bot',
+          senderName: '分镜导演',
+          content: '已提交 V1 卡点精剪提案',
+          mentions: [],
+          routedToBotIds: [],
+          sourceCarrier: 'orca-plugin',
+          linkedProposalId: 'tlprop_01',
+          createdAtIso: '2026-12-02T10:02:00.000Z'
+        }
+      ]
+    },
+    pendingNeedsMeCards: [
+      {
+        decisionId: 'needsme_sync_01',
+        triggerKind: 'destructive_edit_guard',
+        pausedNodeId: 'tlprop_01',
+        contextSummaryZh: '请求波纹删除冗余镜头',
+        questionZh: '是否确认波纹删除？',
+        options: [{ optionId: 'opt_ok', labelZh: '确认', recommended: true, actionType: 'approve_plan' }],
+        allowFreeformReply: true,
+        orcaNativeNeedsYouSync: true,
+        createdAtIso: '2026-12-02T10:02:00.000Z'
+      }
+    ],
+    updatedAt: '2026-12-02T10:02:00.000Z'
+  }
+
+  const mineDoc = decodeEditorContent({ kind: 'text', text: JSON.stringify(mineCore) })
+  const outsideDoc = decodeEditorContent({ kind: 'text', text: JSON.stringify(outsideCore) })
+  const merged = mergeEditorDocuments(baseDoc, outsideDoc, mineDoc)
+
+  assert.equal(merged.coreProject?.budgetGuard?.runCostCapUsd, 3.0)
+  assert.equal(merged.coreProject?.collaborationRoom?.messages.length, 2)
+  assert.equal(merged.coreProject?.pendingNeedsMeCards?.length, 1)
+
+  const pointer = buildActiveSessionPointer(merged.coreProject!, '/Users/demo/wave3.ovs.json')
+  assert.equal(pointer.schemaVersion, 1)
+  assert.equal(pointer.carrier, 'orca_custom_editor')
+  assert.equal(pointer.activeProjectPath, '/Users/demo/wave3.ovs.json')
+  assert.equal(pointer.defaultResponderBotId, 'director-bot')
+  assert.deepEqual(pointer.pendingNeedsMeIds, ['needsme_sync_01'])
 })

@@ -1,6 +1,6 @@
 // Barrel export for the platform-agnostic custom editor shell.
 // Zero direct host globals; all host runtime access is isolated in `src/adapters/orca-host-adapter.ts`.
-export { mountCustomEditor } from './main'
+export { buildActiveSessionPointer, mountCustomEditor } from './main'
 export {
   createOrcaWorkbenchHostAdapter,
   createWorkbenchUiHostAdapter,

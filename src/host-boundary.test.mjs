@@ -1,5 +1,5 @@
-// Static zero-leakage boundary test (Oracle #20) + real Node `.ovs.json` file-backed
-// `GenericMcpHostAdapter` session storage verification.
+// Static zero-leakage boundary test (Oracle #20 + Wave 3 Part B) + real Node `.ovs.json` file-backed
+// `GenericMcpHostAdapter` session storage verification + zero silent `~/.orca/bots/` write guard.
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -24,12 +24,15 @@ function walkFiles(dir) {
   return out
 }
 
-test('Oracle #20 static boundary guard: ZERO direct orca.* global references in src/editor/** (including vendor/**), src/bridge-core.mjs, src/mcp-server.mjs, and skills/**', () => {
+test('Oracle #20 static boundary guard: ZERO direct orca.* global references outside src/adapters/orca-host-adapter.ts (covers panel.tsx, editor/**, vendor/**, bridge/wave3/runtime/mcp, skills/**)', () => {
   const targets = [
     ...walkFiles(path.join(REPO_ROOT, 'src', 'editor')).filter(
       (f) => !f.endsWith('.test.ts') && !f.endsWith('.json')
     ),
+    path.join(REPO_ROOT, 'src', 'panel.tsx'),
     path.join(REPO_ROOT, 'src', 'bridge-core.mjs'),
+    path.join(REPO_ROOT, 'src', 'wave3-bridge-core.mjs'),
+    path.join(REPO_ROOT, 'src', 'dual-carrier-runtime.mjs'),
     path.join(REPO_ROOT, 'src', 'mcp-server.mjs'),
     path.join(REPO_ROOT, 'src', 'github-sync.mjs'),
     path.join(REPO_ROOT, 'src', 'adapters', 'host-bridge.ts'),
@@ -38,13 +41,13 @@ test('Oracle #20 static boundary guard: ZERO direct orca.* global references in 
     ...walkFiles(path.join(REPO_ROOT, 'skills'))
   ]
 
-  assert.ok(targets.length >= 15, `Expected at least 15 boundary-scanned files, got ${targets.length}`)
+  assert.ok(targets.length >= 20, `Expected at least 20 boundary-scanned files, got ${targets.length}`)
 
   // Confirm vendored `@ovs/workbench-ui` chunks are included in the scan
-  const vendorJsCount = targets.filter((f) =>
-    f.includes(`${path.sep}src${path.sep}editor${path.sep}vendor${path.sep}`) && f.endsWith('.js')
+  const vendorJsCount = targets.filter(
+    (f) => f.includes(`${path.sep}src${path.sep}editor${path.sep}vendor${path.sep}`) && f.endsWith('.js')
   ).length
-  assert.ok(vendorJsCount >= 4, `Expected >= 4 vendored JS chunks scanned, got ${vendorJsCount}`)
+  assert.ok(vendorJsCount >= 6, `Expected >= 6 vendored JS chunks scanned, got ${vendorJsCount}`)
 
   const violations = []
   for (const absFile of targets) {
@@ -63,6 +66,24 @@ test('Oracle #20 static boundary guard: ZERO direct orca.* global references in 
     [],
     `Found forbidden direct orca.* global references outside src/adapters/orca-host-adapter.ts: ${JSON.stringify(violations)}`
   )
+})
+
+test('Wave 3 security boundary: ZERO direct writes to ~/.orca/bots/ and zero shell:true across runtime modules', () => {
+  const runtimeFiles = [
+    path.join(REPO_ROOT, 'src', 'dual-carrier-runtime.mjs'),
+    path.join(REPO_ROOT, 'src', 'mcp-server.mjs'),
+    path.join(REPO_ROOT, 'src', 'github-sync.mjs'),
+    path.join(REPO_ROOT, 'src', 'worker.ts')
+  ]
+  for (const absFile of runtimeFiles) {
+    const src = fs.readFileSync(absFile, 'utf8')
+    assert.doesNotMatch(src, /shell\s*:\s*true/, `${absFile} must NEVER use shell: true`)
+    assert.doesNotMatch(
+      src,
+      /writeFileSync\([^)]*orcaBotsDir|mkdirSync\([^)]*orcaBotsDir/i,
+      `${absFile} must NEVER write into ~/.orca/bots/`
+    )
+  }
 })
 
 test('Oracle #20 Node `.ovs.json` session driver: atomic save, optimistic expectedRevision conflict, and real fs.watch external change delivery', async () => {

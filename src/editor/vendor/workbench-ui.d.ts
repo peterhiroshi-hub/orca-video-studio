@@ -1,11 +1,19 @@
 // Standalone TypeScript declarations for the offline-bundled `@ovs/workbench-ui` ESM chunks
-// built from IcestoneTech/video-studio-core@8cac2bf7f4fa843f5fce3602a9cc872c8f15167b.
+// built from IcestoneTech/video-studio-core@2fc2bc6a74b6f78d802e7a3e8338eb7c74737d4f.
 // Zero external package dependencies so `tsc -p . --noEmit` runs 100% offline.
 
 export type WorkbenchStage = 'one_click' | 'rough_cut' | 'finishing'
 export type WorkbenchTheme = 'light' | 'dark'
 export type WorkbenchLocale = 'zh-CN' | 'en-US'
 export type WorkbenchHostKind = 'orca-custom-editor' | 'desktop-electron' | 'web-standalone'
+export type StudioCarrierMode = 'orca-plugin' | 'desktop-standalone'
+
+export interface StudioHostCapabilities {
+  readonly carrierMode: StudioCarrierMode
+  readonly embedBotChat: boolean
+  readonly showPluginConfigSidebar: boolean
+  readonly canJumpToOrcaGroup: boolean
+}
 
 export type OvsWorkerMethod =
   | 'studio.get_state'
@@ -21,6 +29,21 @@ export type OvsWorkerMethod =
   | 'studio.invoke_external_connector'
   | 'studio.apply_bot_patch'
   | 'studio.github_sync_action'
+  | 'studio.plan_execution'
+  | 'studio.approve_execution_plan'
+  | 'studio.resolve_conflict'
+  | 'studio.rollback_conflict_resolution'
+  | 'studio.timeline_inspect'
+  | 'studio.propose_timeline_edit'
+  | 'studio.get_active_session'
+  | 'studio.sync_active_session'
+  | 'studio.list_studio_bots'
+  | 'studio.authorize_studio_bot'
+  | 'studio.propose_new_studio_bot'
+  | 'studio.send_room_message'
+  | 'studio.post_room_message'
+  | 'studio.sync_needs_me'
+  | 'studio.select_shot_model'
 
 export type BotRoleId =
   | 'director-bot'
@@ -146,6 +169,205 @@ export interface OrcaHostProbeResult {
   checkedAtIso: string
 }
 
+export type StudioBotOrigin = 'orca_real_bot' | 'builtin_local_perspective'
+export type StudioBotLinkState =
+  | 'linked_ready'
+  | 'capable_unbound'
+  | 'needs_mcp_setup'
+  | 'unrelated_hidden'
+  | 'offline_builtin'
+
+export interface StudioBotCapabilitySignals {
+  hasVideoStudioMcp: boolean
+  installedOvsSkills: string[]
+  soulCapabilityTag: boolean
+  explicitProjectBinding: boolean
+}
+
+export interface StudioBotCapabilityRecord {
+  botId: string
+  displayName: string
+  agent: string
+  origin: StudioBotOrigin
+  linkState: StudioBotLinkState
+  paused: boolean
+  isDefaultLead: boolean
+  specialtySummary: string
+  signals: StudioBotCapabilitySignals
+}
+
+export interface OrcaHostProbeResultV2 extends OrcaHostProbeResult {
+  discoveredBots: StudioBotCapabilityRecord[]
+  linkedCount: number
+  capableUnboundCount: number
+  unrelatedHiddenCount: number
+  probeDurationMs: number
+}
+
+export type ExecutionPermissionMode = 'ask_before_generating' | 'auto_within_budget'
+export type ActiveStudioSessionCarrier = 'orca_custom_editor' | 'desktop_app'
+
+export interface ActiveStudioSessionPointer {
+  schemaVersion: 1
+  activeProjectPath: string | null
+  activeProjectRevision: number
+  carrier: ActiveStudioSessionCarrier
+  defaultResponderBotId: string | null
+  linkedStudioBots: string[]
+  permissionMode: ExecutionPermissionMode
+  pendingNeedsMeIds: string[]
+  updatedAtIso: string
+}
+
+export interface NeedsMeDecisionOption {
+  optionId: string
+  labelZh: string
+  recommended?: boolean
+  actionType: string
+  payload?: Record<string, unknown>
+}
+
+export interface NeedsMeDecisionCard {
+  decisionId: string
+  triggerKind: string
+  pausedNodeId: string
+  contextSummaryZh: string
+  questionZh: string
+  options: NeedsMeDecisionOption[]
+  allowFreeformReply: boolean
+  orcaNativeNeedsYouSync: boolean
+  createdAtIso: string
+  [key: string]: unknown
+}
+
+export interface CollaborationAttachment {
+  attachmentId: string
+  kind: 'image' | 'video' | 'audio' | 'project' | 'file'
+  filePath: string
+  displayName: string
+  mimeType?: string
+  sizeBytes?: number
+}
+
+export interface HarnessTurnTrace {
+  turnId: string
+  state: 'queued' | 'thinking' | 'working' | 'waiting' | 'blocked' | 'done' | 'interrupted'
+  thinkingSummary?: string
+  toolCalls: Array<{
+    callId: string
+    toolName: string
+    argsPreview: string
+    durationMs: number
+    status: 'running' | 'succeeded' | 'failed' | 'interrupted'
+    outputSummary: string
+  }>
+  workerLinks?: Array<{
+    workerId: string
+    labelZh: string
+    status: 'running' | 'done' | 'blocked'
+    targetAnchor?: string
+  }>
+  artifactLinks?: Array<{
+    artifactId: string
+    kind: 'video_mp4' | 'pr_diff' | 'project_ovs' | 'image_frame'
+    labelZh: string
+    uriOrPath: string
+  }>
+  orcaChatId?: string
+}
+
+export interface CollaborationRoomMessage {
+  messageId: string
+  senderType: 'user' | 'bot' | 'system'
+  senderId: string
+  senderName: string
+  content: string
+  attachments?: CollaborationAttachment[]
+  slashCommand?: string
+  mentions: string[]
+  routedToBotIds: string[]
+  sourceCarrier: StudioCarrierMode
+  turnTrace?: HarnessTurnTrace
+  linkedProposalId?: string
+  linkedDecisionId?: string
+  createdAtIso: string
+}
+
+export interface CollaborationRoomState {
+  roomMode: 'orca_linked_group' | 'local_builtin_studio'
+  defaultResponderBotId: string | null
+  linkedBotIds: string[]
+  messages: CollaborationRoomMessage[]
+}
+
+export interface PluginSidebarProposalItem {
+  proposalId: string
+  titleZh: string
+  authorBotName: string
+  status: 'pending' | 'applied' | 'rejected' | 'rolled_back'
+  createdAtIso: string
+}
+
+export interface PluginSidebarCockpitState {
+  activeProjectPath: string | null
+  editorOpen: boolean
+  mcpServerStatus: 'running' | 'stopped' | 'error' | 'unknown'
+  linkedGroupLabel: string | null
+  defaultResponderBotId: string | null
+  discoveredBots: StudioBotCapabilityRecord[]
+  defaultPermissionMode: ExecutionPermissionMode
+  defaultCostCapUsd: number
+  recentProposals: PluginSidebarProposalItem[]
+}
+
+export interface BudgetGuardConfig {
+  runCostCapUsd: number
+  projectCostCapUsd: number
+  cycleCostCapUsd: number
+  cyclePeriod: 'daily' | 'weekly' | 'monthly'
+  maxRetriesPerStep: number
+  autoFallbackToAskOnCap: true
+}
+
+export interface ModelPoolSelectionConfig {
+  localMotionGraphicAlwaysOn: true
+  preferMotionGraphicForGraphics: boolean
+  enabledModelIds: string[]
+  defaultDispatchMode: 'single' | 'multi_model'
+  maxConcurrentCompareModels: number
+  customFalEndpoints: Array<{ modelId: string; [key: string]: unknown }>
+}
+
+export interface AgentModelRoutingDecision {
+  shotId: string
+  shotSemanticClass: string
+  chosenChannel: 'local_motion_graphic_ae' | 'fal_single' | 'fal_multi_model_compare'
+  selectedModelIds: string[]
+  estimatedCostUsd: number
+  rationaleZh: string
+}
+
+export interface PendingTimelineEditProposal {
+  proposalId: string
+  expectedRevision: number
+  botId: string
+  role: BotRoleId
+  mode: 'propose_only'
+  targetAnchor: BotTargetAnchor
+  actionBubbleZh: string
+  operations: Array<Record<string, unknown>>
+  requiresNeedsMe: boolean
+  needsMeDecisionId?: string
+  appliedToMainTrack: boolean
+  selfQc: {
+    valid: boolean
+    gapCount: number
+    overlapCount: number
+    outOfBoundsCount: number
+  }
+  createdAtIso: string
+}
+
 export type GitHubBindingStatus =
   | 'not_connected'
   | 'auth_required'
@@ -218,6 +440,8 @@ export interface GitHubActionHostResult {
   readonly binding: GitHubBindingState
   readonly commitSha?: string
   readonly prUrl?: string
+  readonly repoUrl?: string
+  readonly createdRepo?: boolean
   readonly errorCode?: string
   readonly message?: string
 }
@@ -274,6 +498,64 @@ export interface WorkbenchUiHostAdapter {
   runGitHubAction?: (request: GitHubBotActionRequestInput) => Promise<GitHubActionHostResult>
   getSystemDiagnostics?: () => Promise<WorkbenchSystemDiagnostics>
   copyToClipboard?: (text: string) => Promise<boolean>
+  syncNeedsMeDecision?: (card: NeedsMeDecisionCard) => Promise<void> | void
+  selectShotModel?: (input: Record<string, unknown>) => Promise<AgentModelRoutingDecision>
+  discoverStudioBots?: (input?: {
+    readonly forceRefresh?: boolean
+    readonly activeProjectPath?: string | null
+  }) => Promise<OrcaHostProbeResultV2>
+  authorizeStudioBot?: (input: {
+    readonly botId: string
+    readonly projectPath?: string | null
+    readonly action?: 'bind' | 'unbind'
+    readonly attachVideoStudioMcp?: boolean
+  }) => Promise<{
+    readonly ok: boolean
+    readonly botId: string
+    readonly action: 'bind' | 'unbind'
+    readonly linkedBotIds: readonly string[]
+    readonly mcpAttached: boolean
+    readonly messageZh: string
+  }>
+  proposeNewStudioBot?: (input: {
+    readonly name: string
+    readonly purpose: string
+  }) => Promise<{
+    readonly ok: boolean
+    readonly invokedOfferCli: boolean
+    readonly offerCommandPreview: string
+    readonly messageZh: string
+  }>
+  syncActiveSession?: (pointer: ActiveStudioSessionPointer) => Promise<{
+    readonly ok: true
+    readonly filePath?: string
+    readonly writeDurationMs?: number
+  }>
+  getActiveSession?: () => Promise<ActiveStudioSessionPointer | null>
+  sendRoomMessage?: (input: {
+    readonly content: string
+    readonly explicitMentions?: readonly string[]
+    readonly attachments?: readonly CollaborationAttachment[]
+    readonly sourceCarrier?: StudioCarrierMode
+  }) => Promise<{
+    readonly ok: boolean
+    readonly statusCode: 200 | 400 | 409
+    readonly code?: string
+    readonly messageZh: string
+    readonly userMessage?: CollaborationRoomMessage
+    readonly replyMessage?: CollaborationRoomMessage
+    readonly dispatchedViaOrca?: boolean
+  }>
+  continueInOrca?: (input?: {
+    readonly chatId?: string
+    readonly projectPath?: string | null
+  }) => Promise<{
+    readonly ok: boolean
+    readonly installed: boolean
+    readonly chatId?: string
+    readonly installPluginCommand: string
+    readonly messageZh: string
+  }>
 }
 
 export interface CoreRationalTime {
@@ -379,6 +661,22 @@ export interface CoreProjectDocument {
   pendingBotPatches?: BotDrivenParameterPatch[]
   orcaConnection?: OrcaBotsConnectionState
   githubBinding?: GitHubBindingState
+  autoApprovePolicy?: Record<string, unknown>
+  conflictSessions?: Array<{ sessionId: string; [key: string]: unknown }>
+  conflictAuditLog?: Array<{ auditId: string; [key: string]: unknown }>
+  conflictSnapshots?: Array<{ snapshotId: string; [key: string]: unknown }>
+  rolledBackAuditIds?: string[]
+  permissionMode?: ExecutionPermissionMode
+  budgetGuard?: BudgetGuardConfig
+  costLedger?: Array<{ entryId: string; [key: string]: unknown }>
+  stepFingerprintCache?: Array<{ fingerprint: string; [key: string]: unknown }>
+  pendingNeedsMeCards?: NeedsMeDecisionCard[]
+  pendingTimelineProposals?: PendingTimelineEditProposal[]
+  modelPoolConfig?: ModelPoolSelectionConfig
+  cycleSpentUsd?: number
+  linkedBotIds?: string[]
+  defaultResponderBotId?: string | null
+  collaborationRoom?: CollaborationRoomState
 }
 
 export interface WorkbenchStoreSnapshot {
@@ -439,14 +737,20 @@ export declare class WorkbenchStore {
 export interface WorkbenchAppProps {
   readonly store?: WorkbenchStore
   readonly hostAdapter?: WorkbenchUiHostAdapter
+  readonly carrierMode?: StudioCarrierMode
   readonly initialStage?: WorkbenchStage
   readonly initialLocale?: WorkbenchLocale
   readonly initialExportModalOpen?: boolean
+  readonly initialModelSettingsOpen?: boolean
   readonly initialProInspectorOpen?: boolean
   readonly initialOrcaPopoverOpen?: boolean
   readonly initialGitHubPopoverOpen?: boolean
   readonly initialSplitCompareOpen?: boolean
+  readonly initialManageBotsDrawerOpen?: boolean
+  readonly initialPluginProposalsPopoverOpen?: boolean
   readonly initialOrcaHostProbe?: OrcaHostProbeResult | null
+  readonly initialDiscoveredBots?: readonly StudioBotCapabilityRecord[] | null
+  readonly initialRoomMessages?: readonly CollaborationRoomMessage[]
   readonly initialTheme?: WorkbenchTheme
   readonly botClockNowMs?: number
 }
@@ -459,6 +763,9 @@ export interface MountedWorkbenchHandle {
 export declare const OVS_CORE_SCHEMA_VERSION: '1.0.0'
 export declare const ORCA_PLUGIN_INSTALL_COMMAND: string
 export declare const ALL_IN_ONE_BANNED_JARGON_TOKENS: readonly string[]
+export declare const BUILTIN_LOCAL_PERSPECTIVE_BOTS: readonly StudioBotCapabilityRecord[]
+export declare const DEFAULT_FAL_MODEL_CATALOG: readonly Record<string, unknown>[]
+export declare const DEFAULT_MODEL_POOL_SELECTION_CONFIG: ModelPoolSelectionConfig
 
 export declare const BOT_ROLE_DEFAULTS: Readonly<
   Record<
@@ -487,6 +794,41 @@ export declare const ProjectDocumentSchema: {
     | { success: false; error: unknown }
 }
 
+export declare const ActiveStudioSessionPointerSchema: {
+  parse(input: unknown): ActiveStudioSessionPointer
+  safeParse(input: unknown):
+    | { success: true; data: ActiveStudioSessionPointer }
+    | { success: false; error: unknown }
+}
+
+export declare const StudioHostCapabilitiesSchema: {
+  parse(input: unknown): StudioHostCapabilities
+  safeParse(input: unknown):
+    | { success: true; data: StudioHostCapabilities }
+    | { success: false; error: unknown }
+}
+
+export declare const StudioBotCapabilityRecordSchema: {
+  parse(input: unknown): StudioBotCapabilityRecord
+  safeParse(input: unknown):
+    | { success: true; data: StudioBotCapabilityRecord }
+    | { success: false; error: unknown }
+}
+
+export declare const PluginSidebarCockpitStateSchema: {
+  parse(input: unknown): PluginSidebarCockpitState
+  safeParse(input: unknown):
+    | { success: true; data: PluginSidebarCockpitState }
+    | { success: false; error: unknown }
+}
+
+export declare const NeedsMeDecisionCardSchema: {
+  parse(input: unknown): NeedsMeDecisionCard
+  safeParse(input: unknown):
+    | { success: true; data: NeedsMeDecisionCard }
+    | { success: false; error: unknown }
+}
+
 export declare const BotPresenceStateSchema: {
   parse(input: unknown): BotPresenceState
   safeParse(input: unknown): { success: true; data: BotPresenceState } | { success: false; error: unknown }
@@ -511,6 +853,13 @@ export declare const OrcaHostProbeResultSchema: {
     | { success: false; error: unknown }
 }
 
+export declare const OrcaHostProbeResultV2Schema: {
+  parse(input: unknown): OrcaHostProbeResultV2
+  safeParse(input: unknown):
+    | { success: true; data: OrcaHostProbeResultV2 }
+    | { success: false; error: unknown }
+}
+
 export declare const GitHubBindingStateSchema: {
   parse(input: unknown): GitHubBindingState
   safeParse(input: unknown):
@@ -524,6 +873,25 @@ export declare const GitHubBotActionRequestSchema: {
     | { success: true; data: GitHubBotActionRequestInput }
     | { success: false; error: unknown }
 }
+
+export declare function createStudioHostCapabilities(
+  carrierMode: StudioCarrierMode,
+  options?: { readonly canJumpToOrcaGroup?: boolean }
+): StudioHostCapabilities
+
+export declare function createBuiltinLocalPerspectiveBots(
+  defaultResponderBotId?: string | null
+): StudioBotCapabilityRecord[]
+
+export declare function classifyStudioBotLinkState(
+  signals: StudioBotCapabilitySignals
+): Exclude<StudioBotLinkState, 'offline_builtin'>
+
+export declare function createDefaultCollaborationRoomState(
+  discoveredBots?: readonly StudioBotCapabilityRecord[],
+  existingMessages?: readonly CollaborationRoomMessage[],
+  preferredDefaultLeadId?: string | null
+): CollaborationRoomState
 
 export declare function createInitialProject(options?: {
   id?: string
@@ -575,6 +943,35 @@ export declare function fromBridgeV1GitHubSyncAction(
   readonly currentRevision?: number
   readonly proposal?: unknown
 }
+
+export declare function inspectTimelineForProject(
+  project: CoreProjectDocument,
+  options?: { readonly projectPath?: string | null }
+): Record<string, unknown>
+
+export declare function proposeTimelineEditInProject(
+  project: CoreProjectDocument,
+  rawRequest: unknown
+): Record<string, unknown>
+
+export declare function applyTimelineEditProposalInProject(
+  project: CoreProjectDocument,
+  input: Record<string, unknown>
+): Record<string, unknown>
+
+export declare function selectModelForShot(
+  rawInput: Record<string, unknown>
+): AgentModelRoutingDecision
+
+export declare function routeRoomMessage(
+  roomState: CollaborationRoomState,
+  discoveredBots: readonly StudioBotCapabilityRecord[],
+  input: {
+    readonly content: string
+    readonly explicitMentions?: readonly string[]
+    readonly attachments?: readonly CollaborationAttachment[]
+  }
+): Record<string, unknown>
 
 export declare function buildMultiBotCollabPrompt(input: {
   readonly projectFilePath: string

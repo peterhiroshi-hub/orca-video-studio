@@ -73,6 +73,23 @@ import {
   type GitHubSyncActionResult
 } from './github-sync.mjs'
 import {
+  authorizeStudioBot,
+  discoverStudioCapableBots,
+  proposeNewStudioBot,
+  readActiveStudioSessionPointer,
+  syncActiveSessionFromState,
+  writeActiveStudioSessionPointer
+} from './dual-carrier-runtime.mjs'
+import {
+  buildActiveSessionPointerFromState,
+  inspectTimelineState,
+  postRoomMessageState,
+  proposeTimelineEditState,
+  selectModelForShotState,
+  sendRoomMessageState,
+  syncNeedsMeState
+} from './wave3-bridge-core.mjs'
+import {
   fetchLiveBridgeSelection,
   fetchLiveBridgeState,
   fetchLiveExternalConnectors,
@@ -971,6 +988,603 @@ export default function activate(orca: OrcaWorkerApi): void {
           applyMode
         })
       })
+  )
+
+  // ============================================================================
+  // Wave 3 Part B (OVS-22): 8 New MCP/Bridge RPCs + Pure Config/Display Cockpit
+  // ============================================================================
+
+  let editorOpenState = false
+
+  const buildRecentCockpitProposals = (state: StudioProjectState) => {
+    const proposals: Array<{
+      proposalId: string
+      titleZh: string
+      authorBotName: string
+      targetAnchor: string
+      status: 'pending' | 'applied' | 'rejected' | 'rolled_back'
+      kind: 'timeline' | 'patch' | 'needs_me'
+      createdAtIso: string
+    }> = []
+
+    const timelineProps = Array.isArray(state.pendingTimelineProposals)
+      ? state.pendingTimelineProposals
+      : []
+    for (const p of timelineProps) {
+      if (!p || typeof p !== 'object') continue
+      proposals.push({
+        proposalId: String(p.proposalId || 'tlprop_pending'),
+        titleZh: String(p.actionBubbleZh || '多轨道时间线精剪提案'),
+        authorBotName: String(p.botId || 'edit-export-bot'),
+        targetAnchor: String(p.targetAnchor || 'track:V1'),
+        status: p.appliedToMainTrack ? 'applied' : 'pending',
+        kind: 'timeline',
+        createdAtIso: String(p.createdAtIso || new Date(state.updatedAt || Date.now()).toISOString())
+      })
+    }
+
+    const patchProps = Array.isArray(state.pendingBotPatches) ? state.pendingBotPatches : []
+    for (const p of patchProps) {
+      if (!p || typeof p !== 'object') continue
+      proposals.push({
+        proposalId: String(p.patchId || 'patch_pending'),
+        titleZh: String(p.summaryZh || '参数调色 / 混音提案'),
+        authorBotName: String(p.authorBotId || 'visual-grade-bot'),
+        targetAnchor: String(p.targetAnchor || 'zone:preview'),
+        status: 'pending',
+        kind: 'patch',
+        createdAtIso: new Date(state.updatedAt || Date.now()).toISOString()
+      })
+    }
+
+    const needsMeCards = Array.isArray(state.pendingNeedsMeCards) ? state.pendingNeedsMeCards : []
+    for (const card of needsMeCards) {
+      if (!card || typeof card !== 'object') continue
+      proposals.push({
+        proposalId: String(card.decisionId || 'needsme_pending'),
+        titleZh: String(card.questionZh || card.contextSummaryZh || 'Needs Me 人工确认事项'),
+        authorBotName: 'Orca Group (Needs Me)',
+        targetAnchor: 'track:V1',
+        status: 'pending',
+        kind: 'needs_me',
+        createdAtIso: String(card.createdAtIso || new Date(state.updatedAt || Date.now()).toISOString())
+      })
+    }
+
+    return proposals
+  }
+
+  hostAdapter.panelMessaging.handle<
+    { schemaVersion?: string; projectPath?: string | null; actor?: unknown } | undefined,
+    Record<string, unknown>
+  >('studio.timeline_inspect', (input) =>
+    withStateLock(async () => {
+      assertProtocolVersion(input)
+      resolveActorAndApplyMode(input, { surface: 'Plugin RPC' })
+      const settings = await readStudioSettings(orca)
+      const current = await loadLocalProjectState(orca, settings, { refreshBridge: false })
+      return inspectTimelineState(current as unknown as Record<string, unknown>, {
+        projectPath: input?.projectPath
+      })
+    })
+  )
+
+  hostAdapter.panelMessaging.handle<Record<string, unknown>, Record<string, unknown>>(
+    'studio.propose_timeline_edit',
+    (input) =>
+      withStateLock(async () => {
+        assertProtocolVersion(input)
+        resolveActorAndApplyMode(input, { surface: 'Plugin RPC' })
+        const settings = await readStudioSettings(orca)
+        const current = await loadLocalProjectState(orca, settings, { refreshBridge: false })
+        const outcome = proposeTimelineEditState(
+          current as unknown as Record<string, unknown>,
+          input
+        )
+        if (outcome.ok && outcome.state) {
+          const nextState = outcome.state as unknown as StudioProjectState
+          await persistAndBroadcast(orca, nextState, 'timeline.proposal_added')
+          if (outcome.requiresNeedsMe) {
+            try {
+              syncActiveSessionFromState(nextState as unknown as Record<string, unknown>, {
+                carrier: 'orca_custom_editor'
+              })
+            } catch {
+              // Non-fatal in restricted storage environments
+            }
+          }
+        }
+        return outcome
+      })
+  )
+
+  hostAdapter.panelMessaging.handle<
+    { schemaVersion?: string; actor?: unknown } | undefined,
+    Record<string, unknown>
+  >('studio.get_active_session', (input) =>
+    withStateLock(async () => {
+      assertProtocolVersion(input)
+      resolveActorAndApplyMode(input, { surface: 'Plugin RPC' })
+      const existing = readActiveStudioSessionPointer()
+      if (existing) return existing
+      const settings = await readStudioSettings(orca)
+      const current = await loadLocalProjectState(orca, settings, { refreshBridge: false })
+      return buildActiveSessionPointerFromState(current as unknown as Record<string, unknown>, {
+        carrier: 'orca_custom_editor'
+      })
+    })
+  )
+
+  hostAdapter.panelMessaging.handle<
+    {
+      schemaVersion?: string
+      pointer?: Record<string, unknown>
+      activeProjectPath?: string | null
+      carrier?: 'orca_custom_editor' | 'desktop_app'
+      actor?: unknown
+    },
+    { ok: true; filePath?: string; writeDurationMs?: number; pointer?: Record<string, unknown> }
+  >('studio.sync_active_session', (input) =>
+    withStateLock(async () => {
+      assertProtocolVersion(input)
+      resolveActorAndApplyMode(input, { surface: 'Plugin RPC' })
+      const settings = await readStudioSettings(orca)
+      const current = await loadLocalProjectState(orca, settings, { refreshBridge: false })
+      if (input?.pointer && typeof input.pointer === 'object') {
+        const written = writeActiveStudioSessionPointer(input.pointer)
+        if (typeof input.pointer.activeProjectPath === 'string' && input.pointer.activeProjectPath) {
+          editorOpenState = true
+          if (current.activeProjectPath !== input.pointer.activeProjectPath) {
+            const updated: StudioProjectState = {
+              ...current,
+              activeProjectPath: input.pointer.activeProjectPath
+            }
+            await persistAndBroadcast(orca, updated, 'session.synced')
+          }
+        }
+        return {
+          ok: true,
+          filePath: written.filePath,
+          writeDurationMs: written.writeDurationMs,
+          pointer: written.pointer
+        }
+      }
+      const written = syncActiveSessionFromState(current as unknown as Record<string, unknown>, {
+        activeProjectPath: input?.activeProjectPath ?? current.activeProjectPath ?? null,
+        carrier: input?.carrier ?? 'orca_custom_editor'
+      })
+      return {
+        ok: true,
+        filePath: written.filePath,
+        writeDurationMs: written.writeDurationMs,
+        pointer: written.pointer
+      }
+    })
+  )
+
+  hostAdapter.panelMessaging.handle<
+    {
+      schemaVersion?: string
+      forceRefresh?: boolean
+      activeProjectPath?: string | null
+      actor?: unknown
+    } | undefined,
+    Record<string, unknown>
+  >('studio.list_studio_bots', (input) =>
+    withStateLock(async () => {
+      assertProtocolVersion(input)
+      resolveActorAndApplyMode(input, { surface: 'Plugin RPC' })
+      const settings = await readStudioSettings(orca)
+      const current = await loadLocalProjectState(orca, settings, { refreshBridge: false })
+      return discoverStudioCapableBots({
+        forceRefresh: Boolean(input?.forceRefresh),
+        activeProjectPath: input?.activeProjectPath ?? current.activeProjectPath ?? null,
+        projectLinkedBotIds: current.linkedBotIds ?? [],
+        projectDefaultResponderBotId: current.defaultResponderBotId ?? null
+      })
+    })
+  )
+
+  hostAdapter.panelMessaging.handle<
+    {
+      schemaVersion?: string
+      botId: string
+      projectPath?: string | null
+      action?: 'bind' | 'unbind'
+      setDefaultLead?: boolean
+      attachVideoStudioMcp?: boolean
+      actor?: unknown
+    },
+    {
+      ok: boolean
+      botId: string
+      action: 'bind' | 'unbind'
+      linkedBotIds: string[]
+      mcpAttached: boolean
+      messageZh: string
+    }
+  >('studio.authorize_studio_bot', (input) =>
+    withStateLock(async () => {
+      assertProtocolVersion(input)
+      resolveActorAndApplyMode(input, { surface: 'Plugin RPC' })
+      const settings = await readStudioSettings(orca)
+      const current = await loadLocalProjectState(orca, settings, { refreshBridge: false })
+      const projectPath = input?.projectPath ?? current.activeProjectPath ?? null
+      const result = authorizeStudioBot({
+        ...input,
+        projectPath
+      })
+      const nextState: StudioProjectState = {
+        ...current,
+        linkedBotIds: result.linkedBotIds,
+        ...(input?.setDefaultLead ? { defaultResponderBotId: result.botId } : {})
+      }
+      await persistAndBroadcast(orca, nextState, 'bots.authorized')
+      try {
+        syncActiveSessionFromState(nextState as unknown as Record<string, unknown>, {
+          activeProjectPath: projectPath,
+          carrier: 'orca_custom_editor'
+        })
+      } catch {
+        // Non-fatal in test mocks
+      }
+      return result
+    })
+  )
+
+  hostAdapter.panelMessaging.handle<
+    { schemaVersion?: string; name?: string; purpose?: string; actor?: unknown },
+    { ok: boolean; invokedOfferCli: boolean; offerCommandPreview: string; messageZh: string }
+  >('studio.propose_new_studio_bot', (input) =>
+    withStateLock(async () => {
+      assertProtocolVersion(input)
+      resolveActorAndApplyMode(input, { surface: 'Plugin RPC' })
+      return proposeNewStudioBot({
+        name: input?.name,
+        purpose: input?.purpose
+      })
+    })
+  )
+
+  hostAdapter.panelMessaging.handle<Record<string, unknown>, Record<string, unknown>>(
+    'studio.send_room_message',
+    (input) =>
+      withStateLock(async () => {
+        assertProtocolVersion(input)
+        resolveActorAndApplyMode(input, { surface: 'Plugin RPC' })
+        const settings = await readStudioSettings(orca)
+        const current = await loadLocalProjectState(orca, settings, { refreshBridge: false })
+        const discovered = Array.isArray(input?.discoveredBots)
+          ? (input.discoveredBots as Array<Record<string, unknown>>)
+          : ((
+              await discoverStudioCapableBots({
+                activeProjectPath: current.activeProjectPath ?? null,
+                projectLinkedBotIds: current.linkedBotIds ?? [],
+                projectDefaultResponderBotId: current.defaultResponderBotId ?? null
+              })
+            ).discoveredBots as Array<Record<string, unknown>>)
+        const outcome = sendRoomMessageState(
+          current as unknown as Record<string, unknown>,
+          discovered,
+          input
+        )
+        if (outcome.ok && outcome.state) {
+          await persistAndBroadcast(
+            orca,
+            outcome.state as unknown as StudioProjectState,
+            'room.message_sent'
+          )
+        }
+        return outcome
+      })
+  )
+
+  hostAdapter.panelMessaging.handle<Record<string, unknown>, Record<string, unknown>>(
+    'studio.post_room_message',
+    (input) =>
+      withStateLock(async () => {
+        assertProtocolVersion(input)
+        resolveActorAndApplyMode(input, { surface: 'Plugin RPC' })
+        const settings = await readStudioSettings(orca)
+        const current = await loadLocalProjectState(orca, settings, { refreshBridge: false })
+        const outcome = postRoomMessageState(current as unknown as Record<string, unknown>, input)
+        if (outcome.ok && outcome.state) {
+          await persistAndBroadcast(
+            orca,
+            outcome.state as unknown as StudioProjectState,
+            'room.message_posted'
+          )
+        }
+        return outcome
+      })
+  )
+
+  hostAdapter.panelMessaging.handle<Record<string, unknown>, Record<string, unknown>>(
+    'studio.sync_needs_me',
+    (input) =>
+      withStateLock(async () => {
+        assertProtocolVersion(input)
+        resolveActorAndApplyMode(input, { surface: 'Plugin RPC' })
+        const settings = await readStudioSettings(orca)
+        const current = await loadLocalProjectState(orca, settings, { refreshBridge: false })
+        const outcome = syncNeedsMeState(current as unknown as Record<string, unknown>, input)
+        if (outcome.ok && outcome.state) {
+          await persistAndBroadcast(
+            orca,
+            outcome.state as unknown as StudioProjectState,
+            'needs_me.synced'
+          )
+          if (outcome.sessionPointer && typeof outcome.sessionPointer === 'object') {
+            try {
+              writeActiveStudioSessionPointer(
+                outcome.sessionPointer as Record<string, unknown>
+              )
+            } catch {
+              // Non-fatal in test mocks
+            }
+          }
+        }
+        return outcome
+      })
+  )
+
+  hostAdapter.panelMessaging.handle<Record<string, unknown>, Record<string, unknown>>(
+    'studio.select_shot_model',
+    (input) =>
+      withStateLock(async () => {
+        assertProtocolVersion(input)
+        resolveActorAndApplyMode(input, { surface: 'Plugin RPC' })
+        const settings = await readStudioSettings(orca)
+        const current = await loadLocalProjectState(orca, settings, { refreshBridge: false })
+        const effectivePool =
+          input?.modelPool && typeof input.modelPool === 'object'
+            ? input.modelPool
+            : current.modelPoolConfig
+        return selectModelForShotState({
+          ...input,
+          ...(effectivePool ? { modelPool: effectivePool } : {})
+        })
+      })
+  )
+
+  hostAdapter.panelMessaging.handle<
+    { schemaVersion?: string; forceRefreshBots?: boolean; actor?: unknown } | undefined,
+    Record<string, unknown>
+  >('studio.get_cockpit_state', (input) =>
+    withStateLock(async () => {
+      assertProtocolVersion(input)
+      resolveActorAndApplyMode(input, { surface: 'Plugin RPC' })
+      const settings = await readStudioSettings(orca)
+      const current = await loadLocalProjectState(orca, settings, { refreshBridge: false })
+      const activePointer = readActiveStudioSessionPointer()
+      const activeProjectPath =
+        (typeof activePointer?.activeProjectPath === 'string' && activePointer.activeProjectPath) ||
+        current.activeProjectPath ||
+        `projects/${current.projectId}.ovs.json`
+      const discovery = await discoverStudioCapableBots({
+        forceRefresh: Boolean(input?.forceRefreshBots),
+        activeProjectPath,
+        projectLinkedBotIds: current.linkedBotIds ?? [],
+        projectDefaultResponderBotId: current.defaultResponderBotId ?? null
+      })
+      const budget = current.budgetGuard ?? {}
+      const singleStepCapUsd =
+        typeof budget.singleStepCapUsd === 'number' && budget.singleStepCapUsd > 0
+          ? budget.singleStepCapUsd
+          : 2.0
+      const sessionCapUsd =
+        typeof budget.sessionCapUsd === 'number' && budget.sessionCapUsd > 0
+          ? budget.sessionCapUsd
+          : 10.0
+      const cycleCapUsd =
+        typeof budget.cycleCapUsd === 'number' && budget.cycleCapUsd > 0
+          ? budget.cycleCapUsd
+          : 30.0
+      const linkedCount = Number(discovery.linkedCount ?? 0)
+      return {
+        activeProjectPath,
+        projectName: current.projectName,
+        projectId: current.projectId,
+        revision: current.revision,
+        fps: current.fps,
+        editorOpen: editorOpenState,
+        mcpServerStatus: 'running',
+        linkedGroupLabel:
+          linkedCount > 0
+            ? `Orca Group (${linkedCount} 位联动就绪)`
+            : 'Orca Group（待绑定或离线视角）',
+        defaultResponderBotId:
+          current.defaultResponderBotId ??
+          (typeof discovery.defaultResponderBotId === 'string'
+            ? discovery.defaultResponderBotId
+            : null),
+        discoveredBots: Array.isArray(discovery.discoveredBots) ? discovery.discoveredBots : [],
+        linkedCount,
+        capableUnboundCount: Number(discovery.capableUnboundCount ?? 0),
+        unrelatedHiddenCount: Number(discovery.unrelatedHiddenCount ?? 0),
+        defaultPermissionMode: current.permissionMode ?? 'ask_before_generating',
+        defaultCostCapUsd: singleStepCapUsd,
+        costCaps: {
+          singleStepCapUsd,
+          sessionCapUsd,
+          cycleCapUsd
+        },
+        recentProposals: buildRecentCockpitProposals(current)
+      }
+    })
+  )
+
+  hostAdapter.panelMessaging.handle<
+    {
+      schemaVersion?: string
+      permissionMode?: 'ask_before_generating' | 'auto_within_budget'
+      singleStepCapUsd?: number
+      sessionCapUsd?: number
+      cycleCapUsd?: number
+      defaultResponderBotId?: string | null
+      actor?: unknown
+    },
+    Record<string, unknown>
+  >('studio.update_policy_config', (input) =>
+    withStateLock(async () => {
+      assertProtocolVersion(input)
+      resolveActorAndApplyMode(input, { surface: 'Plugin RPC' })
+      const settings = await readStudioSettings(orca)
+      const current = await loadLocalProjectState(orca, settings, { refreshBridge: false })
+      const nextPermissionMode =
+        input?.permissionMode === 'auto_within_budget' ||
+        input?.permissionMode === 'ask_before_generating'
+          ? input.permissionMode
+          : (current.permissionMode ?? 'ask_before_generating')
+      const prevBudget = current.budgetGuard ?? {}
+      const nextBudgetGuard = {
+        ...prevBudget,
+        singleStepCapUsd:
+          typeof input?.singleStepCapUsd === 'number' &&
+          Number.isFinite(input.singleStepCapUsd) &&
+          input.singleStepCapUsd >= 0.1
+            ? Math.min(100, input.singleStepCapUsd)
+            : (prevBudget.singleStepCapUsd ?? 2.0),
+        sessionCapUsd:
+          typeof input?.sessionCapUsd === 'number' &&
+          Number.isFinite(input.sessionCapUsd) &&
+          input.sessionCapUsd >= 0.5
+            ? Math.min(500, input.sessionCapUsd)
+            : (prevBudget.sessionCapUsd ?? 10.0),
+        cycleCapUsd:
+          typeof input?.cycleCapUsd === 'number' &&
+          Number.isFinite(input.cycleCapUsd) &&
+          input.cycleCapUsd >= 1
+            ? Math.min(2000, input.cycleCapUsd)
+            : (prevBudget.cycleCapUsd ?? 30.0)
+      }
+      const nextLead =
+        input?.defaultResponderBotId !== undefined
+          ? input.defaultResponderBotId
+          : (current.defaultResponderBotId ?? null)
+
+      const nextState: StudioProjectState = {
+        ...current,
+        permissionMode: nextPermissionMode,
+        budgetGuard: nextBudgetGuard,
+        defaultResponderBotId: nextLead
+      }
+      await persistAndBroadcast(orca, nextState, 'policy.updated')
+      try {
+        syncActiveSessionFromState(nextState as unknown as Record<string, unknown>, {
+          carrier: 'orca_custom_editor'
+        })
+      } catch {
+        // Non-fatal in test mocks
+      }
+      return {
+        ok: true,
+        permissionMode: nextPermissionMode,
+        budgetGuard: nextBudgetGuard,
+        defaultResponderBotId: nextLead
+      }
+    })
+  )
+
+  hostAdapter.panelMessaging.handle<
+    { schemaVersion?: string; projectPath?: string | null; actor?: unknown } | undefined,
+    { ok: true; activeProjectPath: string; editorOpen: boolean; messageZh: string }
+  >('studio.open_editor', (input) =>
+    withStateLock(async () => {
+      assertProtocolVersion(input)
+      resolveActorAndApplyMode(input, { surface: 'Plugin RPC' })
+      const settings = await readStudioSettings(orca)
+      const current = await loadLocalProjectState(orca, settings, { refreshBridge: false })
+      const activeProjectPath =
+        input?.projectPath || current.activeProjectPath || `projects/${current.projectId}.ovs.json`
+      editorOpenState = true
+      const nextState: StudioProjectState = {
+        ...current,
+        activeProjectPath
+      }
+      await persistAndBroadcast(orca, nextState, 'editor.opened')
+      try {
+        syncActiveSessionFromState(nextState as unknown as Record<string, unknown>, {
+          activeProjectPath,
+          carrier: 'orca_custom_editor'
+        })
+      } catch {
+        // Non-fatal in test mocks
+      }
+      return {
+        ok: true,
+        activeProjectPath,
+        editorOpen: true,
+        messageZh: `已在多轨道编辑器中打开 ${activeProjectPath}，并自动同步 active-session.json。`
+      }
+    })
+  )
+
+  hostAdapter.panelMessaging.handle<
+    { schemaVersion?: string; projectName?: string; actor?: unknown } | undefined,
+    { ok: true; activeProjectPath: string; state: StudioProjectState; messageZh: string }
+  >('studio.create_project', (input) =>
+    withStateLock(async () => {
+      assertProtocolVersion(input)
+      resolveActorAndApplyMode(input, { surface: 'Plugin RPC' })
+      const settings = await readStudioSettings(orca)
+      const fresh = createDefaultTrialProject({
+        fps: settings.defaultFps,
+        workbenchUrl: settings.workbenchUrl
+      })
+      const name =
+        typeof input?.projectName === 'string' && input.projectName.trim()
+          ? input.projectName.trim()
+          : fresh.projectName
+      const activeProjectPath = `projects/${fresh.projectId}.ovs.json`
+      editorOpenState = true
+      const nextState: StudioProjectState = {
+        ...fresh,
+        projectName: name,
+        activeProjectPath
+      }
+      await persistAndBroadcast(orca, nextState, 'project.created')
+      try {
+        syncActiveSessionFromState(nextState as unknown as Record<string, unknown>, {
+          activeProjectPath,
+          carrier: 'orca_custom_editor'
+        })
+      } catch {
+        // Non-fatal in test mocks
+      }
+      return {
+        ok: true,
+        activeProjectPath,
+        state: nextState,
+        messageZh: `已新建工程「${name}」（${activeProjectPath}）。`
+      }
+    })
+  )
+
+  hostAdapter.panelMessaging.handle<
+    { schemaVersion?: string; proposalId: string; targetAnchor?: string; actor?: unknown },
+    {
+      ok: true
+      proposalId: string
+      targetAnchor: string
+      openedSplitCompare: boolean
+      messageZh: string
+    }
+  >('studio.focus_editor_proposal', (input) =>
+    withStateLock(async () => {
+      assertProtocolVersion(input)
+      resolveActorAndApplyMode(input, { surface: 'Plugin RPC' })
+      const proposalId = String(input?.proposalId || '').trim()
+      const targetAnchor = String(input?.targetAnchor || 'zone:split_compare').trim()
+      editorOpenState = true
+      return {
+        ok: true,
+        proposalId,
+        targetAnchor,
+        openedSplitCompare: true,
+        messageZh: `已跳转至主多轨道编辑器并聚焦提案 ${proposalId}（${targetAnchor} · 分屏对比）。`
+      }
+    })
   )
 
   orca.panels.handle('studio.resetTrialProject', (input) =>

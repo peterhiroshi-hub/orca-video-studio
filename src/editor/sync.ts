@@ -120,7 +120,23 @@ const KNOWN_CORE_PROJECT_KEYS = new Set([
   'botActions',
   'pendingBotPatches',
   'orcaConnection',
-  'githubBinding'
+  'githubBinding',
+  'autoApprovePolicy',
+  'conflictSessions',
+  'conflictAuditLog',
+  'conflictSnapshots',
+  'rolledBackAuditIds',
+  'permissionMode',
+  'budgetGuard',
+  'costLedger',
+  'stepFingerprintCache',
+  'pendingNeedsMeCards',
+  'pendingTimelineProposals',
+  'modelPoolConfig',
+  'cycleSpentUsd',
+  'linkedBotIds',
+  'defaultResponderBotId',
+  'collaborationRoom'
 ])
 
 function stableJson(value: unknown): string {
@@ -1238,6 +1254,137 @@ function mergeCoreProjectDocuments(
     mine.githubBinding as Record<string, unknown> | undefined
   ) as CoreProjectDocument['githubBinding']
 
+  // Wave 1 / 2 / 3 additive optional contracts (OVS-21, OVS-23, OVS-24, OVS-22)
+  const autoApprovePolicy = mergeOptionalRecord(
+    base.autoApprovePolicy as Record<string, unknown> | undefined,
+    outside.autoApprovePolicy as Record<string, unknown> | undefined,
+    mine.autoApprovePolicy as Record<string, unknown> | undefined
+  ) as CoreProjectDocument['autoApprovePolicy']
+  const conflictSessions = mergeOptionalByKey(
+    base.conflictSessions,
+    outside.conflictSessions,
+    mine.conflictSessions,
+    (item) => (isPlainObject(item) ? item.sessionId : undefined)
+  )
+  const conflictAuditLog = mergeOptionalByKey(
+    base.conflictAuditLog,
+    outside.conflictAuditLog,
+    mine.conflictAuditLog,
+    (item) => (isPlainObject(item) ? item.auditId : undefined)
+  )
+  const conflictSnapshots = mergeOptionalByKey(
+    base.conflictSnapshots,
+    outside.conflictSnapshots,
+    mine.conflictSnapshots,
+    (item) => (isPlainObject(item) ? item.snapshotId : undefined)
+  )
+  const rolledBackAuditIds =
+    base.rolledBackAuditIds === undefined &&
+    outside.rolledBackAuditIds === undefined &&
+    mine.rolledBackAuditIds === undefined
+      ? undefined
+      : Array.from(
+          new Set([
+            ...safeArray(outside.rolledBackAuditIds),
+            ...safeArray(mine.rolledBackAuditIds)
+          ])
+        )
+  const permissionMode = mergeScalar(base.permissionMode, outside.permissionMode, mine.permissionMode)
+  const budgetGuard = mergeOptionalRecord(
+    base.budgetGuard as Record<string, unknown> | undefined,
+    outside.budgetGuard as Record<string, unknown> | undefined,
+    mine.budgetGuard as Record<string, unknown> | undefined
+  ) as CoreProjectDocument['budgetGuard']
+  const costLedger = mergeOptionalByKey(
+    base.costLedger,
+    outside.costLedger,
+    mine.costLedger,
+    (item) => (isPlainObject(item) ? item.entryId : undefined)
+  )
+  const stepFingerprintCache = mergeOptionalByKey(
+    base.stepFingerprintCache,
+    outside.stepFingerprintCache,
+    mine.stepFingerprintCache,
+    (item) => (isPlainObject(item) ? item.fingerprint : undefined)
+  )
+  const pendingNeedsMeCards = mergeOptionalByKey(
+    base.pendingNeedsMeCards,
+    outside.pendingNeedsMeCards,
+    mine.pendingNeedsMeCards,
+    (item) => (isPlainObject(item) ? item.decisionId : undefined)
+  )
+  const pendingTimelineProposals = mergeOptionalByKey(
+    base.pendingTimelineProposals,
+    outside.pendingTimelineProposals,
+    mine.pendingTimelineProposals,
+    (item) => (isPlainObject(item) ? item.proposalId : undefined)
+  )
+  const modelPoolConfig = mergeOptionalRecord(
+    base.modelPoolConfig as Record<string, unknown> | undefined,
+    outside.modelPoolConfig as Record<string, unknown> | undefined,
+    mine.modelPoolConfig as Record<string, unknown> | undefined
+  ) as CoreProjectDocument['modelPoolConfig']
+  const cycleSpentUsd =
+    base.cycleSpentUsd === undefined &&
+    outside.cycleSpentUsd === undefined &&
+    mine.cycleSpentUsd === undefined
+      ? undefined
+      : Math.max(
+          typeof base.cycleSpentUsd === 'number' && Number.isFinite(base.cycleSpentUsd)
+            ? base.cycleSpentUsd
+            : 0,
+          typeof outside.cycleSpentUsd === 'number' && Number.isFinite(outside.cycleSpentUsd)
+            ? outside.cycleSpentUsd
+            : 0,
+          typeof mine.cycleSpentUsd === 'number' && Number.isFinite(mine.cycleSpentUsd)
+            ? mine.cycleSpentUsd
+            : 0
+        )
+  const linkedBotIds = mergeScalar(base.linkedBotIds, outside.linkedBotIds, mine.linkedBotIds)
+  const defaultResponderBotId = mergeScalar(
+    base.defaultResponderBotId,
+    outside.defaultResponderBotId,
+    mine.defaultResponderBotId
+  )
+  let collaborationRoom: CoreProjectDocument['collaborationRoom']
+  if (
+    base.collaborationRoom !== undefined ||
+    outside.collaborationRoom !== undefined ||
+    mine.collaborationRoom !== undefined
+  ) {
+    const oRoom = isPlainObject(outside.collaborationRoom) ? outside.collaborationRoom : undefined
+    const mRoom = isPlainObject(mine.collaborationRoom) ? mine.collaborationRoom : undefined
+    const bRoom = isPlainObject(base.collaborationRoom) ? base.collaborationRoom : undefined
+    if (oRoom && mRoom) {
+      const mergedMessages = mergeById(
+        bRoom?.messages,
+        oRoom.messages,
+        mRoom.messages,
+        (msg) => (isPlainObject(msg) ? msg.messageId : undefined)
+      )
+      collaborationRoom = {
+        roomMode: mergeScalar(bRoom?.roomMode ?? oRoom.roomMode, oRoom.roomMode, mRoom.roomMode),
+        defaultResponderBotId: mergeScalar(
+          bRoom?.defaultResponderBotId ?? oRoom.defaultResponderBotId,
+          oRoom.defaultResponderBotId,
+          mRoom.defaultResponderBotId
+        ),
+        linkedBotIds: mergeScalar(
+          bRoom?.linkedBotIds ?? oRoom.linkedBotIds,
+          oRoom.linkedBotIds,
+          mRoom.linkedBotIds
+        ),
+        messages: mergedMessages
+      }
+    } else {
+      collaborationRoom = mergeScalar(
+        base.collaborationRoom,
+        outside.collaborationRoom,
+        mine.collaborationRoom
+      )
+    }
+  }
+
   const updatedAtCandidates = [base.updatedAt, outside.updatedAt, mine.updatedAt].filter(
     (v): v is string => typeof v === 'string' && v.length > 0
   )
@@ -1280,6 +1427,22 @@ function mergeCoreProjectDocuments(
   if (pendingBotPatches !== undefined) result.pendingBotPatches = pendingBotPatches
   if (orcaConnection !== undefined) result.orcaConnection = orcaConnection
   if (githubBinding !== undefined) result.githubBinding = githubBinding
+  if (autoApprovePolicy !== undefined) result.autoApprovePolicy = autoApprovePolicy
+  if (conflictSessions !== undefined) result.conflictSessions = conflictSessions
+  if (conflictAuditLog !== undefined) result.conflictAuditLog = conflictAuditLog
+  if (conflictSnapshots !== undefined) result.conflictSnapshots = conflictSnapshots
+  if (rolledBackAuditIds !== undefined) result.rolledBackAuditIds = rolledBackAuditIds
+  if (permissionMode !== undefined) result.permissionMode = permissionMode
+  if (budgetGuard !== undefined) result.budgetGuard = budgetGuard
+  if (costLedger !== undefined) result.costLedger = costLedger
+  if (stepFingerprintCache !== undefined) result.stepFingerprintCache = stepFingerprintCache
+  if (pendingNeedsMeCards !== undefined) result.pendingNeedsMeCards = pendingNeedsMeCards
+  if (pendingTimelineProposals !== undefined) result.pendingTimelineProposals = pendingTimelineProposals
+  if (modelPoolConfig !== undefined) result.modelPoolConfig = modelPoolConfig
+  if (cycleSpentUsd !== undefined) result.cycleSpentUsd = cycleSpentUsd
+  if (linkedBotIds !== undefined) result.linkedBotIds = linkedBotIds
+  if (defaultResponderBotId !== undefined) result.defaultResponderBotId = defaultResponderBotId
+  if (collaborationRoom !== undefined) result.collaborationRoom = collaborationRoom
 
   return result
 }
