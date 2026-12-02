@@ -1,4 +1,4 @@
-/* Bundled offline from IcestoneTech/video-studio-core@2fc2bc6a74b6f78d802e7a3e8338eb7c74737d4f (@ovs/workbench-ui) */
+/* Bundled offline from IcestoneTech/video-studio-core@45521d541461d5b34e5fecf29535517a748455d9 (@ovs/workbench-ui) */
 :root {
   color-scheme: dark;
   --bg-app: #0c0e13;
@@ -1873,6 +1873,39 @@ body,
   height: 100%;
   display: block;
   object-fit: cover;
+}
+
+.aio-preview-subtitle-overlay {
+  position: absolute;
+  left: 50%;
+  bottom: 8%;
+  transform: translateX(-50%);
+  max-width: 88%;
+  z-index: 6;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  text-align: center;
+}
+
+.aio-preview-subtitle-line {
+  display: inline-block;
+  padding: 4px 12px;
+  border-radius: 6px;
+  background: rgba(6, 10, 18, 0.8);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #f8fafc;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: 0.01em;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
+  white-space: normal;
+  word-break: break-word;
+  overflow: visible;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
 }
 
 .aio-split-compare-overlay {
@@ -4134,6 +4167,17 @@ body,
   border-radius: 999px;
   border: 1px solid #2b354b;
   white-space: nowrap;
+  max-width: 100%;
+}
+
+.aio-left-hub .aio-section-head {
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+
+.aio-left-hub .aio-head-badges {
+  flex-wrap: wrap;
+  min-width: 0;
   max-width: 100%;
 }
 

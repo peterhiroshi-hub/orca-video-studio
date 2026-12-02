@@ -32,7 +32,12 @@ import {
 } from 'orca'
 import type { AgentHostAdapter } from './adapters/host-bridge'
 import { createOrcaPanelHostAdapter } from './adapters/orca-host-adapter'
-import { LOCKED_HOST_ACTOR } from './bridge-contract'
+import {
+  formatBotAuthorNameZh,
+  formatProposalStatusZh,
+  formatTargetAnchorZh,
+  LOCKED_HOST_ACTOR
+} from './bridge-contract'
 import './protocol'
 
 export type StudioBotSignalRecord = {
@@ -722,14 +727,14 @@ export default function Panel() {
                 <Row justify="between" align="center" wrap>
                   <Row gap="xs" align="center">
                     <Badge tone={item.kind === 'needs_me' ? 'warning' : 'accent'}>
-                      {item.kind === 'needs_me' ? 'Needs Me' : item.status}
+                      {formatProposalStatusZh(item.status, item.kind)}
                     </Badge>
                     <Text size="xs" weight="semibold">
-                      {item.authorBotName}
+                      {formatBotAuthorNameZh(item.authorBotName)}
                     </Text>
                   </Row>
                   <Text size="xs" muted>
-                    {item.targetAnchor || 'zone:split_compare'}
+                    {formatTargetAnchorZh(item.targetAnchor || 'zone:split_compare')}
                   </Text>
                 </Row>
                 <Text size="xs">{item.titleZh}</Text>

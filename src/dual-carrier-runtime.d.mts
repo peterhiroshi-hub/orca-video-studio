@@ -5,6 +5,28 @@ export declare const MAX_BOT_TOOLS_CONCURRENCY: number
 export declare const PER_BOT_TOOLS_TIMEOUT_MS: number
 export declare const BOT_DISCOVERY_CACHE_TTL_MS: number
 
+export declare class StateStoreSecurityError extends Error {
+  readonly code: 'STATE_SYMLINK_BLOCKED'
+  readonly statusCode: 403
+  constructor(code: 'STATE_SYMLINK_BLOCKED', message: string)
+}
+
+export declare function assertSafeStateStorePaths(
+  stateDir: string,
+  targetFileName: string,
+  options?: {
+    createDir?: boolean
+    checkParentOrcaDir?: boolean
+    tempPath?: string
+    backupPath?: string
+    platform?: string
+  }
+): {
+  stateDirExists: boolean
+  canonicalStateDir: string | null
+  targetPath: string
+}
+
 export declare function clearStudioBotsDiscoveryCache(): void
 export declare function resolveVideoStudioStateDir(options?: {
   stateDir?: string

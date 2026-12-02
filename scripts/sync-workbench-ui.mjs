@@ -3,7 +3,7 @@
  * Reproducible offline bundler for `@ovs/workbench-ui` (`IcestoneTech/video-studio-core`).
  *
  * Reads `video-studio-core` strictly read-only at pinned commit
- * `2fc2bc6a74b6f78d802e7a3e8338eb7c74737d4f`, bundles `@ovs/workbench-ui` and its
+ * `45521d541461d5b34e5fecf29535517a748455d9`, bundles `@ovs/workbench-ui` and its
  * pure browser dependencies into chunked production ESM files under `src/editor/vendor/`
  * with every single file strictly < 512 KiB (comfortably below Orca's 1 MiB hard limit),
  * zero `node:*` imports, zero `eval(` / `new Function(`, zero `orca.` globals, and
@@ -19,8 +19,8 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
-const PINNED_CORE_SHA = '2fc2bc6a74b6f78d802e7a3e8338eb7c74737d4f'
-const DEFAULT_CORE_DIR = '/Users/mahao/orca/workspaces/video-studio-core/ovs-22-orca-group-harness'
+const PINNED_CORE_SHA = '45521d541461d5b34e5fecf29535517a748455d9'
+const DEFAULT_CORE_DIR = '/Users/mahao/orca/workspaces/video-studio-core/ovs-22-pr17-r1-fixes'
 const MAX_CHUNK_BYTES = 512 * 1024 // 512 KiB strict budget (< 1 MiB Orca hard limit)
 
 const __filename = fileURLToPath(import.meta.url)
@@ -415,10 +415,9 @@ export type {
       }
     })
 
-    // Prepare vendor output directory (preserve hand-crafted workbench-ui.d.ts if present)
+    // Prepare vendor output directory — keep ONLY provenance-recorded bundles (type declarations live in src/editor/vendor-types.d.ts)
     fs.mkdirSync(VENDOR_DIR, { recursive: true })
     for (const existing of fs.readdirSync(VENDOR_DIR)) {
-      if (existing === 'workbench-ui.d.ts') continue
       fs.rmSync(path.join(VENDOR_DIR, existing), { recursive: true, force: true })
     }
 
@@ -448,9 +447,6 @@ export type {
     const cssModuleDest = path.join(VENDOR_DIR, 'workbench-ui-styles.js')
     fs.writeFileSync(cssModuleDest, cssModuleContent, 'utf8')
     chunkManifest.push({ fileName: 'workbench-ui-styles.js', destFile: cssModuleDest })
-
-    const cssDtsDest = path.join(VENDOR_DIR, 'workbench-ui-styles.d.ts')
-    fs.writeFileSync(cssDtsDest, 'export declare const WORKBENCH_UI_CSS: string;\n', 'utf8')
 
     // Verify offline purity & chunk budgets on every generated file
     const provenanceFiles = []

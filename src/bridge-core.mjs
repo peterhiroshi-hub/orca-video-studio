@@ -337,6 +337,12 @@ export class BridgeContractError extends Error {
     super(safeMessage)
     this.name = 'BridgeContractError'
     this.code = isBridgeErrorCode(code) ? code : 'INVARIANT_VIOLATION'
+    this.statusCode =
+      typeof details.statusCode === 'number'
+        ? details.statusCode
+        : this.code === 'UNAUTHORIZED_APPLY'
+          ? 403
+          : undefined
     this.committed =
       this.code === 'UNAUTHORIZED_APPLY'
         ? false
@@ -364,6 +370,7 @@ export class BridgeContractError extends Error {
   toPayload() {
     return redactSensitiveValue({
       ok: false,
+      ...(this.statusCode !== undefined ? { statusCode: this.statusCode } : {}),
       code: this.code,
       ...(this.committed !== undefined ? { committed: this.committed } : {}),
       message: redactSensitiveText(this.message),
@@ -458,18 +465,24 @@ export function resolveActorAndApplyMode(input, options = {}) {
   })
   const applyMode = input?.applyMode === undefined ? defaultApplyMode : input.applyMode
 
+  const PRIVILEGED_APPLY_MODES = ['commit', 'human_confirmed_apply', 'apply', 'direct_apply']
+  if (
+    actor === 'orca-plugin' &&
+    typeof applyMode === 'string' &&
+    PRIVILEGED_APPLY_MODES.includes(applyMode)
+  ) {
+    throw new BridgeContractError(
+      'UNAUTHORIZED_APPLY',
+      `Actor "orca-plugin" cannot directly commit or apply state mutations with applyMode="${formatUntrustedValue(applyMode)}"; use applyMode="propose_only".`,
+      { committed: false, statusCode: 403, reason: 'unauthorized_apply' }
+    )
+  }
+
   if (typeof applyMode !== 'string' || !BRIDGE_APPLY_MODES.includes(applyMode)) {
     throw new BridgeContractError(
       'INVARIANT_VIOLATION',
       `Unsupported applyMode "${formatUntrustedValue(applyMode)}". Allowed: ${BRIDGE_APPLY_MODES.join(', ')}.`,
       { committed: false, reason: 'invalid_apply_mode' }
-    )
-  }
-  if (actor === 'orca-plugin' && applyMode === 'commit') {
-    throw new BridgeContractError(
-      'UNAUTHORIZED_APPLY',
-      'Actor "orca-plugin" cannot directly commit state mutations; use applyMode="propose_only".',
-      { committed: false, reason: 'unauthorized_apply' }
     )
   }
   return { actor, applyMode }
@@ -3117,6 +3130,8 @@ export {
   DEFAULT_FAL_MODEL_CATALOG,
   DEFAULT_MODEL_POOL_CONFIG,
   EXECUTION_PERMISSION_MODES,
+  MAX_ROOM_MESSAGE_BYTES,
+  SAFE_BOT_ID_REGEX,
   SHOT_SEMANTIC_CLASSES,
   STUDIO_BOT_ROLES,
   TIMELINE_EDIT_OP_TYPES,
@@ -3125,15 +3140,24 @@ export {
   classifyStudioBotLinkState,
   createBuiltinLocalPerspectiveBots,
   createDefaultCollaborationRoomState,
+  escapeHtmlText,
   extractRawMentionHandles,
+  formatBotAuthorNameZh,
+  formatPausedNodeLabelZh,
+  formatProposalStatusZh,
+  formatTargetAnchorZh,
   getMinClipDurationFrames,
   inspectTimelineState,
+  isSafeBotId,
+  normalizeAndValidateSandboxFilePath,
   parseFileReferencePaths,
   parseLeadingSlashCommand,
   postRoomMessageState,
   proposeTimelineEditState,
   routeRoomMessageState,
+  sanitizeRoomMessageText,
   selectModelForShotState,
   sendRoomMessageState,
-  syncNeedsMeState
+  syncNeedsMeState,
+  utf8ByteLength
 } from './wave3-bridge-core.mjs'

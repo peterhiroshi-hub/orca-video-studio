@@ -1,6 +1,6 @@
 // Orca Video Studio Custom Editor (`contributes.customEditors`, `frame: "isolated"`).
 // Mounts the offline-bundled De-Nested `@ovs/workbench-ui` `<WorkbenchApp carrierMode="orca-plugin" />`
-// (`IcestoneTech/video-studio-core@2fc2bc6a74b6f78d802e7a3e8338eb7c74737d4f`, `embedBotChat: false`)
+// (`IcestoneTech/video-studio-core@45521d541461d5b34e5fecf29535517a748455d9`, `embedBotChat: false`)
 // strictly through the platform-agnostic `AgentHostAdapter` / `StudioHostBridge` seam.
 //
 // Zero direct host runtime globals (Orca host bindings live exclusively in `src/adapters/orca-host-adapter.ts`),
@@ -94,6 +94,14 @@ export function buildActiveSessionPointer(
   })
 }
 
+export const FORCED_PLUGIN_CARRIER_MODE = 'orca-plugin' as const
+
+export function resolvePluginCarrierMode(_requested?: unknown): 'orca-plugin' {
+  // P2-2: Hard-clamp carrierMode to "orca-plugin" at runtime so URL/message/caller params
+  // can never re-enable embedded Bot chat inside the de-nested Orca plugin customEditor.
+  return FORCED_PLUGIN_CARRIER_MODE
+}
+
 export async function mountCustomEditor(options?: {
   root?: HTMLElement
   hostBridge?: StudioHostBridge
@@ -113,7 +121,7 @@ export async function mountCustomEditor(options?: {
 }> {
   injectStyles()
 
-  const carrierMode: StudioCarrierMode = options?.carrierMode ?? 'orca-plugin'
+  const carrierMode: StudioCarrierMode = resolvePluginCarrierMode(options?.carrierMode)
 
   const hostBridge: AgentHostAdapter =
     options?.hostBridge ??

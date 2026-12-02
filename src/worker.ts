@@ -82,6 +82,8 @@ import {
 } from './dual-carrier-runtime.mjs'
 import {
   buildActiveSessionPointerFromState,
+  formatBotAuthorNameZh,
+  formatTargetAnchorZh,
   inspectTimelineState,
   postRoomMessageState,
   proposeTimelineEditState,
@@ -1015,8 +1017,8 @@ export default function activate(orca: OrcaWorkerApi): void {
       proposals.push({
         proposalId: String(p.proposalId || 'tlprop_pending'),
         titleZh: String(p.actionBubbleZh || '多轨道时间线精剪提案'),
-        authorBotName: String(p.botId || 'edit-export-bot'),
-        targetAnchor: String(p.targetAnchor || 'track:V1'),
+        authorBotName: formatBotAuthorNameZh(p.botId || 'edit-export-bot'),
+        targetAnchor: formatTargetAnchorZh(p.targetAnchor || 'track:V1'),
         status: p.appliedToMainTrack ? 'applied' : 'pending',
         kind: 'timeline',
         createdAtIso: String(p.createdAtIso || new Date(state.updatedAt || Date.now()).toISOString())
@@ -1029,8 +1031,8 @@ export default function activate(orca: OrcaWorkerApi): void {
       proposals.push({
         proposalId: String(p.patchId || 'patch_pending'),
         titleZh: String(p.summaryZh || '参数调色 / 混音提案'),
-        authorBotName: String(p.authorBotId || 'visual-grade-bot'),
-        targetAnchor: String(p.targetAnchor || 'zone:preview'),
+        authorBotName: formatBotAuthorNameZh(p.authorBotId || 'visual-grade-bot'),
+        targetAnchor: formatTargetAnchorZh(p.targetAnchor || 'zone:preview'),
         status: 'pending',
         kind: 'patch',
         createdAtIso: new Date(state.updatedAt || Date.now()).toISOString()
@@ -1042,9 +1044,9 @@ export default function activate(orca: OrcaWorkerApi): void {
       if (!card || typeof card !== 'object') continue
       proposals.push({
         proposalId: String(card.decisionId || 'needsme_pending'),
-        titleZh: String(card.questionZh || card.contextSummaryZh || 'Needs Me 人工确认事项'),
-        authorBotName: 'Orca Group (Needs Me)',
-        targetAnchor: 'track:V1',
+        titleZh: String(card.questionZh || card.contextSummaryZh || '需你拍板确认事项'),
+        authorBotName: formatBotAuthorNameZh('Orca Group (Needs Me)'),
+        targetAnchor: formatTargetAnchorZh('track:V1'),
         status: 'pending',
         kind: 'needs_me',
         createdAtIso: String(card.createdAtIso || new Date(state.updatedAt || Date.now()).toISOString())
@@ -1254,19 +1256,18 @@ export default function activate(orca: OrcaWorkerApi): void {
         resolveActorAndApplyMode(input, { surface: 'Plugin RPC' })
         const settings = await readStudioSettings(orca)
         const current = await loadLocalProjectState(orca, settings, { refreshBridge: false })
-        const discovered = Array.isArray(input?.discoveredBots)
-          ? (input.discoveredBots as Array<Record<string, unknown>>)
-          : ((
-              await discoverStudioCapableBots({
-                activeProjectPath: current.activeProjectPath ?? null,
-                projectLinkedBotIds: current.linkedBotIds ?? [],
-                projectDefaultResponderBotId: current.defaultResponderBotId ?? null
-              })
-            ).discoveredBots as Array<Record<string, unknown>>)
+        const discovered = (
+          await discoverStudioCapableBots({
+            activeProjectPath: current.activeProjectPath ?? null,
+            projectLinkedBotIds: current.linkedBotIds ?? [],
+            projectDefaultResponderBotId: current.defaultResponderBotId ?? null
+          })
+        ).discoveredBots as Array<Record<string, unknown>>
         const outcome = sendRoomMessageState(
           current as unknown as Record<string, unknown>,
           discovered,
-          input
+          input,
+          { enforceBotSender: false }
         )
         if (outcome.ok && outcome.state) {
           await persistAndBroadcast(
@@ -1340,10 +1341,13 @@ export default function activate(orca: OrcaWorkerApi): void {
           input?.modelPool && typeof input.modelPool === 'object'
             ? input.modelPool
             : current.modelPoolConfig
-        return selectModelForShotState({
-          ...input,
-          ...(effectivePool ? { modelPool: effectivePool } : {})
-        })
+        return selectModelForShotState(
+          {
+            ...input,
+            ...(effectivePool ? { modelPool: effectivePool } : {})
+          },
+          { trustedProjectModelPool: current.modelPoolConfig }
+        )
       })
   )
 
@@ -1582,7 +1586,7 @@ export default function activate(orca: OrcaWorkerApi): void {
         proposalId,
         targetAnchor,
         openedSplitCompare: true,
-        messageZh: `已跳转至主多轨道编辑器并聚焦提案 ${proposalId}（${targetAnchor} · 分屏对比）。`
+        messageZh: `已跳转至主多轨道编辑器并聚焦提案（${formatTargetAnchorZh(targetAnchor)} · 分屏对比）。`
       }
     })
   )

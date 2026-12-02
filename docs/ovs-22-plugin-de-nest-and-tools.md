@@ -2,7 +2,7 @@
 
 - **Repository:** `peterhiroshi-hub/orca-video-studio`
 - **Branch:** `feat/ovs-22-plugin-de-nest-and-tools` (from `origin/main` `ddbaf02d803bb9b57e3ce74365457295e1b0772f`)
-- **Pinned Core Source:** `IcestoneTech/video-studio-core` @ `2fc2bc6a74b6f78d802e7a3e8338eb7c74737d4f`
+- **Pinned Core Source:** `IcestoneTech/video-studio-core` @ `45521d541461d5b34e5fecf29535517a748455d9`
 - **Authoritative Spec:** `Orca-Video-Studio-Standard-PRD-v1.4.md` Modules `4.1`, `4.8`, `4.9`, `4.10` & Binary Acceptance Cases `TC-25`, `TC-29`, `TC-30`, `TC-32`, `TC-33`
 - **Hard Manifest Guard:** Strictly preserve `"id": "video-studio"`, primary panel `"id": "video-studio"`, non-`orca-` prefix CI guard, and MCP `SERVER_INFO.name = "video-studio"`.
 
@@ -11,7 +11,7 @@
 ## 1. Architecture & Layer Boundaries
 
 1. **Offline ESM Vendor Bundle (`scripts/sync-workbench-ui.mjs` -> `src/editor/vendor/`)**:
-   - Re-bundles `@ovs/workbench-ui` and `@ovs/core-schema` strictly read-only from `IcestoneTech/video-studio-core` @ `2fc2bc6a74b6f78d802e7a3e8338eb7c74737d4f`.
+   - Re-bundles `@ovs/workbench-ui` and `@ovs/core-schema` strictly read-only from `IcestoneTech/video-studio-core` @ `45521d541461d5b34e5fecf29535517a748455d9`.
    - Splits chunks cleanly (`react-vendor.js`, `zod-schema.js`, `ovs-engines.js`, `workbench-components.js`, `workbench-ui.js`, `workbench-ui-styles.js`, `workbench-ui.css`) so EVERY single file stays strictly `<= 1,048,576 bytes` (`1 MiB`), total plugin `<= 50 MiB`, files `<= 2,000`.
    - Records exact `sourceCommit`, `pinnedCommit`, byte sizes, and SHA-256 checksums in `src/editor/vendor/provenance.json` and verifies them in CI (`.github/workflows/ci.yml`).
    - Zero `node:*` imports, zero `eval`/`new Function`, zero CSS `@import`, zero external `https://` URLs, and zero direct `orca.` globals in browser/editor/vendor bundles.

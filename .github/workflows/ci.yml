@@ -105,7 +105,7 @@ jobs:
               src/adapters/generic-mcp-host-adapter.ts \
               src/editor/history.ts \
               src/editor/styles.ts \
-              src/editor/vendor/workbench-ui.d.ts
+              src/editor/vendor-types.d.ts
           fi
 
       - name: Run MCP server stdio, lock-fence, OVS-20 security & Wave 3 8-tool test suites
@@ -231,12 +231,19 @@ jobs:
               throw new Error("Missing src/editor/vendor/provenance.json");
             }
             const prov = JSON.parse(fs.readFileSync(provPath, "utf8"));
-            const EXPECTED_CORE_SHA = "2fc2bc6a74b6f78d802e7a3e8338eb7c74737d4f";
+            const EXPECTED_CORE_SHA = "45521d541461d5b34e5fecf29535517a748455d9";
             if (prov.pinnedCommit !== EXPECTED_CORE_SHA || prov.sourceCommit !== EXPECTED_CORE_SHA) {
               throw new Error(`Unexpected vendor commit: pinned=${prov.pinnedCommit} source=${prov.sourceCommit}`);
             }
             if (!Array.isArray(prov.files) || prov.files.length === 0) {
               throw new Error("provenance.json missing non-empty files manifest");
+            }
+            const actualVendorEntries = fs.readdirSync("src/editor/vendor").sort();
+            const expectedVendorEntries = [...prov.files.map((e) => e.file), "provenance.json"].sort();
+            if (JSON.stringify(actualVendorEntries) !== JSON.stringify(expectedVendorEntries)) {
+              throw new Error(
+                `Unrecorded or missing files in src/editor/vendor: actual=${JSON.stringify(actualVendorEntries)} expected=${JSON.stringify(expectedVendorEntries)}`
+              );
             }
             for (const entry of prov.files) {
               if (!entry || typeof entry.file !== "string" || !entry.file) {

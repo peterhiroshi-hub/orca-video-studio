@@ -34,6 +34,254 @@ export const SHOT_SEMANTIC_CLASSES = [
   'live_video_hero'
 ]
 
+export const SAFE_BOT_ID_REGEX = /^[A-Za-z0-9._-]{1,80}$/
+export const MAX_ROOM_MESSAGE_BYTES = 16384 // 16 KiB UTF-8 hard limit
+
+export function isSafeBotId(rawId) {
+  if (typeof rawId !== 'string') return false
+  if (/[\x00-\x1f\x7f/\\]/.test(rawId)) return false
+  const trimmed = rawId.trim()
+  if (!trimmed || trimmed !== rawId) return false
+  if (trimmed.startsWith('-') || trimmed.startsWith('.') || trimmed.includes('..')) return false
+  return SAFE_BOT_ID_REGEX.test(trimmed)
+}
+
+export function utf8ByteLength(text) {
+  const str = String(text ?? '')
+  if (typeof TextEncoder !== 'undefined') {
+    return new TextEncoder().encode(str).byteLength
+  }
+  let bytes = 0
+  for (let i = 0; i < str.length; i += 1) {
+    const code = str.charCodeAt(i)
+    if (code < 0x80) bytes += 1
+    else if (code < 0x800) bytes += 2
+    else if (code >= 0xd800 && code <= 0xdbff) {
+      bytes += 4
+      i += 1
+    } else bytes += 3
+  }
+  return bytes
+}
+
+export function escapeHtmlText(text) {
+  return String(text ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+}
+
+export function sanitizeRoomMessageText(text) {
+  const cleaned = String(text ?? '').replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, '')
+  return escapeHtmlText(cleaned)
+}
+
+function normalizePosixLexical(rawPath) {
+  const slashNorm = String(rawPath).replace(/\\/g, '/')
+  const isAbs = slashNorm.startsWith('/')
+  const parts = slashNorm.split('/').filter((seg) => seg.length > 0 && seg !== '.')
+  return (isAbs ? '/' : '') + parts.join('/')
+}
+
+export function normalizeAndValidateSandboxFilePath(rawPath, options = {}) {
+  if (typeof rawPath !== 'string') {
+    return {
+      ok: false,
+      statusCode: 403,
+      code: 'SANDBOX_VIOLATION',
+      messageZh: '文件路径格式无效，已拒绝。'
+    }
+  }
+  const trimmed = rawPath.trim()
+  if (!trimmed || /[\x00-\x1f\x7f]/.test(trimmed)) {
+    return {
+      ok: false,
+      statusCode: 403,
+      code: 'SANDBOX_VIOLATION',
+      messageZh: '文件路径包含非法控制字符，已拦截。'
+    }
+  }
+  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(trimmed) || /^file:/i.test(trimmed)) {
+    return {
+      ok: false,
+      statusCode: 403,
+      code: 'SANDBOX_VIOLATION',
+      messageZh: '不允许使用 URI/协议路径访问本地沙箱外资源。'
+    }
+  }
+  const slashNorm = trimmed.replace(/\\/g, '/')
+  if (/^[a-zA-Z]:/.test(slashNorm)) {
+    return {
+      ok: false,
+      statusCode: 403,
+      code: 'SANDBOX_VIOLATION',
+      messageZh: '不允许跨盘符路径访问。'
+    }
+  }
+  const rawSegments = slashNorm.split('/')
+  if (rawSegments.some((seg) => seg === '..')) {
+    return {
+      ok: false,
+      statusCode: 403,
+      code: 'SANDBOX_VIOLATION',
+      messageZh: `检测到路径穿越（..），已拦截访问 "${trimmed}"。`
+    }
+  }
+
+  const normalized = normalizePosixLexical(slashNorm)
+  const allowedRoot =
+    typeof options.allowedProjectRoot === 'string' && options.allowedProjectRoot.trim()
+      ? normalizePosixLexical(options.allowedProjectRoot.trim())
+      : null
+
+  if (normalized.startsWith('/')) {
+    if (!allowedRoot || !allowedRoot.startsWith('/')) {
+      return {
+        ok: false,
+        statusCode: 403,
+        code: 'SANDBOX_VIOLATION',
+        messageZh: `绝对路径 "${trimmed}" 超出授权工程根目录，已拦截。`
+      }
+    }
+    const cmpCandidate = normalized.toLowerCase()
+    const cmpRoot = allowedRoot.toLowerCase()
+    const prefix = cmpRoot.endsWith('/') ? cmpRoot : `${cmpRoot}/`
+    if (cmpCandidate !== cmpRoot && !cmpCandidate.startsWith(prefix)) {
+      return {
+        ok: false,
+        statusCode: 403,
+        code: 'SANDBOX_VIOLATION',
+        messageZh: `绝对路径 "${trimmed}" 位于授权工程根目录之外，已拦截。`
+      }
+    }
+  }
+
+  if (typeof options.validateCanonicalPath === 'function') {
+    const canonicalCheck = options.validateCanonicalPath(normalized, allowedRoot)
+    if (canonicalCheck && canonicalCheck.ok === false) {
+      return {
+        ok: false,
+        statusCode: 403,
+        code: 'SANDBOX_VIOLATION',
+        messageZh: canonicalCheck.messageZh || '文件路径解析后超出授权工程根目录，已拦截。'
+      }
+    }
+  }
+
+  return { ok: true, normalizedPath: normalized }
+}
+
+const BOT_AUTHOR_DISPLAY_MAP = Object.freeze({
+  'edit-export-bot': '字幕导出 Bot',
+  'visual-grade-bot': '视觉调色 Bot',
+  'audio-beat-bot': '音频节拍 Bot',
+  'director-bot': '分镜导演 Bot',
+  'orca group (needs me)': '需你拍板确认'
+})
+
+const ANCHOR_DISPLAY_MAP = Object.freeze({
+  'track:v1': '主画面轨 (V1)',
+  'track:v2': '画中画轨 (V2)',
+  'track:a1': '配音轨 (A1)',
+  'track:a2': '配乐轨 (A2)',
+  'track:s1': '字幕轨 (S1)',
+  'track:t1': '候选轨 (T1)',
+  'zone:split_compare': '分屏对比预览',
+  'zone:preview': '画面预览',
+  'zone:pro_inspector': '专业调色面板',
+  'clip:clip_hero': '主画面镜头',
+  'clip:clip_hook': '开场钩子镜头'
+})
+
+export function formatTargetAnchorZh(rawAnchor) {
+  const trimmed = String(rawAnchor ?? '').trim()
+  if (!trimmed) return '分屏对比预览'
+  const lower = trimmed.toLowerCase()
+  if (ANCHOR_DISPLAY_MAP[lower]) {
+    return ANCHOR_DISPLAY_MAP[lower]
+  }
+  if (lower.startsWith('track:')) {
+    const code = trimmed.slice('track:'.length).trim().toUpperCase()
+    if (code === 'V1') return '主画面轨 (V1)'
+    if (code === 'V2') return '画中画轨 (V2)'
+    if (code === 'A1') return '配音轨 (A1)'
+    if (code === 'S1') return '字幕轨 (S1)'
+    if (code === 'T1') return '候选轨 (T1)'
+    return `轨道 (${code || '主轨'})`
+  }
+  if (lower.startsWith('clip:')) {
+    const clipId = trimmed.slice('clip:'.length).trim()
+    if (/^clip_hero/i.test(clipId)) return '主画面镜头'
+    if (/^clip_hook/i.test(clipId)) return '开场钩子镜头'
+    const numMatch = /^clip_0*(\d+)$/i.exec(clipId)
+    if (numMatch) return `第 ${Number(numMatch[1])} 镜`
+    return '主画面镜头'
+  }
+  if (lower.startsWith('zone:')) {
+    const zone = trimmed.slice('zone:'.length).trim().toLowerCase()
+    if (zone.includes('split')) return '分屏对比预览'
+    if (zone.includes('preview')) return '画面预览'
+    if (zone.includes('inspector')) return '专业调色面板'
+    return '画面预览'
+  }
+  return trimmed
+}
+
+export function formatProposalStatusZh(status, kind) {
+  if (kind === 'needs_me' || status === 'needs_me') return '需你拍板'
+  switch (String(status ?? '').toLowerCase()) {
+    case 'pending':
+      return '待确认'
+    case 'applied':
+      return '已采纳'
+    case 'rejected':
+      return '已拒绝'
+    case 'rolled_back':
+      return '已回滚'
+    default:
+      return '待确认'
+  }
+}
+
+export function formatBotAuthorNameZh(rawBotIdOrName) {
+  const trimmed = String(rawBotIdOrName ?? '').trim()
+  if (!trimmed) return '协同 Bot'
+  const mapped = BOT_AUTHOR_DISPLAY_MAP[trimmed.toLowerCase()]
+  if (mapped) return mapped
+  if (/^[a-z0-9._-]+-bot$/i.test(trimmed)) {
+    return '视频协同 Bot'
+  }
+  return trimmed
+}
+
+export function formatPausedNodeLabelZh(rawNodeId, triggerKind = '') {
+  const trimmed = String(rawNodeId ?? '').trim()
+  const lower = trimmed.toLowerCase()
+  const trig = String(triggerKind ?? '').toLowerCase()
+
+  if (!trimmed) {
+    if (trig === 'budget_cap_exceeded' || trig === 'pre_generation_cost_approval') return '成本预算审批节点'
+    if (trig === 'multi_bot_conflict' || trig === 'multi_bot_conflict_decision') return '多 Bot 冲突仲裁节点'
+    if (trig === 'parameter_patch_guard') return '画面参数调整提案'
+    return '时间轴剪辑提案'
+  }
+  if (/^tlprop_/i.test(trimmed)) return '时间轴剪辑提案'
+  if (/^patch_/i.test(trimmed)) return '画面参数调整提案'
+  if (/^conflict_/i.test(trimmed) || trig === 'multi_bot_conflict' || trig === 'multi_bot_conflict_decision') {
+    return '多 Bot 冲突仲裁节点'
+  }
+  if (/budget|cost/i.test(lower) || trig === 'budget_cap_exceeded' || trig === 'pre_generation_cost_approval') {
+    return '成本预算审批节点'
+  }
+  if (/^needsme_/i.test(trimmed)) return '人工确认审批节点'
+  if (/^step_/i.test(trimmed)) return '生成步骤审批节点'
+  if (/^(?:track|clip|zone):/i.test(trimmed)) return formatTargetAnchorZh(trimmed)
+  if (/tlprop_|patch_|needsme_/i.test(trimmed)) return '时间轴剪辑提案'
+  return trimmed
+}
+
 export const BOT_ROLE_META = Object.freeze({
   'director-bot': Object.freeze({
     role: 'director-bot',
@@ -1112,6 +1360,9 @@ export function proposeTimelineEditState(state, rawInput, options = {}) {
     return makeTimelineFailure(400, 'INVALID_REQUEST', 'operations 不能为空数组。')
   }
 
+  if (rawInput.botId !== undefined && !isSafeBotId(rawInput.botId)) {
+    return makeTimelineFailure(400, 'INVALID_BOT_ID', 'botId 格式不合法，仅允许字母、数字、点、下划线与中划线且禁止路径穿越。')
+  }
   const botId =
     typeof rawInput.botId === 'string' && rawInput.botId.trim()
       ? rawInput.botId.trim()
@@ -1179,7 +1430,7 @@ export function proposeTimelineEditState(state, rawInput, options = {}) {
     needsMeCard = {
       decisionId: `needsme_tl_${proposalHash}`,
       triggerKind: 'destructive_edit_guard',
-      pausedNodeId: proposalId,
+      pausedNodeId: formatPausedNodeLabelZh(proposalId, 'destructive_edit_guard'),
       contextSummaryZh: `${botMeta.displayNameZh} 请求波纹删除 ${deletedNames.join('、')}（共 ${rawInput.operations.length} 项时间线调整），尚未写入主轨。`,
       questionZh: '是否确认执行本次删除并自动闭合时间线空隙？',
       options: [
@@ -1533,7 +1784,111 @@ export function routeRoomMessageState(roomState, discoveredBots, input) {
   }
 }
 
-export function sendRoomMessageState(state, discoveredBots, input) {
+function validateRoomFilePaths(content, input, options = {}) {
+  const inlinePaths = parseFileReferencePaths(content)
+  const explicitPaths = Array.isArray(input?.extractedFilePaths) ? input.extractedFilePaths : []
+  const attachments = Array.isArray(input?.attachments) ? input.attachments : []
+
+  const normalizedExtracted = []
+  for (const rawPath of [...inlinePaths, ...explicitPaths]) {
+    const checked = normalizeAndValidateSandboxFilePath(rawPath, options)
+    if (!checked.ok) return checked
+    if (!normalizedExtracted.includes(checked.normalizedPath)) {
+      normalizedExtracted.push(checked.normalizedPath)
+    }
+  }
+
+  const normalizedAttachments = []
+  for (const att of attachments) {
+    if (!att || typeof att !== 'object') {
+      return {
+        ok: false,
+        statusCode: 400,
+        code: 'INVALID_REQUEST',
+        messageZh: '附件格式无效。'
+      }
+    }
+    const rawFilePath = typeof att.filePath === 'string' ? att.filePath : att.path
+    if (rawFilePath !== undefined) {
+      const checked = normalizeAndValidateSandboxFilePath(rawFilePath, options)
+      if (!checked.ok) return checked
+      normalizedAttachments.push({
+        ...att,
+        filePath: checked.normalizedPath,
+        ...(typeof att.displayName === 'string'
+          ? { displayName: sanitizeRoomMessageText(att.displayName) }
+          : {})
+      })
+    } else {
+      normalizedAttachments.push({
+        ...att,
+        ...(typeof att.displayName === 'string'
+          ? { displayName: sanitizeRoomMessageText(att.displayName) }
+          : {})
+      })
+    }
+  }
+
+  return {
+    ok: true,
+    extractedFilePaths: normalizedExtracted,
+    attachments: normalizedAttachments
+  }
+}
+
+export function sendRoomMessageState(state, discoveredBots, input, options = {}) {
+  const enforceBotSender = Boolean(options?.enforceBotSender)
+
+  // P1-P7-A2 Guard 1: External MCP calls MUST force/restrict senderType === "bot"
+  if (enforceBotSender && input?.senderType !== undefined && input.senderType !== 'bot') {
+    return {
+      ok: false,
+      statusCode: 403,
+      code: 'UNAUTHORIZED_SENDER_TYPE',
+      messageZh: `外部 MCP 调用严禁伪造 senderType="${String(input.senderType)}"，仅允许 senderType="bot"。`
+    }
+  }
+
+  // P1-P7-A2 Guard 2: UTF-8 byte length cap <= 16 KiB (16384 bytes)
+  const rawContent = typeof input?.content === 'string' ? input.content : ''
+  if (utf8ByteLength(rawContent) > MAX_ROOM_MESSAGE_BYTES) {
+    return {
+      ok: false,
+      statusCode: 400,
+      code: 'MESSAGE_TOO_LARGE',
+      messageZh: `消息正文超过 ${MAX_ROOM_MESSAGE_BYTES} 字节（16 KiB）上限，已拒绝发送。`
+    }
+  }
+
+  // P1-P7-A2 Guard 3: Strict SAFE_BOT_ID_REGEX on senderId & explicitMentions
+  if (input?.senderId !== undefined && !isSafeBotId(input.senderId)) {
+    return {
+      ok: false,
+      statusCode: 400,
+      code: 'INVALID_BOT_ID',
+      messageZh: 'senderId 不符合安全标识规范（禁止 ..、/、\\、前导 - 或控制字符）。'
+    }
+  }
+  if (Array.isArray(input?.explicitMentions)) {
+    for (const rawMention of input.explicitMentions) {
+      const cleaned = typeof rawMention === 'string' ? rawMention.replace(/^@/, '') : rawMention
+      if (!isSafeBotId(cleaned)) {
+        return {
+          ok: false,
+          statusCode: 400,
+          code: 'INVALID_BOT_ID',
+          messageZh: 'explicitMentions 包含非法 Bot 标识，已拒绝发送。'
+        }
+      }
+    }
+  }
+
+  // P1-P7-A2 Guard 4: Normalize & sandbox-validate extractedFilePaths / attachments / inline @"" refs
+  const fileCheck = validateRoomFilePaths(rawContent, input, options)
+  if (!fileCheck.ok) {
+    return fileCheck
+  }
+
   const existingRoom = state?.collaborationRoom
   const effectiveBots =
     Array.isArray(discoveredBots) && discoveredBots.length > 0
@@ -1555,7 +1910,10 @@ export function sendRoomMessageState(state, discoveredBots, input) {
         }
       : createDefaultCollaborationRoomState(effectiveBots, [], state?.defaultResponderBotId ?? null)
 
-  const routing = routeRoomMessageState(currentRoom, effectiveBots, input)
+  const routing = routeRoomMessageState(currentRoom, effectiveBots, {
+    ...input,
+    attachments: fileCheck.attachments
+  })
   if (!routing.ok) {
     return {
       ok: false,
@@ -1565,30 +1923,38 @@ export function sendRoomMessageState(state, discoveredBots, input) {
       routing
     }
   }
+  routing.extractedFilePaths = fileCheck.extractedFilePaths
 
   const createdAtIso = input?.createdAtIso || new Date().toISOString()
   const senderId =
     typeof input?.senderId === 'string' && input.senderId.trim()
       ? input.senderId.trim()
-      : 'creator-local'
-  const senderName =
+      : enforceBotSender
+        ? 'studio-bot'
+        : 'creator-local'
+  const rawSenderName =
     typeof input?.senderName === 'string' && input.senderName.trim()
       ? input.senderName.trim()
-      : '创作者'
+      : enforceBotSender
+        ? formatBotAuthorNameZh(senderId)
+        : '创作者'
+  const senderName = sanitizeRoomMessageText(rawSenderName)
   const sourceCarrier =
     input?.sourceCarrier === 'desktop-standalone' ? 'desktop-standalone' : 'orca-plugin'
 
+  const safeContent = sanitizeRoomMessageText(rawContent.trim()) || '（已附加素材文件）'
   const msgHash = stableShortHash(
-    `${state.projectId || state.id}:${senderId}:${input.content}:${createdAtIso}:${currentRoom.messages.length}`
+    `${state.projectId || state.id}:${senderId}:${safeContent}:${createdAtIso}:${currentRoom.messages.length}`
   )
   const message = {
     messageId: `msg_${msgHash}`,
-    senderType: 'user',
+    senderType: enforceBotSender ? 'bot' : 'user',
     senderId,
     senderName,
-    content: String(input.content || '').trim() || '（已附加素材文件）',
-    ...(Array.isArray(input?.attachments) && input.attachments.length > 0
-      ? { attachments: input.attachments }
+    content: safeContent,
+    ...(fileCheck.attachments.length > 0 ? { attachments: fileCheck.attachments } : {}),
+    ...(fileCheck.extractedFilePaths.length > 0
+      ? { extractedFilePaths: fileCheck.extractedFilePaths }
       : {}),
     ...(routing.slashCommand ? { slashCommand: routing.slashCommand } : {}),
     mentions: [...routing.mentions],
@@ -1618,7 +1984,7 @@ export function sendRoomMessageState(state, discoveredBots, input) {
   }
 }
 
-export function postRoomMessageState(state, input) {
+export function postRoomMessageState(state, input, options = {}) {
   if (!input || typeof input !== 'object') {
     return {
       ok: false,
@@ -1627,10 +1993,23 @@ export function postRoomMessageState(state, input) {
       messageZh: '消息参数无效。'
     }
   }
-  const senderId = typeof input.senderId === 'string' ? input.senderId.trim() : ''
-  const senderName = typeof input.senderName === 'string' ? input.senderName.trim() : ''
-  const content = typeof input.content === 'string' ? input.content.trim() : ''
-  if (!senderId || !senderName || !content) {
+
+  const enforceBotSender = options?.enforceBotSender !== false
+  // P1-P7-A2 Guard 1: External MCP calls MUST restrict senderType === "bot"
+  if (enforceBotSender && input.senderType !== undefined && input.senderType !== 'bot') {
+    return {
+      ok: false,
+      statusCode: 403,
+      code: 'UNAUTHORIZED_SENDER_TYPE',
+      messageZh: `外部 MCP 调用严禁伪造 senderType="${String(input.senderType)}"，仅允许 senderType="bot"。`
+    }
+  }
+
+  const rawSenderId = typeof input.senderId === 'string' ? input.senderId : ''
+  const rawSenderName = typeof input.senderName === 'string' ? input.senderName.trim() : ''
+  const rawContent = typeof input.content === 'string' ? input.content : ''
+  const trimmedContent = rawContent.trim()
+  if (!rawSenderId.trim() || !rawSenderName || !trimmedContent) {
     return {
       ok: false,
       statusCode: 400,
@@ -1639,8 +2018,71 @@ export function postRoomMessageState(state, input) {
     }
   }
 
-  const senderType =
-    input.senderType === 'user' || input.senderType === 'system' ? input.senderType : 'bot'
+  // P1-P7-A2 Guard 2: UTF-8 byte length cap <= 16 KiB
+  if (utf8ByteLength(rawContent) > MAX_ROOM_MESSAGE_BYTES) {
+    return {
+      ok: false,
+      statusCode: 400,
+      code: 'MESSAGE_TOO_LARGE',
+      messageZh: `消息正文超过 ${MAX_ROOM_MESSAGE_BYTES} 字节（16 KiB）上限，已拒绝发布。`
+    }
+  }
+
+  // P1-P7-A2 Guard 3: Strict SAFE_BOT_ID_REGEX on senderId, mentions[], routedToBotIds[]
+  if (!isSafeBotId(rawSenderId)) {
+    return {
+      ok: false,
+      statusCode: 400,
+      code: 'INVALID_BOT_ID',
+      messageZh: 'senderId 不符合安全标识规范（禁止 ..、/、\\、前导 - 或控制字符）。'
+    }
+  }
+  const senderId = rawSenderId.trim()
+
+  const mentions = []
+  if (Array.isArray(input.mentions)) {
+    for (const m of input.mentions) {
+      const cleaned = typeof m === 'string' ? m.replace(/^@/, '') : m
+      if (!isSafeBotId(cleaned)) {
+        return {
+          ok: false,
+          statusCode: 400,
+          code: 'INVALID_BOT_ID',
+          messageZh: 'mentions 包含非法 Bot 标识，已拒绝发布。'
+        }
+      }
+      mentions.push(cleaned)
+    }
+  }
+
+  const routedToBotIds = []
+  if (Array.isArray(input.routedToBotIds)) {
+    for (const id of input.routedToBotIds) {
+      if (!isSafeBotId(id)) {
+        return {
+          ok: false,
+          statusCode: 400,
+          code: 'INVALID_BOT_ID',
+          messageZh: 'routedToBotIds 包含非法 Bot 标识，已拒绝发布。'
+        }
+      }
+      routedToBotIds.push(id)
+    }
+  }
+
+  // P1-P7-A2 Guard 4: Normalize & sandbox-validate extractedFilePaths / attachments / inline @"" refs
+  const fileCheck = validateRoomFilePaths(rawContent, input, options)
+  if (!fileCheck.ok) {
+    return fileCheck
+  }
+
+  const senderType = enforceBotSender
+    ? 'bot'
+    : input.senderType === 'user' || input.senderType === 'system'
+      ? input.senderType
+      : 'bot'
+  const senderName = sanitizeRoomMessageText(rawSenderName)
+  const content = sanitizeRoomMessageText(trimmedContent)
   const sourceCarrier =
     input.sourceCarrier === 'desktop-standalone' ? 'desktop-standalone' : 'orca-plugin'
   const currentRoom =
@@ -1660,11 +2102,12 @@ export function postRoomMessageState(state, input) {
     senderId,
     senderName,
     content,
-    ...(Array.isArray(input.attachments) && input.attachments.length > 0
-      ? { attachments: input.attachments }
+    ...(fileCheck.attachments.length > 0 ? { attachments: fileCheck.attachments } : {}),
+    ...(fileCheck.extractedFilePaths.length > 0
+      ? { extractedFilePaths: fileCheck.extractedFilePaths }
       : {}),
-    mentions: Array.isArray(input.mentions) ? input.mentions : [],
-    routedToBotIds: Array.isArray(input.routedToBotIds) ? input.routedToBotIds : [],
+    mentions,
+    routedToBotIds,
     sourceCarrier,
     ...(input.turnTrace && typeof input.turnTrace === 'object' ? { turnTrace: input.turnTrace } : {}),
     ...(typeof input.linkedProposalId === 'string' && input.linkedProposalId.trim()
@@ -1766,16 +2209,19 @@ export function syncNeedsMeState(state, input = {}) {
         messageZh: 'NeedsMeDecisionCard 必须包含有效的 decisionId 和 questionZh。'
       }
     }
+    const normalizedTriggerKind =
+      typeof c.triggerKind === 'string' && c.triggerKind.trim()
+        ? c.triggerKind.trim()
+        : 'destructive_edit_guard'
     const normalizedCard = {
       decisionId: c.decisionId.trim(),
-      triggerKind:
-        typeof c.triggerKind === 'string' && c.triggerKind.trim()
-          ? c.triggerKind.trim()
-          : 'destructive_edit_guard',
-      pausedNodeId:
+      triggerKind: normalizedTriggerKind,
+      pausedNodeId: formatPausedNodeLabelZh(
         typeof c.pausedNodeId === 'string' && c.pausedNodeId.trim()
           ? c.pausedNodeId.trim()
           : c.decisionId.trim(),
+        normalizedTriggerKind
+      ),
       contextSummaryZh:
         typeof c.contextSummaryZh === 'string' && c.contextSummaryZh.trim()
           ? c.contextSummaryZh.trim()
@@ -1940,29 +2386,159 @@ function scoreModelEntry(entry, preferredTags, requiresI2v) {
   return score
 }
 
+function isNonNegativeFiniteNumber(val) {
+  return typeof val === 'number' && Number.isFinite(val) && val >= 0
+}
+
 /**
  * Deterministic Shot-Semantic Model Router (`ovs_select_shot_model`, PRD v1.4 §4.10).
  * - `$0.00` `local_motion_graphic_ae` priority for title/infographic/endcard shots.
- * - Strictly filters inside user's `modelPool.enabledModelIds` allowlist for fal models.
+ * - Strictly enforces controlled model allowlist (`DEFAULT_FAL_MODEL_CATALOG` + trusted project custom endpoints).
+ * - Strictly enforces `Number.isFinite(v) && v >= 0` on all budget and cost fields (`P1-P7-A3`).
  */
-export function selectModelForShotState(rawInput = {}) {
+export function selectModelForShotState(rawInput = {}, options = {}) {
   const shotId =
     typeof rawInput.shotId === 'string' && rawInput.shotId.trim()
       ? rawInput.shotId.trim()
       : 'shot_01'
   const shotTitle = typeof rawInput.shotTitle === 'string' ? rawInput.shotTitle : ''
   const prompt = typeof rawInput.prompt === 'string' ? rawInput.prompt : ''
+
+  // P1-P7-A3 Cost Guard: strictly assert non-negative finite numbers on all cost/budget fields
+  if (rawInput.remainingBudgetUsd !== undefined && !isNonNegativeFiniteNumber(rawInput.remainingBudgetUsd)) {
+    return {
+      ok: false,
+      statusCode: 400,
+      code: 'INVALID_COST_VALUE',
+      messageZh: 'remainingBudgetUsd 必须为非负有限数值，已拒绝路由。'
+    }
+  }
+  if (rawInput.estimatedCostUsd !== undefined && !isNonNegativeFiniteNumber(rawInput.estimatedCostUsd)) {
+    return {
+      ok: false,
+      statusCode: 400,
+      code: 'INVALID_COST_VALUE',
+      messageZh: 'estimatedCostUsd 必须为非负有限数值，已拒绝路由。'
+    }
+  }
+
+  // Build controlled model allowlist strictly from curated preset catalog + trusted project custom catalog
+  const trustedProjectPool =
+    options?.trustedProjectModelPool && typeof options.trustedProjectModelPool === 'object'
+      ? options.trustedProjectModelPool
+      : null
+  const controlledAllowlist = new Set(DEFAULT_FAL_MODEL_CATALOG.map((m) => m.modelId))
+  const trustedCustomMap = new Map()
+  if (Array.isArray(trustedProjectPool?.customFalEndpoints)) {
+    for (const ep of trustedProjectPool.customFalEndpoints) {
+      if (
+        ep &&
+        typeof ep === 'object' &&
+        typeof ep.modelId === 'string' &&
+        ep.modelId.trim() &&
+        (ep.estimatedUnitCostUsd === undefined || isNonNegativeFiniteNumber(ep.estimatedUnitCostUsd))
+      ) {
+        const id = ep.modelId.trim()
+        controlledAllowlist.add(id)
+        trustedCustomMap.set(id, ep)
+      }
+    }
+  }
+
+  if (rawInput.modelPool !== undefined) {
+    if (!rawInput.modelPool || typeof rawInput.modelPool !== 'object' || Array.isArray(rawInput.modelPool)) {
+      return {
+        ok: false,
+        statusCode: 400,
+        code: 'INVALID_REQUEST',
+        messageZh: 'modelPool 必须为有效对象。'
+      }
+    }
+    if (rawInput.modelPool.enabledModelIds !== undefined) {
+      if (!Array.isArray(rawInput.modelPool.enabledModelIds)) {
+        return {
+          ok: false,
+          statusCode: 400,
+          code: 'INVALID_REQUEST',
+          messageZh: 'modelPool.enabledModelIds 必须为字符串数组。'
+        }
+      }
+      const rejected = rawInput.modelPool.enabledModelIds.filter(
+        (id) => typeof id !== 'string' || !controlledAllowlist.has(id)
+      )
+      if (rejected.length > 0) {
+        return {
+          ok: false,
+          statusCode: 400,
+          code: 'UNALLOWED_MODEL_ID',
+          rejectedModelIds: rejected,
+          messageZh: `模型池包含未授权的外部模型 ID（${rejected.join('、')}），已拒绝选择。`
+        }
+      }
+    }
+    if (Array.isArray(rawInput.modelPool.customFalEndpoints)) {
+      for (const ep of rawInput.modelPool.customFalEndpoints) {
+        if (!ep || typeof ep !== 'object' || typeof ep.modelId !== 'string' || !controlledAllowlist.has(ep.modelId)) {
+          return {
+            ok: false,
+            statusCode: 400,
+            code: 'UNALLOWED_MODEL_ID',
+            rejectedModelIds: [String(ep?.modelId ?? '')],
+            messageZh: '不允许调用方注入未经工程受控目录认证的自定义模型端点。'
+          }
+        }
+        if (ep.estimatedUnitCostUsd !== undefined && !isNonNegativeFiniteNumber(ep.estimatedUnitCostUsd)) {
+          return {
+            ok: false,
+            statusCode: 400,
+            code: 'INVALID_COST_VALUE',
+            messageZh: '模型单次预估成本必须为非负有限数值。'
+          }
+        }
+      }
+    }
+  }
+
+  if (rawInput.catalog !== undefined) {
+    if (!Array.isArray(rawInput.catalog)) {
+      return {
+        ok: false,
+        statusCode: 400,
+        code: 'INVALID_REQUEST',
+        messageZh: 'catalog 必须为数组。'
+      }
+    }
+    for (const item of rawInput.catalog) {
+      if (!item || typeof item !== 'object' || typeof item.modelId !== 'string' || !controlledAllowlist.has(item.modelId)) {
+        return {
+          ok: false,
+          statusCode: 400,
+          code: 'UNALLOWED_MODEL_ID',
+          rejectedModelIds: [String(item?.modelId ?? '')],
+          messageZh: 'catalog 包含未授权的模型 ID，已拒绝路由。'
+        }
+      }
+      if (item.estimatedUnitCostUsd !== undefined && !isNonNegativeFiniteNumber(item.estimatedUnitCostUsd)) {
+        return {
+          ok: false,
+          statusCode: 400,
+          code: 'INVALID_COST_VALUE',
+          messageZh: 'catalog 模型单价必须为非负有限数值。'
+        }
+      }
+    }
+  }
+
   const modelPool = {
     ...DEFAULT_MODEL_POOL_CONFIG,
+    ...(trustedProjectPool || {}),
     ...(rawInput.modelPool && typeof rawInput.modelPool === 'object' ? rawInput.modelPool : {})
   }
   const hasConfiguredFalKey = rawInput.hasConfiguredFalKey !== false
   const offlineMode = rawInput.offlineMode === true
   const explicitForceExternalAi = rawInput.explicitForceExternalAi === true
   const remainingBudgetUsd =
-    typeof rawInput.remainingBudgetUsd === 'number' && Number.isFinite(rawInput.remainingBudgetUsd)
-      ? Math.max(0, rawInput.remainingBudgetUsd)
-      : undefined
+    rawInput.remainingBudgetUsd !== undefined ? rawInput.remainingBudgetUsd : undefined
 
   const semanticClass = classifyShotSemanticClass({
     shotTitle,
@@ -2010,7 +2586,9 @@ export function selectModelForShotState(rawInput = {}) {
     }
   }
 
-  const enabledList = Array.isArray(modelPool.enabledModelIds) ? modelPool.enabledModelIds : []
+  const enabledList = Array.isArray(modelPool.enabledModelIds)
+    ? modelPool.enabledModelIds.filter((id) => typeof id === 'string' && controlledAllowlist.has(id))
+    : []
   const enabledSet = new Set(enabledList)
   if (enabledSet.size === 0) {
     return {
@@ -2024,27 +2602,22 @@ export function selectModelForShotState(rawInput = {}) {
     }
   }
 
-  const baseCatalog = Array.isArray(rawInput.catalog) ? rawInput.catalog : DEFAULT_FAL_MODEL_CATALOG
-  const customEndpoints = Array.isArray(modelPool.customFalEndpoints)
-    ? modelPool.customFalEndpoints
-    : []
   const mergedMap = new Map()
-  for (const item of baseCatalog) {
-    if (item && typeof item.modelId === 'string') mergedMap.set(item.modelId, item)
+  for (const item of DEFAULT_FAL_MODEL_CATALOG) {
+    mergedMap.set(item.modelId, item)
   }
-  for (const item of customEndpoints) {
-    if (item && typeof item.modelId === 'string') {
-      mergedMap.set(item.modelId, {
-        displayName: item.displayName || item.modelId,
-        modality: item.modality === 'image' ? 'image' : 'video',
-        supportsImageToVideo: Boolean(item.supportsImageToVideo),
-        strengthTags: Array.isArray(item.strengthTags) ? item.strengthTags : ['cinematic_motion'],
-        estimatedUnitCostUsd:
-          typeof item.estimatedUnitCostUsd === 'number' ? item.estimatedUnitCostUsd : 0.25,
-        typicalLatencySec: typeof item.typicalLatencySec === 'number' ? item.typicalLatencySec : 20,
-        ...item
-      })
-    }
+  for (const [id, item] of trustedCustomMap.entries()) {
+    mergedMap.set(id, {
+      displayName: item.displayName || id,
+      modality: item.modality === 'image' ? 'image' : 'video',
+      supportsImageToVideo: Boolean(item.supportsImageToVideo),
+      strengthTags: Array.isArray(item.strengthTags) ? item.strengthTags : ['cinematic_motion'],
+      estimatedUnitCostUsd: isNonNegativeFiniteNumber(item.estimatedUnitCostUsd)
+        ? item.estimatedUnitCostUsd
+        : 0.25,
+      typicalLatencySec: typeof item.typicalLatencySec === 'number' ? item.typicalLatencySec : 20,
+      ...item
+    })
   }
 
   const targetModality = semanticClass === 'still_reference' ? 'image' : 'video'
@@ -2132,11 +2705,19 @@ export function selectModelForShotState(rawInput = {}) {
     selectedEntries
       .reduce(
         (acc, item) =>
-          acc + (typeof item.estimatedUnitCostUsd === 'number' ? item.estimatedUnitCostUsd : 0),
+          acc + (isNonNegativeFiniteNumber(item.estimatedUnitCostUsd) ? item.estimatedUnitCostUsd : 0),
         0
       )
       .toFixed(6)
   )
+  if (!isNonNegativeFiniteNumber(estimatedCostUsd)) {
+    return {
+      ok: false,
+      statusCode: 400,
+      code: 'INVALID_COST_VALUE',
+      messageZh: '预估成本计算结果无效（非有限或负值），已拒绝路由。'
+    }
+  }
   const chosenChannel =
     selectedEntries.length >= 2 ? 'fal_multi_model_compare' : 'fal_single'
   const modelNamesZh = selectedEntries.map((m) => m.displayName || m.modelId).join('、')

@@ -32,6 +32,170 @@ const MAX_STDOUT_BYTES = 256 * 1024
 const SAFE_BOT_ID_REGEX = /^[A-Za-z0-9._-]{1,80}$/
 const discoveryCache = new Map()
 
+export class StateStoreSecurityError extends Error {
+  constructor(code, message) {
+    super(message)
+    this.name = 'StateStoreSecurityError'
+    this.code = code
+    this.statusCode = 403
+  }
+}
+
+function normalizePathForComparison(targetPath, platform = process.platform) {
+  let normalized = path.resolve(targetPath).replace(/\\/g, '/')
+  if (normalized.length > 1 && normalized.endsWith('/')) {
+    normalized = normalized.slice(0, -1)
+  }
+  if (platform === 'darwin' || platform === 'win32') {
+    normalized = normalized.toLowerCase()
+  }
+  return normalized
+}
+
+function isStrictlyInsideDir(candidatePath, rootDir, platform = process.platform) {
+  const normCandidate = normalizePathForComparison(candidatePath, platform)
+  const normRoot = normalizePathForComparison(rootDir, platform)
+  if (normCandidate === normRoot) return false
+  const prefix = normRoot.endsWith('/') ? normRoot : `${normRoot}/`
+  return normCandidate.startsWith(prefix)
+}
+
+function lstatSafeOrNull(targetPath, label) {
+  try {
+    return fs.lstatSync(targetPath)
+  } catch (err) {
+    const code = err?.code
+    if (code === 'ENOENT') return null
+    if (code === 'ELOOP' || code === 'ENOTDIR') {
+      throw new StateStoreSecurityError(
+        'STATE_SYMLINK_BLOCKED',
+        `STATE_SYMLINK_BLOCKED: unsafe symlink or path component detected for ${label} ("${targetPath}"): ${code}`
+      )
+    }
+    throw err
+  }
+}
+
+export function assertSafeStateStorePaths(stateDir, targetFileName, options = {}) {
+  const platform = options.platform || process.platform
+  const resolvedStateDir = path.resolve(stateDir)
+  if (
+    typeof targetFileName !== 'string' ||
+    !targetFileName ||
+    targetFileName.includes('/') ||
+    targetFileName.includes('\\') ||
+    targetFileName.includes('\0') ||
+    targetFileName === '.' ||
+    targetFileName === '..'
+  ) {
+    throw new StateStoreSecurityError(
+      'STATE_SYMLINK_BLOCKED',
+      `STATE_SYMLINK_BLOCKED: invalid state store file name "${String(targetFileName)}"`
+    )
+  }
+
+  const targetPath = path.join(resolvedStateDir, targetFileName)
+
+  // When using default ~/.orca/video-studio, reject symlinked ~/.orca parent too
+  if (options.checkParentOrcaDir) {
+    const orcaParent = path.dirname(resolvedStateDir)
+    const parentStat = lstatSafeOrNull(orcaParent, 'orcaParentDir')
+    if (parentStat !== null && (parentStat.isSymbolicLink() || !parentStat.isDirectory())) {
+      throw new StateStoreSecurityError(
+        'STATE_SYMLINK_BLOCKED',
+        `STATE_SYMLINK_BLOCKED: parent directory "${orcaParent}" must be a real directory, not a symlink`
+      )
+    }
+  }
+
+  let stateDirStat = lstatSafeOrNull(resolvedStateDir, 'videoStudioStateDir')
+  if (stateDirStat !== null) {
+    if (stateDirStat.isSymbolicLink() || !stateDirStat.isDirectory()) {
+      throw new StateStoreSecurityError(
+        'STATE_SYMLINK_BLOCKED',
+        `STATE_SYMLINK_BLOCKED: state directory "${resolvedStateDir}" must be a real directory, not a symlink`
+      )
+    }
+  } else if (options.createDir) {
+    fs.mkdirSync(resolvedStateDir, { recursive: true, mode: 0o700 })
+    stateDirStat = lstatSafeOrNull(resolvedStateDir, 'videoStudioStateDir')
+    if (!stateDirStat || stateDirStat.isSymbolicLink() || !stateDirStat.isDirectory()) {
+      throw new StateStoreSecurityError(
+        'STATE_SYMLINK_BLOCKED',
+        `STATE_SYMLINK_BLOCKED: state directory "${resolvedStateDir}" became unsafe after creation`
+      )
+    }
+  } else {
+    return {
+      stateDirExists: false,
+      canonicalStateDir: null,
+      targetPath
+    }
+  }
+
+  const canonicalStateDir = fs.realpathSync(resolvedStateDir)
+  const expectedCanonicalTarget = path.join(canonicalStateDir, targetFileName)
+
+  const targetStat = lstatSafeOrNull(targetPath, targetFileName)
+  if (targetStat !== null) {
+    if (targetStat.isSymbolicLink() || !targetStat.isFile()) {
+      throw new StateStoreSecurityError(
+        'STATE_SYMLINK_BLOCKED',
+        `STATE_SYMLINK_BLOCKED: state file "${targetPath}" must be a regular file, not a symlink`
+      )
+    }
+    const canonicalTarget = fs.realpathSync(targetPath)
+    if (
+      !isStrictlyInsideDir(canonicalTarget, canonicalStateDir, platform) ||
+      normalizePathForComparison(canonicalTarget, platform) !==
+        normalizePathForComparison(expectedCanonicalTarget, platform)
+    ) {
+      throw new StateStoreSecurityError(
+        'STATE_SYMLINK_BLOCKED',
+        `STATE_SYMLINK_BLOCKED: canonical path "${canonicalTarget}" escapes canonical state directory "${canonicalStateDir}"`
+      )
+    }
+  }
+
+  const validateSibling = (siblingPath, label) => {
+    const resolvedSibling = path.resolve(siblingPath)
+    if (
+      normalizePathForComparison(path.dirname(resolvedSibling), platform) !==
+      normalizePathForComparison(resolvedStateDir, platform)
+    ) {
+      throw new StateStoreSecurityError(
+        'STATE_SYMLINK_BLOCKED',
+        `STATE_SYMLINK_BLOCKED: ${label} "${resolvedSibling}" must remain inside "${resolvedStateDir}"`
+      )
+    }
+    const sStat = lstatSafeOrNull(resolvedSibling, label)
+    if (sStat !== null) {
+      if (sStat.isSymbolicLink() || !sStat.isFile()) {
+        throw new StateStoreSecurityError(
+          'STATE_SYMLINK_BLOCKED',
+          `STATE_SYMLINK_BLOCKED: ${label} "${resolvedSibling}" must not be a symlink`
+        )
+      }
+      const canonicalSibling = fs.realpathSync(resolvedSibling)
+      if (!isStrictlyInsideDir(canonicalSibling, canonicalStateDir, platform)) {
+        throw new StateStoreSecurityError(
+          'STATE_SYMLINK_BLOCKED',
+          `STATE_SYMLINK_BLOCKED: ${label} "${canonicalSibling}" escapes canonical state directory`
+        )
+      }
+    }
+  }
+
+  if (options.tempPath) validateSibling(options.tempPath, 'stateTempPath')
+  if (options.backupPath) validateSibling(options.backupPath, 'stateBackupPath')
+
+  return {
+    stateDirExists: true,
+    canonicalStateDir,
+    targetPath
+  }
+}
+
 export function clearStudioBotsDiscoveryCache() {
   discoveryCache.clear()
 }
@@ -58,8 +222,11 @@ export function resolveStudioBotsRegistryPath(options = {}) {
 
 export function backupCorruptJsonFile(targetPath) {
   try {
-    if (!fs.existsSync(targetPath)) return null
+    const stat = lstatSafeOrNull(targetPath, 'corruptTarget')
+    if (!stat || stat.isSymbolicLink() || !stat.isFile()) return null
     const bakPath = `${targetPath}.bak`
+    const bakStat = lstatSafeOrNull(bakPath, 'corruptBackup')
+    if (bakStat && (bakStat.isSymbolicLink() || !bakStat.isFile())) return null
     fs.renameSync(targetPath, bakPath)
     return bakPath
   } catch {
@@ -113,24 +280,103 @@ export function validateActiveSessionPointer(raw) {
   }
 }
 
-function writeJsonAtomic(targetPath, data, prefix) {
+function readStateStoreFileStrict(targetFileName, options = {}) {
+  const stateDir = resolveVideoStudioStateDir(options)
+  const checkParentOrcaDir = !options.stateDir && !(process.env.OVS_STATE_DIR || '').trim()
+  const verified = assertSafeStateStorePaths(stateDir, targetFileName, {
+    createDir: false,
+    checkParentOrcaDir,
+    platform: options.platform
+  })
+  if (!verified.stateDirExists) return { raw: null, targetPath: verified.targetPath }
+
+  const openFlags = fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0)
+  let fd
+  try {
+    fd = fs.openSync(verified.targetPath, openFlags)
+  } catch (err) {
+    const code = err?.code
+    if (code === 'ENOENT') return { raw: null, targetPath: verified.targetPath }
+    if (code === 'ELOOP' || code === 'EMLINK' || code === 'ENOTDIR') {
+      throw new StateStoreSecurityError(
+        'STATE_SYMLINK_BLOCKED',
+        `STATE_SYMLINK_BLOCKED: refused to follow symlink while opening "${verified.targetPath}" (${code})`
+      )
+    }
+    throw err
+  }
+
+  try {
+    const fdStat = fs.fstatSync(fd)
+    if (!fdStat.isFile()) {
+      throw new StateStoreSecurityError(
+        'STATE_SYMLINK_BLOCKED',
+        `STATE_SYMLINK_BLOCKED: opened descriptor for "${verified.targetPath}" is not a regular file`
+      )
+    }
+    return { raw: fs.readFileSync(fd, 'utf8'), targetPath: verified.targetPath }
+  } finally {
+    fs.closeSync(fd)
+  }
+}
+
+function writeJsonAtomic(targetPath, data, prefix, options = {}) {
   const parentDir = path.dirname(targetPath)
-  fs.mkdirSync(parentDir, { recursive: true, mode: 0o700 })
+  const targetFileName = path.basename(targetPath)
+  const checkParentOrcaDir = !options.stateDir && !(process.env.OVS_STATE_DIR || '').trim()
+  // Reject pre-existing symlinked stateDir or target file BEFORE mkdirSync
+  assertSafeStateStorePaths(parentDir, targetFileName, {
+    createDir: false,
+    checkParentOrcaDir,
+    platform: options.platform
+  })
+  const verified = assertSafeStateStorePaths(parentDir, targetFileName, {
+    createDir: true,
+    checkParentOrcaDir,
+    platform: options.platform
+  })
   const tmpPath = path.join(
     parentDir,
     `${prefix}.${process.pid}.${randomBytes(4).toString('hex')}.tmp`
   )
+  assertSafeStateStorePaths(parentDir, targetFileName, {
+    createDir: false,
+    checkParentOrcaDir,
+    tempPath: tmpPath,
+    platform: options.platform
+  })
+  const writeFlags =
+    fs.constants.O_WRONLY |
+    fs.constants.O_CREAT |
+    fs.constants.O_EXCL |
+    (fs.constants.O_NOFOLLOW ?? 0)
+  let fd
   try {
-    fs.writeFileSync(tmpPath, `${JSON.stringify(data, null, 2)}\n`, {
-      encoding: 'utf8',
-      mode: 0o600
+    fd = fs.openSync(tmpPath, writeFlags, 0o600)
+    try {
+      fs.writeFileSync(fd, `${JSON.stringify(data, null, 2)}\n`, 'utf8')
+    } finally {
+      fs.closeSync(fd)
+    }
+    // Re-check non-symlink invariants right before atomic rename
+    assertSafeStateStorePaths(parentDir, targetFileName, {
+      createDir: false,
+      checkParentOrcaDir,
+      tempPath: tmpPath,
+      platform: options.platform
     })
-    fs.renameSync(tmpPath, targetPath)
+    fs.renameSync(tmpPath, verified.targetPath)
   } catch (err) {
     try {
       fs.unlinkSync(tmpPath)
     } catch {
       // ignore cleanup error
+    }
+    if (err?.code === 'ELOOP' || err?.code === 'EMLINK') {
+      throw new StateStoreSecurityError(
+        'STATE_SYMLINK_BLOCKED',
+        `STATE_SYMLINK_BLOCKED: refused symlink write on "${verified.targetPath}"`
+      )
     }
     throw err
   }
@@ -143,7 +389,7 @@ export function writeActiveStudioSessionPointer(rawPointer, options = {}) {
     throw new Error('Invalid ActiveStudioSessionPointer payload.')
   }
   const targetPath = resolveActiveSessionFilePath(options)
-  writeJsonAtomic(targetPath, validated, ACTIVE_SESSION_FILENAME)
+  writeJsonAtomic(targetPath, validated, ACTIVE_SESSION_FILENAME, options)
   return {
     pointer: validated,
     filePath: targetPath,
@@ -152,16 +398,16 @@ export function writeActiveStudioSessionPointer(rawPointer, options = {}) {
 }
 
 export function readActiveStudioSessionPointer(options = {}) {
-  const targetPath = resolveActiveSessionFilePath(options)
-  if (!fs.existsSync(targetPath)) return null
+  const { raw, targetPath } = readStateStoreFileStrict(ACTIVE_SESSION_FILENAME, options)
+  if (raw === null) return null
   try {
-    const raw = fs.readFileSync(targetPath, 'utf8')
     const parsed = JSON.parse(raw)
     const validated = validateActiveSessionPointer(parsed)
     if (validated) return validated
     backupCorruptJsonFile(targetPath)
     return null
-  } catch {
+  } catch (err) {
+    if (err instanceof StateStoreSecurityError) throw err
     backupCorruptJsonFile(targetPath)
     return null
   }
@@ -189,16 +435,15 @@ function assertSafeBotId(rawBotId) {
 }
 
 function readStudioBotsRegistrySafe(options = {}) {
-  const registryPath = resolveStudioBotsRegistryPath(options)
   const empty = {
     schemaVersion: 1,
     linkedBotIds: [],
     projectBindings: {},
     defaultResponderByProject: {}
   }
-  if (!fs.existsSync(registryPath)) return empty
+  const { raw, targetPath: registryPath } = readStateStoreFileStrict(STUDIO_BOTS_REGISTRY_FILENAME, options)
+  if (raw === null) return empty
   try {
-    const raw = fs.readFileSync(registryPath, 'utf8')
     const parsed = JSON.parse(raw)
     if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
       return {
@@ -672,7 +917,7 @@ export function authorizeStudioBot(input = {}, options = {}) {
     defaultResponderByProject: nextDefaults,
     updatedAtIso: new Date().toISOString()
   }
-  writeJsonAtomic(resolveStudioBotsRegistryPath(options), nextRegistry, STUDIO_BOTS_REGISTRY_FILENAME)
+  writeJsonAtomic(resolveStudioBotsRegistryPath(options), nextRegistry, STUDIO_BOTS_REGISTRY_FILENAME, options)
   clearStudioBotsDiscoveryCache()
 
   return {

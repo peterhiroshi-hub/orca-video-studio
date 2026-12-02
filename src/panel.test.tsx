@@ -343,3 +343,139 @@ test('TC-33 + Oracle #20: panel.tsx operates cleanly over injected GenericMcpHos
   assert.deepEqual(activePanel.warnings, [])
   assert.deepEqual(activePanel.refusals, [])
 })
+
+test('P1-P7-B1: panel.tsx maps ALL raw track:/clip:/zone: anchors, pending/needs_me/applied statuses, and bot IDs to natural Chinese with ZERO raw internal leaks', async () => {
+  const rawLeakSnapshot: PluginSidebarCockpitSnapshot = {
+    activeProjectPath: '/Users/demo/brand-launch.ovs.json',
+    projectName: 'Brand Launch 15s',
+    projectId: 'proj_launch_15s',
+    revision: 5,
+    fps: 24,
+    editorOpen: true,
+    mcpServerStatus: 'running',
+    linkedGroupLabel: 'Orca Group (2 位联动就绪)',
+    defaultResponderBotId: 'director-bot',
+    discoveredBots: [],
+    linkedCount: 0,
+    capableUnboundCount: 0,
+    unrelatedHiddenCount: 0,
+    defaultPermissionMode: 'ask_before_generating',
+    defaultCostCapUsd: 2.0,
+    costCaps: { singleStepCapUsd: 2.0, sessionCapUsd: 10.0, cycleCapUsd: 30.0 },
+    recentProposals: [
+      {
+        proposalId: 'tlprop_raw_01',
+        titleZh: '已按 120 BPM 重拍收紧开场剪辑点',
+        authorBotName: 'edit-export-bot',
+        targetAnchor: 'track:V1',
+        status: 'pending',
+        kind: 'timeline',
+        createdAtIso: '2026-12-02T12:00:00.000Z'
+      },
+      {
+        proposalId: 'patch_raw_02',
+        titleZh: '应用 Kodak 2383 暖色胶片调色参数',
+        authorBotName: 'visual-grade-bot',
+        targetAnchor: 'zone:preview',
+        status: 'applied',
+        kind: 'patch',
+        createdAtIso: '2026-12-02T12:01:00.000Z'
+      },
+      {
+        proposalId: 'tlprop_raw_03',
+        titleZh: '背景音轨重拍卡点与人声闪避对齐',
+        authorBotName: 'audio-beat-bot',
+        targetAnchor: 'track:A1',
+        status: 'pending',
+        kind: 'timeline',
+        createdAtIso: '2026-12-02T12:02:00.000Z'
+      },
+      {
+        proposalId: 'tlprop_raw_04',
+        titleZh: '中文字幕轨精修与候选镜头对比',
+        authorBotName: 'director-bot',
+        targetAnchor: 'track:S1',
+        status: 'pending',
+        kind: 'timeline',
+        createdAtIso: '2026-12-02T12:03:00.000Z'
+      },
+      {
+        proposalId: 'needsme_raw_05',
+        titleZh: '请求波纹删除冗余镜头，是否确认执行？',
+        authorBotName: 'director-bot',
+        targetAnchor: 'clip:clip_hero',
+        status: 'pending',
+        kind: 'needs_me',
+        createdAtIso: '2026-12-02T12:04:00.000Z'
+      },
+      {
+        proposalId: 'tlprop_raw_06',
+        titleZh: '候选轨多模型对比方案',
+        authorBotName: 'visual-grade-bot',
+        targetAnchor: 'track:T1',
+        status: 'pending',
+        kind: 'timeline',
+        createdAtIso: '2026-12-02T12:05:00.000Z'
+      },
+      {
+        proposalId: 'patch_raw_07',
+        titleZh: '分屏对比预览参数更新',
+        authorBotName: 'edit-export-bot',
+        targetAnchor: 'zone:split_compare',
+        status: 'pending',
+        kind: 'patch',
+        createdAtIso: '2026-12-02T12:06:00.000Z'
+      }
+    ]
+  }
+
+  const host = mockHost({
+    requests: {
+      'studio.get_cockpit_state': () => rawLeakSnapshot
+    }
+  })
+
+  activePanel = await mount(panel, { host })
+
+  // Assert ZERO raw internal tokens leak into rendered panel UI text!
+  for (const forbidden of [
+    /track:/i,
+    /clip:/i,
+    /zone:/i,
+    /\bpending\b/i,
+    /\bapplied\b/i,
+    /\bneeds_me\b/i,
+    /\bedit-export-bot\b/i,
+    /\bvisual-grade-bot\b/i,
+    /\baudio-beat-bot\b/i,
+    /\bdirector-bot\b/i,
+    /\btlprop_/i,
+    /\bpatch_/i
+  ]) {
+    assert.equal(
+      activePanel.find({ text: forbidden }),
+      null,
+      `Forbidden raw internal token matched ${String(forbidden)} in rendered panel`
+    )
+  }
+
+  // Assert natural Chinese display names ARE rendered!
+  assert.ok(activePanel.find({ text: '主画面轨 (V1)' }))
+  assert.ok(activePanel.find({ text: '配音轨 (A1)' }))
+  assert.ok(activePanel.find({ text: '字幕轨 (S1)' }))
+  assert.ok(activePanel.find({ text: '候选轨 (T1)' }))
+  assert.ok(activePanel.find({ text: '主画面镜头' }))
+  assert.ok(activePanel.find({ text: '分屏对比预览' }))
+  assert.ok(activePanel.find({ text: '画面预览' }))
+  assert.ok(activePanel.find({ text: '待确认' }))
+  assert.ok(activePanel.find({ text: '需你拍板' }))
+  assert.ok(activePanel.find({ text: '已采纳' }))
+  assert.ok(activePanel.find({ text: '字幕导出 Bot' }))
+  assert.ok(activePanel.find({ text: '视觉调色 Bot' }))
+  assert.ok(activePanel.find({ text: '音频节拍 Bot' }))
+  assert.ok(activePanel.find({ text: '分镜导演 Bot' }))
+
+  assert.deepEqual(activePanel.errors, [])
+  assert.deepEqual(activePanel.warnings, [])
+  assert.deepEqual(activePanel.refusals, [])
+})

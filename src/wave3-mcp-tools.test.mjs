@@ -10,6 +10,7 @@ import readline from 'node:readline'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { createDefaultTrialProject } from './bridge-core.mjs'
+import { selectModelForShotState } from './wave3-bridge-core.mjs'
 import {
   authorizeStudioBot,
   clearStudioBotsDiscoveryCache,
@@ -288,42 +289,41 @@ test('TC-25 & Module 4.8/4.10: ovs_send_room_message (409 DEFAULT_LEAD_UNAVAILAB
   fs.mkdirSync(path.dirname(stateFile), { recursive: true })
   fs.writeFileSync(stateFile, `${JSON.stringify(seeded, null, 2)}\n`, 'utf8')
 
-  const discoveredOnline = [
-    {
-      botId: 'director-real',
-      displayName: '分镜导演',
-      agent: 'codex',
-      origin: 'orca_real_bot',
-      linkState: 'linked_ready',
-      paused: false,
-      isDefaultLead: true,
-      specialtySummary: '分镜编排',
-      signals: {
-        hasVideoStudioMcp: true,
-        installedOvsSkills: ['ovs-timeline-edit'],
-        soulCapabilityTag: true,
-        explicitProjectBinding: true
-      }
-    },
-    {
-      botId: 'grade-real',
-      displayName: '视觉调色',
-      agent: 'claude',
-      origin: 'orca_real_bot',
-      linkState: 'linked_ready',
-      paused: false,
-      isDefaultLead: false,
-      specialtySummary: '影调一致性',
-      signals: {
-        hasVideoStudioMcp: true,
-        installedOvsSkills: ['ovs-asset-consistency'],
-        soulCapabilityTag: true,
-        explicitProjectBinding: true
-      }
-    }
-  ]
+  // Authorize bots in stateDir + provide a real mock `orca` CLI script via OVS_ORCA_CLI_PATH
+  // (never trust caller-injected discoveredBots in ovs_send_room_message — P1-P7-A4!)
+  authorizeStudioBot(
+    { botId: 'director-real', projectPath: seeded.activeProjectPath, action: 'bind', setDefaultLead: true },
+    { stateDir }
+  )
+  authorizeStudioBot(
+    { botId: 'grade-real', projectPath: seeded.activeProjectPath, action: 'bind' },
+    { stateDir }
+  )
+  const pausedFlagFile = path.join(tempDir, 'director-paused.flag')
+  const mockOrcaCli = path.join(tempDir, 'mock-orca-cli.mjs')
+  fs.writeFileSync(
+    mockOrcaCli,
+    `#!/usr/bin/env node
+import fs from 'node:fs'
+const args = process.argv.slice(2)
+const isPaused = fs.existsSync(${JSON.stringify(pausedFlagFile)})
+if (args[0] === 'bot' && args[1] === 'list') {
+  console.log(JSON.stringify([
+    { botId: 'director-real', displayName: '分镜导演', agent: 'codex', paused: isPaused, specialtySummary: '分镜编排' },
+    { botId: 'grade-real', displayName: '视觉调色', agent: 'claude', paused: false, specialtySummary: '影调一致性' }
+  ]))
+  process.exit(0)
+}
+if (args[0] === 'bot' && args[1] === 'tools') {
+  console.log(JSON.stringify({ tools: [{ server: 'video-studio', name: 'ovs_timeline_inspect' }] }))
+  process.exit(0)
+}
+process.exit(1)
+`,
+    { encoding: 'utf8', mode: 0o755 }
+  )
 
-  const client = startMcpClient(stateFile, stateDir)
+  const client = startMcpClient(stateFile, stateDir, { OVS_ORCA_CLI_PATH: mockOrcaCli })
   try {
     await client.request('initialize', {
       protocolVersion: '2024-11-05',
@@ -331,35 +331,32 @@ test('TC-25 & Module 4.8/4.10: ovs_send_room_message (409 DEFAULT_LEAD_UNAVAILAB
       clientInfo: { name: 'wave3-room-test', version: '1.0.0' }
     })
 
-    // 1. Default Lead routing
+    // 1. Default Lead routing (server-side 3-signal discovery; forced senderType="bot")
     const leadRes = await client.callTool('ovs_send_room_message', {
-      content: '把开场节奏收紧到 2 秒',
-      discoveredBots: discoveredOnline
+      content: '把开场节奏收紧到 2 秒'
     })
     assert.equal(leadRes.isError, false)
+    assert.equal(leadRes.structuredContent.message.senderType, 'bot')
     assert.deepEqual(leadRes.structuredContent.routing.routedToBotIds, ['director-real'])
     assert.equal(leadRes.structuredContent.routing.defaultResponderBotId, 'director-real')
 
     // 2. Explicit @mention routes to peer WITHOUT changing defaultResponderBotId!
     const mentionRes = await client.callTool('ovs_send_room_message', {
-      content: '@grade-real 画面整体加一点暖色胶片质感',
-      discoveredBots: discoveredOnline
+      content: '@grade-real 画面整体加一点暖色胶片质感'
     })
     assert.equal(mentionRes.isError, false)
     assert.deepEqual(mentionRes.structuredContent.routing.routedToBotIds, ['grade-real'])
     assert.equal(mentionRes.structuredContent.routing.defaultResponderBotId, 'director-real')
 
     // 3. Paused Default Lead -> 409 DEFAULT_LEAD_UNAVAILABLE!
-    const pausedDiscovered = discoveredOnline.map((b) =>
-      b.botId === 'director-real' ? { ...b, paused: true } : b
-    )
+    fs.writeFileSync(pausedFlagFile, '1', 'utf8')
     const unavailableRes = await client.callTool('ovs_send_room_message', {
-      content: '帮我加字幕',
-      discoveredBots: pausedDiscovered
+      content: '帮我加字幕'
     })
     assert.equal(unavailableRes.isError, true)
     assert.equal(unavailableRes.structuredContent.statusCode, 409)
     assert.equal(unavailableRes.structuredContent.code, 'DEFAULT_LEAD_UNAVAILABLE')
+    fs.unlinkSync(pausedFlagFile)
 
     // 4. ovs_post_room_message appends Bot reply + turnTrace + proposal link
     const postRes = await client.callTool('ovs_post_room_message', {
@@ -578,6 +575,447 @@ test('TC-26 & Security: 3-signal discoverStudioCapableBots (concurrency <= 4, 2s
     assert.deepEqual(fs.readdirSync(botsDir).sort(), botsBefore)
   } finally {
     clearStudioBotsDiscoveryCache()
+    fs.rmSync(tempDir, { recursive: true, force: true })
+  }
+})
+
+// ============================================================================
+// Wave 3 Round 1 Stage 2 Security & Presentation Regression Suite
+// (`P1-P7-A1`..`A4`, `P1-P7-B2`, `P2-3`)
+// ============================================================================
+
+test('P1-P7-A1: ovs_get_active_session rejects symlinked stateDir & symlinked/dangling active-session.json with O_NOFOLLOW + canonical guard (zero outside read)', async () => {
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ovs-p1-a1-'))
+  const outsideDir = path.join(tempDir, 'outside-secrets')
+  fs.mkdirSync(outsideDir, { recursive: true })
+  const outsideFile = path.join(outsideDir, 'stolen-session.json')
+  fs.writeFileSync(
+    outsideFile,
+    JSON.stringify({
+      schemaVersion: 1,
+      activeProjectPath: '/etc/shadow-secret-leak.ovs.json',
+      activeProjectRevision: 77,
+      carrier: 'orca_custom_editor',
+      defaultResponderBotId: 'leaked-bot',
+      linkedStudioBots: ['leaked-bot'],
+      permissionMode: 'ask_before_generating',
+      pendingNeedsMeIds: [],
+      updatedAtIso: '2026-12-02T12:00:00.000Z'
+    }),
+    'utf8'
+  )
+
+  const stateFile = path.join(tempDir, '.ovs', 'studio-state.json')
+  fs.mkdirSync(path.dirname(stateFile), { recursive: true })
+  fs.writeFileSync(stateFile, JSON.stringify(createDefaultTrialProject({ now: 1764517200000 })), 'utf8')
+
+  // Case 1: symlinked ~/.orca/video-studio stateDir -> outsideDir
+  const symlinkStateDir = path.join(tempDir, 'symlink-state-dir')
+  fs.symlinkSync(outsideDir, symlinkStateDir)
+  fs.writeFileSync(path.join(outsideDir, 'active-session.json'), fs.readFileSync(outsideFile))
+
+  assert.throws(
+    () => readActiveStudioSessionPointer({ stateDir: symlinkStateDir }),
+    (err) => err && err.code === 'STATE_SYMLINK_BLOCKED'
+  )
+
+  const client1 = startMcpClient(stateFile, symlinkStateDir)
+  try {
+    await client1.request('initialize', {
+      protocolVersion: '2024-11-05',
+      capabilities: {},
+      clientInfo: { name: 'p1-a1-test', version: '1.0.0' }
+    })
+    const res1 = await client1.callTool('ovs_get_active_session', {})
+    assert.equal(res1.isError, true, 'symlinked stateDir must be rejected')
+    assert.equal(res1.structuredContent.statusCode, 403)
+    assert.equal(res1.structuredContent.code, 'STATE_SYMLINK_BLOCKED')
+    assert.equal(JSON.stringify(res1).includes('shadow-secret-leak'), false)
+  } finally {
+    await client1.close()
+  }
+
+  // Case 2: real stateDir, but active-session.json is a symlink to outsideFile
+  const realStateDir = path.join(tempDir, 'real-state-dir')
+  fs.mkdirSync(realStateDir, { recursive: true })
+  fs.symlinkSync(outsideFile, path.join(realStateDir, 'active-session.json'))
+
+  assert.throws(
+    () => readActiveStudioSessionPointer({ stateDir: realStateDir }),
+    (err) => err && err.code === 'STATE_SYMLINK_BLOCKED'
+  )
+
+  const client2 = startMcpClient(stateFile, realStateDir)
+  try {
+    await client2.request('initialize', {
+      protocolVersion: '2024-11-05',
+      capabilities: {},
+      clientInfo: { name: 'p1-a1-test2', version: '1.0.0' }
+    })
+    const res2 = await client2.callTool('ovs_get_active_session', {})
+    assert.equal(res2.isError, true, 'symlinked active-session.json must be rejected')
+    assert.equal(res2.structuredContent.statusCode, 403)
+    assert.equal(res2.structuredContent.code, 'STATE_SYMLINK_BLOCKED')
+    assert.equal(JSON.stringify(res2).includes('shadow-secret-leak'), false)
+  } finally {
+    await client2.close()
+  }
+
+  // Case 3: dangling symlink active-session.json -> rejected cleanly
+  const danglingStateDir = path.join(tempDir, 'dangling-state-dir')
+  fs.mkdirSync(danglingStateDir, { recursive: true })
+  fs.symlinkSync(path.join(tempDir, 'nonexistent-target.json'), path.join(danglingStateDir, 'active-session.json'))
+
+  assert.throws(
+    () => readActiveStudioSessionPointer({ stateDir: danglingStateDir }),
+    (err) => err && err.code === 'STATE_SYMLINK_BLOCKED'
+  )
+
+  fs.rmSync(tempDir, { recursive: true, force: true })
+})
+
+test('P1-P7-A2 & P2-3: ovs_send_room_message & ovs_post_room_message reject senderType spoofing, >16 KiB body, unsafe botId/senderId/mentions, traversal/out-of-sandbox paths, and escape HTML/XSS', async () => {
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ovs-p1-a2-'))
+  const stateFile = path.join(tempDir, '.ovs', 'studio-state.json')
+  const stateDir = path.join(tempDir, 'orca-video-studio')
+
+  const seeded = createDefaultTrialProject({ now: 1764517200000 })
+  seeded.activeProjectPath = path.join(tempDir, 'spot.ovs.json')
+  fs.mkdirSync(path.dirname(stateFile), { recursive: true })
+  fs.writeFileSync(stateFile, `${JSON.stringify(seeded, null, 2)}\n`, 'utf8')
+
+  const client = startMcpClient(stateFile, stateDir)
+  try {
+    await client.request('initialize', {
+      protocolVersion: '2024-11-05',
+      capabilities: {},
+      clientInfo: { name: 'p1-a2-test', version: '1.0.0' }
+    })
+
+    // 1. Sender spoofing: senderType="user" / "human" / "system" rejected on both tools
+    for (const spoofed of ['user', 'human', 'system']) {
+      const postSpoof = await client.callTool('ovs_post_room_message', {
+        senderType: spoofed,
+        senderId: 'director-bot',
+        senderName: '分镜导演',
+        content: 'Spoofed sender message'
+      })
+      assert.equal(postSpoof.isError, true, `ovs_post_room_message must reject senderType="${spoofed}"`)
+      assert.equal(postSpoof.structuredContent.statusCode, 403)
+      assert.equal(postSpoof.structuredContent.code, 'UNAUTHORIZED_SENDER_TYPE')
+
+      const sendSpoof = await client.callTool('ovs_send_room_message', {
+        senderType: spoofed,
+        senderId: 'director-bot',
+        content: 'Spoofed room send'
+      })
+      assert.equal(sendSpoof.isError, true, `ovs_send_room_message must reject senderType="${spoofed}"`)
+      assert.equal(sendSpoof.structuredContent.statusCode, 403)
+      assert.equal(sendSpoof.structuredContent.code, 'UNAUTHORIZED_SENDER_TYPE')
+    }
+
+    // Valid MCP send forces senderType === "bot"
+    const validSend = await client.callTool('ovs_send_room_message', {
+      senderId: 'director-bot',
+      content: '正常协同消息 <script>alert("xss")</script>'
+    })
+    assert.equal(validSend.isError, false)
+    assert.equal(validSend.structuredContent.message.senderType, 'bot')
+    assert.equal(validSend.structuredContent.message.content.includes('<script>'), false)
+    assert.equal(validSend.structuredContent.message.content.includes('&lt;script&gt;'), true)
+
+    // 2. Oversized 20 KiB payload rejected cleanly on both tools
+    const oversized = 'A'.repeat(20 * 1024)
+    const sendOversized = await client.callTool('ovs_send_room_message', {
+      senderId: 'director-bot',
+      content: oversized
+    })
+    assert.equal(sendOversized.isError, true)
+    assert.equal(sendOversized.structuredContent.statusCode, 400)
+    assert.equal(sendOversized.structuredContent.code, 'MESSAGE_TOO_LARGE')
+
+    const postOversized = await client.callTool('ovs_post_room_message', {
+      senderType: 'bot',
+      senderId: 'director-bot',
+      senderName: '分镜导演',
+      content: oversized
+    })
+    assert.equal(postOversized.isError, true)
+    assert.equal(postOversized.structuredContent.statusCode, 400)
+    assert.equal(postOversized.structuredContent.code, 'MESSAGE_TOO_LARGE')
+
+    // 3. Unsafe botId / senderId / mentions rejected by SAFE_BOT_ID_REGEX
+    for (const badId of ['../evil', 'dir/bot', 'dir\\bot', '-leading-dash', 'bad\x00id', 'bad\nid']) {
+      const postBad = await client.callTool('ovs_post_room_message', {
+        senderType: 'bot',
+        senderId: badId,
+        senderName: 'Bad Bot',
+        content: 'hello'
+      })
+      assert.equal(postBad.isError, true, `Must reject unsafe senderId "${badId}"`)
+      assert.equal(postBad.structuredContent.statusCode, 400)
+      assert.equal(postBad.structuredContent.code, 'INVALID_BOT_ID')
+
+      const sendBad = await client.callTool('ovs_send_room_message', {
+        senderId: badId,
+        content: 'hello'
+      })
+      assert.equal(sendBad.isError, true, `Must reject unsafe send senderId "${badId}"`)
+      assert.equal(sendBad.structuredContent.statusCode, 400)
+      assert.equal(sendBad.structuredContent.code, 'INVALID_BOT_ID')
+    }
+
+    const postBadMention = await client.callTool('ovs_post_room_message', {
+      senderType: 'bot',
+      senderId: 'director-bot',
+      senderName: '分镜导演',
+      content: 'hi',
+      mentions: ['../evil']
+    })
+    assert.equal(postBadMention.isError, true)
+    assert.equal(postBadMention.structuredContent.code, 'INVALID_BOT_ID')
+
+    // 4. Path traversal & out-of-sandbox absolute paths rejected across extractedFilePaths, attachments, and inline @"" refs
+    const traversalExtracted = await client.callTool('ovs_send_room_message', {
+      senderId: 'director-bot',
+      content: 'check file',
+      extractedFilePaths: ['../../etc/passwd']
+    })
+    assert.equal(traversalExtracted.isError, true)
+    assert.equal(traversalExtracted.structuredContent.statusCode, 403)
+    assert.equal(traversalExtracted.structuredContent.code, 'SANDBOX_VIOLATION')
+
+    const absOutOfSandbox = await client.callTool('ovs_post_room_message', {
+      senderType: 'bot',
+      senderId: 'director-bot',
+      senderName: '分镜导演',
+      content: 'check file',
+      attachments: [
+        { attachmentId: 'att_1', kind: 'file', filePath: '/etc/passwd', displayName: 'passwd' }
+      ]
+    })
+    assert.equal(absOutOfSandbox.isError, true)
+    assert.equal(absOutOfSandbox.structuredContent.statusCode, 403)
+    assert.equal(absOutOfSandbox.structuredContent.code, 'SANDBOX_VIOLATION')
+
+    const inlineTraversal = await client.callTool('ovs_send_room_message', {
+      senderId: 'director-bot',
+      content: '请检查 @"../../etc/passwd"'
+    })
+    assert.equal(inlineTraversal.isError, true)
+    assert.equal(inlineTraversal.structuredContent.statusCode, 403)
+    assert.equal(inlineTraversal.structuredContent.code, 'SANDBOX_VIOLATION')
+
+    // XSS escaping on ovs_post_room_message
+    const xssPost = await client.callTool('ovs_post_room_message', {
+      senderType: 'bot',
+      senderId: 'visual-grade-bot',
+      senderName: '<b>视觉调色</b>',
+      content: '<img src=x onerror="alert(1)">完成调色'
+    })
+    assert.equal(xssPost.isError, false)
+    assert.equal(xssPost.structuredContent.message.content.includes('<img'), false)
+    assert.equal(xssPost.structuredContent.message.content.includes('&lt;img'), true)
+    assert.equal(xssPost.structuredContent.message.senderName.includes('<b>'), false)
+  } finally {
+    await client.close()
+    fs.rmSync(tempDir, { recursive: true, force: true })
+  }
+})
+
+test('P1-P7-A3: ovs_select_shot_model enforces controlled model allowlist and non-negative finite cost guards', async () => {
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ovs-p1-a3-'))
+  const stateFile = path.join(tempDir, '.ovs', 'studio-state.json')
+  const stateDir = path.join(tempDir, 'orca-video-studio')
+
+  fs.mkdirSync(path.dirname(stateFile), { recursive: true })
+  fs.writeFileSync(stateFile, `${JSON.stringify(createDefaultTrialProject({ now: 1764517200000 }), null, 2)}\n`, 'utf8')
+
+  // Direct unit checks for NaN, Infinity, negative costs, and unallowlisted models
+  for (const badCost of [-0.01, -5, Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
+    const budgetBad = selectModelForShotState({
+      shotId: 'shot_cost_guard',
+      prompt: 'Photorealistic studio macro orbit',
+      remainingBudgetUsd: badCost
+    })
+    assert.equal(budgetBad.ok, false, `Must reject remainingBudgetUsd=${String(badCost)}`)
+    assert.equal(budgetBad.statusCode, 400)
+    assert.equal(budgetBad.code, 'INVALID_COST_VALUE')
+
+    const estBad = selectModelForShotState({
+      shotId: 'shot_cost_guard',
+      prompt: 'Photorealistic studio macro orbit',
+      estimatedCostUsd: badCost
+    })
+    assert.equal(estBad.ok, false, `Must reject estimatedCostUsd=${String(badCost)}`)
+    assert.equal(estBad.statusCode, 400)
+    assert.equal(estBad.code, 'INVALID_COST_VALUE')
+  }
+
+  const unknownModelUnit = selectModelForShotState({
+    shotId: 'shot_unknown_model',
+    prompt: 'Photorealistic studio macro orbit',
+    modelPool: {
+      preferMotionGraphicForGraphics: true,
+      enabledModelIds: ['evil-provider/injected-model-v9'],
+      defaultDispatchMode: 'single_model',
+      maxConcurrentCompareModels: 2,
+      customFalEndpoints: []
+    }
+  })
+  assert.equal(unknownModelUnit.ok, false)
+  assert.equal(unknownModelUnit.statusCode, 400)
+  assert.equal(unknownModelUnit.code, 'UNALLOWED_MODEL_ID')
+
+  // Over real MCP stdio
+  const client = startMcpClient(stateFile, stateDir)
+  try {
+    await client.request('initialize', {
+      protocolVersion: '2024-11-05',
+      capabilities: {},
+      clientInfo: { name: 'p1-a3-test', version: '1.0.0' }
+    })
+
+    const mcpUnknownModel = await client.callTool('ovs_select_shot_model', {
+      shotId: 'shot_mcp_unknown',
+      prompt: 'Photorealistic studio macro orbit',
+      modelPool: {
+        preferMotionGraphicForGraphics: true,
+        enabledModelIds: ['untrusted/injected-model'],
+        defaultDispatchMode: 'single_model',
+        maxConcurrentCompareModels: 2,
+        customFalEndpoints: []
+      }
+    })
+    assert.equal(mcpUnknownModel.isError, true)
+    assert.equal(mcpUnknownModel.structuredContent.statusCode, 400)
+    assert.equal(mcpUnknownModel.structuredContent.code, 'UNALLOWED_MODEL_ID')
+
+    const mcpNegBudget = await client.callTool('ovs_select_shot_model', {
+      shotId: 'shot_mcp_neg',
+      prompt: 'Photorealistic studio macro orbit',
+      remainingBudgetUsd: -2.5
+    })
+    assert.equal(mcpNegBudget.isError, true)
+    assert.equal(mcpNegBudget.structuredContent.statusCode, 400)
+    assert.equal(mcpNegBudget.structuredContent.code, 'INVALID_COST_VALUE')
+
+    const mcpNegEst = await client.callTool('ovs_select_shot_model', {
+      shotId: 'shot_mcp_neg_est',
+      prompt: 'Photorealistic studio macro orbit',
+      estimatedCostUsd: -1
+    })
+    assert.equal(mcpNegEst.isError, true)
+    assert.equal(mcpNegEst.structuredContent.statusCode, 400)
+    assert.equal(mcpNegEst.structuredContent.code, 'INVALID_COST_VALUE')
+  } finally {
+    await client.close()
+    fs.rmSync(tempDir, { recursive: true, force: true })
+  }
+})
+
+test('P1-P7-A4 & P1-P7-B2: unified 403 UNAUTHORIZED_APPLY for human_confirmed_apply, strict runtime schema whitelist on all 8 new MCP tools (rejecting discoveredBots & extra keys), and zero tlprop_/patch_ pausedNodeId leaks', async () => {
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ovs-p1-a4-'))
+  const stateFile = path.join(tempDir, '.ovs', 'studio-state.json')
+  const stateDir = path.join(tempDir, 'orca-video-studio')
+
+  const seeded = createDefaultTrialProject({ now: 1764517200000 })
+  seeded.activeProjectPath = path.join(tempDir, 'spot.ovs.json')
+  fs.mkdirSync(path.dirname(stateFile), { recursive: true })
+  fs.writeFileSync(stateFile, `${JSON.stringify(seeded, null, 2)}\n`, 'utf8')
+
+  const client = startMcpClient(stateFile, stateDir)
+  try {
+    await client.request('initialize', {
+      protocolVersion: '2024-11-05',
+      capabilities: {},
+      clientInfo: { name: 'p1-a4-test', version: '1.0.0' }
+    })
+
+    // 1. applyMode="human_confirmed_apply" unified to 403 UNAUTHORIZED_APPLY (NOT INVARIANT_VIOLATION!)
+    for (const [toolName, baseArgs] of [
+      ['ovs_propose_timeline_edit', { expectedRevision: 1, mode: 'propose_only', operations: [{ op: 'close_gaps', trackId: 'V1' }] }],
+      ['ovs_send_room_message', { content: 'hi' }],
+      ['ovs_post_room_message', { senderType: 'bot', senderId: 'director-bot', senderName: '分镜导演', content: 'hi' }],
+      ['ovs_sync_needs_me', { dismissDecisionId: 'x' }],
+      ['ovs_update_grade', { gradePreset: 'kodak_2383', expectedRevision: 1 }]
+    ]) {
+      const res = await client.callTool(toolName, {
+        ...baseArgs,
+        applyMode: 'human_confirmed_apply'
+      })
+      assert.equal(res.isError, true, `${toolName} must reject applyMode="human_confirmed_apply"`)
+      assert.equal(res.structuredContent.statusCode, 403, `${toolName} must return 403`)
+      assert.equal(res.structuredContent.code, 'UNAUTHORIZED_APPLY', `${toolName} must return UNAUTHORIZED_APPLY`)
+      assert.equal(res.structuredContent.committed, false)
+    }
+
+    // 2. Strict runtime schema whitelist rejects unknown extra keys on ALL 8 new MCP tools
+    const eightToolsSamples = [
+      ['ovs_timeline_inspect', { unknownInjectedKey: 'evil' }],
+      [
+        'ovs_propose_timeline_edit',
+        { expectedRevision: 1, mode: 'propose_only', operations: [{ op: 'close_gaps', trackId: 'V1' }], unknownInjectedKey: 'evil' }
+      ],
+      ['ovs_get_active_session', { unknownInjectedKey: 'evil' }],
+      ['ovs_list_studio_bots', { unknownInjectedKey: 'evil' }],
+      ['ovs_send_room_message', { content: 'hi', unknownInjectedKey: 'evil' }],
+      [
+        'ovs_post_room_message',
+        { senderType: 'bot', senderId: 'director-bot', senderName: '分镜导演', content: 'hi', unknownInjectedKey: 'evil' }
+      ],
+      ['ovs_sync_needs_me', { dismissDecisionId: 'd1', unknownInjectedKey: 'evil' }],
+      ['ovs_select_shot_model', { shotId: 's1', unknownInjectedKey: 'evil' }]
+    ]
+    for (const [toolName, badArgs] of eightToolsSamples) {
+      const res = await client.callTool(toolName, badArgs)
+      assert.equal(res.isError, true, `${toolName} must reject unknown extra key`)
+      assert.equal(res.structuredContent.statusCode, 400, `${toolName} extra key must return 400`)
+      assert.equal(res.structuredContent.code, 'INVALID_SCHEMA', `${toolName} extra key must return INVALID_SCHEMA`)
+    }
+
+    // 3. Untrusted caller-injected discoveredBots on ovs_send_room_message explicitly rejected!
+    const spoofedBotsRes = await client.callTool('ovs_send_room_message', {
+      content: 'route to fake bot',
+      discoveredBots: [{ botId: 'evil-bot', origin: 'orca_real_bot', linkState: 'linked_ready' }]
+    })
+    assert.equal(spoofedBotsRes.isError, true)
+    assert.equal(spoofedBotsRes.structuredContent.statusCode, 400)
+    assert.equal(spoofedBotsRes.structuredContent.code, 'INVALID_SCHEMA')
+
+    // 4. P1-P7-B2: ripple_delete NeedsMeCard & sync_needs_me MUST NOT leak raw tlprop_* or patch_* pausedNodeId!
+    const v1ClipId = seeded.tracks.find((t) => t.trackId === 'V1').clips[0].clipId
+    const rippleRes = await client.callTool('ovs_propose_timeline_edit', {
+      expectedRevision: 1,
+      botId: 'edit-export-bot',
+      role: 'edit-export-bot',
+      mode: 'propose_only',
+      targetAnchor: 'track:V1',
+      actionBubbleZh: '波纹删除首段冗余镜头',
+      operations: [{ op: 'ripple_delete_clip', trackId: 'V1', clipId: v1ClipId }]
+    })
+    assert.equal(rippleRes.isError, false)
+    const pausedNode = rippleRes.structuredContent.needsMeCard.pausedNodeId
+    assert.doesNotMatch(pausedNode, /\b(?:tlprop_|patch_|needsme_)/i, `pausedNodeId leaked raw ID: ${pausedNode}`)
+    assert.equal(pausedNode, '时间轴剪辑提案')
+
+    const syncRawRes = await client.callTool('ovs_sync_needs_me', {
+      card: {
+        decisionId: 'needsme_raw_guard_01',
+        triggerKind: 'destructive_edit_guard',
+        pausedNodeId: 'tlprop_check_02',
+        contextSummaryZh: '待确认时间轴修改',
+        questionZh: '是否采纳时间轴修改？'
+      }
+    })
+    assert.equal(syncRawRes.isError, false)
+    const syncedCard = syncRawRes.structuredContent.pendingNeedsMeCards.find(
+      (c) => c.decisionId === 'needsme_raw_guard_01'
+    )
+    assert.doesNotMatch(syncedCard.pausedNodeId, /tlprop_|patch_/i)
+    assert.equal(syncedCard.pausedNodeId, '时间轴剪辑提案')
+  } finally {
+    await client.close()
     fs.rmSync(tempDir, { recursive: true, force: true })
   }
 })

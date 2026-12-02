@@ -62,6 +62,7 @@ import {
 import {
   discoverStudioCapableBots,
   readActiveStudioSessionPointer,
+  StateStoreSecurityError,
   writeActiveStudioSessionPointer
 } from './dual-carrier-runtime.mjs'
 import { executeGitHubSyncAction } from './github-sync.mjs'
@@ -933,19 +934,20 @@ export const TOOLS = [
   {
     name: 'ovs_send_room_message',
     description:
-      'Route a collaboration room message with Default Lead fallback, @mention peer routing (preserving defaultResponderBotId unchanged), and strict 409 DEFAULT_LEAD_UNAVAILABLE when the Default Lead is paused or missing video-studio MCP.',
+      'Route a collaboration room message with Default Lead fallback, @mention peer routing (preserving defaultResponderBotId unchanged), strict 409 DEFAULT_LEAD_UNAVAILABLE, bot-only senderType enforcement, <= 16 KiB payload cap, SAFE_BOT_ID_REGEX validation, and sandboxed file path verification.',
     inputSchema: {
       type: 'object',
       required: ['content'],
       properties: {
         schemaVersion: { type: 'string' },
         bridgeProtocolVersion: { type: 'string' },
-        content: { type: 'string' },
+        content: { type: 'string', maxLength: 16384 },
+        senderType: { type: 'string', enum: ['bot'] },
         senderId: { type: 'string' },
         senderName: { type: 'string' },
         explicitMentions: { type: 'array', items: { type: 'string' } },
         attachments: { type: 'array', items: { type: 'object' } },
-        discoveredBots: { type: 'array', items: { type: 'object' } },
+        extractedFilePaths: { type: 'array', items: { type: 'string' } },
         sourceCarrier: { type: 'string', enum: ['orca-plugin', 'desktop-standalone'] },
         actor: {
           type: 'string',
@@ -960,7 +962,7 @@ export const TOOLS = [
   {
     name: 'ovs_post_room_message',
     description:
-      'Append a Bot or System reply message with optional HarnessTurnTrace, linkedProposalId, and linkedDecisionId back into the active project collaborationRoom stream.',
+      'Append a Bot reply message with optional HarnessTurnTrace, linkedProposalId, and linkedDecisionId back into the active project collaborationRoom stream (enforces senderType="bot", <= 16 KiB cap, SAFE_BOT_ID_REGEX, and sandboxed file paths).',
     inputSchema: {
       type: 'object',
       required: ['senderId', 'senderName', 'content'],
@@ -968,11 +970,12 @@ export const TOOLS = [
         schemaVersion: { type: 'string' },
         bridgeProtocolVersion: { type: 'string' },
         messageId: { type: 'string' },
-        senderType: { type: 'string', enum: ['bot', 'system', 'user'] },
+        senderType: { type: 'string', enum: ['bot'] },
         senderId: { type: 'string' },
         senderName: { type: 'string' },
-        content: { type: 'string' },
+        content: { type: 'string', maxLength: 16384 },
         attachments: { type: 'array', items: { type: 'object' } },
+        extractedFilePaths: { type: 'array', items: { type: 'string' } },
         mentions: { type: 'array', items: { type: 'string' } },
         routedToBotIds: { type: 'array', items: { type: 'string' } },
         sourceCarrier: { type: 'string', enum: ['orca-plugin', 'desktop-standalone'] },
@@ -1016,7 +1019,7 @@ export const TOOLS = [
   {
     name: 'ovs_select_shot_model',
     description:
-      'Shot-semantic model router enforcing $0.00 local Motion Graphic / AE priority for title_typography, infographic_motion, and brand_endcard shots, and on-demand fal selection strictly within user enabledModelIds pool.',
+      'Shot-semantic model router enforcing $0.00 local Motion Graphic / AE priority for title_typography, infographic_motion, and brand_endcard shots, controlled model allowlist, and non-negative finite cost/budget guards.',
     inputSchema: {
       type: 'object',
       required: ['shotId'],
@@ -1031,10 +1034,10 @@ export const TOOLS = [
         preferredStrengthTags: { type: 'array', items: { type: 'string' } },
         dispatchMode: { type: 'string', enum: ['single_model', 'multi_model'] },
         modelPool: { type: 'object' },
-        catalog: { type: 'array', items: { type: 'object' } },
         hasConfiguredFalKey: { type: 'boolean' },
         offlineMode: { type: 'boolean' },
         remainingBudgetUsd: { type: 'number', minimum: 0 },
+        estimatedCostUsd: { type: 'number', minimum: 0 },
         explicitForceExternalAi: { type: 'boolean' },
         actor: {
           type: 'string',
@@ -1336,6 +1339,284 @@ async function tryLiveBridgeToolCall(name, args, workbenchUrl) {
   }
 }
 
+const WAVE3_STRICT_ALLOWED_KEYS = Object.freeze({
+  ovs_timeline_inspect: new Set([
+    'schemaVersion',
+    'bridgeProtocolVersion',
+    'projectPath',
+    'actor'
+  ]),
+  ovs_propose_timeline_edit: new Set([
+    'schemaVersion',
+    'bridgeProtocolVersion',
+    'projectPath',
+    'expectedRevision',
+    'botId',
+    'role',
+    'mode',
+    'targetAnchor',
+    'actionBubbleZh',
+    'operations',
+    'actor',
+    'applyMode',
+    'reason'
+  ]),
+  ovs_get_active_session: new Set([
+    'schemaVersion',
+    'bridgeProtocolVersion',
+    'actor'
+  ]),
+  ovs_list_studio_bots: new Set([
+    'schemaVersion',
+    'bridgeProtocolVersion',
+    'forceRefresh',
+    'activeProjectPath',
+    'actor'
+  ]),
+  ovs_send_room_message: new Set([
+    'schemaVersion',
+    'bridgeProtocolVersion',
+    'content',
+    'senderType',
+    'senderId',
+    'senderName',
+    'explicitMentions',
+    'attachments',
+    'extractedFilePaths',
+    'sourceCarrier',
+    'actor',
+    'applyMode'
+  ]),
+  ovs_post_room_message: new Set([
+    'schemaVersion',
+    'bridgeProtocolVersion',
+    'messageId',
+    'senderType',
+    'senderId',
+    'senderName',
+    'content',
+    'attachments',
+    'extractedFilePaths',
+    'mentions',
+    'routedToBotIds',
+    'sourceCarrier',
+    'turnTrace',
+    'linkedProposalId',
+    'linkedDecisionId',
+    'createdAtIso',
+    'actor',
+    'applyMode'
+  ]),
+  ovs_sync_needs_me: new Set([
+    'schemaVersion',
+    'bridgeProtocolVersion',
+    'card',
+    'dismissDecisionId',
+    'activeProjectPath',
+    'carrier',
+    'actor',
+    'applyMode'
+  ]),
+  ovs_select_shot_model: new Set([
+    'schemaVersion',
+    'bridgeProtocolVersion',
+    'shotId',
+    'shotTitle',
+    'prompt',
+    'shotSemanticClass',
+    'requiresImageToVideo',
+    'preferredStrengthTags',
+    'dispatchMode',
+    'modelPool',
+    'hasConfiguredFalKey',
+    'offlineMode',
+    'remainingBudgetUsd',
+    'estimatedCostUsd',
+    'explicitForceExternalAi',
+    'actor'
+  ])
+})
+
+const TIMELINE_OP_ALLOWED_KEYS = new Set([
+  'op',
+  'trackId',
+  'targetTrackId',
+  'clipId',
+  'clipIds',
+  'atFrame',
+  'newStartFrame',
+  'edge',
+  'newFrame',
+  'mediaAssetId',
+  'durationFrames',
+  'mode',
+  'beatKind',
+  'cueId',
+  'startFrame',
+  'endFrame',
+  'text',
+  'flag',
+  'value'
+])
+
+const NEEDS_ME_CARD_ALLOWED_KEYS = new Set([
+  'decisionId',
+  'triggerKind',
+  'pausedNodeId',
+  'contextSummaryZh',
+  'questionZh',
+  'options',
+  'allowFreeformReply',
+  'orcaNativeNeedsYouSync',
+  'createdAtIso'
+])
+
+const MODEL_POOL_ALLOWED_KEYS = new Set([
+  'localMotionGraphicAlwaysOn',
+  'preferMotionGraphicForGraphics',
+  'enabledModelIds',
+  'defaultDispatchMode',
+  'maxConcurrentCompareModels',
+  'customFalEndpoints'
+])
+
+function validateWave3ToolArgsStrict(toolName, args) {
+  const allowed = WAVE3_STRICT_ALLOWED_KEYS[toolName]
+  if (!allowed) return null
+  if (!args || typeof args !== 'object' || Array.isArray(args)) {
+    return {
+      ok: false,
+      statusCode: 400,
+      code: 'INVALID_SCHEMA',
+      messageZh: `工具 ${toolName} 的请求参数必须为 JSON 对象。`
+    }
+  }
+  const unknownKeys = Object.keys(args).filter((k) => !allowed.has(k))
+  if (unknownKeys.length > 0) {
+    return {
+      ok: false,
+      statusCode: 400,
+      code: 'INVALID_SCHEMA',
+      unknownKeys,
+      messageZh: `工具 ${toolName} 拒绝未声明字段：${unknownKeys.join(', ')}。`
+    }
+  }
+  if (toolName === 'ovs_propose_timeline_edit' && Array.isArray(args.operations)) {
+    for (let i = 0; i < args.operations.length; i += 1) {
+      const op = args.operations[i]
+      if (!op || typeof op !== 'object' || Array.isArray(op)) {
+        return {
+          ok: false,
+          statusCode: 400,
+          code: 'INVALID_SCHEMA',
+          messageZh: `operations[${i}] 必须为对象。`
+        }
+      }
+      const badOpKeys = Object.keys(op).filter((k) => !TIMELINE_OP_ALLOWED_KEYS.has(k))
+      if (badOpKeys.length > 0) {
+        return {
+          ok: false,
+          statusCode: 400,
+          code: 'INVALID_SCHEMA',
+          unknownKeys: badOpKeys,
+          messageZh: `operations[${i}] 包含未声明字段：${badOpKeys.join(', ')}。`
+        }
+      }
+    }
+  }
+  if (toolName === 'ovs_sync_needs_me' && args.card !== undefined) {
+    if (!args.card || typeof args.card !== 'object' || Array.isArray(args.card)) {
+      return {
+        ok: false,
+        statusCode: 400,
+        code: 'INVALID_SCHEMA',
+        messageZh: 'card 必须为对象。'
+      }
+    }
+    const badCardKeys = Object.keys(args.card).filter((k) => !NEEDS_ME_CARD_ALLOWED_KEYS.has(k))
+    if (badCardKeys.length > 0) {
+      return {
+        ok: false,
+        statusCode: 400,
+        code: 'INVALID_SCHEMA',
+        unknownKeys: badCardKeys,
+        messageZh: `card 包含未声明字段：${badCardKeys.join(', ')}。`
+      }
+    }
+  }
+  if (toolName === 'ovs_select_shot_model' && args.modelPool !== undefined) {
+    if (!args.modelPool || typeof args.modelPool !== 'object' || Array.isArray(args.modelPool)) {
+      return {
+        ok: false,
+        statusCode: 400,
+        code: 'INVALID_SCHEMA',
+        messageZh: 'modelPool 必须为对象。'
+      }
+    }
+    const badPoolKeys = Object.keys(args.modelPool).filter((k) => !MODEL_POOL_ALLOWED_KEYS.has(k))
+    if (badPoolKeys.length > 0) {
+      return {
+        ok: false,
+        statusCode: 400,
+        code: 'INVALID_SCHEMA',
+        unknownKeys: badPoolKeys,
+        messageZh: `modelPool 包含未声明字段：${badPoolKeys.join(', ')}。`
+      }
+    }
+  }
+  return null
+}
+
+function buildCanonicalSandboxPathValidator(allowedRoot) {
+  let canonicalRoot = null
+  if (allowedRoot) {
+    try {
+      canonicalRoot = fs.realpathSync(allowedRoot)
+    } catch {
+      canonicalRoot = path.resolve(allowedRoot)
+    }
+  }
+  return (normalizedPath) => {
+    if (!canonicalRoot) return { ok: true }
+    const candidate = path.isAbsolute(normalizedPath)
+      ? path.resolve(normalizedPath)
+      : path.resolve(canonicalRoot, normalizedPath)
+    const rootCmp =
+      process.platform === 'darwin' || process.platform === 'win32'
+        ? canonicalRoot.toLowerCase()
+        : canonicalRoot
+    const rootPrefix = rootCmp.endsWith(path.sep) ? rootCmp : `${rootCmp}${path.sep}`
+
+    let resolvedCandidate = candidate
+    try {
+      resolvedCandidate = fs.realpathSync(candidate)
+    } catch {
+      // File may not exist yet; check closest existing parent directory
+      let parent = path.dirname(candidate)
+      while (parent && parent !== path.dirname(parent)) {
+        try {
+          const realParent = fs.realpathSync(parent)
+          resolvedCandidate = path.join(realParent, path.relative(parent, candidate))
+          break
+        } catch {
+          parent = path.dirname(parent)
+        }
+      }
+    }
+    const candCmp =
+      process.platform === 'darwin' || process.platform === 'win32'
+        ? resolvedCandidate.toLowerCase()
+        : resolvedCandidate
+    if (candCmp !== rootCmp && !candCmp.startsWith(rootPrefix)) {
+      return {
+        ok: false,
+        messageZh: `路径 "${normalizedPath}" 解析后超出授权工程根目录，已拦截。`
+      }
+    }
+    return { ok: true }
+  }
+}
+
 async function handleToolCall(name, args) {
   const known = TOOLS.some((t) => t.name === name)
   if (!known) {
@@ -1343,13 +1624,17 @@ async function handleToolCall(name, args) {
   }
 
   // Enforce protocol version, locked host identity ("orca-plugin"), and applyMode ("propose_only")
-  // across ALL 13 MCP tools BEFORE any live-bridge HTTP request or local disk I/O.
+  // across ALL 21 MCP tools BEFORE any live-bridge HTTP request or local disk I/O.
   assertProtocolVersion(args)
   assertLockedHostActor(args, { surface: 'MCP' })
   resolveActorAndApplyMode(
     { actor: LOCKED_HOST_ACTOR, applyMode: args?.applyMode },
     { surface: 'MCP' }
   )
+  const strictSchemaError = validateWave3ToolArgsStrict(name, args)
+  if (strictSchemaError) {
+    return { ok: true, isToolError: true, result: strictSchemaError }
+  }
   if (name === 'ovs_apply_bot_patch') {
     const rawPatch = args?.patch && typeof args.patch === 'object' ? args.patch : args
     if (rawPatch?.mode === 'human_confirmed_apply') {
@@ -1580,7 +1865,25 @@ async function handleToolCall(name, args) {
       }
 
       case 'ovs_get_active_session': {
-        const existing = readActiveStudioSessionPointer()
+        let existing
+        try {
+          existing = readActiveStudioSessionPointer()
+        } catch (err) {
+          if (err instanceof StateStoreSecurityError || err?.code === 'STATE_SYMLINK_BLOCKED') {
+            return {
+              ok: true,
+              isToolError: true,
+              result: {
+                ok: false,
+                statusCode: 403,
+                code: 'STATE_SYMLINK_BLOCKED',
+                message: err.message,
+                messageZh: '检测到符号链接或目录越界风险，已拦截读取 active-session.json。'
+              }
+            }
+          }
+          throw err
+        }
         if (existing) {
           return { ok: true, result: existing }
         }
@@ -1603,21 +1906,26 @@ async function handleToolCall(name, args) {
       }
 
       case 'ovs_send_room_message': {
-        const discovered = Array.isArray(args?.discoveredBots)
-          ? args.discoveredBots
-          : (
-              await discoverStudioCapableBots({
-                activeProjectPath:
-                  state.activeProjectPath ?? state.orcaConnection?.boundProjectPath ?? null,
-                projectLinkedBotIds:
-                  state.collaborationRoom?.linkedBotIds ?? state.linkedBotIds ?? [],
-                projectDefaultResponderBotId:
-                  state.collaborationRoom?.defaultResponderBotId ??
-                  state.defaultResponderBotId ??
-                  null
-              })
-            ).discoveredBots
-        const outcome = sendRoomMessageState(state, discovered, args)
+        const activeProjPath =
+          state.activeProjectPath ?? state.orcaConnection?.boundProjectPath ?? null
+        const allowedProjectRoot = activeProjPath
+          ? path.dirname(path.resolve(activeProjPath))
+          : path.dirname(path.dirname(filePath))
+        const discovery = await discoverStudioCapableBots({
+          forceRefresh: true,
+          activeProjectPath: activeProjPath,
+          projectLinkedBotIds:
+            state.collaborationRoom?.linkedBotIds ?? state.linkedBotIds ?? [],
+          projectDefaultResponderBotId:
+            state.collaborationRoom?.defaultResponderBotId ??
+            state.defaultResponderBotId ??
+            null
+        })
+        const outcome = sendRoomMessageState(state, discovery.discoveredBots, args, {
+          enforceBotSender: true,
+          allowedProjectRoot,
+          validateCanonicalPath: buildCanonicalSandboxPathValidator(allowedProjectRoot)
+        })
         if (!outcome.ok) {
           return { ok: true, isToolError: true, result: outcome }
         }
@@ -1626,7 +1934,16 @@ async function handleToolCall(name, args) {
       }
 
       case 'ovs_post_room_message': {
-        const outcome = postRoomMessageState(state, args)
+        const activeProjPath =
+          state.activeProjectPath ?? state.orcaConnection?.boundProjectPath ?? null
+        const allowedProjectRoot = activeProjPath
+          ? path.dirname(path.resolve(activeProjPath))
+          : path.dirname(path.dirname(filePath))
+        const outcome = postRoomMessageState(state, args, {
+          enforceBotSender: true,
+          allowedProjectRoot,
+          validateCanonicalPath: buildCanonicalSandboxPathValidator(allowedProjectRoot)
+        })
         if (!outcome.ok) {
           return { ok: true, isToolError: true, result: outcome }
         }
@@ -1656,10 +1973,16 @@ async function handleToolCall(name, args) {
           args?.modelPool && typeof args.modelPool === 'object'
             ? args.modelPool
             : state.modelPoolConfig
-        const decision = selectModelForShotState({
-          ...args,
-          ...(effectivePool ? { modelPool: effectivePool } : {})
-        })
+        const decision = selectModelForShotState(
+          {
+            ...args,
+            ...(effectivePool ? { modelPool: effectivePool } : {})
+          },
+          { trustedProjectModelPool: state.modelPoolConfig }
+        )
+        if (!decision.ok) {
+          return { ok: true, isToolError: true, result: decision }
+        }
         return { ok: true, result: decision }
       }
 

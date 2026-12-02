@@ -14,10 +14,12 @@ import { createOrcaHostAdapter, type OrcaFrameApi } from '../adapters/orca-host-
 import {
   buildOtioSummary,
   createDefaultTrialProject,
+  formatPausedNodeLabelZh,
   GRADE_PRESET_CATALOG,
   isAiModelId,
   isGradePresetId,
   normalizeStudioState,
+  sanitizeRoomMessageText,
   type AssetConsistencyLock,
   type AvSyncAnchor,
   type CandidateTake,
@@ -359,13 +361,64 @@ export function workbenchStageToNumber(stage: WorkbenchStage): 1 | 2 | 3 {
  * invariant-valid `@ovs/core-schema` `ProjectDocument` for mounting `<WorkbenchApp />`.
  * For `format === 'core-project'`, returns the exact `coreProject` with zero loss.
  */
+function sanitizeCoreProjectForPresentation(project: CoreProjectDocument): CoreProjectDocument {
+  let changed = false
+  let nextNeedsMe = project.pendingNeedsMeCards
+  if (Array.isArray(project.pendingNeedsMeCards) && project.pendingNeedsMeCards.length > 0) {
+    const mapped = project.pendingNeedsMeCards.map((card) => {
+      if (!card || typeof card !== 'object') return card
+      const friendly = formatPausedNodeLabelZh(card.pausedNodeId, card.triggerKind)
+      if (friendly !== card.pausedNodeId) {
+        changed = true
+        return { ...card, pausedNodeId: friendly }
+      }
+      return card
+    })
+    if (changed) nextNeedsMe = mapped
+  }
+
+  let nextRoom = project.collaborationRoom
+  if (
+    project.collaborationRoom &&
+    typeof project.collaborationRoom === 'object' &&
+    Array.isArray(project.collaborationRoom.messages)
+  ) {
+    let roomChanged = false
+    const safeMessages = project.collaborationRoom.messages.map((msg) => {
+      if (!msg || typeof msg !== 'object') return msg
+      const rawContent = typeof msg.content === 'string' ? msg.content : ''
+      const rawSender = typeof msg.senderName === 'string' ? msg.senderName : ''
+      const needsContentEscape = /[<>]|[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(rawContent)
+      const needsSenderEscape = /[<>]|[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(rawSender)
+      if (!needsContentEscape && !needsSenderEscape) return msg
+      roomChanged = true
+      return {
+        ...msg,
+        ...(needsContentEscape ? { content: sanitizeRoomMessageText(rawContent) } : {}),
+        ...(needsSenderEscape ? { senderName: sanitizeRoomMessageText(rawSender) } : {})
+      }
+    })
+    if (roomChanged) {
+      changed = true
+      nextRoom = { ...project.collaborationRoom, messages: safeMessages }
+    }
+  }
+
+  if (!changed) return project
+  return {
+    ...project,
+    ...(nextNeedsMe !== project.pendingNeedsMeCards ? { pendingNeedsMeCards: nextNeedsMe } : {}),
+    ...(nextRoom !== project.collaborationRoom ? { collaborationRoom: nextRoom } : {})
+  }
+}
+
 export function editorDocumentToCoreProject(doc: OvsEditorDocument): CoreProjectDocument {
   if (
     doc.format === 'core-project' &&
     isPlainObject(doc.coreProject) &&
     ProjectDocumentSchema.safeParse(doc.coreProject).success
   ) {
-    return doc.coreProject
+    return sanitizeCoreProjectForPresentation(doc.coreProject)
   }
 
   const fps = Math.min(120, Math.max(12, Math.round(doc.state.fps || 24)))

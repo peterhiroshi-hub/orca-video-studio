@@ -846,3 +846,14 @@ export declare function applyBotPatchState(
     surface?: string
   }
 ): ApplyBotPatchResult
+
+export declare const SAFE_BOT_ID_REGEX: RegExp
+export declare const MAX_ROOM_MESSAGE_BYTES: number
+export declare function isSafeBotId(rawId: unknown): boolean
+export declare function utf8ByteLength(text: unknown): number
+export declare function escapeHtmlText(text: unknown): string
+export declare function sanitizeRoomMessageText(text: unknown): string
+export declare function formatTargetAnchorZh(rawAnchor: unknown): string
+export declare function formatProposalStatusZh(status: unknown, kind?: unknown): string
+export declare function formatBotAuthorNameZh(rawBotIdOrName: unknown): string
+export declare function formatPausedNodeLabelZh(rawNodeId: unknown, triggerKind?: unknown): string

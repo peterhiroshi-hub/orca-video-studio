@@ -713,9 +713,9 @@ test('OVS-18 <-> OVS-19 desktop interop: full ProjectDocument .ovs.json opens, m
   }
 })
 
-test('OVS-22 real @ovs/workbench-ui vendor bundle: pinned 2fc2bc6a provenance, WorkbenchStore sync, and AgentHostAdapter wiring', async () => {
+test('OVS-22 real @ovs/workbench-ui vendor bundle: pinned 45521d54 provenance, WorkbenchStore sync, and AgentHostAdapter wiring', async () => {
   assert.equal(VENDOR_PROVENANCE.coreRepo, 'IcestoneTech/video-studio-core')
-  assert.equal(VENDOR_PROVENANCE.coreCommit, '2fc2bc6a74b6f78d802e7a3e8338eb7c74737d4f')
+  assert.equal(VENDOR_PROVENANCE.coreCommit, '45521d541461d5b34e5fecf29535517a748455d9')
   assert.equal(VENDOR_PROVENANCE.packageName, '@ovs/workbench-ui')
 
   const worker = await mountWorker(workerMain)
@@ -1315,4 +1315,79 @@ test('OVS-22 TC-25 & TC-32: carrierMode="orca-plugin" enforces embedBotChat=fals
   assert.equal(pointer.activeProjectPath, '/Users/demo/wave3.ovs.json')
   assert.equal(pointer.defaultResponderBotId, 'director-bot')
   assert.deepEqual(pointer.pendingNeedsMeIds, ['needsme_sync_01'])
+})
+
+test('P1-P7-B2, P2-2 & P2-3: editorDocumentToCoreProject sanitizes tlprop_/patch_ pausedNodeId & XSS room text, and editor index hard-clamps carrierMode to orca-plugin', async () => {
+  const editorIndex = await import('./index')
+  assert.equal(
+    (editorIndex as Record<string, unknown>).FORCED_PLUGIN_CARRIER_MODE,
+    'orca-plugin',
+    'src/editor/index.ts must export FORCED_PLUGIN_CARRIER_MODE="orca-plugin"'
+  )
+  const clampFn = (editorIndex as Record<string, unknown>).resolvePluginCarrierMode as
+    | ((requested?: unknown) => string)
+    | undefined
+  assert.equal(typeof clampFn, 'function', 'src/editor/index.ts must export resolvePluginCarrierMode')
+  assert.equal(clampFn!('desktop-standalone'), 'orca-plugin')
+  assert.equal(clampFn!('web-standalone'), 'orca-plugin')
+  assert.equal(clampFn!(undefined), 'orca-plugin')
+
+  const baseCore = createDesktopBrandEspressoProject()
+  const dirtyCore: CoreProjectDocument = {
+    ...baseCore,
+    pendingNeedsMeCards: [
+      {
+        decisionId: 'needsme_ui_01',
+        triggerKind: 'destructive_edit_guard',
+        pausedNodeId: 'tlprop_check_02',
+        contextSummaryZh: '时间轴波纹删除确认',
+        questionZh: '是否确认删除？',
+        options: [{ optionId: 'opt_1', labelZh: '确认', recommended: true, actionType: 'approve_plan' }],
+        allowFreeformReply: true,
+        orcaNativeNeedsYouSync: true,
+        createdAtIso: '2026-12-02T10:00:00.000Z'
+      },
+      {
+        decisionId: 'needsme_ui_02',
+        triggerKind: 'destructive_edit_guard',
+        pausedNodeId: 'patch_grade_09',
+        contextSummaryZh: '调色参数确认',
+        questionZh: '是否应用调色参数？',
+        options: [{ optionId: 'opt_2', labelZh: '确认', recommended: true, actionType: 'approve_plan' }],
+        allowFreeformReply: true,
+        orcaNativeNeedsYouSync: true,
+        createdAtIso: '2026-12-02T10:01:00.000Z'
+      }
+    ],
+    collaborationRoom: {
+      roomMode: 'local_builtin_studio',
+      defaultResponderBotId: 'director-bot',
+      linkedBotIds: [],
+      messages: [
+        {
+          messageId: 'msg_xss_01',
+          senderType: 'bot',
+          senderId: 'director-bot',
+          senderName: '<script>evil()</script>',
+          content: '<img src=x onerror="alert(1)">安全提示',
+          mentions: [],
+          routedToBotIds: [],
+          sourceCarrier: 'orca-plugin',
+          createdAtIso: '2026-12-02T10:02:00.000Z'
+        }
+      ]
+    }
+  }
+
+  const decoded = decodeEditorContent({ kind: 'text', text: JSON.stringify(dirtyCore) })
+  const projected = editorDocumentToCoreProject(decoded)
+  assert.equal(projected.pendingNeedsMeCards?.[0]?.pausedNodeId, '时间轴剪辑提案')
+  assert.equal(projected.pendingNeedsMeCards?.[1]?.pausedNodeId, '画面参数调整提案')
+  for (const card of projected.pendingNeedsMeCards ?? []) {
+    assert.equal(/tlprop_|patch_/i.test(card.pausedNodeId), false)
+  }
+  const msg = projected.collaborationRoom?.messages[0]
+  assert.equal(msg?.content.includes('<img'), false)
+  assert.equal(msg?.content.includes('&lt;img'), true)
+  assert.equal(msg?.senderName.includes('<script>'), false)
 })
