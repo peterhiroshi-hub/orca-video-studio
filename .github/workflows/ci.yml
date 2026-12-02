@@ -50,7 +50,7 @@ jobs:
             exit 0
           fi
 
-          NON_DOCS=$(printf '%s\n' "$CHANGED" | grep -Ev '^(docs/.*|.*\.md)$' || true)
+          NON_DOCS=$(printf '%s\n' "$CHANGED" | grep -Ev '^(docs/.*|README\.md|AGENTS\.md)$' || true)
           if [ -z "$NON_DOCS" ]; then
             echo "Docs-only change detected; skipping Node setup and tests."
             echo "docs_only=true" >> "$GITHUB_OUTPUT"
@@ -76,6 +76,8 @@ jobs:
           node --check src/bridge-core.mjs
           node --check src/live-bridge.mjs
           node --check src/mcp-server.mjs
+          node --check src/mcp-server.test.mjs
+          node --check src/skills-contract.test.mjs
           if [ -f .orca/types/tsconfig.json ]; then
             ./node_modules/.bin/tsc -p .
           elif command -v orca >/dev/null 2>&1; then
@@ -90,12 +92,18 @@ jobs:
               --module ESNext \
               --moduleResolution Bundler \
               --isolatedModules \
-              src/bridge-contract.ts
+              src/bridge-contract.ts \
+              src/editor/history.ts \
+              src/editor/styles.ts
           fi
 
       - name: Run MCP server stdio & lock-fence test suite
         if: steps.changes.outputs.docs_only != 'true'
         run: node --test src/mcp-server.test.mjs
+
+      - name: Run Skills zero-drift contract test suite
+        if: steps.changes.outputs.docs_only != 'true'
+        run: node --test src/skills-contract.test.mjs
 
       - name: Verify orca-plugin.json manifest & plugin size budgets
         if: steps.changes.outputs.docs_only != 'true'
@@ -116,6 +124,49 @@ jobs:
             }
             if (!Array.isArray(manifest.contributes?.mcpServers) || manifest.contributes.mcpServers.length === 0) {
               throw new Error("Expected contributes.mcpServers entry");
+            }
+            if (!Array.isArray(manifest.contributes?.customEditors) || manifest.contributes.customEditors.length === 0) {
+              throw new Error("Expected contributes.customEditors entry");
+            }
+            for (const ed of manifest.contributes.customEditors) {
+              if (!ed.id || !ed.entry || !fs.existsSync(ed.entry)) {
+                throw new Error(`Invalid customEditor entry: ${JSON.stringify(ed)}`);
+              }
+              if (ed.frame !== "isolated") {
+                throw new Error(`Expected customEditor frame === "isolated", got ${ed.frame}`);
+              }
+              for (const ext of [".ovs.json", ".ovs", ".otio"]) {
+                if (!Array.isArray(ed.extensions) || !ed.extensions.includes(ext)) {
+                  throw new Error(`customEditor missing required extension ${ext}`);
+                }
+              }
+            }
+            if (!Array.isArray(manifest.contributes?.newFiles) || manifest.contributes.newFiles.length === 0) {
+              throw new Error("Expected contributes.newFiles entry");
+            }
+            for (const nf of manifest.contributes.newFiles) {
+              if (!nf.id || !nf.extension || !nf.template || !fs.existsSync(nf.template)) {
+                throw new Error(`Invalid newFiles entry or missing template: ${JSON.stringify(nf)}`);
+              }
+              const tpl = JSON.parse(fs.readFileSync(nf.template, "utf8"));
+              if (tpl.schemaVersion !== "ovs.bridge.v1" || !Array.isArray(tpl.tracks)) {
+                throw new Error(`Invalid template schema in ${nf.template}`);
+              }
+            }
+
+            // Guard sandboxed editor files against forbidden patterns (orca.panels.request, eval, external CDNs)
+            const editorFiles = fs.readdirSync("src/editor").filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts"));
+            for (const file of editorFiles) {
+              const src = fs.readFileSync(path.join("src/editor", file), "utf8");
+              if (/\borca\.panels\.request\b/.test(src)) {
+                throw new Error(`Forbidden orca.panels.request found in src/editor/${file}; use orca.plugin.request`);
+              }
+              if (/\beval\s*\(/.test(src)) {
+                throw new Error(`Forbidden eval() found in src/editor/${file}`);
+              }
+              if (/https?:\/\/(?!127\.0\.0\.1|localhost)/i.test(src)) {
+                throw new Error(`Forbidden external network/CDN URL found in src/editor/${file}`);
+              }
             }
 
             const SKIP_DIRS = new Set([".git", "node_modules", ".orca", ".ovs"]);
@@ -165,6 +216,8 @@ jobs:
               manifestVersion: manifest.manifestVersion,
               id: manifest.id,
               execution: manifest.execution,
+              customEditors: manifest.contributes.customEditors.length,
+              newFiles: manifest.contributes.newFiles.length,
               fileCount,
               totalBytes,
               maxFilePath,

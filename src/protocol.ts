@@ -1,16 +1,26 @@
-// Typed panel <-> trusted-worker RPC and event contract (`ovs.bridge.v1`).
+// Typed panel/editor <-> trusted-worker RPC and event contract (`ovs.bridge.v1` + v1.1).
 import type {
   BridgeActor,
   ExportPlanInput,
+  InvokeExternalConnectorInput,
+  InvokeExternalConnectorResult,
+  ListExternalConnectorsInput,
+  ListExternalConnectorsResult,
   OtioExportSummary,
   PromoteTakeInput,
   PromoteTakeResult,
+  ProposeAvSyncInput,
+  ProposeAvSyncResult,
   ProposeGenerationInput,
   ProposeGenerationResult,
   SelectionSnapshot,
   StudioProjectState,
   UpdateGradeInput,
-  UpdateGradeResult
+  UpdateGradeResult,
+  UpsertAssetLockInput,
+  UpsertAssetLockResult,
+  UpsertVoiceProfileInput,
+  UpsertVoiceProfileResult
 } from './bridge-contract'
 
 export {}
@@ -46,6 +56,31 @@ declare module 'orca' {
     'studio.export_plan': {
       input: ExportPlanInput | undefined
       output: OtioExportSummary
+    }
+    /** v1.1: Proposes an asset consistency lock for character/product/scene/brand style (locked actor="orca-plugin"). */
+    'studio.upsert_asset_lock': {
+      input: UpsertAssetLockInput
+      output: UpsertAssetLockResult
+    }
+    /** v1.1: Proposes a voice/BGM loudness & ducking profile (locked actor="orca-plugin"). */
+    'studio.upsert_voice_profile': {
+      input: UpsertVoiceProfileInput
+      output: UpsertVoiceProfileResult
+    }
+    /** v1.1: Proposes a beat-grid / lip-sync / loudness AV sync anchor on a saved track/clip (locked actor="orca-plugin"). */
+    'studio.propose_av_sync': {
+      input: ProposeAvSyncInput
+      output: ProposeAvSyncResult
+    }
+    /** v1.1: Lists sanitized built-in baseline + optional external enhanced connector status (zero secrets). */
+    'studio.list_external_connectors': {
+      input: ListExternalConnectorsInput | undefined
+      output: ListExternalConnectorsResult
+    }
+    /** v1.1: Proposes progressive headless connector execution with silent external_enhanced -> builtin_baseline fallback. */
+    'studio.invoke_external_connector': {
+      input: InvokeExternalConnectorInput
+      output: InvokeExternalConnectorResult
     }
     /** Resets the standalone trial project back to the clean demo commercial spot ("AI Product Launch 15s"). Requires explicit confirmStandaloneReset=true and is forbidden in core-linked mode. */
     'studio.resetTrialProject': {

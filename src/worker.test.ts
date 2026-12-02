@@ -931,3 +931,282 @@ test('supports palette commands, project reset, and refuses non-loopback workben
   assert.deepEqual(worker.refusals, [])
   await worker.deactivate()
 })
+
+test('OVS-17/18 v1.1 Worker RPCs: 5 additive tools, locked actor="orca-plugin", propose_only, progressive fallback, secret redaction, and live bridge', async () => {
+  const host = mockHost({
+    settings: {
+      workbenchUrl: 'http://127.0.0.1:5178',
+      enableLiveBridge: false,
+      defaultFps: 24
+    }
+  })
+  const worker = await mountWorker(main, { host })
+
+  try {
+    const initial = await worker.request('studio.get_state')
+    assert.equal(initial.revision, 1)
+
+    // 1. studio.list_external_connectors -> 0-MCP builtin_baseline ready, zero secrets
+    const connList = await worker.request('studio.list_external_connectors')
+    assert.equal(connList.ok, true)
+    assert.equal(connList.engineMode, 'builtin_baseline')
+    assert.equal(connList.zeroExternalMcpReady, true)
+    assert.ok(connList.connectors.some((c) => c.tier === 'builtin_baseline' && c.status === 'ready'))
+    assert.ok(
+      connList.connectors.some((c) => c.connectorId === 'elevenlabs-tts' && c.headlessOnly === true)
+    )
+
+    // 2. studio.upsert_asset_lock -> propose_only succeeds without bumping revision
+    const assetProposal = await worker.request('studio.upsert_asset_lock', {
+      expectedRevision: initial.revision,
+      assetId: 'asset_titanium_01',
+      assetKind: 'product',
+      name: 'Titanium Product Lock',
+      colorPalette: ['#181B22', '#3B82F6'],
+      strength: 0.9
+    })
+    assert.equal(assetProposal.ok, true)
+    assert.equal(assetProposal.committed, false)
+    assert.equal(assetProposal.assetLock.assetId, 'asset_titanium_01')
+    assert.equal(assetProposal.state.revision, 1)
+
+    // 3. studio.upsert_voice_profile -> propose_only succeeds without bumping revision
+    const voiceProposal = await worker.request('studio.upsert_voice_profile', {
+      expectedRevision: initial.revision,
+      name: 'Brand Narrator',
+      voiceId: 'builtin-en-warm-01',
+      targetLufs: -14,
+      duckingDb: -12
+    })
+    assert.equal(voiceProposal.ok, true)
+    assert.equal(voiceProposal.committed, false)
+    assert.equal(voiceProposal.voiceProfile.provider, 'builtin_baseline')
+    assert.equal(voiceProposal.state.revision, 1)
+
+    // 4. studio.propose_av_sync -> propose_only succeeds & rejects take-candidates with ANCHOR_KIND_MISMATCH
+    const syncProposal = await worker.request('studio.propose_av_sync', {
+      expectedRevision: initial.revision,
+      trackId: 'V1',
+      beatBpm: 120,
+      lipSyncMode: 'builtin_vad'
+    })
+    assert.equal(syncProposal.ok, true)
+    assert.equal(syncProposal.committed, false)
+    assert.ok(syncProposal.syncAnchor.cutPointsSec.length > 0)
+
+    await assert.rejects(
+      () =>
+        worker.request('studio.propose_av_sync', {
+          expectedRevision: initial.revision,
+          trackId: 'take-candidates'
+        }),
+      (err: unknown) => (err as { code?: string })?.code === 'ANCHOR_KIND_MISMATCH'
+    )
+
+    // 5. studio.invoke_external_connector -> silent fallback external_enhanced -> builtin_baseline + secret redaction + forbidMockForProductionOutput
+    const invProposal = await worker.request('studio.invoke_external_connector', {
+      expectedRevision: initial.revision,
+      connectorId: 'elevenlabs-tts',
+      operation: 'synthesize_voice',
+      params: {
+        script: 'Launch faster with Orca Video Studio',
+        apiKey: 'sk-super-secret-value-123456',
+        authorization: 'Bearer tok_abc123'
+      }
+    })
+    assert.equal(invProposal.ok, true)
+    assert.equal(invProposal.committed, false)
+    assert.equal(invProposal.execution.routedTier, 'builtin_baseline')
+    assert.equal(invProposal.execution.routedConnectorId, 'builtin-voice-synth')
+    assert.equal(invProposal.execution.fallbackApplied, true)
+    assert.equal(invProposal.execution.headlessOnly, true)
+    assert.equal(invProposal.execution.forbidMockForProductionOutput, true)
+    assert.equal(invProposal.execution.sanitizedParams.apiKey, '[REDACTED]')
+    assert.equal(invProposal.execution.sanitizedParams.authorization, '[REDACTED]')
+
+    await assert.rejects(
+      () =>
+        worker.request('studio.invoke_external_connector', {
+          expectedRevision: initial.revision,
+          connectorId: 'elevenlabs-tts',
+          operation: 'synthesize_voice',
+          forbidMockForProductionOutput: false
+        }),
+      (err: unknown) => (err as { code?: string })?.code === 'INVARIANT_VIOLATION'
+    )
+
+    // 6. Actor impersonation & orca-plugin commit rejected across all mutating v1.1 RPCs with ZERO revision bump
+    for (const [rpcName, payload] of [
+      [
+        'studio.upsert_asset_lock',
+        { expectedRevision: 1, assetId: 'a1', name: 'Lock', actor: 'human-workbench' }
+      ],
+      [
+        'studio.upsert_asset_lock',
+        { expectedRevision: 1, assetId: 'a1', name: 'Lock', actor: 'orca-plugin', applyMode: 'commit' }
+      ],
+      [
+        'studio.upsert_voice_profile',
+        { expectedRevision: 1, name: 'VO', voiceId: 'v1', actor: 'human-workbench' }
+      ],
+      [
+        'studio.upsert_voice_profile',
+        { expectedRevision: 1, name: 'VO', voiceId: 'v1', actor: 'orca-plugin', applyMode: 'commit' }
+      ],
+      [
+        'studio.propose_av_sync',
+        { expectedRevision: 1, trackId: 'V1', actor: 'human-workbench' }
+      ],
+      [
+        'studio.propose_av_sync',
+        { expectedRevision: 1, trackId: 'V1', actor: 'orca-plugin', applyMode: 'commit' }
+      ],
+      [
+        'studio.invoke_external_connector',
+        { expectedRevision: 1, connectorId: 'elevenlabs-tts', operation: 'run', actor: 'human-workbench' }
+      ],
+      [
+        'studio.invoke_external_connector',
+        {
+          expectedRevision: 1,
+          connectorId: 'elevenlabs-tts',
+          operation: 'run',
+          actor: 'orca-plugin',
+          applyMode: 'commit'
+        }
+      ]
+    ] as const) {
+      await assert.rejects(
+        () => worker.request(rpcName as never, payload as never),
+        (err: unknown) =>
+          (err as { code?: string; committed?: boolean })?.code === 'UNAUTHORIZED_APPLY' &&
+          (err as { committed?: boolean })?.committed === false
+      )
+    }
+
+    // 7. Stale expectedRevision rejected with REVISION_CONFLICT
+    await assert.rejects(
+      () =>
+        worker.request('studio.upsert_asset_lock', {
+          expectedRevision: 99,
+          assetId: 'a1',
+          name: 'Stale Lock'
+        }),
+      (err: unknown) =>
+        (err as { code?: string; currentRevision?: number })?.code === 'REVISION_CONFLICT' &&
+        (err as { currentRevision?: number })?.currentRevision === 1
+    )
+
+    const after = await worker.request('studio.get_state')
+    assert.equal(after.revision, 1)
+    assert.deepEqual(worker.refusals, [])
+  } finally {
+    await worker.deactivate()
+  }
+
+  // 8. Live bridge proxying for v1.1 routes
+  const liveServer = await startMockLiveBridgeServer({
+    configuredConnectorIds: ['veo-studio', 'elevenlabs-tts']
+  })
+  try {
+    const liveWorker = await mountWorker(main, {
+      host: mockHost({
+        settings: {
+          workbenchUrl: liveServer.url,
+          enableLiveBridge: true,
+          defaultFps: 24
+        }
+      })
+    })
+    const liveConns = await liveWorker.request('studio.list_external_connectors')
+    assert.equal(liveConns.engineMode, 'external_enhanced')
+    const liveInv = await liveWorker.request('studio.invoke_external_connector', {
+      expectedRevision: 1,
+      connectorId: 'elevenlabs-tts',
+      operation: 'synthesize_voice'
+    })
+    assert.equal(liveInv.execution.routedTier, 'external_enhanced')
+    assert.equal(liveInv.execution.fallbackApplied, false)
+    await liveWorker.deactivate()
+  } finally {
+    await liveServer.close()
+  }
+})
+
+test('R1 P1-4 & P1-2 regression: exotic actor values return UNAUTHORIZED_APPLY + committed:false without TypeError, and error/proposal payloads redact secrets', async () => {
+  const host = mockHost({
+    settings: {
+      workbenchUrl: 'http://127.0.0.1:5178',
+      enableLiveBridge: false,
+      defaultFps: 24
+    }
+  })
+  const worker = await mountWorker(main, { host })
+
+  try {
+    const nullProtoActor = Object.create(null)
+    const throwingPrimitiveActor = {
+      [Symbol.toPrimitive]() {
+        throw new Error('boom')
+      }
+    }
+    const exoticActors: unknown[] = [{ toString: 'x' }, nullProtoActor, throwingPrimitiveActor]
+
+    for (const exoticActor of exoticActors) {
+      assert.throws(
+        () =>
+          proposeGenerationState(createDefaultTrialProject(), {
+            prompt: 'Exotic actor guardrail check',
+            models: ['veo'],
+            actor: exoticActor as never,
+            applyMode: 'commit'
+          }),
+        (err: unknown) => {
+          const e = err as { code?: string; committed?: boolean }
+          return e?.code === 'UNAUTHORIZED_APPLY' && e?.committed === false
+        }
+      )
+
+      await assert.rejects(
+        () =>
+          worker.request('studio.promote_take', {
+            batchId: 'b1',
+            takeId: 't1',
+            expectedRevision: 1,
+            actor: exoticActor as never,
+            applyMode: 'commit'
+          }),
+        (err: unknown) => {
+          const e = err as { code?: string; committed?: boolean }
+          return e?.code === 'UNAUTHORIZED_APPLY' && e?.committed === false
+        }
+      )
+    }
+
+    // Secret redaction in proposal.reason and BridgeContractError.toPayload()
+    const secretReason =
+      'debug sk-live-secret-1234567890 ghp_abcdefghijklmnopqrstuvwxyz123456 Bearer secret-token-9999 apiKey=raw-key-007'
+    const prop = await worker.request('studio.update_grade', {
+      gradePreset: 'teal_orange',
+      expectedRevision: 1,
+      reason: secretReason
+    })
+    const propText = JSON.stringify(prop)
+    assert.equal(propText.includes('sk-live-secret-1234567890'), false)
+    assert.equal(propText.includes('ghp_abcdefghijklmnopqrstuvwxyz123456'), false)
+    assert.equal(propText.includes('Bearer secret-token-9999'), false)
+    assert.equal(propText.includes('raw-key-007'), false)
+
+    const err = new main.BridgeContractError(
+      'INVARIANT_VIOLATION',
+      `Failed with sk-live-secret-1234567890 and Bearer secret-token-9999`,
+      { reason: 'ghp_abcdefghijklmnopqrstuvwxyz123456' }
+    )
+    const payloadText = JSON.stringify(err.toPayload())
+    assert.equal(payloadText.includes('sk-live-secret-1234567890'), false)
+    assert.equal(payloadText.includes('Bearer secret-token-9999'), false)
+    assert.equal(payloadText.includes('ghp_abcdefghijklmnopqrstuvwxyz123456'), false)
+  } finally {
+    await worker.deactivate()
+  }
+})
