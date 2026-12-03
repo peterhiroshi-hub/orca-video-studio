@@ -2,10 +2,10 @@
 
 ## 1. Scope & Architecture
 
-This change aligns `peterhiroshi-hub/orca-video-studio` with pinned `IcestoneTech/video-studio-core` PR #20 HEAD (`ff0add219490108a8b52d8aa6dda42df15797b85`):
+This change aligns `peterhiroshi-hub/orca-video-studio` with pinned `IcestoneTech/video-studio-core` PR #20 HEAD (`5f052caeb5a9e3919c7d02f8705109caceea3f6b`):
 
-1. **Byte-for-Byte Offline Vendor Sync (`ff0add219490108a8b52d8aa6dda42df15797b85`)**:
-   - Re-bundles all 8 offline chunks under `src/editor/vendor/` from read-only `IcestoneTech/video-studio-core@ff0add219490108a8b52d8aa6dda42df15797b85` via `scripts/sync-workbench-ui.mjs`.
+1. **Byte-for-Byte Offline Vendor Sync (`5f052caeb5a9e3919c7d02f8705109caceea3f6b`)**:
+   - Re-bundles all 8 offline chunks under `src/editor/vendor/` from read-only `IcestoneTech/video-studio-core@5f052caeb5a9e3919c7d02f8705109caceea3f6b` via `scripts/sync-workbench-ui.mjs`.
    - Updates `src/editor/vendor/provenance.json`, `scripts/sync-workbench-ui.mjs`, `src/editor/vendor-types.d.ts`, `src/editor/main.ts`, `src/editor/sync.test.ts`, and `.github/workflows/ci.yml` (`EXPECTED_CORE_SHA`).
    - Preserves strict plugin budgets (`<= 2,000` files, `<= 50 MiB` total, every single file `< 1 MiB`, `0` stray `.d.ts` files inside `src/editor/vendor/`, `0` external network URLs, `0` `eval`/`new Function`, `0` `node:*` imports).
 
@@ -37,7 +37,7 @@ This change aligns `peterhiroshi-hub/orca-video-studio` with pinned `IcestoneTec
 
 | # | Observable Behavior / Requirement | Source | Verdict |
 | --- | --- | --- | --- |
-| 1 | Byte-for-byte vendor sync from pinned Core PR #20 `ff0add219490108a8b52d8aa6dda42df15797b85` + SHA-256 provenance verification | Checklist §1 | done |
+| 1 | Byte-for-byte vendor sync from pinned Core PR #20 `5f052caeb5a9e3919c7d02f8705109caceea3f6b` + SHA-256 provenance verification | Checklist §1 | done |
 | 2 | Honest `bot_chat_handoff` in `proposeNewStudioBot` & `provisionTeamFromTemplate` (0 `--offer` spawns, `cardPoppedInOrca: false`, 0 false `declined_or_failed`, 0 `"已在 Orca 中弹出"`) | Checklist §2 | done |
 | 3 | Fast M4 `< 400ms` selective discovery (`<= 3` concurrency, skip unrelated bots) + `server -> hostLabel/isRemoteHost` + enhanced Signal 3 metadata markers | Checklist §2 | done |
 | 4 | Preserve 100% of `P1-P9-1` strict validations on all 5 `studio.team.*` Worker RPCs (`400 invalid_params`) | Redline §2 | done |

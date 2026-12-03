@@ -3,7 +3,7 @@
  * Reproducible offline bundler for `@ovs/workbench-ui` (`IcestoneTech/video-studio-core`).
  *
  * Reads `video-studio-core` strictly read-only at pinned commit
- * `ff0add219490108a8b52d8aa6dda42df15797b85`, bundles `@ovs/workbench-ui` and its
+ * `5f052caeb5a9e3919c7d02f8705109caceea3f6b`, bundles `@ovs/workbench-ui` and its
  * pure browser dependencies into chunked production ESM files under `src/editor/vendor/`
  * with every single file strictly < 512 KiB (comfortably below Orca's 1 MiB hard limit),
  * zero `node:*` imports, zero `eval(` / `new Function(`, zero `orca.` globals, and
@@ -19,8 +19,8 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
-const PINNED_CORE_SHA = 'ff0add219490108a8b52d8aa6dda42df15797b85'
-const DEFAULT_CORE_DIR = '/Users/mahao/orca/workspaces/video-studio-core/item-682-core-chatbox-addendum'
+const PINNED_CORE_SHA = '5f052caeb5a9e3919c7d02f8705109caceea3f6b'
+const DEFAULT_CORE_DIR = '/Users/mahao/orca/workspaces/video-studio-core/item-682-r1-core-seal'
 const MAX_CHUNK_BYTES = 512 * 1024 // 512 KiB strict budget (< 1 MiB Orca hard limit)
 
 const __filename = fileURLToPath(import.meta.url)
