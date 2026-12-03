@@ -1,9 +1,9 @@
 // Standalone TypeScript ambient module declarations for offline-bundled `@ovs/workbench-ui` ESM chunks
-// built from IcestoneTech/video-studio-core@45521d541461d5b34e5fecf29535517a748455d9.
+// built from IcestoneTech/video-studio-core@eb211af5d9947ff3c0dde619d7c34da786564b94.
 // Stored outside `src/editor/vendor/` so `src/editor/vendor/` contains ONLY provenance-recorded bundles (P2-1).
 declare module "*/vendor/workbench-ui.js" {
   // Standalone TypeScript declarations for the offline-bundled `@ovs/workbench-ui` ESM chunks
-  // built from IcestoneTech/video-studio-core@45521d541461d5b34e5fecf29535517a748455d9.
+  // built from IcestoneTech/video-studio-core@eb211af5d9947ff3c0dde619d7c34da786564b94.
   // Zero external package dependencies so `tsc -p . --noEmit` runs 100% offline.
 
   export type WorkbenchStage = 'one_click' | 'rough_cut' | 'finishing'
@@ -48,6 +48,11 @@ declare module "*/vendor/workbench-ui.js" {
     | 'studio.post_room_message'
     | 'studio.sync_needs_me'
     | 'studio.select_shot_model'
+    | 'studio.team.detectMode'
+    | 'studio.team.listGroups'
+    | 'studio.team.importGroup'
+    | 'studio.team.provisionTemplate'
+    | 'studio.team.refreshProvisioning'
 
   export type BotRoleId =
     | 'director-bot'
@@ -680,6 +685,7 @@ declare module "*/vendor/workbench-ui.js" {
     cycleSpentUsd?: number
     linkedBotIds?: string[]
     defaultResponderBotId?: string | null
+    linkedGroupLabel?: string | null
     collaborationRoom?: CollaborationRoomState
   }
 
@@ -770,6 +776,7 @@ declare module "*/vendor/workbench-ui.js" {
   export const BUILTIN_LOCAL_PERSPECTIVE_BOTS: readonly StudioBotCapabilityRecord[]
   export const DEFAULT_FAL_MODEL_CATALOG: readonly Record<string, unknown>[]
   export const DEFAULT_MODEL_POOL_SELECTION_CONFIG: ModelPoolSelectionConfig
+  export const PRESET_VIDEO_TEAM_TEMPLATES: readonly Record<string, unknown>[]
 
   export const BOT_ROLE_DEFAULTS: Readonly<
     Record<
@@ -999,6 +1006,34 @@ declare module "*/vendor/workbench-ui.js" {
   ): MountedWorkbenchHandle
 
   export function WorkbenchApp(props?: WorkbenchAppProps): unknown
+
+  export class TeamProvisioningError extends Error {
+    readonly statusCode: 400 | 404 | 409 | 500
+    readonly code: string
+    readonly messageZh: string
+    readonly details?: string
+  }
+
+  export function sanitizeSafeCliBotRef(raw: unknown):
+    | { readonly ok: true; readonly value: string }
+    | {
+        readonly ok: false
+        readonly statusCode: 400
+        readonly code: 'INVALID_CLI_BOT_REF'
+        readonly messageZh: string
+      }
+
+  export function assertSafeCliBotRef(raw: unknown): string
+
+  export function buildGuidedGroupSetupPayload(
+    groupName: string,
+    memberDisplayNames: readonly string[],
+    projectPath?: string | null
+  ): {
+    suggestedGroupName: string
+    memberDisplayNames: string[]
+    starterPromptZh: string
+  }
 
 }
 

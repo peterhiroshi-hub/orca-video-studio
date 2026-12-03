@@ -84,6 +84,7 @@ jobs:
           node --check src/skills-contract.test.mjs
           node --check src/host-boundary.test.mjs
           node --check src/github-sync-security.test.mjs
+          node --check src/ovs25-team-provisioning.test.mjs
           node --check src/adapters/generic-mcp-node-storage.mjs
           node --check scripts/sync-workbench-ui.mjs
           if [ -f .orca/types/tsconfig.json ]; then
@@ -112,9 +113,9 @@ jobs:
         if: steps.changes.outputs.docs_only != 'true'
         run: node --test src/mcp-server.test.mjs src/wave3-mcp-tools.test.mjs src/github-sync-security.test.mjs
 
-      - name: Run Skills zero-drift & Oracle #20 host boundary test suites
+      - name: Run Skills zero-drift, Oracle #20 host boundary & OVS-25 Team Provisioning test suites
         if: steps.changes.outputs.docs_only != 'true'
-        run: node --test src/skills-contract.test.mjs src/host-boundary.test.mjs
+        run: node --test src/skills-contract.test.mjs src/host-boundary.test.mjs src/ovs25-team-provisioning.test.mjs
 
       - name: Verify orca-plugin.json manifest & plugin size budgets
         if: steps.changes.outputs.docs_only != 'true'
@@ -231,7 +232,7 @@ jobs:
               throw new Error("Missing src/editor/vendor/provenance.json");
             }
             const prov = JSON.parse(fs.readFileSync(provPath, "utf8"));
-            const EXPECTED_CORE_SHA = "45521d541461d5b34e5fecf29535517a748455d9";
+            const EXPECTED_CORE_SHA = "eb211af5d9947ff3c0dde619d7c34da786564b94";
             if (prov.pinnedCommit !== EXPECTED_CORE_SHA || prov.sourceCommit !== EXPECTED_CORE_SHA) {
               throw new Error(`Unexpected vendor commit: pinned=${prov.pinnedCommit} source=${prov.sourceCommit}`);
             }

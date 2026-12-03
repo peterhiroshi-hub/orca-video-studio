@@ -1255,6 +1255,9 @@ export function normalizeStudioState(raw, fallbackOptions = {}) {
     ...(raw.defaultResponderBotId !== undefined
       ? { defaultResponderBotId: raw.defaultResponderBotId }
       : {}),
+    ...(typeof raw.linkedGroupLabel === 'string' || raw.linkedGroupLabel === null
+      ? { linkedGroupLabel: raw.linkedGroupLabel }
+      : {}),
     ...(raw.collaborationRoom && typeof raw.collaborationRoom === 'object'
       ? { collaborationRoom: raw.collaborationRoom }
       : {}),

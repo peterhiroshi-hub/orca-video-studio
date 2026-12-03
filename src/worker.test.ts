@@ -1656,3 +1656,415 @@ test('Hotfix #654 Security: rejects symlink & out-of-sandbox traversal on BOTH P
     env.cleanup()
   }
 })
+
+test('OVS-25 Worker RPCs: studio.team.* (detectMode, listGroups, importGroup, provisionTemplate, refreshProvisioning) & #654 P2 authorize_studio_bot displayName', async () => {
+  const env = createEditorLaunchTestEnv('ovs-25-worker-')
+  try {
+    const UUID_LEAD = 'f47ac10b-58cc-4372-a567-0e02b2c3d479'
+    const UUID_COLOR = 'a1234567-89ab-4cde-8f01-23456789abcd'
+
+    env.writeMockOrcaCli(`#!/usr/bin/env node
+const args = process.argv.slice(2)
+if (args[0] === 'bot' && args[1] === 'group' && args[2] === '--help') {
+  process.exit(1)
+}
+if (args[0] === 'bot' && args[1] === 'list') {
+  console.log(JSON.stringify({
+    ok: true,
+    result: {
+      bots: [
+        { id: '${UUID_LEAD}', name: 'VideoStudio 制片导演', agent: 'claude', purpose: 'VideoStudio 分镜统筹' },
+        { id: '${UUID_COLOR}', name: 'VideoStudio 调色师', agent: 'gemini', purpose: 'VideoStudio 调色质检' }
+      ]
+    }
+  }))
+  process.exit(0)
+}
+if (args[0] === 'bot' && args[1] === 'tools' && args[2] === '--bot') {
+  const ref = args[3] || ''
+  if (ref.includes('制片导演') || ref === '${UUID_LEAD}') {
+    console.log(JSON.stringify({ tools: ['video-studio:ovs_timeline_inspect'] }))
+  } else {
+    console.log(JSON.stringify({ tools: [] }))
+  }
+  process.exit(0)
+}
+if (args[0] === 'bot' && args[1] === 'tools' && args[2] === 'add') {
+  console.log(JSON.stringify({ ok: true }))
+  process.exit(0)
+}
+if (args[0] === 'bot' && args[1] === 'create' && args[2] === '--offer') {
+  console.log(JSON.stringify({ ok: true, status: 'offered' }))
+  process.exit(0)
+}
+process.exit(1)
+`)
+
+    const host = mockHost({
+      capabilities: ['storage:own', 'settings:own', 'workspace:read', 'workspace:write']
+    })
+    const worker = await mountWorker(main, { host })
+    try {
+      // 1. studio.team.detectMode returns Mode B & all 3 PRD v1.5 templates
+      const modeOut = await worker.request('studio.team.detectMode', { actor: 'orca-plugin' })
+      assert.equal(modeOut.mode, 'safe_bridge_guided')
+      assert.deepEqual(
+        modeOut.templates.map((t) => t.templateId),
+        ['ai-ad-4bot-crew', 'short-form-2bot-duo', 'brand-polish-3bot-trio']
+      )
+
+      // 2. studio.team.listGroups lists capable bundle + folded bundle cleanly (3-signal discovery)
+      const listOut = await worker.request('studio.team.listGroups', { actor: 'orca-plugin' })
+      assert.equal(listOut.mode, 'safe_bridge_guided')
+      assert.equal(listOut.groups.length, 2)
+      assert.equal(listOut.groups[0].members.length, 1)
+      assert.equal(listOut.groups[0].members[0].hasVideoStudioMcp, true)
+      assert.equal(listOut.groups[1].members.length, 1)
+      assert.equal(listOut.groups[1].members[0].hasVideoStudioMcp, false)
+
+      // 3. studio.team.importGroup rejects ../ with 400 INVALID_CLI_BOT_REF
+      await assert.rejects(
+        () =>
+          worker.request('studio.team.importGroup', {
+            groupId: '../evil',
+            actor: 'orca-plugin'
+          }),
+        /INVALID_CLI_BOT_REF/
+      )
+
+      // 4. studio.team.importGroup succeeds, attaches missing MCP, updates linkedGroupLabel, no UUID in messageZh
+      const imported = await worker.request('studio.team.importGroup', {
+        groupId: 'orca-studio-capable-bundle',
+        groupName: '广告 2 人协作群',
+        memberBotIds: [UUID_LEAD, UUID_COLOR],
+        defaultResponderBotId: UUID_LEAD,
+        attachMissingMcp: true,
+        actor: 'orca-plugin'
+      })
+      assert.equal(imported.modeUsed, 'safe_bridge_guided')
+      assert.equal(imported.defaultResponderBotId, UUID_LEAD)
+      assert.match(imported.messageZh, /VideoStudio 制片导演/)
+      assert.equal(/[0-9a-f]{8}-[0-9a-f]{4}-/i.test(imported.messageZh), false)
+
+      const cockpit = await worker.request('studio.get_cockpit_state', { actor: 'orca-plugin' })
+      assert.equal(cockpit.linkedGroupLabel, '广告 2 人协作群')
+
+      // 5. studio.team.provisionTemplate & refreshProvisioning via official --offer
+      const provisioned = await worker.request('studio.team.provisionTemplate', {
+        templateId: 'short-form-2bot-duo',
+        groupName: '极速短片双人组',
+        actor: 'orca-plugin'
+      })
+      assert.equal(provisioned.modeUsed, 'safe_bridge_guided')
+      assert.equal(provisioned.memberStatuses.length, 2)
+      assert.ok(provisioned.guidedGroupSetupPayload?.starterPromptZh.includes('极速短片双人组'))
+
+      const refreshed = await worker.request('studio.team.refreshProvisioning', {
+        templateId: 'short-form-2bot-duo',
+        groupName: '极速短片双人组',
+        actor: 'orca-plugin'
+      })
+      assert.equal(refreshed.modeUsed, 'safe_bridge_guided')
+      assert.equal(refreshed.memberStatuses.length, 2)
+
+      // 6. #654 P2: studio.authorize_studio_bot uses human-readable displayName in messageZh
+      const authRes = await worker.request('studio.authorize_studio_bot', {
+        botId: UUID_LEAD,
+        displayName: 'VideoStudio 制片导演',
+        action: 'bind',
+        actor: 'orca-plugin'
+      })
+      assert.match(authRes.messageZh, /VideoStudio 制片导演/)
+      assert.equal(/[0-9a-f]{8}-[0-9a-f]{4}-/i.test(authRes.messageZh), false)
+    } finally {
+      await worker.deactivate()
+    }
+  } finally {
+    env.cleanup()
+  }
+})
+
+test('P1-P9-1 strict validation: all 5 studio.team.* Worker RPCs reject unknown keys, own proto keys, non-plain payloads, nested proto/invalid records, and groupName > 128 with 400 invalid_params while valid <= 128 payloads pass', async () => {
+  const env = createEditorLaunchTestEnv('ovs-25-p1-p9-1-')
+  try {
+    const UUID_LEAD = 'f47ac10b-58cc-4372-a567-0e02b2c3d479'
+    const cliLogPath = env.join(env.tempRoot, 'cli-invocations.log')
+
+    env.writeMockOrcaCli(`#!/usr/bin/env node
+import fs from 'node:fs'
+const args = process.argv.slice(2)
+fs.appendFileSync(${JSON.stringify(cliLogPath)}, JSON.stringify(args) + '\\n', 'utf8')
+if (args[0] === 'bot' && args[1] === 'group' && args[2] === '--help') {
+  process.exit(1)
+}
+if (args[0] === 'bot' && args[1] === 'list') {
+  console.log(JSON.stringify({
+    ok: true,
+    result: {
+      bots: [
+        { id: '${UUID_LEAD}', name: 'VideoStudio 制片导演', agent: 'claude', purpose: 'VideoStudio 分镜统筹' }
+      ]
+    }
+  }))
+  process.exit(0)
+}
+if (args[0] === 'bot' && args[1] === 'tools' && args[2] === '--bot') {
+  console.log(JSON.stringify({ tools: ['video-studio:ovs_timeline_inspect'] }))
+  process.exit(0)
+}
+if (args[0] === 'bot' && args[1] === 'create' && args[2] === '--offer') {
+  console.log(JSON.stringify({ ok: true, status: 'offered' }))
+  process.exit(0)
+}
+process.exit(1)
+`)
+
+    const isInvalidParams400 = (err: unknown): boolean => {
+      const e = err as { statusCode?: number; code?: string; message?: string }
+      return e?.statusCode === 400 && e?.code === 'invalid_params'
+    }
+
+    const host = mockHost({
+      capabilities: ['storage:own', 'settings:own', 'workspace:read', 'workspace:write']
+    })
+    const worker = await mountWorker(main, { host })
+    try {
+      const callRaw = (method: string, payload: unknown) =>
+        (worker.request as unknown as (m: string, p?: unknown) => Promise<unknown>)(method, payload)
+
+      const allFiveRpcs = [
+        { method: 'studio.team.detectMode', base: { actor: 'orca-plugin' } },
+        { method: 'studio.team.listGroups', base: { actor: 'orca-plugin' } },
+        {
+          method: 'studio.team.importGroup',
+          base: { groupId: 'orca-studio-capable-bundle', actor: 'orca-plugin' }
+        },
+        {
+          method: 'studio.team.provisionTemplate',
+          base: { templateId: 'short-form-2bot-duo', actor: 'orca-plugin' }
+        },
+        {
+          method: 'studio.team.refreshProvisioning',
+          base: { templateId: 'short-form-2bot-duo', actor: 'orca-plugin' }
+        }
+      ] as const
+
+      // 1. Unknown extra keys -> 400 invalid_params on ALL 5 RPCs
+      for (const rpc of allFiveRpcs) {
+        await assert.rejects(
+          () => callRaw(rpc.method, { ...rpc.base, unknownExtraKey: 'reject-me' }),
+          isInvalidParams400
+        )
+      }
+
+      // 2. Own-property __proto__, constructor, prototype (JSON.parse + Object.defineProperty non-enumerable) -> 400 invalid_params on ALL 5 RPCs
+      for (const rpc of allFiveRpcs) {
+        const jsonProtoPayload = Object.assign(JSON.parse('{"__proto__":{"polluted":true}}'), rpc.base)
+        await assert.rejects(() => callRaw(rpc.method, jsonProtoPayload), isInvalidParams400)
+
+        for (const protoKey of ['__proto__', 'constructor', 'prototype'] as const) {
+          const nonEnumPayload: Record<string, unknown> = { ...rpc.base }
+          Object.defineProperty(nonEnumPayload, protoKey, {
+            value: { evil: true },
+            enumerable: false,
+            configurable: true
+          })
+          await assert.rejects(() => callRaw(rpc.method, nonEnumPayload), isInvalidParams400)
+
+          const enumPayload: Record<string, unknown> = { ...rpc.base }
+          Object.defineProperty(enumPayload, protoKey, {
+            value: { evil: true },
+            enumerable: true,
+            configurable: true
+          })
+          await assert.rejects(() => callRaw(rpc.method, enumPayload), isInvalidParams400)
+        }
+      }
+
+      // 3. Non-plain-object top-level payloads -> 400 invalid_params on ALL 5 RPCs
+      const nonPlainPayloads: unknown[] = [[], 'bad', 123, true, null, new Date(), new Map()]
+      for (const rpc of allFiveRpcs) {
+        for (const badPayload of nonPlainPayloads) {
+          await assert.rejects(() => callRaw(rpc.method, badPayload), isInvalidParams400)
+        }
+      }
+
+      // Required-object RPCs must also reject `undefined`
+      for (const requiredMethod of [
+        'studio.team.importGroup',
+        'studio.team.provisionTemplate',
+        'studio.team.refreshProvisioning'
+      ] as const) {
+        await assert.rejects(() => callRaw(requiredMethod, undefined), isInvalidParams400)
+      }
+
+      // 4. Nested record & object strict guards (memberNameOverrides, customNames, memberRequests)
+      await assert.rejects(
+        () =>
+          callRaw('studio.team.provisionTemplate', {
+            templateId: 'short-form-2bot-duo',
+            customNames: { 'script-edit-lead': 'x' },
+            actor: 'orca-plugin'
+          }),
+        isInvalidParams400
+      )
+      await assert.rejects(
+        () =>
+          callRaw('studio.team.refreshProvisioning', {
+            templateId: 'short-form-2bot-duo',
+            customNames: { 'script-edit-lead': 'x' },
+            actor: 'orca-plugin'
+          }),
+        isInvalidParams400
+      )
+
+      const nestedProtoRecord = JSON.parse('{"__proto__":{"polluted":true}}')
+      const nestedNonEnumProtoRecord: Record<string, unknown> = {}
+      Object.defineProperty(nestedNonEnumProtoRecord, 'constructor', {
+        value: 'evil',
+        enumerable: false,
+        configurable: true
+      })
+      const nestedPrototypeRecord: Record<string, unknown> = {}
+      Object.defineProperty(nestedPrototypeRecord, 'prototype', {
+        value: 'evil',
+        enumerable: true,
+        configurable: true
+      })
+
+      for (const badOverrides of [
+        nestedProtoRecord,
+        nestedNonEnumProtoRecord,
+        nestedPrototypeRecord,
+        [],
+        null,
+        'bad',
+        123,
+        new Date(),
+        new Map()
+      ]) {
+        await assert.rejects(
+          () =>
+            callRaw('studio.team.provisionTemplate', {
+              templateId: 'short-form-2bot-duo',
+              memberNameOverrides: badOverrides,
+              actor: 'orca-plugin'
+            }),
+          isInvalidParams400
+        )
+      }
+
+      const memberReqWithProto = Object.assign(JSON.parse('{"__proto__":{}}'), {
+        roleKey: 'script-edit-lead',
+        requestedName: '主创'
+      })
+      const memberReqWithNonEnumCtor: Record<string, unknown> = {
+        roleKey: 'script-edit-lead',
+        requestedName: '主创'
+      }
+      Object.defineProperty(memberReqWithNonEnumCtor, 'constructor', {
+        value: {},
+        enumerable: false,
+        configurable: true
+      })
+      for (const badRequests of [
+        'not-an-array',
+        {},
+        null,
+        [null],
+        [[]],
+        ['bad'],
+        [new Date()],
+        [{ roleKey: 'script-edit-lead', requestedName: '主创', extraNestedKey: true }],
+        [memberReqWithProto],
+        [memberReqWithNonEnumCtor]
+      ]) {
+        await assert.rejects(
+          () =>
+            callRaw('studio.team.refreshProvisioning', {
+              templateId: 'short-form-2bot-duo',
+              memberRequests: badRequests,
+              actor: 'orca-plugin'
+            }),
+          isInvalidParams400
+        )
+      }
+
+      // 5. groupName > 128 chars (129 chars), empty/whitespace, and non-string -> 400 invalid_params on importGroup / provisionTemplate / refreshProvisioning
+      const groupName129 = 'g'.repeat(129)
+      for (const badGroupName of [groupName129, '', '   ', 123, null]) {
+        await assert.rejects(
+          () =>
+            callRaw('studio.team.importGroup', {
+              groupId: 'orca-studio-capable-bundle',
+              groupName: badGroupName,
+              actor: 'orca-plugin'
+            }),
+          isInvalidParams400
+        )
+        await assert.rejects(
+          () =>
+            callRaw('studio.team.provisionTemplate', {
+              templateId: 'short-form-2bot-duo',
+              groupName: badGroupName,
+              actor: 'orca-plugin'
+            }),
+          isInvalidParams400
+        )
+        await assert.rejects(
+          () =>
+            callRaw('studio.team.refreshProvisioning', {
+              templateId: 'short-form-2bot-duo',
+              groupName: badGroupName,
+              actor: 'orca-plugin'
+            }),
+          isInvalidParams400
+        )
+      }
+
+      // Fail-closed guarantee: ZERO CLI invocations occurred for any rejected payload above!
+      assert.equal(env.exists(cliLogPath), false, 'Rejected RPC payloads must never invoke Orca CLI')
+
+      // 6. Positive boundary checks: undefined / {} on detectMode & listGroups, and exact 128-char groupName on all 3 mutating RPCs PASS cleanly!
+      const modeUndef = await worker.request('studio.team.detectMode', undefined)
+      assert.equal(modeUndef.mode, 'safe_bridge_guided')
+      const modeEmpty = await worker.request('studio.team.detectMode', {})
+      assert.equal(modeEmpty.mode, 'safe_bridge_guided')
+
+      const listUndef = await worker.request('studio.team.listGroups', undefined)
+      assert.equal(listUndef.mode, 'safe_bridge_guided')
+      const listEmpty = await worker.request('studio.team.listGroups', {})
+      assert.equal(listEmpty.groups.length, 1)
+
+      const groupName128 = 'a'.repeat(128)
+      const imported128 = await worker.request('studio.team.importGroup', {
+        groupId: 'orca-studio-capable-bundle',
+        groupName: groupName128,
+        actor: 'orca-plugin'
+      })
+      assert.equal(imported128.groupName, groupName128)
+
+      const provisioned128 = await worker.request('studio.team.provisionTemplate', {
+        templateId: 'short-form-2bot-duo',
+        groupName: groupName128,
+        memberNameOverrides: { 'script-edit-lead': '主创导演' },
+        actor: 'orca-plugin'
+      })
+      assert.equal(provisioned128.groupName, groupName128)
+
+      const refreshed128 = await worker.request('studio.team.refreshProvisioning', {
+        templateId: 'short-form-2bot-duo',
+        groupName: groupName128,
+        memberRequests: [
+          { roleKey: 'script-edit-lead', requestedName: '主创导演', isDefaultLead: true }
+        ],
+        actor: 'orca-plugin'
+      })
+      assert.equal(refreshed128.groupName, groupName128)
+    } finally {
+      await worker.deactivate()
+    }
+  } finally {
+    env.cleanup()
+  }
+})

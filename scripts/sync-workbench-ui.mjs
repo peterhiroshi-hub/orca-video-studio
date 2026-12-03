@@ -3,7 +3,7 @@
  * Reproducible offline bundler for `@ovs/workbench-ui` (`IcestoneTech/video-studio-core`).
  *
  * Reads `video-studio-core` strictly read-only at pinned commit
- * `45521d541461d5b34e5fecf29535517a748455d9`, bundles `@ovs/workbench-ui` and its
+ * `eb211af5d9947ff3c0dde619d7c34da786564b94`, bundles `@ovs/workbench-ui` and its
  * pure browser dependencies into chunked production ESM files under `src/editor/vendor/`
  * with every single file strictly < 512 KiB (comfortably below Orca's 1 MiB hard limit),
  * zero `node:*` imports, zero `eval(` / `new Function(`, zero `orca.` globals, and
@@ -19,8 +19,8 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
-const PINNED_CORE_SHA = '45521d541461d5b34e5fecf29535517a748455d9'
-const DEFAULT_CORE_DIR = '/Users/mahao/orca/workspaces/video-studio-core/ovs-22-pr17-r1-fixes'
+const PINNED_CORE_SHA = 'eb211af5d9947ff3c0dde619d7c34da786564b94'
+const DEFAULT_CORE_DIR = '/Users/mahao/orca/workspaces/video-studio-core/ovs-25-team-provisioning'
 const MAX_CHUNK_BYTES = 512 * 1024 // 512 KiB strict budget (< 1 MiB Orca hard limit)
 
 const __filename = fileURLToPath(import.meta.url)
@@ -129,6 +129,7 @@ import {
   DEFAULT_MODEL_POOL_SELECTION_CONFIG,
   ORCA_PLUGIN_INSTALL_COMMAND,
   OVS_CORE_SCHEMA_VERSION,
+  PRESET_VIDEO_TEAM_TEMPLATES,
   ActiveStudioSessionPointerSchema,
   BotActionEventSchema,
   BotDrivenParameterPatchSchema,
@@ -144,8 +145,11 @@ import {
   StudioBotCapabilityRecordSchema,
   StudioCarrierModeSchema,
   StudioHostCapabilitiesSchema,
+  TeamProvisioningError,
   applyConfirmedBotPatchToProject,
   applyTimelineEditProposalInProject,
+  assertSafeCliBotRef,
+  buildGuidedGroupSetupPayload,
   buildMultiBotCollabPrompt,
   classifyStudioBotLinkState,
   createBuiltinLocalPerspectiveBots,
@@ -160,6 +164,7 @@ import {
   inspectTimelineForProject,
   proposeTimelineEditInProject,
   routeRoomMessage,
+  sanitizeSafeCliBotRef,
   selectModelForShot,
   toBridgeV1Snapshot,
   validateProjectInvariants,
@@ -228,6 +233,7 @@ export {
   DEFAULT_MODEL_POOL_SELECTION_CONFIG,
   ORCA_PLUGIN_INSTALL_COMMAND,
   OVS_CORE_SCHEMA_VERSION,
+  PRESET_VIDEO_TEAM_TEMPLATES,
   ActiveStudioSessionPointerSchema,
   BotActionEventSchema,
   BotDrivenParameterPatchSchema,
@@ -243,8 +249,11 @@ export {
   StudioBotCapabilityRecordSchema,
   StudioCarrierModeSchema,
   StudioHostCapabilitiesSchema,
+  TeamProvisioningError,
   applyConfirmedBotPatchToProject,
   applyTimelineEditProposalInProject,
+  assertSafeCliBotRef,
+  buildGuidedGroupSetupPayload,
   buildMultiBotCollabPrompt,
   classifyStudioBotLinkState,
   createBuiltinLocalPerspectiveBots,
@@ -259,6 +268,7 @@ export {
   inspectTimelineForProject,
   proposeTimelineEditInProject,
   routeRoomMessage,
+  sanitizeSafeCliBotRef,
   selectModelForShot,
   toBridgeV1Snapshot,
   validateProjectInvariants,

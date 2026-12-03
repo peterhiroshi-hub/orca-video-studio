@@ -25,6 +25,15 @@ import type {
   UpsertVoiceProfileResult
 } from './bridge-contract'
 import type { GitHubSyncActionInput, GitHubSyncActionResult } from './github-sync.mjs'
+import type {
+  ImportExistingGroupInput,
+  OrcaGroupSummary,
+  ProvisionTeamFromTemplateInput,
+  RefreshTemplateProvisioningInput,
+  TeamProvisioningMode,
+  TeamProvisioningResult,
+  VideoTeamTemplate
+} from './dual-carrier-runtime.mjs'
 
 export {}
 
@@ -139,6 +148,7 @@ declare module 'orca' {
       input: {
         schemaVersion?: string
         botId: string
+        displayName?: string
         projectPath?: string | null
         action?: 'bind' | 'unbind'
         setDefaultLead?: boolean
@@ -148,6 +158,7 @@ declare module 'orca' {
       output: {
         ok: boolean
         botId: string
+        displayName?: string
         action: 'bind' | 'unbind'
         linkedBotIds: string[]
         mcpAttached: boolean
@@ -250,6 +261,37 @@ declare module 'orca' {
         errorCode?: string
         messageZh: string
       }
+    }
+    /** v1.5 (OVS-25): Detects TeamProvisioningAdapter mode (Mode A native_host_cli vs Mode B safe_bridge_guided) and returns preset video team templates. */
+    'studio.team.detectMode': {
+      input: { schemaVersion?: string; actor?: BridgeActor } | undefined
+      output: {
+        mode: TeamProvisioningMode
+        templates: readonly VideoTeamTemplate[]
+      }
+    }
+    /** v1.5 (OVS-25): Lists existing Orca Groups (Mode A) or discovered real Bot bundles (Mode B, zero SQLite). */
+    'studio.team.listGroups': {
+      input: { schemaVersion?: string; actor?: BridgeActor } | undefined
+      output: {
+        mode: TeamProvisioningMode
+        groups: OrcaGroupSummary[]
+      }
+    }
+    /** v1.5 (OVS-25): Imports an existing Orca Group/bundle, attaches missing video-studio MCP, and persists studio-bots.json & active-session.json. */
+    'studio.team.importGroup': {
+      input: ImportExistingGroupInput & { schemaVersion?: string; actor?: BridgeActor }
+      output: TeamProvisioningResult
+    }
+    /** v1.5 (OVS-25): Provisions a video team from one of the 3 preset PRD v1.5 templates strictly via `orca bot create --offer` (zero silent ~/.orca/bots/ writes). */
+    'studio.team.provisionTemplate': {
+      input: ProvisionTeamFromTemplateInput & { schemaVersion?: string; actor?: BridgeActor }
+      output: TeamProvisioningResult
+    }
+    /** v1.5 (OVS-25): Refreshes live `--offer` approval statuses, attaches missing MCP, and finalizes Mode A/B group setup. */
+    'studio.team.refreshProvisioning': {
+      input: RefreshTemplateProvisioningInput & { schemaVersion?: string; actor?: BridgeActor }
+      output: TeamProvisioningResult
     }
     /** Resets the standalone trial project back to the clean demo commercial spot ("AI Product Launch 15s"). Requires explicit confirmStandaloneReset=true and is forbidden in core-linked mode. */
     'studio.resetTrialProject': {

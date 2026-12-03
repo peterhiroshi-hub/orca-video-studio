@@ -7,12 +7,196 @@ export declare const MAX_DISCOVERY_BUDGET_MS: number
 export declare const MAX_BOT_TOOLS_CONCURRENCY: number
 export declare const PER_BOT_TOOLS_TIMEOUT_MS: number
 export declare const BOT_DISCOVERY_CACHE_TTL_MS: number
+export declare const MAX_NATIVE_GROUP_PROBE_TIMEOUT_MS: number
+export declare const DEFAULT_TEAM_MODE_CACHE_TTL_MS: number
+export declare const INVALID_CLI_BOT_REF_PATH_MSG_ZH: string
 
 export declare class StateStoreSecurityError extends Error {
-  readonly code: 'STATE_SYMLINK_BLOCKED'
+  readonly code: 'STATE_SYMLINK_BLOCKED' | 'SANDBOX_VIOLATION' | 'STATE_CREDENTIAL_BLOCKED'
   readonly statusCode: 403
-  constructor(code: 'STATE_SYMLINK_BLOCKED', message: string)
+  constructor(
+    code: 'STATE_SYMLINK_BLOCKED' | 'SANDBOX_VIOLATION' | 'STATE_CREDENTIAL_BLOCKED',
+    message: string
+  )
 }
+
+export type TeamProvisioningMode = 'native_host_cli' | 'safe_bridge_guided'
+export type BotOfferApprovalState =
+  | 'queued'
+  | 'offered_pending_approval'
+  | 'created_missing_mcp'
+  | 'ready_linked'
+  | 'declined_or_failed'
+export type VideoTeamTemplateId =
+  | 'ai-ad-4bot-crew'
+  | 'short-form-2bot-duo'
+  | 'brand-polish-3bot-trio'
+
+export interface OrcaGroupMemberSummary {
+  botId: string
+  displayName: string
+  agent: string
+  specialtySummary: string
+  hasVideoStudioMcp: boolean
+  installedOvsSkills: string[]
+  soulCapabilityTag?: boolean
+  paused?: boolean
+  linkState?: string
+}
+
+export interface OrcaGroupSummary {
+  groupId: string
+  name: string
+  sourceMode: TeamProvisioningMode
+  replyMode?: string
+  members: OrcaGroupMemberSummary[]
+  isVideoStudioCapable?: boolean
+}
+
+export interface VideoTeamTemplateMember {
+  roleKey: string
+  defaultName: string
+  isDefaultLead: boolean
+  purposeOneLine: string
+  doesSummary: string
+  reportsSummary: string
+  requiredSkills: readonly string[]
+  recommendedAgent?: string
+}
+
+export interface VideoTeamTemplate {
+  templateId: VideoTeamTemplateId
+  titleZh: string
+  summaryZh: string
+  defaultGroupName: string
+  recommendedBudgetCapUsd: {
+    perTask: number
+    project: number
+  }
+  members: readonly VideoTeamTemplateMember[]
+}
+
+export interface TeamProvisioningMemberStatus {
+  roleKey: string
+  requestedName: string
+  displayName: string
+  botId?: string
+  state: BotOfferApprovalState
+  isDefaultLead: boolean
+  hasVideoStudioMcp: boolean
+  offerCommandPreview?: string
+  errorMessageZh?: string
+  retryable?: boolean
+}
+
+export interface GuidedGroupSetupPayload {
+  suggestedGroupName: string
+  memberDisplayNames: string[]
+  starterPromptZh: string
+}
+
+export interface TeamProvisioningResult {
+  modeUsed: TeamProvisioningMode
+  groupName: string
+  linkedBotIds: string[]
+  defaultResponderBotId: string | null
+  memberStatuses: TeamProvisioningMemberStatus[]
+  guidedGroupSetupPayload?: GuidedGroupSetupPayload
+  messageZh: string
+}
+
+export interface ImportExistingGroupInput {
+  groupId: string
+  groupName?: string
+  memberBotIds?: string[]
+  defaultResponderBotId?: string | null
+  attachMissingMcp?: boolean
+  projectPath?: string | null
+}
+
+export interface ProvisionTeamFromTemplateInput {
+  templateId: VideoTeamTemplateId
+  groupName?: string
+  selectedRoleKeys?: string[]
+  memberNameOverrides?: Record<string, string>
+  defaultLeadRoleKey?: string
+  worktreeSelector?: string
+  attachMissingMcp?: boolean
+  projectPath?: string | null
+  retryRoleKeys?: string[]
+}
+
+export interface RefreshTemplateProvisioningInput {
+  templateId: VideoTeamTemplateId
+  groupName?: string
+  memberRequests?: Array<{
+    roleKey: string
+    requestedName: string
+    isDefaultLead?: boolean
+  }>
+  attachMissingMcp?: boolean
+  projectPath?: string | null
+}
+
+export interface TeamProvisioningAdapter {
+  detectProvisioningMode(): Promise<TeamProvisioningMode>
+  listExistingGroups(): Promise<OrcaGroupSummary[]>
+  importGroupToProject(input: ImportExistingGroupInput): Promise<TeamProvisioningResult>
+  provisionTeamFromTemplate(input: ProvisionTeamFromTemplateInput): Promise<TeamProvisioningResult>
+  refreshTemplateProvisioningStatus(
+    input: RefreshTemplateProvisioningInput
+  ): Promise<TeamProvisioningResult>
+  clearModeCache(): void
+}
+
+export declare class TeamProvisioningError extends Error {
+  readonly statusCode: 400 | 404 | 409 | 500
+  readonly code: string
+  readonly messageZh: string
+  readonly details?: string
+  constructor(init?: {
+    statusCode?: 400 | 404 | 409 | 500
+    code?: string
+    messageZh?: string
+    details?: string
+  })
+}
+
+export declare function sanitizeSafeCliBotRef(raw: unknown):
+  | { readonly ok: true; readonly value: string }
+  | {
+      readonly ok: false
+      readonly statusCode: 400
+      readonly code: 'INVALID_CLI_BOT_REF'
+      readonly messageZh: string
+    }
+
+export declare function assertSafeCliBotRef(raw: unknown): string
+export declare function assertSafeWorktreeSelector(raw: unknown): string
+export declare const PRESET_VIDEO_TEAM_TEMPLATES: readonly VideoTeamTemplate[]
+export declare function getVideoTeamTemplateById(
+  templateId: string
+): VideoTeamTemplate | undefined
+export declare function buildGuidedGroupSetupPayload(
+  groupName: string,
+  memberDisplayNames?: readonly string[],
+  projectPath?: string | null
+): GuidedGroupSetupPayload
+export declare function readStudioBotsRegistrySafe(options?: {
+  stateDir?: string
+  homeDir?: string
+  platform?: string
+}): {
+  schemaVersion: 1
+  linkedBotIds: string[]
+  projectBindings: Record<string, string[]>
+  defaultResponderByProject: Record<string, string>
+  groupLabelByProject: Record<string, string>
+  displayNameByBotId: Record<string, string>
+}
+export declare function createTeamProvisioningAdapter(
+  options?: Record<string, unknown>
+): TeamProvisioningAdapter
 
 export declare function assertSafeStateStorePaths(
   stateDir: string,
@@ -70,10 +254,17 @@ export declare function discoverStudioCapableBots(
 ): Promise<Record<string, unknown>>
 export declare function authorizeStudioBot(
   input?: Record<string, unknown>,
-  options?: { stateDir?: string; homeDir?: string }
+  options?: {
+    stateDir?: string
+    homeDir?: string
+    orcaBotsDir?: string
+    knownBots?: ReadonlyArray<{ botId: string; displayName: string }>
+    platform?: string
+  }
 ): {
   ok: boolean
   botId: string
+  displayName: string
   action: 'bind' | 'unbind'
   linkedBotIds: string[]
   mcpAttached: boolean
@@ -106,6 +297,7 @@ export declare function buildLocalBotDirectoryIndex(
   byId: Map<string, string>
   byNameLower: Map<string, string>
   bySlugLower: Map<string, string>
+  displayNameById: Map<string, string>
 }
 
 export declare function slugifyProjectFileName(projectName?: string, projectId?: string): string

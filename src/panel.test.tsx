@@ -194,9 +194,15 @@ function makeCockpitHarness() {
       }
       return { ok: true }
     },
-    'studio.authorize_studio_bot': (input: { botId: string; action?: 'bind' | 'unbind' }) => {
+    'studio.authorize_studio_bot': (input: {
+      botId: string
+      displayName?: string
+      action?: 'bind' | 'unbind'
+    }) => {
       calls.push({ method: 'studio.authorize_studio_bot', input })
       const binding = input.action !== 'unbind'
+      const matched = state.discoveredBots.find((b) => b.botId === input.botId)
+      const label = input.displayName || matched?.displayName || input.botId
       state = {
         ...state,
         discoveredBots: state.discoveredBots.map((b) =>
@@ -212,12 +218,13 @@ function makeCockpitHarness() {
       return {
         ok: true,
         botId: input.botId,
+        displayName: label,
         action: binding ? ('bind' as const) : ('unbind' as const),
         linkedBotIds: state.discoveredBots
           .filter((b) => b.linkState === 'linked_ready')
           .map((b) => b.botId),
         mcpAttached: true,
-        messageZh: binding ? `已授权「${input.botId}」联动。` : `已解除「${input.botId}」绑定。`
+        messageZh: binding ? `已授权「${label}」联动当前视频工程。` : `已解除「${label}」与当前视频工程的联动绑定。`
       }
     },
     'studio.propose_new_studio_bot': (input: unknown) => {
@@ -538,6 +545,344 @@ test('Hotfix #654 Fail-Honest UI: panel.tsx renders warning/danger Callout and N
   assert.ok(activePanel.find({ text: /未能跳转至多轨道编辑器 \(cli_open_failed\)/ }))
   assert.equal(activePanel.find({ text: /已跳转至编辑器分屏对比/ }), null)
   assert.equal(activePanel.find({ text: /主编辑器已打开/ }), null)
+
+  assert.deepEqual(activePanel.errors, [])
+  assert.deepEqual(activePanel.warnings, [])
+  assert.deepEqual(activePanel.refusals, [])
+})
+
+test('OVS-25 TC-41: Sidebar Section 2 dual pure Config + Display wizard (Flow 1 Import Group & Flow 2 3-Template --offer) with 0 embedded chat, 0 legacy forms, and 0 raw UUID leaks', async () => {
+  const UUID_DIR = 'f47ac10b-58cc-4372-a567-0e02b2c3d479'
+  const UUID_COLOR = 'a1234567-89ab-4cde-8f01-23456789abcd'
+  const UUID_PATTERN = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i
+
+  const harness = makeCockpitHarness()
+  let refreshedOnce = false
+  const wizardCalls: Array<{ method: string; input: unknown }> = []
+
+  const host = mockHost({
+    requests: {
+      ...harness.requests,
+      'studio.team.detectMode': (input: unknown) => {
+        wizardCalls.push({ method: 'studio.team.detectMode', input })
+        return {
+          mode: 'safe_bridge_guided',
+          templates: [
+            {
+              templateId: 'ai-ad-4bot-crew',
+              titleZh: 'AI 营销广告 4 人成片组',
+              summaryZh: '4 人完整商业广告成片编队。',
+              defaultGroupName: 'AI 营销广告 4 人成片组',
+              recommendedBudgetCapUsd: { perTask: 1.5, project: 5.0 },
+              members: [
+                {
+                  roleKey: 'producer-director',
+                  defaultName: '制片导演',
+                  isDefaultLead: true,
+                  purposeOneLine: '统筹脚本分镜',
+                  doesSummary: '统筹分工 <!-- ovs-capable -->',
+                  reportsSummary: '汇报进度',
+                  requiredSkills: ['ovs-storyboard']
+                },
+                {
+                  roleKey: 'storyboard-visual',
+                  defaultName: '分镜与视觉生成师',
+                  isDefaultLead: false,
+                  purposeOneLine: '主画面生成',
+                  doesSummary: '镜头生成 <!-- ovs-capable -->',
+                  reportsSummary: '提交候选',
+                  requiredSkills: ['ovs-visual-gen']
+                },
+                {
+                  roleKey: 'editor-rhythm',
+                  defaultName: '剪辑与节奏师',
+                  isDefaultLead: false,
+                  purposeOneLine: '卡点精剪',
+                  doesSummary: '卡点对齐 <!-- ovs-capable -->',
+                  reportsSummary: '时间线提案',
+                  requiredSkills: ['ovs-timeline']
+                },
+                {
+                  roleKey: 'color-qa',
+                  defaultName: '调色与合成质检师',
+                  isDefaultLead: false,
+                  purposeOneLine: '电影感调色质检',
+                  doesSummary: '调色与质检 <!-- ovs-capable -->',
+                  reportsSummary: '交付清单',
+                  requiredSkills: ['ovs-color-grade']
+                }
+              ]
+            },
+            {
+              templateId: 'short-form-2bot-duo',
+              titleZh: '自媒体短片极速 2 人组',
+              summaryZh: '2 人极速出片编队。',
+              defaultGroupName: '自媒体短片极速 2 人组',
+              recommendedBudgetCapUsd: { perTask: 0.8, project: 2.5 },
+              members: [
+                {
+                  roleKey: 'script-edit-lead',
+                  defaultName: '口播脚本剪辑主创',
+                  isDefaultLead: true,
+                  purposeOneLine: '口播脚本与精剪',
+                  doesSummary: '脚本精剪 <!-- ovs-capable -->',
+                  reportsSummary: '成片汇报',
+                  requiredSkills: ['ovs-script-edit']
+                },
+                {
+                  roleKey: 'visual-pack-partner',
+                  defaultName: '视觉生成与包装搭档',
+                  isDefaultLead: false,
+                  purposeOneLine: 'B-Roll 与字卡包装',
+                  doesSummary: '字卡与画面 <!-- ovs-capable -->',
+                  reportsSummary: '包装提案',
+                  requiredSkills: ['ovs-motion-title']
+                }
+              ]
+            },
+            {
+              templateId: 'brand-polish-3bot-trio',
+              titleZh: '品牌片精修 3 人组',
+              summaryZh: '3 人商业品牌片精修编队。',
+              defaultGroupName: '品牌片精修 3 人组',
+              recommendedBudgetCapUsd: { perTask: 1.2, project: 4.0 },
+              members: [
+                {
+                  roleKey: 'creative-director',
+                  defaultName: '创意总监',
+                  isDefaultLead: true,
+                  purposeOneLine: '品牌视觉统筹',
+                  doesSummary: '品牌审片 <!-- ovs-capable -->',
+                  reportsSummary: '终版确认',
+                  requiredSkills: ['ovs-brand-lock']
+                },
+                {
+                  roleKey: 'motion-ae-specialist',
+                  defaultName: 'Motion Graphic 与 AE 专家',
+                  isDefaultLead: false,
+                  purposeOneLine: '动态图形包装',
+                  doesSummary: '本地动效 <!-- ovs-capable -->',
+                  reportsSummary: '动效提案',
+                  requiredSkills: ['ovs-ae-bridge']
+                },
+                {
+                  roleKey: 'davinci-lut-colorist',
+                  defaultName: '达芬奇精剪与 LUT 调色师',
+                  isDefaultLead: false,
+                  purposeOneLine: '达芬奇精剪与 LUT',
+                  doesSummary: '电影级调色 <!-- ovs-capable -->',
+                  reportsSummary: '母版报告',
+                  requiredSkills: ['ovs-color-grade']
+                }
+              ]
+            }
+          ]
+        }
+      },
+      'studio.team.listGroups': (input: unknown) => {
+        wizardCalls.push({ method: 'studio.team.listGroups', input })
+        return {
+          mode: 'safe_bridge_guided',
+          groups: [
+            {
+              groupId: 'orca-studio-capable-bundle',
+              name: '春季广告制作群',
+              sourceMode: 'safe_bridge_guided',
+              replyMode: 'default_lead',
+              isVideoStudioCapable: true,
+              members: [
+                {
+                  botId: UUID_DIR,
+                  displayName: 'VideoStudio 制片导演',
+                  agent: 'claude',
+                  specialtySummary: '分镜拆解与广告统筹',
+                  hasVideoStudioMcp: true,
+                  installedOvsSkills: ['ovs-storyboard']
+                },
+                {
+                  botId: UUID_COLOR,
+                  displayName: 'VideoStudio 调色质检师',
+                  agent: 'gemini',
+                  specialtySummary: '电影级调色与音画质检',
+                  hasVideoStudioMcp: false,
+                  installedOvsSkills: []
+                }
+              ]
+            }
+          ]
+        }
+      },
+      'studio.team.importGroup': (input) => {
+        wizardCalls.push({ method: 'studio.team.importGroup', input })
+        return {
+          modeUsed: 'safe_bridge_guided' as const,
+          groupName: '春季广告制作群',
+          linkedBotIds: [UUID_DIR, UUID_COLOR],
+          defaultResponderBotId: UUID_DIR,
+          memberStatuses: [
+            {
+              roleKey: 'group-member-1',
+              requestedName: 'VideoStudio 制片导演',
+              displayName: 'VideoStudio 制片导演',
+              botId: UUID_DIR,
+              state: 'ready_linked' as const,
+              isDefaultLead: true,
+              hasVideoStudioMcp: true
+            },
+            {
+              roleKey: 'group-member-2',
+              requestedName: 'VideoStudio 调色质检师',
+              displayName: 'VideoStudio 调色质检师',
+              botId: UUID_COLOR,
+              state: 'ready_linked' as const,
+              isDefaultLead: false,
+              hasVideoStudioMcp: true
+            }
+          ],
+          guidedGroupSetupPayload: {
+            suggestedGroupName: '春季广告制作群',
+            memberDisplayNames: ['VideoStudio 制片导演', 'VideoStudio 调色质检师'],
+            starterPromptZh: '【Orca 建群与团队启动引导】\n建议群名称：春季广告制作群\n@VideoStudio 制片导演 开始开工'
+          },
+          messageZh:
+            '已引入团队「春季广告制作群」（共 2 位成员：VideoStudio 制片导演、VideoStudio 调色质检师），默认负责人已设为「VideoStudio 制片导演」。'
+        }
+      },
+      'studio.team.provisionTemplate': (input) => {
+        wizardCalls.push({ method: 'studio.team.provisionTemplate', input })
+        const isRetry = Array.isArray(input.retryRoleKeys) && input.retryRoleKeys.length > 0
+        return {
+          modeUsed: 'safe_bridge_guided' as const,
+          groupName: String(input.groupName || '品牌片精修 3 人组'),
+          linkedBotIds: [],
+          defaultResponderBotId: null,
+          memberStatuses: [
+            {
+              roleKey: 'creative-director',
+              requestedName: '创意总监',
+              displayName: '创意总监',
+              state: 'offered_pending_approval' as const,
+              isDefaultLead: true,
+              hasVideoStudioMcp: false
+            },
+            {
+              roleKey: 'motion-ae-specialist',
+              requestedName: 'Motion Graphic 与 AE 专家',
+              displayName: 'Motion Graphic 与 AE 专家',
+              state: isRetry ? ('offered_pending_approval' as const) : ('declined_or_failed' as const),
+              isDefaultLead: false,
+              hasVideoStudioMcp: false,
+              ...(isRetry
+                ? {}
+                : {
+                    errorMessageZh: '「Motion Graphic 与 AE 专家」的创建提议已被拒绝，可单独重试。',
+                    retryable: true
+                  })
+            }
+          ],
+          guidedGroupSetupPayload: {
+            suggestedGroupName: String(input.groupName || '品牌片精修 3 人组'),
+            memberDisplayNames: ['创意总监', 'Motion Graphic 与 AE 专家'],
+            starterPromptZh: '【Orca 建群与团队启动引导】\n建议群名称：品牌片精修 3 人组'
+          },
+          messageZh: '团队「品牌片精修 3 人组」编排已更新（绝不静默写入 ~/.orca/bots/）。'
+        }
+      },
+      'studio.team.refreshProvisioning': (input) => {
+        wizardCalls.push({ method: 'studio.team.refreshProvisioning', input })
+        refreshedOnce = true
+        return {
+          modeUsed: 'safe_bridge_guided' as const,
+          groupName: String(input.groupName || '品牌片精修 3 人组'),
+          linkedBotIds: [UUID_DIR, UUID_COLOR],
+          defaultResponderBotId: UUID_DIR,
+          memberStatuses: [
+            {
+              roleKey: 'creative-director',
+              requestedName: '创意总监',
+              displayName: '创意总监',
+              botId: UUID_DIR,
+              state: 'ready_linked' as const,
+              isDefaultLead: true,
+              hasVideoStudioMcp: true
+            },
+            {
+              roleKey: 'motion-ae-specialist',
+              requestedName: 'Motion Graphic 与 AE 专家',
+              displayName: 'Motion Graphic 与 AE 专家',
+              botId: UUID_COLOR,
+              state: 'ready_linked' as const,
+              isDefaultLead: false,
+              hasVideoStudioMcp: true
+            }
+          ],
+          guidedGroupSetupPayload: {
+            suggestedGroupName: String(input.groupName || '品牌片精修 3 人组'),
+            memberDisplayNames: ['创意总监', 'Motion Graphic 与 AE 专家'],
+            starterPromptZh: '【Orca 建群与团队启动引导】\n建议群名称：品牌片精修 3 人组'
+          },
+          messageZh: '已刷新「品牌片精修 3 人组」审批状态：创意总监、Motion Graphic 与 AE 专家 已就绪并绑定当前工程。'
+        }
+      }
+    }
+  })
+
+  activePanel = await mount(panel, { host })
+
+  // Verify Section 2 triggers exist & wizard starts collapsed (0 Textarea, 0 Input)
+  assert.ok(activePanel.find({ testId: 'btn-open-wizard-import' }))
+  assert.ok(activePanel.find({ testId: 'btn-open-wizard-template' }))
+  assert.equal(activePanel.find({ type: 'Textarea' }), null)
+  assert.equal(activePanel.find({ type: 'Input' }), null)
+
+  // Flow 1: Open "引入已有 Orca Group" inside Section 2
+  await activePanel.press({ testId: 'btn-open-wizard-import' })
+  assert.ok(activePanel.find({ text: /Mode B：安全桥接/ }))
+  assert.ok(activePanel.find({ text: /VideoStudio 制片导演/ }))
+  assert.ok(activePanel.find({ text: /VideoStudio 调色质检师/ }))
+  assert.ok(activePanel.find({ text: 'MCP 就绪' }))
+  assert.ok(activePanel.find({ text: '待挂 MCP' }))
+  assert.equal(activePanel.find({ text: UUID_PATTERN }), null)
+  assert.equal(activePanel.find({ type: 'Textarea' }), null)
+
+  // Click 1-click import
+  await activePanel.press({ testId: 'btn-confirm-import-group' })
+  assert.ok(activePanel.find({ text: /前往 Orca 原生 Group 开工/ }))
+  assert.ok(activePanel.find({ text: /春季广告制作群/ }))
+  assert.equal(activePanel.find({ text: UUID_PATTERN }), null)
+
+  // Flow 2: Switch to "从模板创建团队" inside Section 2
+  await activePanel.press({ testId: 'btn-open-wizard-template' })
+  assert.ok(activePanel.find({ text: /从模板创建视频团队/ }))
+  assert.equal(activePanel.find({ type: 'Textarea' }), null)
+  assert.equal(activePanel.find({ text: /Hero Reveal/i }), null)
+  assert.equal(activePanel.find({ text: /Shot Prompt/i }), null)
+
+  // Switch template to brand-polish-3bot-trio, edit group name & worktree, and trigger --offer
+  await activePanel.select({ testId: 'select-wizard-template' }, 'brand-polish-3bot-trio')
+  await activePanel.type({ testId: 'input-wizard-group-name' }, '品牌片精修 3 人组', { replace: true })
+  await activePanel.type({ testId: 'input-wizard-worktree' }, 'feat/brand-spot', { replace: true })
+  await activePanel.press({ testId: 'btn-provision-template' })
+  assert.ok(activePanel.find({ text: '待你在 Orca 点击同意' }))
+  assert.ok(activePanel.find({ text: '已拒绝·可重试' }))
+  assert.ok(activePanel.find({ testId: 'btn-retry-motion-ae-specialist' }))
+
+  // Retry declined member & refresh status
+  await activePanel.press({ testId: 'btn-retry-motion-ae-specialist' })
+  await activePanel.press({ testId: 'btn-refresh-provisioning' })
+  assert.equal(refreshedOnce, true)
+  assert.ok(activePanel.find({ text: '已就绪并绑定' }))
+
+  // Copy Mode B guided setup
+  await activePanel.press({ testId: 'btn-copy-guided-setup' })
+  assert.ok(activePanel.find({ text: /前往 Orca 原生 Group 开工/ }))
+  assert.equal(activePanel.find({ text: UUID_PATTERN }), null)
+
+  // Every wizard RPC used locked actor="orca-plugin"
+  assert.ok(wizardCalls.length >= 6)
+  for (const c of wizardCalls) {
+    assert.equal((c.input as { actor?: string })?.actor, 'orca-plugin')
+  }
 
   assert.deepEqual(activePanel.errors, [])
   assert.deepEqual(activePanel.warnings, [])
