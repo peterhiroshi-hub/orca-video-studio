@@ -1,6 +1,6 @@
 // Worker unit & OVS-7 Round 1/2 contract alignment and security regression tests for `src/worker.ts`.
 // Run via `orca plugin test . --json`.
-import { assert, mockHost, mountWorker, test } from 'orca/testing'
+import { assert, hostError, mockHost, mountWorker, test } from 'orca/testing'
 import {
   buildExportPlan,
   createDefaultTrialProject,
@@ -13,7 +13,8 @@ import {
   updateGradeState,
   type StudioProjectState
 } from './bridge-contract'
-import { startMockLiveBridgeServer } from './mock-live-bridge.mjs'
+import { createEditorLaunchTestEnv, startMockLiveBridgeServer } from './mock-live-bridge.mjs'
+import { readActiveStudioSessionPointer } from './dual-carrier-runtime.mjs'
 import * as main from './worker'
 
 function assertCompleteOvsBridgeV1State(state: StudioProjectState) {
@@ -1208,5 +1209,450 @@ test('R1 P1-4 & P1-2 regression: exotic actor values return UNAUTHORIZED_APPLY +
     assert.equal(payloadText.includes('ghp_abcdefghijklmnopqrstuvwxyz123456'), false)
   } finally {
     await worker.deactivate()
+  }
+})
+
+// ============================================================================
+// P0 Hotfix #654 Part 1: Real `.ovs.json` Disk Creation, Dual-Path Native Launch,
+// Fail-Honest Contract, and Symlink/Sandbox Security Regression Tests
+// ============================================================================
+
+test('Hotfix #654 Path 1: focused local workspace persists real .ovs.json (no overwrite), syncs active-session.json, calls workspace.open + editor.open, and create_project yields unique filenames', async () => {
+  const env = createEditorLaunchTestEnv('ovs-654-path1-')
+  try {
+    const openedCalls: Array<{ method: string; params: unknown }> = []
+    const host = mockHost({
+      capabilities: ['storage:own', 'settings:own', 'workspace:read', 'workspace:write'],
+      results: {
+        'workspace.readContext': () => ({
+          workspaceId: 'ws-local-1',
+          branch: 'main',
+          displayName: 'Local Video Repo',
+          terminals: []
+        }),
+        'workspace.list': () => ({
+          workspaces: [
+            {
+              id: 'ws-local-1',
+              kind: 'worktree',
+              name: 'Local Video Repo',
+              path: env.workspaceDir,
+              branch: 'main',
+              hostId: 'local'
+            }
+          ],
+          truncated: false
+        }),
+        'workspace.open': (params: unknown) => {
+          openedCalls.push({ method: 'workspace.open', params })
+          return { opened: true }
+        },
+        'editor.open': (params: unknown) => {
+          openedCalls.push({ method: 'editor.open', params })
+          return { opened: true }
+        }
+      }
+    })
+
+    const worker = await mountWorker(main, { host })
+    try {
+      // 1. studio.open_editor creates real .ovs.json inside focused workspace & launches editor.open
+      const openRes = await worker.request('studio.open_editor', {
+        projectPath: 'projects/launch-spot.ovs.json',
+        actor: 'orca-plugin'
+      })
+      assert.equal(openRes.ok, true)
+      assert.equal(openRes.editorOpen, true)
+      assert.equal(openRes.launchPath, 'workspace_editor_open')
+      assert.ok(openRes.activeProjectPath && env.exists(openRes.activeProjectPath))
+      assert.equal(
+        openRes.activeProjectPath,
+        env.realpath(env.join(env.workspaceDir, 'projects', 'launch-spot.ovs.json'))
+      )
+
+      const diskDoc = JSON.parse(env.readText(openRes.activeProjectPath)) as Record<string, unknown>
+      assert.equal(diskDoc.schemaVersion, 'ovs.bridge.v1')
+      assert.ok(Array.isArray(diskDoc.tracks) && diskDoc.tracks.length >= 4)
+
+      // active-session.json holds the REAL absolute path
+      const ptr = readActiveStudioSessionPointer({ stateDir: env.stateDir })
+      assert.ok(ptr)
+      assert.equal(ptr?.activeProjectPath, openRes.activeProjectPath)
+      assert.equal(ptr?.carrier, 'orca_custom_editor')
+
+      // Host calls: workspace.open + editor.open with exact workspaceId & relative path
+      assert.deepEqual(openedCalls[0], {
+        method: 'workspace.open',
+        params: { workspaceId: 'ws-local-1' }
+      })
+      assert.deepEqual(openedCalls[1], {
+        method: 'editor.open',
+        params: { workspaceId: 'ws-local-1', path: 'projects/launch-spot.ovs.json' }
+      })
+
+      const cockpit = await worker.request('studio.get_cockpit_state', { actor: 'orca-plugin' })
+      assert.equal(cockpit.editorOpen, true)
+      assert.equal(cockpit.activeProjectPath, openRes.activeProjectPath)
+
+      // 2. studio.open_editor MUST NOT overwrite an existing .ovs.json with user edits!
+      const customMarker = 'USER_CUSTOM_EDIT_DO_NOT_OVERWRITE_654'
+      env.writeText(
+        openRes.activeProjectPath,
+        JSON.stringify({ ...diskDoc, projectName: customMarker, revision: 9 }, null, 2)
+      )
+      const reopenRes = await worker.request('studio.open_editor', {
+        projectPath: openRes.activeProjectPath,
+        actor: 'orca-plugin'
+      })
+      assert.equal(reopenRes.ok, true)
+      assert.equal(reopenRes.editorOpen, true)
+      const afterReopen = JSON.parse(env.readText(openRes.activeProjectPath)) as Record<string, unknown>
+      assert.equal(afterReopen.projectName, customMarker)
+      assert.equal(afterReopen.revision, 9)
+
+      // 3. studio.create_project generates unique non-colliding filenames on disk!
+      const created1 = await worker.request('studio.create_project', {
+        projectName: 'Brand Launch Spot',
+        actor: 'orca-plugin'
+      })
+      const created2 = await worker.request('studio.create_project', {
+        projectName: 'Brand Launch Spot',
+        actor: 'orca-plugin'
+      })
+      assert.equal(created1.ok, true)
+      assert.equal(created1.editorOpen, true)
+      assert.equal(created2.ok, true)
+      assert.equal(created2.editorOpen, true)
+      assert.ok(created1.activeProjectPath && env.exists(created1.activeProjectPath))
+      assert.ok(created2.activeProjectPath && env.exists(created2.activeProjectPath))
+      assert.notEqual(created1.activeProjectPath, created2.activeProjectPath)
+
+      // 4. studio.focus_editor_proposal invokes real native launch
+      const callsBeforeFocus = openedCalls.length
+      const focusRes = await worker.request('studio.focus_editor_proposal', {
+        proposalId: 'tlprop_focus_01',
+        targetAnchor: 'track:V1',
+        actor: 'orca-plugin'
+      })
+      assert.equal(focusRes.ok, true)
+      assert.equal(focusRes.editorOpen, true)
+      assert.equal(focusRes.openedSplitCompare, true)
+      assert.ok(openedCalls.length > callsBeforeFocus)
+      assert.deepEqual(worker.refusals, [])
+    } finally {
+      await worker.deactivate()
+    }
+  } finally {
+    env.cleanup()
+  }
+})
+
+test('Hotfix #654 Path 2: fallback when no focused local workspace writes under OVS_STATE_DIR/projects and invokes orca plugin open --editor via execFile (shell:false)', async () => {
+  const env = createEditorLaunchTestEnv('ovs-654-path2-')
+  try {
+    const argvLogPath = env.join(env.tempRoot, 'captured-argv.json')
+    env.writeMockOrcaCli(`#!/usr/bin/env node
+import fs from 'node:fs'
+const args = process.argv.slice(2)
+fs.writeFileSync(${JSON.stringify(argvLogPath)}, JSON.stringify(args), 'utf8')
+if (args[0] === 'plugin' && args[1] === 'open' && args[2] === 'peterhiroshi-hub.video-studio' && args[3] === '--editor' && args[5] === '--json') {
+  console.log(JSON.stringify({ ok: true, result: { opened: true, path: args[4] } }))
+  process.exit(0)
+}
+console.log(JSON.stringify({ ok: false, error: { code: 'bad_args', message: 'unexpected args' } }))
+process.exit(1)
+`)
+
+    // No focused local workspace (e.g. Bot Chat / Group view)
+    const host = mockHost({
+      capabilities: ['storage:own', 'settings:own', 'workspace:read', 'workspace:write'],
+      results: {
+        'workspace.readContext': () => null,
+        'workspace.list': () => ({ workspaces: [], truncated: false })
+      }
+    })
+
+    const worker = await mountWorker(main, { host })
+    try {
+      const openRes = await worker.request('studio.open_editor', {
+        projectPath: 'projects/group-chat-spot.ovs.json',
+        actor: 'orca-plugin'
+      })
+      assert.equal(openRes.ok, true)
+      assert.equal(openRes.editorOpen, true)
+      assert.equal(openRes.launchPath, 'cli_plugin_open_editor')
+      assert.ok(openRes.activeProjectPath && env.exists(openRes.activeProjectPath))
+      assert.equal(
+        openRes.activeProjectPath,
+        env.realpath(env.join(env.stateDir, 'projects', 'group-chat-spot.ovs.json'))
+      )
+
+      const capturedArgv = JSON.parse(env.readText(argvLogPath)) as string[]
+      assert.deepEqual(capturedArgv, [
+        'plugin',
+        'open',
+        'peterhiroshi-hub.video-studio',
+        '--editor',
+        openRes.activeProjectPath,
+        '--json'
+      ])
+
+      const ptr = readActiveStudioSessionPointer({ stateDir: env.stateDir })
+      assert.equal(ptr?.activeProjectPath, openRes.activeProjectPath)
+    } finally {
+      await worker.deactivate()
+    }
+  } finally {
+    env.cleanup()
+  }
+})
+
+test('Hotfix #654 Fail-Honest: capability_denied, no_workspace, CLI non-zero/ok:false, and sync_active_session without editorMounted NEVER set editorOpenState=true', async () => {
+  const env = createEditorLaunchTestEnv('ovs-654-failhonest-')
+  try {
+    // Case 1: Path 1 editor.open throws capability_denied -> Fail-Honest + Chinese re-approval guidance
+    const hostCapDenied = mockHost({
+      capabilities: ['storage:own', 'settings:own', 'workspace:read', 'workspace:write'],
+      results: {
+        'workspace.readContext': () => ({
+          workspaceId: 'ws-local-1',
+          branch: 'main',
+          displayName: 'Local Repo',
+          terminals: []
+        }),
+        'workspace.list': () => ({
+          workspaces: [
+            {
+              id: 'ws-local-1',
+              kind: 'worktree',
+              name: 'Local Repo',
+              path: env.workspaceDir,
+              branch: 'main',
+              hostId: 'local'
+            }
+          ],
+          truncated: false
+        }),
+        'workspace.open': () => ({ opened: true }),
+        'editor.open': () => {
+          throw hostError('capability_denied', 'workspace:write approval required')
+        }
+      }
+    })
+
+    const worker1 = await mountWorker(main, { host: hostCapDenied })
+    try {
+      const res = await worker1.request('studio.open_editor', {
+        projectPath: 'projects/cap-denied.ovs.json',
+        actor: 'orca-plugin'
+      })
+      assert.equal(res.ok, false)
+      assert.equal(res.editorOpen, false)
+      assert.equal(res.errorCode, 'capability_denied')
+      assert.ok(res.activeProjectPath && env.exists(res.activeProjectPath))
+      assert.match(res.messageZh, /重新批准|权限/)
+
+      const cockpit = await worker1.request('studio.get_cockpit_state', { actor: 'orca-plugin' })
+      assert.equal(cockpit.editorOpen, false)
+
+      const focusFail = await worker1.request('studio.focus_editor_proposal', {
+        proposalId: 'tlprop_denied',
+        targetAnchor: 'track:V1',
+        actor: 'orca-plugin'
+      })
+      assert.equal(focusFail.ok, false)
+      assert.equal(focusFail.editorOpen, false)
+      assert.equal(focusFail.openedSplitCompare, false)
+      assert.equal(focusFail.errorCode, 'capability_denied')
+
+      // studio.sync_active_session without editorMounted:true MUST NOT flip editorOpenState to true!
+      await worker1.request('studio.sync_active_session', {
+        pointer: {
+          schemaVersion: 1,
+          activeProjectPath: res.activeProjectPath,
+          activeProjectRevision: 1,
+          carrier: 'orca_custom_editor',
+          defaultResponderBotId: null,
+          linkedStudioBots: [],
+          permissionMode: 'ask_before_generating',
+          pendingNeedsMeIds: [],
+          updatedAtIso: '2026-12-03T00:00:00.000Z'
+        },
+        actor: 'orca-plugin'
+      })
+      const cockpitStillClosed = await worker1.request('studio.get_cockpit_state', { actor: 'orca-plugin' })
+      assert.equal(cockpitStillClosed.editorOpen, false)
+
+      // studio.sync_active_session WITH editorMounted:true honestly marks editorOpen = true!
+      await worker1.request('studio.sync_active_session', {
+        pointer: {
+          schemaVersion: 1,
+          activeProjectPath: res.activeProjectPath,
+          activeProjectRevision: 1,
+          carrier: 'orca_custom_editor',
+          defaultResponderBotId: null,
+          linkedStudioBots: [],
+          permissionMode: 'ask_before_generating',
+          pendingNeedsMeIds: [],
+          updatedAtIso: '2026-12-03T00:00:01.000Z'
+        },
+        editorMounted: true,
+        actor: 'orca-plugin'
+      })
+      const cockpitMounted = await worker1.request('studio.get_cockpit_state', { actor: 'orca-plugin' })
+      assert.equal(cockpitMounted.editorOpen, true)
+    } finally {
+      await worker1.deactivate()
+    }
+
+    // Case 2: Path 2 CLI non-zero exit with no_workspace (e.g. headless orca serve)
+    env.writeMockOrcaCli(`#!/usr/bin/env node
+console.log(JSON.stringify({ ok: false, error: { code: 'no_workspace', message: 'headless serve has no desktop window' } }))
+process.exit(1)
+`)
+    const hostNoWs = mockHost({
+      capabilities: ['storage:own', 'settings:own', 'workspace:read', 'workspace:write'],
+      results: {
+        'workspace.readContext': () => null,
+        'workspace.list': () => ({ workspaces: [], truncated: false })
+      }
+    })
+    const worker2 = await mountWorker(main, { host: hostNoWs })
+    try {
+      const cliFail = await worker2.request('studio.open_editor', {
+        projectPath: 'projects/headless.ovs.json',
+        actor: 'orca-plugin'
+      })
+      assert.equal(cliFail.ok, false)
+      assert.equal(cliFail.editorOpen, false)
+      assert.equal(cliFail.errorCode, 'no_workspace')
+      assert.ok(cliFail.activeProjectPath && env.exists(cliFail.activeProjectPath))
+      assert.equal((await worker2.request('studio.get_cockpit_state', { actor: 'orca-plugin' })).editorOpen, false)
+
+      // Case 3: Path 2 CLI exits 0 but returns { ok: false } -> MUST still fail honestly!
+      env.writeMockOrcaCli(`#!/usr/bin/env node
+console.log(JSON.stringify({ ok: false, opened: false, code: 'unavailable' }))
+process.exit(0)
+`)
+      const cliOkFalse = await worker2.request('studio.create_project', {
+        projectName: 'Headless Spot',
+        actor: 'orca-plugin'
+      })
+      assert.equal(cliOkFalse.ok, false)
+      assert.equal(cliOkFalse.editorOpen, false)
+      assert.equal(cliOkFalse.errorCode, 'unavailable')
+      assert.equal((await worker2.request('studio.get_cockpit_state', { actor: 'orca-plugin' })).editorOpen, false)
+    } finally {
+      await worker2.deactivate()
+    }
+  } finally {
+    env.cleanup()
+  }
+})
+
+test('Hotfix #654 Security: rejects symlink & out-of-sandbox traversal on BOTH Path 1 workspace write and Path 2 OVS_STATE_DIR/projects write', async () => {
+  const env = createEditorLaunchTestEnv('ovs-654-security-')
+  try {
+    // Path 1: workspace with symlinked subdir & symlinked file pointing outside
+    env.symlink(env.outsideDir, env.join(env.workspaceDir, 'evil-link-dir'))
+    const outsideTarget = env.join(env.outsideDir, 'secret-target.ovs.json')
+    env.writeText(outsideTarget, '{"sentinel":"do-not-touch"}')
+    env.mkdir(env.join(env.workspaceDir, 'projects'))
+    env.symlink(outsideTarget, env.join(env.workspaceDir, 'projects', 'symlink-file.ovs.json'))
+
+    const hostWs = mockHost({
+      capabilities: ['storage:own', 'settings:own', 'workspace:read', 'workspace:write'],
+      results: {
+        'workspace.readContext': () => ({
+          workspaceId: 'ws-sec',
+          branch: 'main',
+          displayName: 'Sec Repo',
+          terminals: []
+        }),
+        'workspace.list': () => ({
+          workspaces: [
+            {
+              id: 'ws-sec',
+              kind: 'worktree',
+              name: 'Sec Repo',
+              path: env.workspaceDir,
+              branch: 'main',
+              hostId: 'local'
+            }
+          ],
+          truncated: false
+        }),
+        'workspace.open': () => ({ opened: true }),
+        'editor.open': () => ({ opened: true })
+      }
+    })
+
+    const worker1 = await mountWorker(main, { host: hostWs })
+    try {
+      // Traversal ../
+      const travRes = await worker1.request('studio.open_editor', {
+        projectPath: '../../outside/escape.ovs.json',
+        actor: 'orca-plugin'
+      })
+      assert.equal(travRes.ok, false)
+      assert.equal(travRes.editorOpen, false)
+      assert.equal(travRes.errorCode, 'SANDBOX_VIOLATION')
+
+      // Out-of-sandbox absolute path
+      const absOutRes = await worker1.request('studio.open_editor', {
+        projectPath: env.join(env.outsideDir, 'escape-abs.ovs.json'),
+        actor: 'orca-plugin'
+      })
+      assert.equal(absOutRes.ok, false)
+      assert.equal(absOutRes.editorOpen, false)
+      assert.equal(absOutRes.errorCode, 'SANDBOX_VIOLATION')
+      assert.equal(env.exists(env.join(env.outsideDir, 'escape-abs.ovs.json')), false)
+
+      // Symlinked subdir inside workspace
+      const symDirRes = await worker1.request('studio.open_editor', {
+        projectPath: 'evil-link-dir/escaped.ovs.json',
+        actor: 'orca-plugin'
+      })
+      assert.equal(symDirRes.ok, false)
+      assert.equal(symDirRes.editorOpen, false)
+      assert.equal(symDirRes.errorCode, 'STATE_SYMLINK_BLOCKED')
+      assert.equal(env.exists(env.join(env.outsideDir, 'escaped.ovs.json')), false)
+
+      // Symlinked target file inside workspace
+      const symFileRes = await worker1.request('studio.open_editor', {
+        projectPath: 'projects/symlink-file.ovs.json',
+        actor: 'orca-plugin'
+      })
+      assert.equal(symFileRes.ok, false)
+      assert.equal(symFileRes.editorOpen, false)
+      assert.equal(symFileRes.errorCode, 'STATE_SYMLINK_BLOCKED')
+    } finally {
+      await worker1.deactivate()
+    }
+
+    // Path 2: symlinked OVS_STATE_DIR/projects -> outsideDir MUST be blocked with zero outside write!
+    env.symlink(env.outsideDir, env.join(env.stateDir, 'projects'))
+    const hostNoWs = mockHost({
+      capabilities: ['storage:own', 'settings:own', 'workspace:read', 'workspace:write'],
+      results: {
+        'workspace.readContext': () => null,
+        'workspace.list': () => ({ workspaces: [], truncated: false })
+      }
+    })
+    const worker2 = await mountWorker(main, { host: hostNoWs })
+    try {
+      const p2SymRes = await worker2.request('studio.open_editor', {
+        projectPath: 'projects/p2-escape.ovs.json',
+        actor: 'orca-plugin'
+      })
+      assert.equal(p2SymRes.ok, false)
+      assert.equal(p2SymRes.editorOpen, false)
+      assert.equal(p2SymRes.errorCode, 'STATE_SYMLINK_BLOCKED')
+      assert.equal(env.exists(env.join(env.outsideDir, 'p2-escape.ovs.json')), false)
+    } finally {
+      await worker2.deactivate()
+    }
+  } finally {
+    env.cleanup()
   }
 })

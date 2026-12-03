@@ -149,6 +149,7 @@ function makeCockpitHarness() {
       return {
         ok: true as const,
         activeProjectPath: state.activeProjectPath!,
+        editorOpen: true,
         state: {} as never,
         messageZh: '已新建工程 /Users/demo/new-spot.ovs.json。'
       }
@@ -234,6 +235,7 @@ function makeCockpitHarness() {
         ok: true as const,
         proposalId: input.proposalId,
         targetAnchor: input.targetAnchor || 'track:V1',
+        editorOpen: true,
         openedSplitCompare: true,
         messageZh: `已跳转至主多轨道编辑器聚焦 ${input.proposalId}（分屏对比）。`
       }
@@ -474,6 +476,68 @@ test('P1-P7-B1: panel.tsx maps ALL raw track:/clip:/zone: anchors, pending/needs
   assert.ok(activePanel.find({ text: '视觉调色 Bot' }))
   assert.ok(activePanel.find({ text: '音频节拍 Bot' }))
   assert.ok(activePanel.find({ text: '分镜导演 Bot' }))
+
+  assert.deepEqual(activePanel.errors, [])
+  assert.deepEqual(activePanel.warnings, [])
+  assert.deepEqual(activePanel.refusals, [])
+})
+
+test('Hotfix #654 Fail-Honest UI: panel.tsx renders warning/danger Callout and NEVER shows "主编辑器已打开" or "已打开多轨道编辑器" when open_editor / create_project / focus_editor_proposal fails', async () => {
+  const harness = makeCockpitHarness()
+  const failHost = mockHost({
+    requests: {
+      ...harness.requests,
+      'studio.open_editor': () => ({
+        ok: false,
+        editorOpen: false,
+        errorCode: 'capability_denied',
+        activeProjectPath: '/Users/demo/brand-launch.ovs.json',
+        messageZh:
+          '未能自动打开主多轨道编辑器（capability_denied）：插件已新增工作区读写权限，请在 Orca 插件管理中重新批准权限后再试。'
+      }),
+      'studio.create_project': () => ({
+        ok: false,
+        editorOpen: false,
+        errorCode: 'no_workspace',
+        activeProjectPath: '/Users/demo/.orca/video-studio/projects/new-spot.ovs.json',
+        state: {} as never,
+        messageZh: '未能自动打开主多轨道编辑器（no_workspace）：当前无可用桌面窗口。'
+      }),
+      'studio.focus_editor_proposal': (input: { proposalId: string; targetAnchor?: string }) => ({
+        ok: false,
+        proposalId: input.proposalId,
+        targetAnchor: input.targetAnchor || 'track:V1',
+        activeProjectPath: '/Users/demo/brand-launch.ovs.json',
+        editorOpen: false,
+        openedSplitCompare: false,
+        errorCode: 'cli_open_failed',
+        messageZh: '未能通过 Orca CLI 打开主多轨道编辑器（cli_open_failed）。'
+      })
+    }
+  })
+
+  activePanel = await mount(panel, { host: failHost })
+
+  // 1. Failed studio.open_editor -> warning Callout with Chinese re-approval guidance, NEVER "主编辑器已打开" / "已打开多轨道编辑器"
+  await activePanel.press({ testId: 'btn-open-editor' })
+  assert.ok(activePanel.find({ text: /未能打开多轨道编辑器 \(capability_denied\)/ }))
+  assert.ok(activePanel.find({ text: /重新批准权限/ }))
+  assert.equal(activePanel.find({ text: /主编辑器已打开/ }), null)
+  assert.equal(activePanel.find({ text: /已打开多轨道编辑器/ }), null)
+  assert.ok(activePanel.find({ text: /待打开/ }))
+
+  // 2. Failed studio.create_project -> warning Callout with saved path, NEVER "主编辑器已打开" / "已新建工程"
+  await activePanel.press({ testId: 'btn-create-project' })
+  assert.ok(activePanel.find({ text: /未能自动打开新建工程 \(no_workspace\)/ }))
+  assert.ok(activePanel.find({ text: /new-spot\.ovs\.json/ }))
+  assert.equal(activePanel.find({ text: /主编辑器已打开/ }), null)
+  assert.equal(activePanel.find({ text: /已新建工程/ }), null)
+
+  // 3. Failed studio.focus_editor_proposal -> danger Callout, NEVER "已跳转至编辑器分屏对比"
+  await activePanel.press({ testId: 'focus-tlprop_abc123' })
+  assert.ok(activePanel.find({ text: /未能跳转至多轨道编辑器 \(cli_open_failed\)/ }))
+  assert.equal(activePanel.find({ text: /已跳转至编辑器分屏对比/ }), null)
+  assert.equal(activePanel.find({ text: /主编辑器已打开/ }), null)
 
   assert.deepEqual(activePanel.errors, [])
   assert.deepEqual(activePanel.warnings, [])

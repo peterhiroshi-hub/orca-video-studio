@@ -1,5 +1,8 @@
-// Local loopback `http.createServer` mock for `/api/bridge/v1/*` routes used by tests.
+// Local loopback `http.createServer` mock for `/api/bridge/v1/*` routes and test fs helpers.
+import fs from 'node:fs'
 import http from 'node:http'
+import os from 'node:os'
+import path from 'node:path'
 import {
   createDefaultTrialProject,
   invokeExternalConnectorState,
@@ -293,4 +296,51 @@ export function startMockLiveBridgeServer(options = {}) {
       })
     })
   })
+}
+
+export function createEditorLaunchTestEnv(prefix = 'ovs-hotfix654-') {
+  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), prefix))
+  const workspaceDir = path.join(tempRoot, 'workspace')
+  const stateDir = path.join(tempRoot, 'state')
+  const outsideDir = path.join(tempRoot, 'outside')
+  fs.mkdirSync(workspaceDir, { recursive: true })
+  fs.mkdirSync(stateDir, { recursive: true })
+  fs.mkdirSync(outsideDir, { recursive: true })
+
+  const prevStateDir = process.env.OVS_STATE_DIR
+  const prevCliPath = process.env.OVS_ORCA_CLI_PATH
+  process.env.OVS_STATE_DIR = stateDir
+
+  return {
+    tempRoot,
+    workspaceDir,
+    stateDir,
+    outsideDir,
+    join: (...parts) => path.join(...parts),
+    exists: (p) => fs.existsSync(p),
+    readText: (p) => fs.readFileSync(p, 'utf8'),
+    writeText: (p, text) => {
+      fs.mkdirSync(path.dirname(p), { recursive: true })
+      fs.writeFileSync(p, text, 'utf8')
+    },
+    mkdir: (p) => fs.mkdirSync(p, { recursive: true }),
+    symlink: (target, linkPath) => fs.symlinkSync(target, linkPath),
+    realpath: (p) => fs.realpathSync(p),
+    writeMockOrcaCli: (scriptSource) => {
+      const cliFile = path.join(tempRoot, 'mock-orca-cli.mjs')
+      fs.writeFileSync(cliFile, scriptSource, { encoding: 'utf8', mode: 0o755 })
+      process.env.OVS_ORCA_CLI_PATH = cliFile
+      return cliFile
+    },
+    clearMockOrcaCli: () => {
+      delete process.env.OVS_ORCA_CLI_PATH
+    },
+    cleanup: () => {
+      if (prevStateDir === undefined) delete process.env.OVS_STATE_DIR
+      else process.env.OVS_STATE_DIR = prevStateDir
+      if (prevCliPath === undefined) delete process.env.OVS_ORCA_CLI_PATH
+      else process.env.OVS_ORCA_CLI_PATH = prevCliPath
+      fs.rmSync(tempRoot, { recursive: true, force: true })
+    }
+  }
 }

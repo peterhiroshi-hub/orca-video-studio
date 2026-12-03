@@ -7,6 +7,7 @@
 // protocol/guardrail rejections (400/403/409/422) directly without silent fallback.
 import type { OrcaWorkerApi } from 'orca/worker'
 import { createOrcaWorkerHostAdapter } from './adapters/orca-host-adapter'
+import { createOrcaWorkerWorkspaceBridge } from './adapters/orca-worker-workspace-bridge'
 import {
   applyBotPatchState,
   assertLockedHostActor,
@@ -75,6 +76,7 @@ import {
 import {
   authorizeStudioBot,
   discoverStudioCapableBots,
+  launchProjectInNativeEditor,
   proposeNewStudioBot,
   readActiveStudioSessionPointer,
   syncActiveSessionFromState,
@@ -312,6 +314,7 @@ async function assertCanResetTrialProject(
 export default function activate(orca: OrcaWorkerApi): void {
   const withStateLock = createAsyncMutex()
   const hostAdapter = createOrcaWorkerHostAdapter(orca)
+  const workspaceBridge = createOrcaWorkerWorkspaceBridge(orca)
 
   orca.panels.handle('studio.get_state', (input) =>
     withStateLock(async () => {
@@ -1123,6 +1126,7 @@ export default function activate(orca: OrcaWorkerApi): void {
       pointer?: Record<string, unknown>
       activeProjectPath?: string | null
       carrier?: 'orca_custom_editor' | 'desktop_app'
+      editorMounted?: boolean
       actor?: unknown
     },
     { ok: true; filePath?: string; writeDurationMs?: number; pointer?: Record<string, unknown> }
@@ -1134,7 +1138,11 @@ export default function activate(orca: OrcaWorkerApi): void {
       const current = await loadLocalProjectState(orca, settings, { refreshBridge: false })
       if (input?.pointer && typeof input.pointer === 'object') {
         const written = writeActiveStudioSessionPointer(input.pointer)
-        if (typeof input.pointer.activeProjectPath === 'string' && input.pointer.activeProjectPath) {
+        if (
+          input.editorMounted === true &&
+          typeof input.pointer.activeProjectPath === 'string' &&
+          input.pointer.activeProjectPath
+        ) {
           editorOpenState = true
           if (current.activeProjectPath !== input.pointer.activeProjectPath) {
             const updated: StudioProjectState = {
@@ -1492,41 +1500,70 @@ export default function activate(orca: OrcaWorkerApi): void {
 
   hostAdapter.panelMessaging.handle<
     { schemaVersion?: string; projectPath?: string | null; actor?: unknown } | undefined,
-    { ok: true; activeProjectPath: string; editorOpen: boolean; messageZh: string }
+    {
+      ok: boolean
+      activeProjectPath: string | null
+      editorOpen: boolean
+      errorCode?: string
+      launchPath?: 'workspace_editor_open' | 'cli_plugin_open_editor'
+      messageZh: string
+    }
   >('studio.open_editor', (input) =>
     withStateLock(async () => {
       assertProtocolVersion(input)
       resolveActorAndApplyMode(input, { surface: 'Plugin RPC' })
       const settings = await readStudioSettings(orca)
       const current = await loadLocalProjectState(orca, settings, { refreshBridge: false })
-      const activeProjectPath =
-        input?.projectPath || current.activeProjectPath || `projects/${current.projectId}.ovs.json`
-      editorOpenState = true
-      const nextState: StudioProjectState = {
-        ...current,
-        activeProjectPath
+      const outcome = await launchProjectInNativeEditor({
+        state: current as unknown as Record<string, unknown>,
+        requestedPath: input?.projectPath ?? current.activeProjectPath ?? null,
+        createUnique: false,
+        workspaceBridge
+      })
+      if (outcome.ok && outcome.editorOpen && outcome.activeProjectPath) {
+        editorOpenState = true
+        const nextState: StudioProjectState = {
+          ...current,
+          activeProjectPath: outcome.activeProjectPath
+        }
+        await persistAndBroadcast(orca, nextState, 'editor.opened')
+        return {
+          ok: true,
+          activeProjectPath: outcome.activeProjectPath,
+          editorOpen: true,
+          ...(outcome.launchPath ? { launchPath: outcome.launchPath } : {}),
+          messageZh: outcome.messageZh
+        }
       }
-      await persistAndBroadcast(orca, nextState, 'editor.opened')
-      try {
-        syncActiveSessionFromState(nextState as unknown as Record<string, unknown>, {
-          activeProjectPath,
-          carrier: 'orca_custom_editor'
-        })
-      } catch {
-        // Non-fatal in test mocks
+      editorOpenState = false
+      if (outcome.activeProjectPath && outcome.activeProjectPath !== current.activeProjectPath) {
+        const savedState: StudioProjectState = {
+          ...current,
+          activeProjectPath: outcome.activeProjectPath
+        }
+        await persistAndBroadcast(orca, savedState, 'editor.open_failed')
       }
       return {
-        ok: true,
-        activeProjectPath,
-        editorOpen: true,
-        messageZh: `已在多轨道编辑器中打开 ${activeProjectPath}，并自动同步 active-session.json。`
+        ok: false,
+        activeProjectPath: outcome.activeProjectPath ?? current.activeProjectPath ?? null,
+        editorOpen: false,
+        errorCode: outcome.errorCode || 'editor_open_failed',
+        messageZh: outcome.messageZh
       }
     })
   )
 
   hostAdapter.panelMessaging.handle<
     { schemaVersion?: string; projectName?: string; actor?: unknown } | undefined,
-    { ok: true; activeProjectPath: string; state: StudioProjectState; messageZh: string }
+    {
+      ok: boolean
+      activeProjectPath: string | null
+      editorOpen: boolean
+      errorCode?: string
+      launchPath?: 'workspace_editor_open' | 'cli_plugin_open_editor'
+      state: StudioProjectState
+      messageZh: string
+    }
   >('studio.create_project', (input) =>
     withStateLock(async () => {
       assertProtocolVersion(input)
@@ -1540,27 +1577,42 @@ export default function activate(orca: OrcaWorkerApi): void {
         typeof input?.projectName === 'string' && input.projectName.trim()
           ? input.projectName.trim()
           : fresh.projectName
-      const activeProjectPath = `projects/${fresh.projectId}.ovs.json`
-      editorOpenState = true
-      const nextState: StudioProjectState = {
+      const candidateState: StudioProjectState = {
         ...fresh,
-        projectName: name,
-        activeProjectPath
+        projectName: name
       }
-      await persistAndBroadcast(orca, nextState, 'project.created')
-      try {
-        syncActiveSessionFromState(nextState as unknown as Record<string, unknown>, {
-          activeProjectPath,
-          carrier: 'orca_custom_editor'
-        })
-      } catch {
-        // Non-fatal in test mocks
+      const outcome = await launchProjectInNativeEditor({
+        state: candidateState as unknown as Record<string, unknown>,
+        createUnique: true,
+        workspaceBridge
+      })
+      const nextState: StudioProjectState = {
+        ...candidateState,
+        ...(outcome.activeProjectPath ? { activeProjectPath: outcome.activeProjectPath } : {})
+      }
+      if (outcome.ok && outcome.editorOpen && outcome.activeProjectPath) {
+        editorOpenState = true
+        await persistAndBroadcast(orca, nextState, 'project.created')
+        return {
+          ok: true,
+          activeProjectPath: outcome.activeProjectPath,
+          editorOpen: true,
+          ...(outcome.launchPath ? { launchPath: outcome.launchPath } : {}),
+          state: nextState,
+          messageZh: `已新建工程「${name}」（${outcome.activeProjectPath}）并在主多轨道编辑器中打开。`
+        }
+      }
+      editorOpenState = false
+      if (outcome.activeProjectPath) {
+        await persistAndBroadcast(orca, nextState, 'project.created')
       }
       return {
-        ok: true,
-        activeProjectPath,
+        ok: false,
+        activeProjectPath: outcome.activeProjectPath ?? null,
+        editorOpen: false,
+        errorCode: outcome.errorCode || 'editor_open_failed',
         state: nextState,
-        messageZh: `已新建工程「${name}」（${activeProjectPath}）。`
+        messageZh: outcome.messageZh
       }
     })
   )
@@ -1568,10 +1620,13 @@ export default function activate(orca: OrcaWorkerApi): void {
   hostAdapter.panelMessaging.handle<
     { schemaVersion?: string; proposalId: string; targetAnchor?: string; actor?: unknown },
     {
-      ok: true
+      ok: boolean
       proposalId: string
       targetAnchor: string
+      activeProjectPath?: string | null
+      editorOpen: boolean
       openedSplitCompare: boolean
+      errorCode?: string
       messageZh: string
     }
   >('studio.focus_editor_proposal', (input) =>
@@ -1580,13 +1635,43 @@ export default function activate(orca: OrcaWorkerApi): void {
       resolveActorAndApplyMode(input, { surface: 'Plugin RPC' })
       const proposalId = String(input?.proposalId || '').trim()
       const targetAnchor = String(input?.targetAnchor || 'zone:split_compare').trim()
-      editorOpenState = true
+      const settings = await readStudioSettings(orca)
+      const current = await loadLocalProjectState(orca, settings, { refreshBridge: false })
+      const outcome = await launchProjectInNativeEditor({
+        state: current as unknown as Record<string, unknown>,
+        requestedPath: current.activeProjectPath ?? null,
+        createUnique: false,
+        workspaceBridge
+      })
+      if (outcome.ok && outcome.editorOpen && outcome.activeProjectPath) {
+        editorOpenState = true
+        if (current.activeProjectPath !== outcome.activeProjectPath) {
+          const nextState: StudioProjectState = {
+            ...current,
+            activeProjectPath: outcome.activeProjectPath
+          }
+          await persistAndBroadcast(orca, nextState, 'editor.opened')
+        }
+        return {
+          ok: true,
+          proposalId,
+          targetAnchor,
+          activeProjectPath: outcome.activeProjectPath,
+          editorOpen: true,
+          openedSplitCompare: true,
+          messageZh: `已跳转至主多轨道编辑器并聚焦提案（${formatTargetAnchorZh(targetAnchor)} · 分屏对比）。`
+        }
+      }
+      editorOpenState = false
       return {
-        ok: true,
+        ok: false,
         proposalId,
         targetAnchor,
-        openedSplitCompare: true,
-        messageZh: `已跳转至主多轨道编辑器并聚焦提案（${formatTargetAnchorZh(targetAnchor)} · 分屏对比）。`
+        activeProjectPath: outcome.activeProjectPath ?? current.activeProjectPath ?? null,
+        editorOpen: false,
+        openedSplitCompare: false,
+        errorCode: outcome.errorCode || 'editor_open_failed',
+        messageZh: outcome.messageZh
       }
     })
   )
