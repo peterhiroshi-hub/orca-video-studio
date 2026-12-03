@@ -337,6 +337,12 @@ export class BridgeContractError extends Error {
     super(safeMessage)
     this.name = 'BridgeContractError'
     this.code = isBridgeErrorCode(code) ? code : 'INVARIANT_VIOLATION'
+    this.statusCode =
+      typeof details.statusCode === 'number'
+        ? details.statusCode
+        : this.code === 'UNAUTHORIZED_APPLY'
+          ? 403
+          : undefined
     this.committed =
       this.code === 'UNAUTHORIZED_APPLY'
         ? false
@@ -364,6 +370,7 @@ export class BridgeContractError extends Error {
   toPayload() {
     return redactSensitiveValue({
       ok: false,
+      ...(this.statusCode !== undefined ? { statusCode: this.statusCode } : {}),
       code: this.code,
       ...(this.committed !== undefined ? { committed: this.committed } : {}),
       message: redactSensitiveText(this.message),
@@ -458,18 +465,24 @@ export function resolveActorAndApplyMode(input, options = {}) {
   })
   const applyMode = input?.applyMode === undefined ? defaultApplyMode : input.applyMode
 
+  const PRIVILEGED_APPLY_MODES = ['commit', 'human_confirmed_apply', 'apply', 'direct_apply']
+  if (
+    actor === 'orca-plugin' &&
+    typeof applyMode === 'string' &&
+    PRIVILEGED_APPLY_MODES.includes(applyMode)
+  ) {
+    throw new BridgeContractError(
+      'UNAUTHORIZED_APPLY',
+      `Actor "orca-plugin" cannot directly commit or apply state mutations with applyMode="${formatUntrustedValue(applyMode)}"; use applyMode="propose_only".`,
+      { committed: false, statusCode: 403, reason: 'unauthorized_apply' }
+    )
+  }
+
   if (typeof applyMode !== 'string' || !BRIDGE_APPLY_MODES.includes(applyMode)) {
     throw new BridgeContractError(
       'INVARIANT_VIOLATION',
       `Unsupported applyMode "${formatUntrustedValue(applyMode)}". Allowed: ${BRIDGE_APPLY_MODES.join(', ')}.`,
       { committed: false, reason: 'invalid_apply_mode' }
-    )
-  }
-  if (actor === 'orca-plugin' && applyMode === 'commit') {
-    throw new BridgeContractError(
-      'UNAUTHORIZED_APPLY',
-      'Actor "orca-plugin" cannot directly commit state mutations; use applyMode="propose_only".',
-      { committed: false, reason: 'unauthorized_apply' }
     )
   }
   return { actor, applyMode }
@@ -1057,7 +1070,23 @@ export function normalizeStudioState(raw, fallbackOptions = {}) {
         lutIntensity: clampIntensity(
           rawClip.lutIntensity,
           GRADE_PRESET_CATALOG[clipGrade].defaultIntensity
-        )
+        ),
+        ...(Number.isInteger(rawClip.startFrame) && rawClip.startFrame >= 0
+          ? { startFrame: rawClip.startFrame }
+          : {}),
+        ...(Number.isInteger(rawClip.durationFrames) && rawClip.durationFrames > 0
+          ? { durationFrames: rawClip.durationFrames }
+          : {}),
+        ...(Number.isInteger(rawClip.sourceInFrame) && rawClip.sourceInFrame >= 0
+          ? { sourceInFrame: rawClip.sourceInFrame }
+          : {}),
+        ...(Number.isInteger(rawClip.sourceOutFrame) && rawClip.sourceOutFrame > 0
+          ? { sourceOutFrame: rawClip.sourceOutFrame }
+          : {}),
+        ...(typeof rawClip.mediaAssetId === 'string' && rawClip.mediaAssetId.trim()
+          ? { mediaAssetId: rawClip.mediaAssetId.trim() }
+          : {}),
+        ...(typeof rawClip.text === 'string' ? { text: rawClip.text } : {})
       })
     }
     tracks.push({
@@ -1070,6 +1099,9 @@ export function normalizeStudioState(raw, fallbackOptions = {}) {
       name:
         typeof rawTrack.name === 'string' && rawTrack.name.trim() ? rawTrack.name.trim() : trackId,
       kind: rawTrack.kind,
+      ...(typeof rawTrack.solo === 'boolean' ? { solo: rawTrack.solo } : {}),
+      ...(typeof rawTrack.muted === 'boolean' ? { muted: rawTrack.muted } : {}),
+      ...(typeof rawTrack.locked === 'boolean' ? { locked: rawTrack.locked } : {}),
       clipIds: clips.map((c) => c.clipId),
       clips
     })
@@ -1189,7 +1221,44 @@ export function normalizeStudioState(raw, fallbackOptions = {}) {
     voiceProfiles,
     syncAnchors,
     activeTakes,
-    updatedAt: nonNegativeInt(raw.updatedAt, now)
+    updatedAt: nonNegativeInt(raw.updatedAt, now),
+    ...(typeof raw.activeProjectPath === 'string' && raw.activeProjectPath.trim()
+      ? { activeProjectPath: raw.activeProjectPath.trim() }
+      : {}),
+    ...(Array.isArray(raw.botPresence) ? { botPresence: raw.botPresence } : {}),
+    ...(Array.isArray(raw.botActions) ? { botActions: raw.botActions } : {}),
+    ...(Array.isArray(raw.pendingBotPatches) ? { pendingBotPatches: raw.pendingBotPatches } : {}),
+    ...(Array.isArray(raw.pendingTimelineProposals)
+      ? { pendingTimelineProposals: raw.pendingTimelineProposals }
+      : {}),
+    ...(Array.isArray(raw.pendingNeedsMeCards)
+      ? { pendingNeedsMeCards: raw.pendingNeedsMeCards }
+      : {}),
+    ...(raw.orcaConnection && typeof raw.orcaConnection === 'object'
+      ? { orcaConnection: raw.orcaConnection }
+      : {}),
+    ...(raw.githubBinding && typeof raw.githubBinding === 'object'
+      ? { githubBinding: raw.githubBinding }
+      : {}),
+    ...(raw.permissionMode === 'ask_before_generating' ||
+    raw.permissionMode === 'auto_within_budget'
+      ? { permissionMode: raw.permissionMode }
+      : {}),
+    ...(raw.budgetGuard && typeof raw.budgetGuard === 'object'
+      ? { budgetGuard: raw.budgetGuard }
+      : {}),
+    ...(raw.modelPoolConfig && typeof raw.modelPoolConfig === 'object'
+      ? { modelPoolConfig: raw.modelPoolConfig }
+      : {}),
+    ...(Array.isArray(raw.costLedger) ? { costLedger: raw.costLedger } : {}),
+    ...(Array.isArray(raw.linkedBotIds) ? { linkedBotIds: raw.linkedBotIds } : {}),
+    ...(raw.defaultResponderBotId !== undefined
+      ? { defaultResponderBotId: raw.defaultResponderBotId }
+      : {}),
+    ...(raw.collaborationRoom && typeof raw.collaborationRoom === 'object'
+      ? { collaborationRoom: raw.collaborationRoom }
+      : {}),
+    ...(Array.isArray(raw.beatMarkers) ? { beatMarkers: raw.beatMarkers } : {})
   }
 }
 
@@ -3054,3 +3123,41 @@ export function applyBotPatchState(state, input, options = {}) {
     }
   }
 }
+
+export {
+  BOT_ROLE_META,
+  BUILTIN_LOCAL_PERSPECTIVE_BOTS,
+  DEFAULT_FAL_MODEL_CATALOG,
+  DEFAULT_MODEL_POOL_CONFIG,
+  EXECUTION_PERMISSION_MODES,
+  MAX_ROOM_MESSAGE_BYTES,
+  SAFE_BOT_ID_REGEX,
+  SHOT_SEMANTIC_CLASSES,
+  STUDIO_BOT_ROLES,
+  TIMELINE_EDIT_OP_TYPES,
+  buildActiveSessionPointerFromState,
+  classifyShotSemanticClass,
+  classifyStudioBotLinkState,
+  createBuiltinLocalPerspectiveBots,
+  createDefaultCollaborationRoomState,
+  escapeHtmlText,
+  extractRawMentionHandles,
+  formatBotAuthorNameZh,
+  formatPausedNodeLabelZh,
+  formatProposalStatusZh,
+  formatTargetAnchorZh,
+  getMinClipDurationFrames,
+  inspectTimelineState,
+  isSafeBotId,
+  normalizeAndValidateSandboxFilePath,
+  parseFileReferencePaths,
+  parseLeadingSlashCommand,
+  postRoomMessageState,
+  proposeTimelineEditState,
+  routeRoomMessageState,
+  sanitizeRoomMessageText,
+  selectModelForShotState,
+  sendRoomMessageState,
+  syncNeedsMeState,
+  utf8ByteLength
+} from './wave3-bridge-core.mjs'

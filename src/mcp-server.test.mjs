@@ -127,7 +127,7 @@ test('OVS-7 Round 1 + Round 2 (P1-1 & P2-2): MCP tools/list safe-integer bounds,
     assert.equal(initRes.result.serverInfo.name, 'video-studio')
     client.notify('notifications/initialized', {})
 
-    // 2. tools/list -> exact 13 aligned tool names (6 Phase 1 + 5 Phase 2 v1.1 + 2 Phase 2.1 v1.2) + P2-3 safe-integer schema bounds (0 .. 9007199254740990) + locked actor enum
+    // 2. tools/list -> exact 21 aligned tool names (6 Phase 1 + 5 Phase 2 v1.1 + 2 Phase 2.1 v1.2 + 8 Wave 3 v1.4) + P2-3 safe-integer schema bounds (0 .. 9007199254740990) + locked actor enum
     const listRes = await client.request('tools/list', {})
     const tools = listRes.result.tools
     const toolNames = tools.map((t) => t.name)
@@ -144,7 +144,15 @@ test('OVS-7 Round 1 + Round 2 (P1-1 & P2-2): MCP tools/list safe-integer bounds,
       'ovs_list_external_connectors',
       'ovs_invoke_external_connector',
       'ovs_apply_bot_patch',
-      'ovs_github_sync_action'
+      'ovs_github_sync_action',
+      'ovs_timeline_inspect',
+      'ovs_propose_timeline_edit',
+      'ovs_get_active_session',
+      'ovs_list_studio_bots',
+      'ovs_send_room_message',
+      'ovs_post_room_message',
+      'ovs_sync_needs_me',
+      'ovs_select_shot_model'
     ])
 
     const toolsWithRevision = [

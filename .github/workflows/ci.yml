@@ -74,10 +74,13 @@ jobs:
         shell: bash
         run: |
           node --check src/bridge-core.mjs
+          node --check src/wave3-bridge-core.mjs
+          node --check src/dual-carrier-runtime.mjs
           node --check src/live-bridge.mjs
           node --check src/github-sync.mjs
           node --check src/mcp-server.mjs
           node --check src/mcp-server.test.mjs
+          node --check src/wave3-mcp-tools.test.mjs
           node --check src/skills-contract.test.mjs
           node --check src/host-boundary.test.mjs
           node --check src/github-sync-security.test.mjs
@@ -102,12 +105,12 @@ jobs:
               src/adapters/generic-mcp-host-adapter.ts \
               src/editor/history.ts \
               src/editor/styles.ts \
-              src/editor/vendor/workbench-ui.d.ts
+              src/editor/vendor-types.d.ts
           fi
 
-      - name: Run MCP server stdio, lock-fence & OVS-20 security test suites
+      - name: Run MCP server stdio, lock-fence, OVS-20 security & Wave 3 8-tool test suites
         if: steps.changes.outputs.docs_only != 'true'
-        run: node --test src/mcp-server.test.mjs src/github-sync-security.test.mjs
+        run: node --test src/mcp-server.test.mjs src/wave3-mcp-tools.test.mjs src/github-sync-security.test.mjs
 
       - name: Run Skills zero-drift & Oracle #20 host boundary test suites
         if: steps.changes.outputs.docs_only != 'true'
@@ -228,12 +231,19 @@ jobs:
               throw new Error("Missing src/editor/vendor/provenance.json");
             }
             const prov = JSON.parse(fs.readFileSync(provPath, "utf8"));
-            const EXPECTED_CORE_SHA = "8cac2bf7f4fa843f5fce3602a9cc872c8f15167b";
+            const EXPECTED_CORE_SHA = "45521d541461d5b34e5fecf29535517a748455d9";
             if (prov.pinnedCommit !== EXPECTED_CORE_SHA || prov.sourceCommit !== EXPECTED_CORE_SHA) {
               throw new Error(`Unexpected vendor commit: pinned=${prov.pinnedCommit} source=${prov.sourceCommit}`);
             }
             if (!Array.isArray(prov.files) || prov.files.length === 0) {
               throw new Error("provenance.json missing non-empty files manifest");
+            }
+            const actualVendorEntries = fs.readdirSync("src/editor/vendor").sort();
+            const expectedVendorEntries = [...prov.files.map((e) => e.file), "provenance.json"].sort();
+            if (JSON.stringify(actualVendorEntries) !== JSON.stringify(expectedVendorEntries)) {
+              throw new Error(
+                `Unrecorded or missing files in src/editor/vendor: actual=${JSON.stringify(actualVendorEntries)} expected=${JSON.stringify(expectedVendorEntries)}`
+              );
             }
             for (const entry of prov.files) {
               if (!entry || typeof entry.file !== "string" || !entry.file) {

@@ -1,10 +1,12 @@
 // Orca Video Studio Custom Editor (`contributes.customEditors`, `frame: "isolated"`).
-// Mounts the offline-bundled All-in-One Bots-Driven `@ovs/workbench-ui` `<WorkbenchApp />`
-// (`IcestoneTech/video-studio-core@8cac2bf7f4fa843f5fce3602a9cc872c8f15167b`)
+// Mounts the offline-bundled De-Nested `@ovs/workbench-ui` `<WorkbenchApp carrierMode="orca-plugin" />`
+// (`IcestoneTech/video-studio-core@45521d541461d5b34e5fecf29535517a748455d9`, `embedBotChat: false`)
 // strictly through the platform-agnostic `AgentHostAdapter` / `StudioHostBridge` seam.
 //
 // Zero direct host runtime globals (Orca host bindings live exclusively in `src/adapters/orca-host-adapter.ts`),
-// zero 3-stage navigation tabs, zero external network requests, zero CDN URLs, zero `eval`.
+// zero embedded Bot chat panel / prompt input in `customEditor`, 100% stage width for WebGPU Preview +
+// Minimalist DaVinci Multi-Track Timeline, atomic `active-session.json` sync (`carrier: "orca_custom_editor"`),
+// zero external network requests, zero CDN URLs, zero `eval`.
 import type { AgentHostAdapter, StudioHostBridge } from '../adapters/host-bridge'
 import {
   createOrcaHostAdapter,
@@ -23,9 +25,13 @@ import {
 } from './sync'
 import { WORKBENCH_UI_CSS } from './vendor/workbench-ui-styles.js'
 import {
+  ActiveStudioSessionPointerSchema,
   mountWorkbenchUi,
   WorkbenchStore,
+  type ActiveStudioSessionPointer,
   type CoreProjectDocument,
+  type StudioBotCapabilityRecord,
+  type StudioCarrierMode,
   type WorkbenchLocale,
   type WorkbenchTheme
 } from './vendor/workbench-ui.js'
@@ -54,20 +60,68 @@ function detectInitialTheme(): WorkbenchTheme {
   return 'dark'
 }
 
+export function buildActiveSessionPointer(
+  project: CoreProjectDocument,
+  projectPath?: string | null
+): ActiveStudioSessionPointer {
+  const linkedStudioBots = Array.from(
+    new Set(
+      project.collaborationRoom?.linkedBotIds ??
+        project.linkedBotIds ??
+        project.orcaConnection?.connectedBotNames ??
+        []
+    )
+  )
+  const defaultResponderBotId =
+    project.collaborationRoom?.defaultResponderBotId ??
+    project.defaultResponderBotId ??
+    linkedStudioBots[0] ??
+    null
+  const pendingNeedsMeIds = Array.from(
+    new Set((project.pendingNeedsMeCards ?? []).map((card) => card.decisionId))
+  )
+
+  return ActiveStudioSessionPointerSchema.parse({
+    schemaVersion: 1,
+    activeProjectPath: projectPath ?? project.orcaConnection?.boundProjectPath ?? null,
+    activeProjectRevision: project.revision,
+    carrier: 'orca_custom_editor',
+    defaultResponderBotId,
+    linkedStudioBots,
+    permissionMode: project.permissionMode ?? 'ask_before_generating',
+    pendingNeedsMeIds,
+    updatedAtIso: new Date().toISOString()
+  })
+}
+
+export const FORCED_PLUGIN_CARRIER_MODE = 'orca-plugin' as const
+
+export function resolvePluginCarrierMode(_requested?: unknown): 'orca-plugin' {
+  // P2-2: Hard-clamp carrierMode to "orca-plugin" at runtime so URL/message/caller params
+  // can never re-enable embedded Bot chat inside the de-nested Orca plugin customEditor.
+  return FORCED_PLUGIN_CARRIER_MODE
+}
+
 export async function mountCustomEditor(options?: {
   root?: HTMLElement
   hostBridge?: StudioHostBridge
   frameApi?: OrcaFrameApi
   debounceMs?: number
   projectPath?: string
+  carrierMode?: StudioCarrierMode
   initialLocale?: WorkbenchLocale
   initialTheme?: WorkbenchTheme
+  initialPluginProposalsPopoverOpen?: boolean
+  initialSplitCompareOpen?: boolean
+  initialDiscoveredBots?: readonly StudioBotCapabilityRecord[] | null
 }): Promise<{
   store: WorkbenchStore
   hostBridge: AgentHostAdapter
   dispose: () => void
 }> {
   injectStyles()
+
+  const carrierMode: StudioCarrierMode = resolvePluginCarrierMode(options?.carrierMode)
 
   const hostBridge: AgentHostAdapter =
     options?.hostBridge ??
@@ -98,8 +152,37 @@ export async function mountCustomEditor(options?: {
   let isApplyingExternal = false
   let lastCommittedJson = JSON.stringify(editorDocumentToCoreProject(currentDoc))
   let lastPublishedPresenceJson = ''
+  let lastActiveSessionKey = ''
 
   const externalListeners = new Set<(doc: CoreProjectDocument) => void>()
+
+  const uiHostAdapter = createWorkbenchUiHostAdapter({
+    hostBridge,
+    projectPath: options?.projectPath,
+    subscribeExternalCoreProject: (cb) => {
+      externalListeners.add(cb)
+      return () => {
+        externalListeners.delete(cb)
+      }
+    }
+  })
+
+  const pushActiveSession = (project: CoreProjectDocument, force = false): void => {
+    if (!uiHostAdapter.syncActiveSession) return
+    const pointer = buildActiveSessionPointer(project, options?.projectPath)
+    const dedupeKey = JSON.stringify({
+      activeProjectPath: pointer.activeProjectPath,
+      activeProjectRevision: pointer.activeProjectRevision,
+      carrier: pointer.carrier,
+      defaultResponderBotId: pointer.defaultResponderBotId,
+      linkedStudioBots: pointer.linkedStudioBots,
+      permissionMode: pointer.permissionMode,
+      pendingNeedsMeIds: pointer.pendingNeedsMeIds
+    })
+    if (!force && dedupeKey === lastActiveSessionKey) return
+    lastActiveSessionKey = dedupeKey
+    void uiHostAdapter.syncActiveSession(pointer).catch(() => undefined)
+  }
 
   const unsubSessionReplace = session.onReplace((externalDoc) => {
     currentDoc = externalDoc
@@ -113,23 +196,17 @@ export async function mountCustomEditor(options?: {
     } finally {
       isApplyingExternal = false
     }
-  })
-
-  const uiHostAdapter = createWorkbenchUiHostAdapter({
-    hostBridge,
-    projectPath: options?.projectPath,
-    subscribeExternalCoreProject: (cb) => {
-      externalListeners.add(cb)
-      return () => {
-        externalListeners.delete(cb)
-      }
-    }
+    pushActiveSession(coreDoc)
   })
 
   const initialCoreProject = editorDocumentToCoreProject(currentDoc)
   const store = new WorkbenchStore(initialCoreProject)
 
-  // Publish live Bot presence updates and sync local edits back into host session storage.
+  // Atomic `active-session.json` sync on initial open (`TC-25`, `carrier: "orca_custom_editor"`).
+  pushActiveSession(initialCoreProject, true)
+
+  // Publish live Bot presence updates, sync local edits back into host session storage,
+  // and keep `~/.orca/video-studio/active-session.json` atomically updated.
   const unsubStore = store.subscribe(() => {
     const snap = store.getSnapshot()
     const presence = snap.project.botPresence ?? []
@@ -139,6 +216,8 @@ export async function mountCustomEditor(options?: {
       void hostBridge.presenceTransport.publishBotPresence(presence).catch(() => undefined)
     }
 
+    pushActiveSession(snap.project)
+
     if (isApplyingExternal || session.readOnly) return
     const serialized = JSON.stringify(snap.project)
     if (serialized === lastCommittedJson) return
@@ -146,6 +225,22 @@ export async function mountCustomEditor(options?: {
     currentDoc = applyCoreProjectToEditorDocument(currentDoc, snap.project, snap.activeStage)
     session.change(currentDoc)
   })
+
+  // Refresh active-session pointer whenever the editor gains window focus (`TC-25`).
+  const onWindowFocus = () => {
+    pushActiveSession(store.getSnapshot().project, true)
+  }
+  const onVisibilityChange = () => {
+    if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+      pushActiveSession(store.getSnapshot().project, true)
+    }
+  }
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    window.addEventListener('focus', onWindowFocus)
+  }
+  if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+    document.addEventListener('visibilitychange', onVisibilityChange)
+  }
 
   // Subscribe to external host presence updates when pushed over the outer adapter.
   const unsubPresence = hostBridge.presenceTransport.subscribeBotPresence((incomingPresence) => {
@@ -189,12 +284,18 @@ export async function mountCustomEditor(options?: {
     .invokeWorker('studio.list_external_connectors', { actor: LOCKED_HOST_ACTOR })
     .catch(() => undefined)
 
+  // De-Nested `orca-plugin` carrier (`embedBotChat: false`): 0 embedded left Bot chat,
+  // 100% stage width for WebGPU Preview + Minimalist DaVinci Multi-Track Timeline + Top Bar Proposals drawer!
   const mounted = mountWorkbenchUi(container, {
     store,
     hostAdapter: uiHostAdapter,
+    carrierMode,
     initialLocale: options?.initialLocale ?? 'zh-CN',
     initialProInspectorOpen: false,
+    initialPluginProposalsPopoverOpen: options?.initialPluginProposalsPopoverOpen ?? false,
+    initialSplitCompareOpen: options?.initialSplitCompareOpen ?? false,
     initialOrcaHostProbe,
+    initialDiscoveredBots: options?.initialDiscoveredBots ?? null,
     initialTheme
   })
 
@@ -202,6 +303,12 @@ export async function mountCustomEditor(options?: {
     store,
     hostBridge,
     dispose: () => {
+      if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
+        window.removeEventListener('focus', onWindowFocus)
+      }
+      if (typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
+        document.removeEventListener('visibilitychange', onVisibilityChange)
+      }
       unbindShortcuts()
       unsubTheme()
       unsubPresence()

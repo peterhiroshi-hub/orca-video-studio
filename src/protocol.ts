@@ -95,6 +95,143 @@ declare module 'orca' {
       input: GitHubSyncActionInput
       output: GitHubSyncActionResult
     }
+    /** v1.4: Read-only minimalist DaVinci timeline snapshot (<= 80ms). */
+    'studio.timeline_inspect': {
+      input: { schemaVersion?: string; projectPath?: string | null; actor?: BridgeActor } | undefined
+      output: Record<string, unknown>
+    }
+    /** v1.4: Atomic multi-op timeline edit proposal (mode="propose_only", 423 TRACK_LOCKED, 409 REVISION_CONFLICT, NeedsMe on ripple_delete). */
+    'studio.propose_timeline_edit': {
+      input: Record<string, unknown>
+      output: Record<string, unknown>
+    }
+    /** v1.4: Reads ~/.orca/video-studio/active-session.json atomically. */
+    'studio.get_active_session': {
+      input: { schemaVersion?: string; actor?: BridgeActor } | undefined
+      output: Record<string, unknown>
+    }
+    /** v1.4: Atomically writes ~/.orca/video-studio/active-session.json. */
+    'studio.sync_active_session': {
+      input: {
+        schemaVersion?: string
+        pointer?: Record<string, unknown>
+        activeProjectPath?: string | null
+        carrier?: 'orca_custom_editor' | 'desktop_app'
+        actor?: BridgeActor
+      }
+      output: { ok: true; filePath?: string; writeDurationMs?: number; pointer?: Record<string, unknown> }
+    }
+    /** v1.4: 3-signal Studio Bot discovery (linked_ready / capable_unbound / unrelated_hidden / offline_builtin). */
+    'studio.list_studio_bots': {
+      input:
+        | {
+            schemaVersion?: string
+            forceRefresh?: boolean
+            activeProjectPath?: string | null
+            actor?: BridgeActor
+          }
+        | undefined
+      output: Record<string, unknown>
+    }
+    /** v1.4: Bind/unbind a Studio-capable Orca Bot or assign Default Lead in studio-bots.json (never writes ~/.orca/bots/). */
+    'studio.authorize_studio_bot': {
+      input: {
+        schemaVersion?: string
+        botId: string
+        projectPath?: string | null
+        action?: 'bind' | 'unbind'
+        setDefaultLead?: boolean
+        attachVideoStudioMcp?: boolean
+        actor?: BridgeActor
+      }
+      output: {
+        ok: boolean
+        botId: string
+        action: 'bind' | 'unbind'
+        linkedBotIds: string[]
+        mcpAttached: boolean
+        messageZh: string
+      }
+    }
+    /** v1.4: Proposes a new dedicated Studio Bot strictly via `orca bot create --offer` (zero silent writes). */
+    'studio.propose_new_studio_bot': {
+      input: {
+        schemaVersion?: string
+        name?: string
+        purpose?: string
+        actor?: BridgeActor
+      }
+      output: {
+        ok: boolean
+        invokedOfferCli: boolean
+        offerCommandPreview: string
+        messageZh: string
+      }
+    }
+    /** v1.4: Routes a collaboration room message (Default Lead / @mention / 409 DEFAULT_LEAD_UNAVAILABLE). */
+    'studio.send_room_message': {
+      input: Record<string, unknown>
+      output: Record<string, unknown>
+    }
+    /** v1.4: Appends a Bot/System reply + HarnessTurnTrace into the collaboration room stream. */
+    'studio.post_room_message': {
+      input: Record<string, unknown>
+      output: Record<string, unknown>
+    }
+    /** v1.4: Bidirectionally syncs NeedsMeDecisionCard with project state and active-session.json. */
+    'studio.sync_needs_me': {
+      input: Record<string, unknown>
+      output: Record<string, unknown>
+    }
+    /** v1.4: Shot-semantic model router ($0.00 local Motion Graphic/AE priority + user enabledModelIds fal pool). */
+    'studio.select_shot_model': {
+      input: Record<string, unknown>
+      output: Record<string, unknown>
+    }
+    /** v1.4: Returns PluginSidebarCockpitState for pure Config + Display sidebar panel (TC-33). */
+    'studio.get_cockpit_state': {
+      input: { schemaVersion?: string; forceRefreshBots?: boolean; actor?: BridgeActor } | undefined
+      output: Record<string, unknown>
+    }
+    /** v1.4: Updates Ask/Auto permission mode, 3-tier cost cap, or Default Lead bot. */
+    'studio.update_policy_config': {
+      input: {
+        schemaVersion?: string
+        permissionMode?: 'ask_before_generating' | 'auto_within_budget'
+        singleStepCapUsd?: number
+        sessionCapUsd?: number
+        cycleCapUsd?: number
+        defaultResponderBotId?: string | null
+        actor?: BridgeActor
+      }
+      output: Record<string, unknown>
+    }
+    /** v1.4: Opens or focuses the active .ovs.json project in the de-nested multi-track custom editor. */
+    'studio.open_editor': {
+      input: { schemaVersion?: string; projectPath?: string | null; actor?: BridgeActor } | undefined
+      output: { ok: true; activeProjectPath: string; editorOpen: boolean; messageZh: string }
+    }
+    /** v1.4: Creates a new .ovs.json project entry and updates active-session.json. */
+    'studio.create_project': {
+      input: { schemaVersion?: string; projectName?: string; actor?: BridgeActor } | undefined
+      output: { ok: true; activeProjectPath: string; state: StudioProjectState; messageZh: string }
+    }
+    /** v1.4: Focuses a specific proposal or Needs Me card inside the main multi-track custom editor. */
+    'studio.focus_editor_proposal': {
+      input: {
+        schemaVersion?: string
+        proposalId: string
+        targetAnchor?: string
+        actor?: BridgeActor
+      }
+      output: {
+        ok: true
+        proposalId: string
+        targetAnchor: string
+        openedSplitCompare: boolean
+        messageZh: string
+      }
+    }
     /** Resets the standalone trial project back to the clean demo commercial spot ("AI Product Launch 15s"). Requires explicit confirmStandaloneReset=true and is forbidden in core-linked mode. */
     'studio.resetTrialProject': {
       input:
