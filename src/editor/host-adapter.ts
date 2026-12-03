@@ -365,6 +365,7 @@ export function createWorkbenchUiHostAdapter(options: {
         { readonly ok: true; readonly filePath?: string; readonly writeDurationMs?: number }
       >('studio.sync_active_session', {
         pointer,
+        editorMounted: true,
         actor: LOCKED_HOST_ACTOR
       })
     },

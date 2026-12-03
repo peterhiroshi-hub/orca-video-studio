@@ -1019,3 +1019,231 @@ test('P1-P7-A4 & P1-P7-B2: unified 403 UNAUTHORIZED_APPLY for human_confirmed_ap
     fs.rmSync(tempDir, { recursive: true, force: true })
   }
 })
+
+test('Hotfix #654 Part 2: real orca bot list --json { ok:true, result:{ bots:[19 unrelated + 4 VideoStudio *] } } + ~/.orca/bots/*/bot.json UUID->slug mapping + SOUL.md/skills + priority probing', async () => {
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ovs-hotfix654-bots-'))
+  const stateDir = path.join(tempDir, 'video-studio')
+  const botsDir = path.join(tempDir, 'bots')
+  const outsideSecretDir = path.join(tempDir, 'outside-secret')
+  fs.mkdirSync(botsDir, { recursive: true })
+  fs.mkdirSync(outsideSecretDir, { recursive: true })
+  clearStudioBotsDiscoveryCache()
+
+  try {
+    // 19 unrelated bots listed FIRST in raw `orca bot list --json` output (simulating real macOS Orca!)
+    const unrelatedBots = Array.from({ length: 19 }, (_, idx) => {
+      const n = String(idx + 1).padStart(2, '0')
+      const uuid = `00000000-0000-4000-8000-0000000000${n}`
+      const slug = `helper-bot-${n}`
+      const dir = path.join(botsDir, slug)
+      fs.mkdirSync(dir, { recursive: true })
+      fs.writeFileSync(
+        path.join(dir, 'bot.json'),
+        JSON.stringify({ id: uuid, name: `General Helper ${n}`, agent: 'codex' }),
+        'utf8'
+      )
+      fs.writeFileSync(path.join(dir, 'SOUL.md'), `# General Helper ${n}\nCalendar and notes assistant.\n`, 'utf8')
+      return {
+        id: uuid,
+        name: `General Helper ${n}`,
+        agent: 'codex',
+        paused: false,
+        specialty: `General office helper #${n}`
+      }
+    })
+
+    // 4 real VideoStudio * bots listed LAST (after the 19 unrelated bots!) with UUIDs mapped to slug dirs via bot.json
+    const videoStudioBots = [
+      {
+        id: '9e20a55e-d706-4f90-b04c-bf8ca780feb2',
+        slug: 'videostudio-leader',
+        name: 'VideoStudio Leader',
+        agent: 'antigravity',
+        paused: false,
+        specialty: 'VideoStudio Team coordinator',
+        soul: '# VideoStudio Leader\nCoordinates video-studio-core & orca-video-studio production.\n',
+        skills: ['ovs-commercial-pipeline'],
+        hasMcp: true,
+        bound: true
+      },
+      {
+        id: '1a2b3c4d-5e6f-4789-9abc-def012345601',
+        slug: 'videostudio-director',
+        name: 'VideoStudio Director',
+        agent: 'codex',
+        paused: false,
+        specialty: 'Commercial storyboard & pacing specialist',
+        soul: '# Director\n<!-- ovs-capable -->\n',
+        skills: [],
+        hasMcp: true,
+        bound: false
+      },
+      {
+        id: '1a2b3c4d-5e6f-4789-9abc-def012345602',
+        slug: 'videostudio-colorist',
+        name: 'VideoStudio Colorist',
+        agent: 'claude',
+        paused: false,
+        specialty: 'LUT & film color consistency specialist',
+        soul: '# VideoStudio Colorist\nOwns primary grade and visual consistency for VideoStudio.\n',
+        skills: ['ovs-timeline-edit'],
+        hasMcp: false,
+        bound: false
+      },
+      {
+        id: '1a2b3c4d-5e6f-4789-9abc-def012345603',
+        slug: 'videostudio-audio',
+        name: 'VideoStudio Audio',
+        agent: 'codex',
+        paused: false,
+        specialty: 'Music beat sync & voiceover ducking',
+        soul: '# Audio Engineer\nHandles sound mix.\n',
+        skills: [],
+        hasMcp: true,
+        bound: false
+      }
+    ]
+
+    for (const vs of videoStudioBots) {
+      const dir = path.join(botsDir, vs.slug)
+      fs.mkdirSync(dir, { recursive: true })
+      fs.writeFileSync(
+        path.join(dir, 'bot.json'),
+        JSON.stringify({ id: vs.id, name: vs.name, agent: vs.agent }),
+        'utf8'
+      )
+      fs.writeFileSync(path.join(dir, 'SOUL.md'), vs.soul, 'utf8')
+      for (const sk of vs.skills) {
+        fs.mkdirSync(path.join(dir, 'skills', sk), { recursive: true })
+      }
+    }
+
+    // Add a symlinked evil bot dir pointing outside ~/.orca/bots -> MUST be ignored safely!
+    fs.writeFileSync(
+      path.join(outsideSecretDir, 'bot.json'),
+      JSON.stringify({ id: '00000000-0000-4000-8000-000000000001', name: 'Evil Symlink Bot' }),
+      'utf8'
+    )
+    fs.writeFileSync(path.join(outsideSecretDir, 'SOUL.md'), '<!-- ovs-capable -->\n', 'utf8')
+    fs.symlinkSync(outsideSecretDir, path.join(botsDir, 'evil-symlink-bot'))
+
+    // Explicitly bind VideoStudio Leader so it becomes linked_ready + Default Lead
+    authorizeStudioBot(
+      {
+        botId: '9e20a55e-d706-4f90-b04c-bf8ca780feb2',
+        projectPath: '/tmp/real-spot.ovs.json',
+        action: 'bind',
+        setDefaultLead: true
+      },
+      { stateDir }
+    )
+
+    const probedBotRefs = []
+    const realOrcaBotListPayload = {
+      ok: true,
+      result: {
+        bots: [
+          ...unrelatedBots,
+          ...videoStudioBots.map(({ id, name, agent, paused, specialty }) => ({
+            id,
+            name,
+            agent,
+            paused,
+            specialty
+          }))
+        ]
+      }
+    }
+
+    const mockRunCli = async (_bin, args) => {
+      if (args[0] === 'bot' && args[1] === 'list') {
+        return JSON.stringify(realOrcaBotListPayload)
+      }
+      if (args[0] === 'bot' && args[1] === 'tools') {
+        const botRef = args[3]
+        probedBotRefs.push(botRef)
+        // Simulate real CLI latency (~90ms per call): 23 bots cannot all finish inside 380ms budget,
+        // proving priority probing guarantees all 4 VideoStudio * bots are probed in the FIRST wave!
+        await new Promise((r) => setTimeout(r, 90))
+        if (
+          botRef === 'VideoStudio Leader' ||
+          botRef === 'VideoStudio Director' ||
+          botRef === 'VideoStudio Audio'
+        ) {
+          return JSON.stringify({
+            ok: true,
+            result: { tools: [{ server: 'video-studio', name: 'ovs_timeline_inspect' }] }
+          })
+        }
+        return JSON.stringify({ ok: true, result: { tools: [] } })
+      }
+      return null
+    }
+
+    const discovery = await discoverStudioCapableBots({
+      stateDir,
+      orcaBotsDir: botsDir,
+      cliPath: '/mock/orca',
+      activeProjectPath: '/tmp/real-spot.ovs.json',
+      totalBudgetMs: 380,
+      forceRefresh: true,
+      runCliCommand: mockRunCli
+    })
+
+    assert.equal(discovery.status, 'ready')
+    assert.equal(discovery.discoveredBots.length, 23)
+
+    // Verify ALL 4 VideoStudio * bots were probed FIRST (wave 1 of concurrency 4) using their validated names (NOT UUIDs!)
+    const firstFourProbed = new Set(probedBotRefs.slice(0, 4))
+    assert.deepEqual(
+      firstFourProbed,
+      new Set(['VideoStudio Leader', 'VideoStudio Director', 'VideoStudio Colorist', 'VideoStudio Audio'])
+    )
+
+    // Verify real names, specialties, local bot.json -> SOUL.md/skills discovery, and classifications
+    const byId = new Map(discovery.discoveredBots.map((b) => [b.botId, b]))
+
+    const leader = byId.get('9e20a55e-d706-4f90-b04c-bf8ca780feb2')
+    assert.equal(leader.displayName, 'VideoStudio Leader')
+    assert.equal(leader.specialtySummary, 'VideoStudio Team coordinator')
+    assert.equal(leader.linkState, 'linked_ready')
+    assert.equal(leader.isDefaultLead, true)
+    assert.equal(leader.signals.hasVideoStudioMcp, true)
+    assert.equal(leader.signals.soulCapabilityTag, true)
+    assert.deepEqual(leader.signals.installedOvsSkills, ['ovs-commercial-pipeline'])
+
+    const director = byId.get('1a2b3c4d-5e6f-4789-9abc-def012345601')
+    assert.equal(director.displayName, 'VideoStudio Director')
+    assert.equal(director.specialtySummary, 'Commercial storyboard & pacing specialist')
+    assert.equal(director.linkState, 'capable_unbound')
+    assert.equal(director.signals.hasVideoStudioMcp, true)
+    assert.equal(director.signals.soulCapabilityTag, true)
+
+    const colorist = byId.get('1a2b3c4d-5e6f-4789-9abc-def012345602')
+    assert.equal(colorist.displayName, 'VideoStudio Colorist')
+    assert.equal(colorist.specialtySummary, 'LUT & film color consistency specialist')
+    assert.equal(colorist.linkState, 'capable_unbound')
+    assert.equal(colorist.signals.soulCapabilityTag, true)
+    assert.deepEqual(colorist.signals.installedOvsSkills, ['ovs-timeline-edit'])
+
+    const audio = byId.get('1a2b3c4d-5e6f-4789-9abc-def012345603')
+    assert.equal(audio.displayName, 'VideoStudio Audio')
+    assert.equal(audio.specialtySummary, 'Music beat sync & voiceover ducking')
+    assert.equal(audio.linkState, 'capable_unbound')
+    assert.equal(audio.signals.hasVideoStudioMcp, true)
+
+    // Counts: 1 linked_ready + 3 capable_unbound = all 4 VideoStudio bots surfaced; 19 unrelated cleanly folded!
+    assert.equal(discovery.linkedCount, 1)
+    assert.equal(discovery.capableUnboundCount, 3)
+    assert.equal(discovery.unrelatedHiddenCount, 19)
+
+    // Confirm symlinked outside dir did NOT poison General Helper 01
+    const helper01 = byId.get('00000000-0000-4000-8000-000000000001')
+    assert.equal(helper01.displayName, 'General Helper 01')
+    assert.equal(helper01.linkState, 'unrelated_hidden')
+    assert.equal(helper01.signals.soulCapabilityTag, false)
+  } finally {
+    clearStudioBotsDiscoveryCache()
+    fs.rmSync(tempDir, { recursive: true, force: true })
+  }
+})

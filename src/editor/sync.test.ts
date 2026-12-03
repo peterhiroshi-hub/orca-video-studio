@@ -1391,3 +1391,39 @@ test('P1-P7-B2, P2-2 & P2-3: editorDocumentToCoreProject sanitizes tlprop_/patch
   assert.equal(msg?.content.includes('&lt;img'), true)
   assert.equal(msg?.senderName.includes('<script>'), false)
 })
+
+test('Hotfix #654 customEditor sync.ts round-trip: decodes, projects to CoreProjectDocument, and re-encodes .ovs.json written by studio.open_editor / studio.create_project cleanly', async () => {
+  const { buildOvsProjectDocument } = await import('../dual-carrier-runtime.mjs')
+  const state = createDefaultTrialProject({
+    fps: 24,
+    projectId: 'proj_hotfix_654_rt',
+    projectEpoch: 'ep_654'
+  })
+  const diskDoc = buildOvsProjectDocument({
+    ...state,
+    projectName: 'Hotfix 654 Launch Spot',
+    permissionMode: 'ask_before_generating',
+    linkedBotIds: ['9e20a55e-d706-4f90-b04c-bf8ca780feb2']
+  } as unknown as Record<string, unknown>)
+
+  const rawJson = `${JSON.stringify(diskDoc, null, 2)}\n`
+  const decoded = decodeEditorContent({ kind: 'text', text: rawJson })
+  assert.equal(decoded.format, 'ovs')
+  assert.equal(decoded.parseError, undefined)
+  assert.equal(decoded.state.projectId, 'proj_hotfix_654_rt')
+  assert.equal(decoded.state.projectName, 'Hotfix 654 Launch Spot')
+  assert.equal(decoded.state.tracks.length, state.tracks.length)
+
+  const coreProject = editorDocumentToCoreProject(decoded)
+  assert.equal(coreProject.id, 'proj_hotfix_654_rt')
+  assert.equal(coreProject.name, 'Hotfix 654 Launch Spot')
+  assert.equal(coreProject.settings.fps, 24)
+  assert.ok(coreProject.tracks.length >= 3)
+
+  const encoded = encodeEditorDocument(decoded)
+  assert.equal(encoded.kind, 'text')
+  const reparsed = decodeEditorContent(encoded)
+  assert.equal(reparsed.parseError, undefined)
+  assert.equal(reparsed.state.projectId, 'proj_hotfix_654_rt')
+  assert.equal(reparsed.state.projectName, 'Hotfix 654 Launch Spot')
+})

@@ -117,6 +117,7 @@ declare module 'orca' {
         pointer?: Record<string, unknown>
         activeProjectPath?: string | null
         carrier?: 'orca_custom_editor' | 'desktop_app'
+        editorMounted?: boolean
         actor?: BridgeActor
       }
       output: { ok: true; filePath?: string; writeDurationMs?: number; pointer?: Record<string, unknown> }
@@ -209,12 +210,27 @@ declare module 'orca' {
     /** v1.4: Opens or focuses the active .ovs.json project in the de-nested multi-track custom editor. */
     'studio.open_editor': {
       input: { schemaVersion?: string; projectPath?: string | null; actor?: BridgeActor } | undefined
-      output: { ok: true; activeProjectPath: string; editorOpen: boolean; messageZh: string }
+      output: {
+        ok: boolean
+        activeProjectPath: string | null
+        editorOpen: boolean
+        errorCode?: string
+        launchPath?: 'workspace_editor_open' | 'cli_plugin_open_editor'
+        messageZh: string
+      }
     }
     /** v1.4: Creates a new .ovs.json project entry and updates active-session.json. */
     'studio.create_project': {
       input: { schemaVersion?: string; projectName?: string; actor?: BridgeActor } | undefined
-      output: { ok: true; activeProjectPath: string; state: StudioProjectState; messageZh: string }
+      output: {
+        ok: boolean
+        activeProjectPath: string | null
+        editorOpen: boolean
+        errorCode?: string
+        launchPath?: 'workspace_editor_open' | 'cli_plugin_open_editor'
+        state: StudioProjectState
+        messageZh: string
+      }
     }
     /** v1.4: Focuses a specific proposal or Needs Me card inside the main multi-track custom editor. */
     'studio.focus_editor_proposal': {
@@ -225,10 +241,13 @@ declare module 'orca' {
         actor?: BridgeActor
       }
       output: {
-        ok: true
+        ok: boolean
         proposalId: string
         targetAnchor: string
+        activeProjectPath?: string | null
+        editorOpen: boolean
         openedSplitCompare: boolean
+        errorCode?: string
         messageZh: string
       }
     }

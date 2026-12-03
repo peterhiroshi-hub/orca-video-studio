@@ -191,6 +191,41 @@ async function refreshCockpit(forceRefreshBots = false): Promise<void> {
   }
 }
 
+function buildEditorLaunchFailureNotice(
+  defaultTitle: string,
+  out: {
+    errorCode?: string
+    activeProjectPath?: string | null
+    messageZh?: string
+  } | null
+): { tone: 'warning' | 'danger'; title: string; text: string } {
+  const code = typeof out?.errorCode === 'string' && out.errorCode.trim() ? out.errorCode.trim() : ''
+  const tone: 'warning' | 'danger' =
+    code === 'capability_denied' ||
+    code === 'consent_required' ||
+    code === 'no_workspace' ||
+    code === 'unavailable'
+      ? 'warning'
+      : 'danger'
+  const baseMessage =
+    typeof out?.messageZh === 'string' && out.messageZh.trim()
+      ? out.messageZh.trim()
+      : '未能自动打开主多轨道编辑器，请检查权限或工作区状态后重试。'
+  const savedPath =
+    typeof out?.activeProjectPath === 'string' && out.activeProjectPath.trim()
+      ? out.activeProjectPath.trim()
+      : ''
+  const text =
+    savedPath && !baseMessage.includes(savedPath)
+      ? `${baseMessage}（工程文件：${savedPath}）`
+      : baseMessage
+  return {
+    tone,
+    title: code ? `${defaultTitle} (${code})` : defaultTitle,
+    text
+  }
+}
+
 async function handleOpenEditor(): Promise<void> {
   const snap = read(cockpitState)
   set(busyAction, 'open-editor')
@@ -200,14 +235,24 @@ async function handleOpenEditor(): Promise<void> {
       projectPath: snap?.activeProjectPath ?? null,
       actor: LOCKED_HOST_ACTOR
     })
-    const out = res as { activeProjectPath?: string; messageZh?: string }
-    set(notice, {
-      tone: 'success',
-      title: '已打开多轨道编辑器',
-      text:
-        out?.messageZh ||
-        `已在主多轨道编辑器聚焦 ${out?.activeProjectPath || snap?.activeProjectPath || '当前工程'}。`
-    })
+    const out = res as {
+      ok?: boolean
+      editorOpen?: boolean
+      errorCode?: string
+      activeProjectPath?: string | null
+      messageZh?: string
+    } | null
+    if (out?.ok === true && out?.editorOpen === true) {
+      set(notice, {
+        tone: 'success',
+        title: '已打开多轨道编辑器',
+        text:
+          out.messageZh ||
+          `已在主多轨道编辑器聚焦 ${out.activeProjectPath || snap?.activeProjectPath || '当前工程'}。`
+      })
+    } else {
+      set(notice, buildEditorLaunchFailureNotice('未能打开多轨道编辑器', out))
+    }
     await refreshCockpit(false)
   } catch (err) {
     set(notice, formatError(err))
@@ -222,15 +267,25 @@ async function handleCreateProject(): Promise<void> {
   try {
     const res = await activeHostAdapter.panelMessaging.request<
       Record<string, unknown>,
-      { activeProjectPath?: string; messageZh?: string }
+      {
+        ok?: boolean
+        editorOpen?: boolean
+        errorCode?: string
+        activeProjectPath?: string | null
+        messageZh?: string
+      }
     >('studio.create_project', {
       actor: LOCKED_HOST_ACTOR
     })
-    set(notice, {
-      tone: 'success',
-      title: '已新建工程',
-      text: res?.messageZh || `已创建 ${res?.activeProjectPath || '新工程'} 并同步会话指针。`
-    })
+    if (res?.ok === true && res?.editorOpen === true) {
+      set(notice, {
+        tone: 'success',
+        title: '已新建工程',
+        text: res.messageZh || `已创建 ${res.activeProjectPath || '新工程'} 并在主多轨道编辑器中打开。`
+      })
+    } else {
+      set(notice, buildEditorLaunchFailureNotice('未能自动打开新建工程', res ?? null))
+    }
     await refreshCockpit(false)
   } catch (err) {
     set(notice, formatError(err))
@@ -371,17 +426,29 @@ async function handleJumpToProposal(proposal: SidebarProposalSummary): Promise<v
   try {
     const res = await activeHostAdapter.panelMessaging.request<
       Record<string, unknown>,
-      { messageZh?: string }
+      {
+        ok?: boolean
+        editorOpen?: boolean
+        openedSplitCompare?: boolean
+        errorCode?: string
+        activeProjectPath?: string | null
+        messageZh?: string
+      }
     >('studio.focus_editor_proposal', {
       proposalId: proposal.proposalId,
       targetAnchor: proposal.targetAnchor || 'zone:split_compare',
       actor: LOCKED_HOST_ACTOR
     })
-    set(notice, {
-      tone: 'success',
-      title: '已跳转至编辑器分屏对比',
-      text: res?.messageZh || `已在主多轨道编辑器中聚焦「${proposal.titleZh}」。`
-    })
+    if (res?.ok === true && res?.openedSplitCompare === true && res?.editorOpen !== false) {
+      set(notice, {
+        tone: 'success',
+        title: '已跳转至编辑器分屏对比',
+        text: res.messageZh || `已在主多轨道编辑器中聚焦「${proposal.titleZh}」。`
+      })
+    } else {
+      set(notice, buildEditorLaunchFailureNotice('未能跳转至多轨道编辑器', res ?? null))
+    }
+    await refreshCockpit(false)
   } catch (err) {
     set(notice, formatError(err))
   } finally {
