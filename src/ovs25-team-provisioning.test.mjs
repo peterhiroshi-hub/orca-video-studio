@@ -1,0 +1,569 @@
+// OVS-25 Stage 2 (Plugin) comprehensive tests: TC-38, TC-39, TC-40 (Mode A/B + 0 SQLite + 0 ~/.orca/bots/ write),
+// and TC-41 / #654 P2 (displayName in authorizeStudioBot & 400 INVALID_CLI_BOT_REF on /, \, ..).
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import test from 'node:test'
+import { fileURLToPath } from 'node:url'
+import {
+  assertSafeCliBotRef,
+  assertSafeWorktreeSelector,
+  authorizeStudioBot,
+  buildGuidedGroupSetupPayload,
+  clearStudioBotsDiscoveryCache,
+  createTeamProvisioningAdapter,
+  PRESET_VIDEO_TEAM_TEMPLATES,
+  readActiveStudioSessionPointer,
+  readStudioBotsRegistrySafe,
+  sanitizeSafeCliBotRef,
+  StateStoreSecurityError,
+  TeamProvisioningError,
+  writeActiveStudioSessionPointer
+} from './dual-carrier-runtime.mjs'
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url))
+const REPO_ROOT = path.resolve(__dirname, '..')
+const UUID_REGEX = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i
+
+function makeTempSandbox(prefix = 'ovs25-plugin-') {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), prefix))
+  const stateDir = path.join(root, 'video-studio-state')
+  const orcaBotsDir = path.join(root, 'orca-bots')
+  fs.mkdirSync(stateDir, { recursive: true })
+  fs.mkdirSync(orcaBotsDir, { recursive: true })
+  return {
+    root,
+    stateDir,
+    orcaBotsDir,
+    cleanup: () => fs.rmSync(root, { recursive: true, force: true })
+  }
+}
+
+function snapshotDirEntries(dir) {
+  const entries = []
+  const walk = (curr) => {
+    for (const ent of fs.readdirSync(curr, { withFileTypes: true })) {
+      const full = path.join(curr, ent.name)
+      const rel = path.relative(dir, full)
+      if (ent.isDirectory()) {
+        entries.push(`D:${rel}`)
+        walk(full)
+      } else {
+        const stat = fs.lstatSync(full)
+        entries.push(`F:${rel}:${stat.size}`)
+      }
+    }
+  }
+  if (fs.existsSync(dir)) walk(dir)
+  return entries.sort()
+}
+
+test('TC-41 & #654 P2: sanitizeSafeCliBotRef strictly rejects /, \\, .., leading -, control chars, and shell metachars with 400 INVALID_CLI_BOT_REF; authorizeStudioBot always uses human-readable displayName', () => {
+  const sandbox = makeTempSandbox('ovs25-p2-')
+  try {
+    clearStudioBotsDiscoveryCache()
+    const badRefs = [
+      '',
+      '   ',
+      'a/b',
+      'a\\b',
+      '../escape',
+      'bot..name',
+      '-leading-flag',
+      '--mcp',
+      'bot;rm -rf /',
+      'bot|cat',
+      'bot$(whoami)',
+      'bot`id`',
+      'bot\ninjected',
+      'bot\0null',
+      'bot"quote'
+    ]
+
+    for (const bad of badRefs) {
+      const res = sanitizeSafeCliBotRef(bad)
+      assert.equal(res.ok, false, `Expected sanitizeSafeCliBotRef(${JSON.stringify(bad)}) to fail`)
+      assert.equal(res.statusCode, 400)
+      assert.equal(res.code, 'INVALID_CLI_BOT_REF')
+      assert.throws(
+        () => assertSafeCliBotRef(bad),
+        (err) => err instanceof TeamProvisioningError && err.statusCode === 400 && err.code === 'INVALID_CLI_BOT_REF'
+      )
+      assert.throws(
+        () => authorizeStudioBot({ botId: bad, action: 'bind' }, { stateDir: sandbox.stateDir }),
+        (err) => err instanceof TeamProvisioningError && err.statusCode === 400 && err.code === 'INVALID_CLI_BOT_REF'
+      )
+    }
+
+    // Valid Unicode Chinese & slug refs pass cleanly
+    assert.deepEqual(sanitizeSafeCliBotRef('制片导演'), { ok: true, value: '制片导演' })
+    assert.deepEqual(sanitizeSafeCliBotRef('video-director_01'), { ok: true, value: 'video-director_01' })
+
+    // Create read-only local bot.json with UUID id & human-readable displayName
+    const rawUuid = 'f47ac10b-58cc-4372-a567-0e02b2c3d479'
+    const slugDir = path.join(sandbox.orcaBotsDir, 'vs-director')
+    fs.mkdirSync(slugDir, { recursive: true })
+    fs.writeFileSync(
+      path.join(slugDir, 'bot.json'),
+      JSON.stringify({ id: rawUuid, name: 'VideoStudio 分镜导演' }),
+      'utf8'
+    )
+
+    // Case 1: authorizeStudioBot resolves displayName from read-only bot.json (no explicit displayName passed)
+    const bindRes = authorizeStudioBot(
+      {
+        botId: rawUuid,
+        action: 'bind',
+        projectPath: '/Users/demo/spot.ovs.json',
+        setDefaultLead: true
+      },
+      { stateDir: sandbox.stateDir, orcaBotsDir: sandbox.orcaBotsDir }
+    )
+    assert.equal(bindRes.ok, true)
+    assert.equal(bindRes.displayName, 'VideoStudio 分镜导演')
+    assert.match(bindRes.messageZh, /VideoStudio 分镜导演/)
+    assert.doesNotMatch(bindRes.messageZh, UUID_REGEX, 'messageZh must NEVER leak raw UUID botId')
+
+    // Case 2: unbind resolves displayName from persisted studio-bots.json displayNameByBotId
+    const unbindRes = authorizeStudioBot(
+      {
+        botId: rawUuid,
+        action: 'unbind',
+        projectPath: '/Users/demo/spot.ovs.json'
+      },
+      { stateDir: sandbox.stateDir, orcaBotsDir: path.join(sandbox.root, 'empty-bots') }
+    )
+    assert.equal(unbindRes.ok, true)
+    assert.equal(unbindRes.displayName, 'VideoStudio 分镜导演')
+    assert.match(unbindRes.messageZh, /VideoStudio 分镜导演/)
+    assert.doesNotMatch(unbindRes.messageZh, UUID_REGEX)
+
+    // Case 3: explicit input.displayName takes priority
+    const explicitUuid = '11111111-2222-4333-8444-555555555555'
+    const explicitRes = authorizeStudioBot(
+      {
+        botId: explicitUuid,
+        displayName: '达芬奇调色师',
+        action: 'bind'
+      },
+      { stateDir: sandbox.stateDir, orcaBotsDir: sandbox.orcaBotsDir }
+    )
+    assert.equal(explicitRes.displayName, '达芬奇调色师')
+    assert.match(explicitRes.messageZh, /达芬奇调色师/)
+    assert.doesNotMatch(explicitRes.messageZh, UUID_REGEX)
+  } finally {
+    sandbox.cleanup()
+  }
+})
+
+test('TC-38: Flow 1 importGroupToProject validates refs (400 INVALID_CLI_BOT_REF), attaches missing video-studio MCP, updates studio-bots.json & active-session.json with symlink & credential guards, and returns displayName-only messageZh', async () => {
+  const sandbox = makeTempSandbox('ovs25-tc38-')
+  try {
+    clearStudioBotsDiscoveryCache()
+    const uuidDirector = 'a1111111-1111-4111-8111-111111111111'
+    const uuidColorist = 'b2222222-2222-4222-8222-222222222222'
+    const uuidCalendar = 'c3333333-3333-4333-8333-333333333333'
+
+    const dirDirector = path.join(sandbox.orcaBotsDir, 'vs-director')
+    const dirColorist = path.join(sandbox.orcaBotsDir, 'vs-colorist')
+    fs.mkdirSync(dirDirector, { recursive: true })
+    fs.mkdirSync(dirColorist, { recursive: true })
+    fs.writeFileSync(path.join(dirDirector, 'bot.json'), JSON.stringify({ id: uuidDirector, name: '制片导演' }))
+    fs.writeFileSync(path.join(dirDirector, 'SOUL.md'), '<!-- ovs-capable --> VideoStudio Lead')
+    fs.writeFileSync(path.join(dirColorist, 'bot.json'), JSON.stringify({ id: uuidColorist, name: '调色质检师' }))
+    fs.writeFileSync(path.join(dirColorist, 'SOUL.md'), '<!-- ovs-capable --> Color QA')
+
+    const cliInvocations = []
+    const adapter = createTeamProvisioningAdapter({
+      stateDir: sandbox.stateDir,
+      orcaBotsDir: sandbox.orcaBotsDir,
+      cliPath: 'orca',
+      runCliCommand: async (_bin, args) => {
+        cliInvocations.push([...args])
+        if (args[0] === 'bot' && args[1] === 'group' && args[2] === '--help') {
+          return null // Mode B
+        }
+        if (args[0] === 'bot' && args[1] === 'list') {
+          return JSON.stringify({
+            ok: true,
+            result: {
+              bots: [
+                { id: uuidDirector, name: '制片导演', agent: 'claude', purpose: 'VideoStudio 广告统筹' },
+                { id: uuidColorist, name: '调色质检师', agent: 'gemini', purpose: 'VideoStudio 调色质检' },
+                { id: uuidCalendar, name: '日程助手', agent: 'codex', purpose: '日常日历提醒' }
+              ]
+            }
+          })
+        }
+        if (args[0] === 'bot' && args[1] === 'tools' && args[2] === '--bot') {
+          const botRef = args[3]
+          if (botRef === '制片导演' || botRef === uuidDirector) {
+            return JSON.stringify({ tools: ['video-studio:ovs_timeline_inspect'] })
+          }
+          return JSON.stringify({ tools: [] }) // colorist missing MCP initially
+        }
+        if (args[0] === 'bot' && args[1] === 'tools' && args[2] === 'add') {
+          return JSON.stringify({ ok: true })
+        }
+        return null
+      }
+    })
+
+    const mode = await adapter.detectProvisioningMode()
+    assert.equal(mode, 'safe_bridge_guided')
+
+    const groups = await adapter.listExistingGroups()
+    assert.equal(groups.length, 2)
+    assert.equal(groups[0].groupId, 'orca-studio-capable-bundle')
+    assert.equal(groups[0].members.length, 2)
+    assert.equal(groups[0].members.find((m) => m.botId === uuidDirector)?.hasVideoStudioMcp, true)
+    assert.equal(groups[0].members.find((m) => m.botId === uuidColorist)?.hasVideoStudioMcp, false)
+    assert.equal(groups[1].groupId, 'orca-other-bots-bundle')
+
+    // Reject malicious refs BEFORE any CLI tools add call
+    const beforeRejectCalls = cliInvocations.length
+    for (const bad of ['../etc/passwd', 'bad/ref', 'bad\\ref']) {
+      await assert.rejects(
+        () => adapter.importGroupToProject({ groupId: 'orca-studio-capable-bundle', memberBotIds: [bad] }),
+        (err) => err instanceof TeamProvisioningError && err.statusCode === 400 && err.code === 'INVALID_CLI_BOT_REF'
+      )
+    }
+    assert.equal(cliInvocations.length, beforeRejectCalls, 'Rejected refs must not trigger CLI calls')
+
+    // Perform Flow 1 import with attachMissingMcp: true
+    const projectPath = '/Users/demo/commercial-launch.ovs.json'
+    const result = await adapter.importGroupToProject({
+      groupId: 'orca-studio-capable-bundle',
+      groupName: '春季广告成片组',
+      memberBotIds: [uuidDirector, uuidColorist],
+      defaultResponderBotId: uuidDirector,
+      attachMissingMcp: true,
+      projectPath
+    })
+
+    assert.equal(result.modeUsed, 'safe_bridge_guided')
+    assert.equal(result.groupName, '春季广告成片组')
+    assert.deepEqual(result.linkedBotIds, [uuidDirector, uuidColorist])
+    assert.equal(result.defaultResponderBotId, uuidDirector)
+    assert.equal(result.memberStatuses.every((m) => m.state === 'ready_linked' && m.hasVideoStudioMcp), true)
+    assert.match(result.messageZh, /制片导演/)
+    assert.match(result.messageZh, /调色质检师/)
+    assert.doesNotMatch(result.messageZh, UUID_REGEX, 'Flow 1 messageZh must never leak raw UUIDs')
+    assert.ok(result.guidedGroupSetupPayload?.starterPromptZh.includes('春季广告成片组'))
+
+    // Verify `orca bot tools add` was invoked ONLY for the member missing MCP (colorist)
+    const addCalls = cliInvocations.filter((c) => c[0] === 'bot' && c[1] === 'tools' && c[2] === 'add')
+    assert.equal(addCalls.length, 1)
+    assert.deepEqual(addCalls[0], ['bot', 'tools', 'add', '--bot', uuidColorist, '--mcp', 'video-studio'])
+
+    // Verify studio-bots.json & active-session.json updated atomically
+    const reg = readStudioBotsRegistrySafe({ stateDir: sandbox.stateDir })
+    assert.deepEqual(reg.projectBindings[projectPath], [uuidDirector, uuidColorist])
+    assert.equal(reg.defaultResponderByProject[projectPath], uuidDirector)
+    assert.equal(reg.groupLabelByProject[projectPath], '春季广告成片组')
+    assert.equal(reg.displayNameByBotId[uuidDirector], '制片导演')
+
+    const activeSession = readActiveStudioSessionPointer({ stateDir: sandbox.stateDir })
+    assert.equal(activeSession?.activeProjectPath, projectPath)
+    assert.equal(activeSession?.defaultResponderBotId, uuidDirector)
+    assert.deepEqual(activeSession?.linkedStudioBots, [uuidDirector, uuidColorist])
+
+    // Verify credential guard rejects credential-like payload in state store
+    assert.throws(
+      () =>
+        writeActiveStudioSessionPointer(
+          {
+            schemaVersion: 1,
+            activeProjectPath: '/Users/demo/spot.ovs.json',
+            activeProjectRevision: 1,
+            carrier: 'orca_custom_editor',
+            defaultResponderBotId: 'Bearer sk-1234567890abcdef123456',
+            linkedStudioBots: [],
+            permissionMode: 'ask_before_generating',
+            pendingNeedsMeIds: [],
+            updatedAtIso: new Date().toISOString()
+          },
+          { stateDir: sandbox.stateDir }
+        ),
+      (err) => err instanceof StateStoreSecurityError && err.code === 'STATE_CREDENTIAL_BLOCKED'
+    )
+
+    // Verify symlink guard blocks symlinked studio-bots.json
+    const outsideTarget = path.join(sandbox.root, 'outside.json')
+    fs.writeFileSync(outsideTarget, '{}', 'utf8')
+    const symlinkStateDir = path.join(sandbox.root, 'symlink-state')
+    fs.mkdirSync(symlinkStateDir, { recursive: true })
+    fs.symlinkSync(outsideTarget, path.join(symlinkStateDir, 'studio-bots.json'))
+    assert.throws(
+      () =>
+        authorizeStudioBot(
+          { botId: 'director-bot', displayName: '导演', action: 'bind' },
+          { stateDir: symlinkStateDir }
+        ),
+      (err) => err instanceof StateStoreSecurityError && err.code === 'STATE_SYMLINK_BLOCKED'
+    )
+  } finally {
+    sandbox.cleanup()
+  }
+})
+
+test('TC-39: Flow 2 provisionTeamFromTemplate & refreshTemplateProvisioningStatus — 3 preset templates, idempotent --offer dedupe, isolated declined_or_failed retry, MCP attach, and ZERO ~/.orca/bots/ writes', async () => {
+  const sandbox = makeTempSandbox('ovs25-tc39-')
+  try {
+    clearStudioBotsDiscoveryCache()
+
+    // Verify exact 3 PRD v1.5 templates
+    assert.deepEqual(
+      PRESET_VIDEO_TEAM_TEMPLATES.map((t) => t.templateId),
+      ['ai-ad-4bot-crew', 'short-form-2bot-duo', 'brand-polish-3bot-trio']
+    )
+    assert.deepEqual(
+      PRESET_VIDEO_TEAM_TEMPLATES.map((t) => t.members.length),
+      [4, 2, 3]
+    )
+    for (const tpl of PRESET_VIDEO_TEAM_TEMPLATES) {
+      for (const m of tpl.members) {
+        assert.match(m.doesSummary, /<!--\s*ovs-capable\s*-->/)
+      }
+    }
+
+    // Snapshot ~/.orca/bots directory BEFORE provisioning (must remain 100% untouched!)
+    const botsSnapshotBefore = snapshotDirEntries(sandbox.orcaBotsDir)
+
+    const cliCalls = []
+    let declineVisualPartner = true
+    let partnerCreatedInOrca = false
+    let leadCreatedInOrca = false
+
+    const adapter = createTeamProvisioningAdapter({
+      stateDir: sandbox.stateDir,
+      orcaBotsDir: sandbox.orcaBotsDir,
+      cliPath: 'orca',
+      runCliCommand: async (_bin, args) => {
+        cliCalls.push([...args])
+        if (args[0] === 'bot' && args[1] === 'group' && args[2] === '--help') {
+          return null
+        }
+        if (args[0] === 'bot' && args[1] === 'list') {
+          const bots = []
+          if (leadCreatedInOrca) {
+            bots.push({ id: 'bot-script-lead-uuid', name: '口播主创A', agent: 'claude', purpose: '口播脚本剪辑' })
+          }
+          if (partnerCreatedInOrca) {
+            bots.push({ id: 'bot-visual-pack-uuid', name: '视觉包装搭档', agent: 'codex', purpose: '视觉包装' })
+          }
+          return JSON.stringify({ ok: true, result: { bots } })
+        }
+        if (args[0] === 'bot' && args[1] === 'create' && args[2] === '--offer') {
+          const nameIdx = args.indexOf('--name')
+          const requestedName = nameIdx >= 0 ? args[nameIdx + 1] : ''
+          if (requestedName === '视觉包装搭档' && declineVisualPartner) {
+            return JSON.stringify({ ok: false, status: 'declined' })
+          }
+          return JSON.stringify({ ok: true, status: 'offered' })
+        }
+        if (args[0] === 'bot' && args[1] === 'tools' && args[2] === '--bot') {
+          return JSON.stringify({ tools: [] }) // missing MCP until `tools add`
+        }
+        if (args[0] === 'bot' && args[1] === 'tools' && args[2] === 'add') {
+          return JSON.stringify({ ok: true })
+        }
+        return null
+      }
+    })
+
+    // Reject unsafe worktree selector & unsafe member name override BEFORE CLI call
+    assert.throws(
+      () => assertSafeWorktreeSelector('../escape'),
+      (err) => err instanceof TeamProvisioningError && err.statusCode === 400 && err.code === 'INVALID_WORKTREE_SELECTOR'
+    )
+    await assert.rejects(
+      () =>
+        adapter.provisionTeamFromTemplate({
+          templateId: 'short-form-2bot-duo',
+          memberNameOverrides: { 'script-edit-lead': '../bad-name' }
+        }),
+      (err) => err instanceof TeamProvisioningError && err.statusCode === 400 && err.code === 'INVALID_CLI_BOT_REF'
+    )
+    assert.equal(cliCalls.length, 0)
+
+    // Pass 1: lead offered_pending_approval, partner declined_or_failed (isolated!)
+    const first = await adapter.provisionTeamFromTemplate({
+      templateId: 'short-form-2bot-duo',
+      groupName: '极速口播 2 人组',
+      memberNameOverrides: {
+        'script-edit-lead': '口播主创A',
+        'visual-pack-partner': '视觉包装搭档'
+      },
+      worktreeSelector: 'feat/short-form',
+      projectPath: '/Users/demo/short.ovs.json'
+    })
+
+    assert.equal(first.modeUsed, 'safe_bridge_guided')
+    assert.equal(first.memberStatuses.length, 2)
+    assert.equal(first.memberStatuses[0].state, 'offered_pending_approval')
+    assert.equal(first.memberStatuses[1].state, 'declined_or_failed')
+    assert.equal(first.memberStatuses[1].retryable, true)
+    assert.ok(first.guidedGroupSetupPayload?.starterPromptZh.includes('极速口播 2 人组'))
+
+    const offerCallsAfterFirst = cliCalls.filter((c) => c[1] === 'create' && c[2] === '--offer')
+    assert.equal(offerCallsAfterFirst.length, 2)
+    assert.ok(offerCallsAfterFirst[0].includes('--worktree'))
+    assert.ok(offerCallsAfterFirst[0].includes('feat/short-form'))
+
+    // Pass 2 (double-click idempotency): lead is NOT re-offered, declined partner is retried cleanly
+    declineVisualPartner = false
+    const second = await adapter.provisionTeamFromTemplate({
+      templateId: 'short-form-2bot-duo',
+      groupName: '极速口播 2 人组',
+      memberNameOverrides: {
+        'script-edit-lead': '口播主创A',
+        'visual-pack-partner': '视觉包装搭档'
+      },
+      retryRoleKeys: ['visual-pack-partner'],
+      projectPath: '/Users/demo/short.ovs.json'
+    })
+    const offerCallsAfterSecond = cliCalls.filter((c) => c[1] === 'create' && c[2] === '--offer')
+    assert.equal(offerCallsAfterSecond.length, 3, 'Only declined partner should emit a retry --offer; lead is deduped')
+    assert.equal(second.memberStatuses[0].state, 'offered_pending_approval')
+    assert.equal(second.memberStatuses[1].state, 'offered_pending_approval')
+
+    // Pass 3: User approves both in Orca -> refresh transitions to ready_linked + attaches MCP
+    leadCreatedInOrca = true
+    partnerCreatedInOrca = true
+    const refreshed = await adapter.refreshTemplateProvisioningStatus({
+      templateId: 'short-form-2bot-duo',
+      groupName: '极速口播 2 人组',
+      attachMissingMcp: true,
+      projectPath: '/Users/demo/short.ovs.json'
+    })
+    assert.equal(refreshed.memberStatuses.every((m) => m.state === 'ready_linked' && m.hasVideoStudioMcp), true)
+    assert.deepEqual(refreshed.linkedBotIds, ['bot-script-lead-uuid', 'bot-visual-pack-uuid'])
+    assert.equal(refreshed.defaultResponderBotId, 'bot-script-lead-uuid')
+    assert.match(refreshed.messageZh, /口播主创A/)
+    assert.match(refreshed.messageZh, /视觉包装搭档/)
+    assert.doesNotMatch(refreshed.messageZh, UUID_REGEX)
+
+    // Verify ZERO writes to ~/.orca/bots/
+    const botsSnapshotAfter = snapshotDirEntries(sandbox.orcaBotsDir)
+    assert.deepEqual(botsSnapshotAfter, botsSnapshotBefore, '~/.orca/bots/ must NEVER be written by plugin')
+  } finally {
+    sandbox.cleanup()
+  }
+})
+
+test('TC-40: Dual-Mode auto-detection (Mode A native_host_cli vs Mode B safe_bridge_guided) + static ZERO SQLite & ZERO ~/.orca/bots/ write audit', async () => {
+  const sandbox = makeTempSandbox('ovs25-tc40-')
+  try {
+    clearStudioBotsDiscoveryCache()
+    const modeACliCalls = []
+    const modeAAdapter = createTeamProvisioningAdapter({
+      stateDir: sandbox.stateDir,
+      orcaBotsDir: sandbox.orcaBotsDir,
+      cliPath: 'orca',
+      modeCacheTtlMs: 0,
+      runCliCommand: async (_bin, args) => {
+        modeACliCalls.push([...args])
+        if (args[0] === 'bot' && args[1] === 'group' && args[2] === '--help') {
+          return 'Usage: orca bot group <list|create> [options]'
+        }
+        if (args[0] === 'bot' && args[1] === 'group' && args[2] === 'list') {
+          return JSON.stringify({
+            ok: true,
+            result: {
+              groups: [
+                {
+                  groupId: 'grp-brand-01',
+                  name: '品牌精修原生群',
+                  replyMode: 'default_lead',
+                  memberBotIds: ['creative-director-01', 'colorist-01']
+                }
+              ]
+            }
+          })
+        }
+        if (args[0] === 'bot' && args[1] === 'group' && args[2] === 'create') {
+          return JSON.stringify({ ok: true, groupId: 'grp-created-01' })
+        }
+        if (args[0] === 'bot' && args[1] === 'list') {
+          return JSON.stringify({
+            ok: true,
+            result: {
+              bots: [
+                { id: 'creative-director-01', name: '创意总监', agent: 'claude', purpose: 'VideoStudio 品牌统筹' },
+                { id: 'colorist-01', name: '达芬奇精剪与 LUT 调色师', agent: 'gemini', purpose: 'VideoStudio 调色' }
+              ]
+            }
+          })
+        }
+        if (args[0] === 'bot' && args[1] === 'tools' && args[2] === '--bot') {
+          return JSON.stringify({ tools: ['video-studio:ovs_timeline_inspect'] })
+        }
+        return null
+      }
+    })
+
+    // Mode A detected automatically via `orca bot group --help`
+    assert.equal(await modeAAdapter.detectProvisioningMode(), 'native_host_cli')
+    const nativeGroups = await modeAAdapter.listExistingGroups()
+    assert.equal(nativeGroups.length, 1)
+    assert.equal(nativeGroups[0].sourceMode, 'native_host_cli')
+    assert.equal(nativeGroups[0].name, '品牌精修原生群')
+    assert.equal(nativeGroups[0].members[0].displayName, '创意总监')
+
+    // Mode A template provisioning finalizes via native `orca bot group create` (no guided payload needed)
+    const provisioned = await modeAAdapter.provisionTeamFromTemplate({
+      templateId: 'brand-polish-3bot-trio',
+      groupName: '品牌片精修原生团队',
+      selectedRoleKeys: ['creative-director', 'davinci-lut-colorist'],
+      projectPath: '/Users/demo/brand.ovs.json'
+    })
+    assert.equal(provisioned.modeUsed, 'native_host_cli')
+    assert.equal(provisioned.guidedGroupSetupPayload, undefined)
+    const createGroupCall = modeACliCalls.find(
+      (c) => c[0] === 'bot' && c[1] === 'group' && c[2] === 'create'
+    )
+    assert.ok(createGroupCall, 'Mode A must call native `orca bot group create`')
+
+    // Mode B guided payload sanity check
+    const payload = buildGuidedGroupSetupPayload('测试成片群', ['制片导演', '调色师'], '/demo/spot.ovs.json')
+    assert.equal(payload.suggestedGroupName, '测试成片群')
+    assert.deepEqual(payload.memberDisplayNames, ['制片导演', '调色师'])
+    assert.match(payload.starterPromptZh, /@制片导演/)
+
+    // Static audit across all non-test source files in src/: ZERO SQLite access, ZERO silent ~/.orca/bots/ writes
+    const srcFiles = []
+    const walkSrc = (dir) => {
+      for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, ent.name)
+        if (ent.isDirectory()) {
+          if (ent.name !== 'vendor') walkSrc(full)
+        } else if (
+          ent.isFile() &&
+          /\.(ts|tsx|mjs|js)$/.test(ent.name) &&
+          !ent.name.includes('.test.')
+        ) {
+          srcFiles.push(full)
+        }
+      }
+    }
+    walkSrc(path.join(REPO_ROOT, 'src'))
+    assert.ok(srcFiles.length >= 10)
+    for (const file of srcFiles) {
+      const content = fs.readFileSync(file, 'utf8')
+      assert.doesNotMatch(
+        content,
+        /better-sqlite3|node:sqlite|\bsqlite3\b|orca\.db\b/i,
+        `${path.relative(REPO_ROOT, file)} must NEVER access Orca private SQLite`
+      )
+      assert.doesNotMatch(
+        content,
+        /writeFileSync\([^)]*orcaBotsDir|mkdirSync\([^)]*orcaBotsDir/i,
+        `${path.relative(REPO_ROOT, file)} must NEVER write into ~/.orca/bots/`
+      )
+    }
+  } finally {
+    sandbox.cleanup()
+  }
+})

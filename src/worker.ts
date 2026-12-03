@@ -75,12 +75,22 @@ import {
 } from './github-sync.mjs'
 import {
   authorizeStudioBot,
+  createTeamProvisioningAdapter,
   discoverStudioCapableBots,
   launchProjectInNativeEditor,
+  PRESET_VIDEO_TEAM_TEMPLATES,
   proposeNewStudioBot,
   readActiveStudioSessionPointer,
+  readStudioBotsRegistrySafe,
   syncActiveSessionFromState,
-  writeActiveStudioSessionPointer
+  writeActiveStudioSessionPointer,
+  type ImportExistingGroupInput,
+  type OrcaGroupSummary,
+  type ProvisionTeamFromTemplateInput,
+  type RefreshTemplateProvisioningInput,
+  type TeamProvisioningMode,
+  type TeamProvisioningResult,
+  type VideoTeamTemplate
 } from './dual-carrier-runtime.mjs'
 import {
   buildActiveSessionPointerFromState,
@@ -1199,6 +1209,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     {
       schemaVersion?: string
       botId: string
+      displayName?: string
       projectPath?: string | null
       action?: 'bind' | 'unbind'
       setDefaultLead?: boolean
@@ -1208,6 +1219,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     {
       ok: boolean
       botId: string
+      displayName: string
       action: 'bind' | 'unbind'
       linkedBotIds: string[]
       mcpAttached: boolean
@@ -1393,6 +1405,20 @@ export default function activate(orca: OrcaWorkerApi): void {
           ? budget.cycleCapUsd
           : 30.0
       const linkedCount = Number(discovery.linkedCount ?? 0)
+      let persistedGroupLabel: string | null = null
+      try {
+        const reg = readStudioBotsRegistrySafe()
+        persistedGroupLabel =
+          (activeProjectPath && reg.groupLabelByProject?.[activeProjectPath]) || null
+      } catch {
+        persistedGroupLabel = null
+      }
+      const resolvedGroupLabel =
+        current.linkedGroupLabel ||
+        persistedGroupLabel ||
+        (linkedCount > 0
+          ? `Orca Group (${linkedCount} 位联动就绪)`
+          : 'Orca Group（待绑定或离线视角）')
       return {
         activeProjectPath,
         projectName: current.projectName,
@@ -1401,10 +1427,7 @@ export default function activate(orca: OrcaWorkerApi): void {
         fps: current.fps,
         editorOpen: editorOpenState,
         mcpServerStatus: 'running',
-        linkedGroupLabel:
-          linkedCount > 0
-            ? `Orca Group (${linkedCount} 位联动就绪)`
-            : 'Orca Group（待绑定或离线视角）',
+        linkedGroupLabel: resolvedGroupLabel,
         defaultResponderBotId:
           current.defaultResponderBotId ??
           (typeof discovery.defaultResponderBotId === 'string'
@@ -1673,6 +1696,170 @@ export default function activate(orca: OrcaWorkerApi): void {
         errorCode: outcome.errorCode || 'editor_open_failed',
         messageZh: outcome.messageZh
       }
+    })
+  )
+
+  // ============================================================================
+  // OVS-25: Dual-Mode TeamProvisioningAdapter RPCs (`AgentHostAdapter`)
+  // ============================================================================
+
+  let latestWorkerStateSnapshot: StudioProjectState | null = null
+  const teamProvisioningAdapter = createTeamProvisioningAdapter({
+    getActiveProjectContext: () =>
+      latestWorkerStateSnapshot
+        ? {
+            state: latestWorkerStateSnapshot as unknown as Record<string, unknown>,
+            activeProjectPath: latestWorkerStateSnapshot.activeProjectPath ?? null
+          }
+        : null
+  })
+
+  hostAdapter.panelMessaging.handle<
+    { schemaVersion?: string; actor?: unknown } | undefined,
+    { mode: TeamProvisioningMode; templates: readonly VideoTeamTemplate[] }
+  >('studio.team.detectMode', (input) =>
+    withStateLock(async () => {
+      assertProtocolVersion(input)
+      resolveActorAndApplyMode(input, { surface: 'Plugin RPC' })
+      const mode = await teamProvisioningAdapter.detectProvisioningMode()
+      return {
+        mode,
+        templates: PRESET_VIDEO_TEAM_TEMPLATES
+      }
+    })
+  )
+
+  hostAdapter.panelMessaging.handle<
+    { schemaVersion?: string; actor?: unknown } | undefined,
+    { mode: TeamProvisioningMode; groups: OrcaGroupSummary[] }
+  >('studio.team.listGroups', (input) =>
+    withStateLock(async () => {
+      assertProtocolVersion(input)
+      resolveActorAndApplyMode(input, { surface: 'Plugin RPC' })
+      const settings = await readStudioSettings(orca)
+      latestWorkerStateSnapshot = await loadLocalProjectState(orca, settings, {
+        refreshBridge: false
+      })
+      const [mode, groups] = await Promise.all([
+        teamProvisioningAdapter.detectProvisioningMode(),
+        teamProvisioningAdapter.listExistingGroups()
+      ])
+      return { mode, groups }
+    })
+  )
+
+  hostAdapter.panelMessaging.handle<
+    ImportExistingGroupInput & { schemaVersion?: string; actor?: unknown },
+    TeamProvisioningResult
+  >('studio.team.importGroup', (input) =>
+    withStateLock(async () => {
+      assertProtocolVersion(input)
+      resolveActorAndApplyMode(input, { surface: 'Plugin RPC' })
+      const settings = await readStudioSettings(orca)
+      const current = await loadLocalProjectState(orca, settings, { refreshBridge: false })
+      latestWorkerStateSnapshot = current
+      const projectPath = input?.projectPath ?? current.activeProjectPath ?? null
+      const result = await teamProvisioningAdapter.importGroupToProject({
+        groupId: input?.groupId,
+        ...(input?.groupName !== undefined ? { groupName: input.groupName } : {}),
+        ...(input?.memberBotIds !== undefined ? { memberBotIds: input.memberBotIds } : {}),
+        ...(input?.defaultResponderBotId !== undefined
+          ? { defaultResponderBotId: input.defaultResponderBotId }
+          : {}),
+        ...(input?.attachMissingMcp !== undefined
+          ? { attachMissingMcp: input.attachMissingMcp }
+          : {}),
+        projectPath
+      })
+      const nextState: StudioProjectState = {
+        ...current,
+        linkedBotIds: result.linkedBotIds,
+        defaultResponderBotId: result.defaultResponderBotId,
+        linkedGroupLabel: result.groupName
+      }
+      latestWorkerStateSnapshot = nextState
+      await persistAndBroadcast(orca, nextState, 'team.imported')
+      return result
+    })
+  )
+
+  hostAdapter.panelMessaging.handle<
+    ProvisionTeamFromTemplateInput & { schemaVersion?: string; actor?: unknown },
+    TeamProvisioningResult
+  >('studio.team.provisionTemplate', (input) =>
+    withStateLock(async () => {
+      assertProtocolVersion(input)
+      resolveActorAndApplyMode(input, { surface: 'Plugin RPC' })
+      const settings = await readStudioSettings(orca)
+      const current = await loadLocalProjectState(orca, settings, { refreshBridge: false })
+      latestWorkerStateSnapshot = current
+      const projectPath = input?.projectPath ?? current.activeProjectPath ?? null
+      const result = await teamProvisioningAdapter.provisionTeamFromTemplate({
+        templateId: input?.templateId,
+        ...(input?.groupName !== undefined ? { groupName: input.groupName } : {}),
+        ...(input?.selectedRoleKeys !== undefined
+          ? { selectedRoleKeys: input.selectedRoleKeys }
+          : {}),
+        ...(input?.memberNameOverrides !== undefined
+          ? { memberNameOverrides: input.memberNameOverrides }
+          : {}),
+        ...(input?.defaultLeadRoleKey !== undefined
+          ? { defaultLeadRoleKey: input.defaultLeadRoleKey }
+          : {}),
+        ...(input?.worktreeSelector !== undefined
+          ? { worktreeSelector: input.worktreeSelector }
+          : {}),
+        ...(input?.attachMissingMcp !== undefined
+          ? { attachMissingMcp: input.attachMissingMcp }
+          : {}),
+        ...(input?.retryRoleKeys !== undefined ? { retryRoleKeys: input.retryRoleKeys } : {}),
+        projectPath
+      })
+      const nextState: StudioProjectState = {
+        ...current,
+        linkedBotIds:
+          result.linkedBotIds.length > 0 ? result.linkedBotIds : (current.linkedBotIds ?? []),
+        defaultResponderBotId:
+          result.defaultResponderBotId ?? current.defaultResponderBotId ?? null,
+        linkedGroupLabel: result.groupName
+      }
+      latestWorkerStateSnapshot = nextState
+      await persistAndBroadcast(orca, nextState, 'team.provisioned')
+      return result
+    })
+  )
+
+  hostAdapter.panelMessaging.handle<
+    RefreshTemplateProvisioningInput & { schemaVersion?: string; actor?: unknown },
+    TeamProvisioningResult
+  >('studio.team.refreshProvisioning', (input) =>
+    withStateLock(async () => {
+      assertProtocolVersion(input)
+      resolveActorAndApplyMode(input, { surface: 'Plugin RPC' })
+      const settings = await readStudioSettings(orca)
+      const current = await loadLocalProjectState(orca, settings, { refreshBridge: false })
+      latestWorkerStateSnapshot = current
+      const projectPath = input?.projectPath ?? current.activeProjectPath ?? null
+      const result = await teamProvisioningAdapter.refreshTemplateProvisioningStatus({
+        templateId: input?.templateId,
+        ...(input?.groupName !== undefined ? { groupName: input.groupName } : {}),
+        ...(input?.memberRequests !== undefined ? { memberRequests: input.memberRequests } : {}),
+        ...(input?.attachMissingMcp !== undefined
+          ? { attachMissingMcp: input.attachMissingMcp }
+          : {}),
+        projectPath
+      })
+      const nextState: StudioProjectState = {
+        ...current,
+        linkedBotIds:
+          result.linkedBotIds.length > 0 ? result.linkedBotIds : (current.linkedBotIds ?? []),
+        defaultResponderBotId:
+          result.defaultResponderBotId ?? current.defaultResponderBotId ?? null,
+        linkedGroupLabel: result.groupName
+      }
+      latestWorkerStateSnapshot = nextState
+      await persistAndBroadcast(orca, nextState, 'team.refreshed')
+      return result
     })
   )
 

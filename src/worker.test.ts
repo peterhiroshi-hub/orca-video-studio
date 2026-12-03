@@ -1656,3 +1656,130 @@ test('Hotfix #654 Security: rejects symlink & out-of-sandbox traversal on BOTH P
     env.cleanup()
   }
 })
+
+test('OVS-25 Worker RPCs: studio.team.* (detectMode, listGroups, importGroup, provisionTemplate, refreshProvisioning) & #654 P2 authorize_studio_bot displayName', async () => {
+  const env = createEditorLaunchTestEnv('ovs-25-worker-')
+  try {
+    const UUID_LEAD = 'f47ac10b-58cc-4372-a567-0e02b2c3d479'
+    const UUID_COLOR = 'a1234567-89ab-4cde-8f01-23456789abcd'
+
+    env.writeMockOrcaCli(`#!/usr/bin/env node
+const args = process.argv.slice(2)
+if (args[0] === 'bot' && args[1] === 'group' && args[2] === '--help') {
+  process.exit(1)
+}
+if (args[0] === 'bot' && args[1] === 'list') {
+  console.log(JSON.stringify({
+    ok: true,
+    result: {
+      bots: [
+        { id: '${UUID_LEAD}', name: 'VideoStudio 制片导演', agent: 'claude', purpose: 'VideoStudio 分镜统筹' },
+        { id: '${UUID_COLOR}', name: 'VideoStudio 调色师', agent: 'gemini', purpose: 'VideoStudio 调色质检' }
+      ]
+    }
+  }))
+  process.exit(0)
+}
+if (args[0] === 'bot' && args[1] === 'tools' && args[2] === '--bot') {
+  const ref = args[3] || ''
+  if (ref.includes('制片导演') || ref === '${UUID_LEAD}') {
+    console.log(JSON.stringify({ tools: ['video-studio:ovs_timeline_inspect'] }))
+  } else {
+    console.log(JSON.stringify({ tools: [] }))
+  }
+  process.exit(0)
+}
+if (args[0] === 'bot' && args[1] === 'tools' && args[2] === 'add') {
+  console.log(JSON.stringify({ ok: true }))
+  process.exit(0)
+}
+if (args[0] === 'bot' && args[1] === 'create' && args[2] === '--offer') {
+  console.log(JSON.stringify({ ok: true, status: 'offered' }))
+  process.exit(0)
+}
+process.exit(1)
+`)
+
+    const host = mockHost({
+      capabilities: ['storage:own', 'settings:own', 'workspace:read', 'workspace:write']
+    })
+    const worker = await mountWorker(main, { host })
+    try {
+      // 1. studio.team.detectMode returns Mode B & all 3 PRD v1.5 templates
+      const modeOut = await worker.request('studio.team.detectMode', { actor: 'orca-plugin' })
+      assert.equal(modeOut.mode, 'safe_bridge_guided')
+      assert.deepEqual(
+        modeOut.templates.map((t) => t.templateId),
+        ['ai-ad-4bot-crew', 'short-form-2bot-duo', 'brand-polish-3bot-trio']
+      )
+
+      // 2. studio.team.listGroups lists capable bundle + folded bundle cleanly (3-signal discovery)
+      const listOut = await worker.request('studio.team.listGroups', { actor: 'orca-plugin' })
+      assert.equal(listOut.mode, 'safe_bridge_guided')
+      assert.equal(listOut.groups.length, 2)
+      assert.equal(listOut.groups[0].members.length, 1)
+      assert.equal(listOut.groups[0].members[0].hasVideoStudioMcp, true)
+      assert.equal(listOut.groups[1].members.length, 1)
+      assert.equal(listOut.groups[1].members[0].hasVideoStudioMcp, false)
+
+      // 3. studio.team.importGroup rejects ../ with 400 INVALID_CLI_BOT_REF
+      await assert.rejects(
+        () =>
+          worker.request('studio.team.importGroup', {
+            groupId: '../evil',
+            actor: 'orca-plugin'
+          }),
+        /INVALID_CLI_BOT_REF/
+      )
+
+      // 4. studio.team.importGroup succeeds, attaches missing MCP, updates linkedGroupLabel, no UUID in messageZh
+      const imported = await worker.request('studio.team.importGroup', {
+        groupId: 'orca-studio-capable-bundle',
+        groupName: '广告 2 人协作群',
+        memberBotIds: [UUID_LEAD, UUID_COLOR],
+        defaultResponderBotId: UUID_LEAD,
+        attachMissingMcp: true,
+        actor: 'orca-plugin'
+      })
+      assert.equal(imported.modeUsed, 'safe_bridge_guided')
+      assert.equal(imported.defaultResponderBotId, UUID_LEAD)
+      assert.match(imported.messageZh, /VideoStudio 制片导演/)
+      assert.equal(/[0-9a-f]{8}-[0-9a-f]{4}-/i.test(imported.messageZh), false)
+
+      const cockpit = await worker.request('studio.get_cockpit_state', { actor: 'orca-plugin' })
+      assert.equal(cockpit.linkedGroupLabel, '广告 2 人协作群')
+
+      // 5. studio.team.provisionTemplate & refreshProvisioning via official --offer
+      const provisioned = await worker.request('studio.team.provisionTemplate', {
+        templateId: 'short-form-2bot-duo',
+        groupName: '极速短片双人组',
+        actor: 'orca-plugin'
+      })
+      assert.equal(provisioned.modeUsed, 'safe_bridge_guided')
+      assert.equal(provisioned.memberStatuses.length, 2)
+      assert.ok(provisioned.guidedGroupSetupPayload?.starterPromptZh.includes('极速短片双人组'))
+
+      const refreshed = await worker.request('studio.team.refreshProvisioning', {
+        templateId: 'short-form-2bot-duo',
+        groupName: '极速短片双人组',
+        actor: 'orca-plugin'
+      })
+      assert.equal(refreshed.modeUsed, 'safe_bridge_guided')
+      assert.equal(refreshed.memberStatuses.length, 2)
+
+      // 6. #654 P2: studio.authorize_studio_bot uses human-readable displayName in messageZh
+      const authRes = await worker.request('studio.authorize_studio_bot', {
+        botId: UUID_LEAD,
+        displayName: 'VideoStudio 制片导演',
+        action: 'bind',
+        actor: 'orca-plugin'
+      })
+      assert.match(authRes.messageZh, /VideoStudio 制片导演/)
+      assert.equal(/[0-9a-f]{8}-[0-9a-f]{4}-/i.test(authRes.messageZh), false)
+    } finally {
+      await worker.deactivate()
+    }
+  } finally {
+    env.cleanup()
+  }
+})

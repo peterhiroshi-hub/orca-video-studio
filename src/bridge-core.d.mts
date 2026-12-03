@@ -325,6 +325,7 @@ export type StudioProjectState = {
   costLedger?: BridgeJsonObject[]
   linkedBotIds?: string[]
   defaultResponderBotId?: string | null
+  linkedGroupLabel?: string | null
   collaborationRoom?: BridgeJsonObject
   beatMarkers?: BridgeJsonObject[]
 }

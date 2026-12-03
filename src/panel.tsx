@@ -16,8 +16,11 @@ import {
   Button,
   Callout,
   Card,
+  Checkbox,
+  Code,
   EmptyState,
   Heading,
+  Input,
   KeyValue,
   plugin,
   read,
@@ -38,6 +41,14 @@ import {
   formatTargetAnchorZh,
   LOCKED_HOST_ACTOR
 } from './bridge-contract'
+import type {
+  BotOfferApprovalState,
+  OrcaGroupSummary,
+  TeamProvisioningMode,
+  TeamProvisioningResult,
+  VideoTeamTemplate,
+  VideoTeamTemplateId
+} from './dual-carrier-runtime.mjs'
 import './protocol'
 
 export type StudioBotSignalRecord = {
@@ -149,7 +160,131 @@ export function resetPanelHostAdapter(): void {
         opts
       )
   })
+  set(showUnrelatedBots, false)
+  set(busyAction, null)
+  set(notice, null)
+  resetWizardState()
 }
+
+const FALLBACK_TEAM_TEMPLATES: readonly VideoTeamTemplate[] = [
+  {
+    templateId: 'ai-ad-4bot-crew',
+    titleZh: 'AI 营销广告 4 人成片组',
+    summaryZh: '制片统筹 + 分镜视觉 + 卡点剪辑 + 调色质检 4 人完整商业广告成片编队。',
+    defaultGroupName: 'AI 营销广告 4 人成片组',
+    recommendedBudgetCapUsd: { perTask: 1.5, project: 5.0 },
+    members: [
+      {
+        roleKey: 'producer-director',
+        defaultName: '制片导演',
+        isDefaultLead: true,
+        purposeOneLine: '统筹商业广告脚本拆解、分镜派单、预算控制与最终成片汇总。',
+        doesSummary: '默认负责人协调分工并汇总 propose_only 提案。<!-- ovs-capable -->',
+        reportsSummary: '向创作者汇报分镜进度、预估费用与 Needs Me 事项。',
+        requiredSkills: ['ovs-storyboard', 'ovs-pacing'],
+        recommendedAgent: 'claude'
+      },
+      {
+        roleKey: 'storyboard-visual',
+        defaultName: '分镜与视觉生成师',
+        isDefaultLead: false,
+        purposeOneLine: '负责分镜脚本、多模型镜头选模与高一致性主画面视觉生成。',
+        doesSummary: '执行镜头选模与参考帧锁定。<!-- ovs-capable -->',
+        reportsSummary: '提交多候选 Take 与一致性锁定摘要。',
+        requiredSkills: ['ovs-visual-gen', 'ovs-shot-routing'],
+        recommendedAgent: 'claude'
+      },
+      {
+        roleKey: 'editor-rhythm',
+        defaultName: '剪辑与节奏师',
+        isDefaultLead: false,
+        purposeOneLine: '负责多轨粗精剪、音乐重拍卡点对齐与字幕节奏编排。',
+        doesSummary: '完成时间线切点微调与卡点对齐提案。<!-- ovs-capable -->',
+        reportsSummary: '输出卡点对齐报告与可回滚时间线提案。',
+        requiredSkills: ['ovs-timeline', 'ovs-beat-sync'],
+        recommendedAgent: 'codex'
+      },
+      {
+        roleKey: 'color-qa',
+        defaultName: '调色与合成质检师',
+        isDefaultLead: false,
+        purposeOneLine: '负责电影感风格调色、人声压低混音及导出前声画同步质检。',
+        doesSummary: '执行分屏对比调色提案与音画质检。<!-- ovs-capable -->',
+        reportsSummary: '汇报调色对比与音画质检结果。',
+        requiredSkills: ['ovs-color-grade', 'ovs-av-qc'],
+        recommendedAgent: 'gemini'
+      }
+    ]
+  },
+  {
+    templateId: 'short-form-2bot-duo',
+    titleZh: '自媒体短片极速 2 人组',
+    summaryZh: '轻量高性价比 2 人极速出片编队，适合口播、产品种草与高频短视频日更。',
+    defaultGroupName: '自媒体短片极速 2 人组',
+    recommendedBudgetCapUsd: { perTask: 0.8, project: 2.5 },
+    members: [
+      {
+        roleKey: 'script-edit-lead',
+        defaultName: '口播脚本剪辑主创',
+        isDefaultLead: true,
+        purposeOneLine: '担任口播/脚本剪辑主创，负责脚本拆解、口播精剪与导出统筹。',
+        doesSummary: '主导短视频脚本结构、口播精剪与字幕精修。<!-- ovs-capable -->',
+        reportsSummary: '向创作者汇报成片时长与字幕校对结果。',
+        requiredSkills: ['ovs-script-edit', 'ovs-caption-export'],
+        recommendedAgent: 'claude'
+      },
+      {
+        roleKey: 'visual-pack-partner',
+        defaultName: '视觉生成与包装搭档',
+        isDefaultLead: false,
+        purposeOneLine: '负责短视频 B-Roll 画面生成、本地零成本动态字卡与封面包装。',
+        doesSummary: '优先本地零成本动态字卡与轻量云端主镜生成。<!-- ovs-capable -->',
+        reportsSummary: '提交 B-Roll 候选画面与包装字卡提案。',
+        requiredSkills: ['ovs-visual-gen', 'ovs-motion-title'],
+        recommendedAgent: 'codex'
+      }
+    ]
+  },
+  {
+    templateId: 'brand-polish-3bot-trio',
+    titleZh: '品牌片精修 3 人组',
+    summaryZh: '面向商业品牌片与新品发布会的 3 人精修编队，专攻动态图形包装与电影级精剪调色。',
+    defaultGroupName: '品牌片精修 3 人组',
+    recommendedBudgetCapUsd: { perTask: 1.2, project: 4.0 },
+    members: [
+      {
+        roleKey: 'creative-director',
+        defaultName: '创意总监',
+        isDefaultLead: true,
+        purposeOneLine: '把控品牌视觉识别、叙事节奏、资产一致性锁定与最终审片。',
+        doesSummary: '维护品牌视觉规范并协调动效与精剪调色提案。<!-- ovs-capable -->',
+        reportsSummary: '输出品牌一致性审片意见与终版确认。',
+        requiredSkills: ['ovs-storyboard', 'ovs-brand-lock'],
+        recommendedAgent: 'claude'
+      },
+      {
+        roleKey: 'motion-ae-specialist',
+        defaultName: 'Motion Graphic 与 AE 专家',
+        isDefaultLead: false,
+        purposeOneLine: '负责品牌片头片尾动态图形、排版字卡与本地零成本动效。',
+        doesSummary: '制作高质感品牌动态标题与转场包装。<!-- ovs-capable -->',
+        reportsSummary: '提交动态图形叠加层提案与预览对比。',
+        requiredSkills: ['ovs-motion-title', 'ovs-ae-bridge'],
+        recommendedAgent: 'codex'
+      },
+      {
+        roleKey: 'davinci-lut-colorist',
+        defaultName: '达芬奇精剪与 LUT 调色师',
+        isDefaultLead: false,
+        purposeOneLine: '负责达芬奇多轨精剪、电影级 LUT 色彩风格统一与母版级交付。',
+        doesSummary: '打磨多轨时间线节奏并应用电影感 LUT 调色提案。<!-- ovs-capable -->',
+        reportsSummary: '提交精剪时间线提案与达芬奇工程导出报告。',
+        requiredSkills: ['ovs-timeline', 'ovs-color-grade'],
+        recommendedAgent: 'gemini'
+      }
+    ]
+  }
+]
 
 const cockpitState = atom<PluginSidebarCockpitSnapshot | null>(null)
 const showUnrelatedBots = atom<boolean>(false)
@@ -159,6 +294,312 @@ const notice = atom<{
   title: string
   text: string
 } | null>(null)
+
+// OVS-25 Sidebar Section 2 Pure Config + Display Team Wizard state
+const wizardTab = atom<'closed' | 'import' | 'template'>('closed')
+const wizardMode = atom<TeamProvisioningMode>('safe_bridge_guided')
+const wizardTemplates = atom<readonly VideoTeamTemplate[]>(FALLBACK_TEAM_TEMPLATES)
+const wizardGroups = atom<OrcaGroupSummary[]>([])
+const wizardGroupsLoaded = atom<boolean>(false)
+const wizardSelectedGroupId = atom<string>('')
+const wizardSelectedLeadBotId = atom<string>('')
+const wizardAttachMissingMcp = atom<boolean>(true)
+const wizardTemplateId = atom<VideoTeamTemplateId>('ai-ad-4bot-crew')
+const wizardGroupName = atom<string>(FALLBACK_TEAM_TEMPLATES[0].defaultGroupName)
+const wizardWorktree = atom<string>('')
+const wizardSelectedRoleKeys = atom<string[]>(
+  FALLBACK_TEAM_TEMPLATES[0].members.map((m) => m.roleKey)
+)
+const wizardMemberNames = atom<Record<string, string>>(
+  Object.fromEntries(FALLBACK_TEAM_TEMPLATES[0].members.map((m) => [m.roleKey, m.defaultName]))
+)
+const wizardResult = atom<TeamProvisioningResult | null>(null)
+const wizardReadyToOpenOrcaGroup = atom<boolean>(false)
+
+function resetWizardState(): void {
+  const firstTpl = FALLBACK_TEAM_TEMPLATES[0]
+  set(wizardTab, 'closed')
+  set(wizardMode, 'safe_bridge_guided')
+  set(wizardTemplates, FALLBACK_TEAM_TEMPLATES)
+  set(wizardGroups, [])
+  set(wizardGroupsLoaded, false)
+  set(wizardSelectedGroupId, '')
+  set(wizardSelectedLeadBotId, '')
+  set(wizardAttachMissingMcp, true)
+  set(wizardTemplateId, firstTpl.templateId)
+  set(wizardGroupName, firstTpl.defaultGroupName)
+  set(wizardWorktree, '')
+  set(
+    wizardSelectedRoleKeys,
+    firstTpl.members.map((m) => m.roleKey)
+  )
+  set(
+    wizardMemberNames,
+    Object.fromEntries(firstTpl.members.map((m) => [m.roleKey, m.defaultName]))
+  )
+  set(wizardResult, null)
+  set(wizardReadyToOpenOrcaGroup, false)
+}
+
+function formatOfferStateZh(state: BotOfferApprovalState): {
+  label: string
+  tone: 'neutral' | 'accent' | 'warning' | 'success' | 'danger'
+} {
+  switch (state) {
+    case 'queued':
+      return { label: '排队中', tone: 'neutral' }
+    case 'offered_pending_approval':
+      return { label: '待你在 Orca 点击同意', tone: 'warning' }
+    case 'created_missing_mcp':
+      return { label: '已创建·待挂 MCP', tone: 'accent' }
+    case 'ready_linked':
+      return { label: '已就绪并绑定', tone: 'success' }
+    case 'declined_or_failed':
+      return { label: '已拒绝·可重试', tone: 'danger' }
+  }
+}
+
+function formatModeBadgeZh(mode: TeamProvisioningMode): string {
+  return mode === 'native_host_cli'
+    ? 'Mode A：原生直连'
+    : 'Mode B：安全桥接（宿主开放后自动升级）'
+}
+
+function selectTemplateDefaults(templateId: VideoTeamTemplateId): void {
+  const templates = read(wizardTemplates)
+  const tpl =
+    templates.find((t) => t.templateId === templateId) ||
+    FALLBACK_TEAM_TEMPLATES.find((t) => t.templateId === templateId) ||
+    FALLBACK_TEAM_TEMPLATES[0]
+  set(wizardTemplateId, tpl.templateId)
+  set(wizardGroupName, tpl.defaultGroupName)
+  set(
+    wizardSelectedRoleKeys,
+    tpl.members.map((m) => m.roleKey)
+  )
+  set(
+    wizardMemberNames,
+    Object.fromEntries(tpl.members.map((m) => [m.roleKey, m.defaultName]))
+  )
+  set(wizardResult, null)
+  set(wizardReadyToOpenOrcaGroup, false)
+}
+
+async function loadTeamWizardData(targetTab: 'import' | 'template'): Promise<void> {
+  set(wizardTab, targetTab)
+  set(busyAction, `wizard-load:${targetTab}`)
+  set(notice, null)
+  try {
+    const modeRes = await activeHostAdapter.panelMessaging
+      .request<
+        Record<string, unknown>,
+        { mode?: TeamProvisioningMode; templates?: readonly VideoTeamTemplate[] }
+      >('studio.team.detectMode', { actor: LOCKED_HOST_ACTOR })
+      .catch(() => null)
+    if (modeRes?.mode) {
+      set(wizardMode, modeRes.mode)
+    }
+    if (Array.isArray(modeRes?.templates) && modeRes.templates.length > 0) {
+      set(wizardTemplates, modeRes.templates)
+    }
+
+    if (targetTab === 'import') {
+      const listRes = await activeHostAdapter.panelMessaging.request<
+        Record<string, unknown>,
+        { mode?: TeamProvisioningMode; groups?: OrcaGroupSummary[] }
+      >('studio.team.listGroups', { actor: LOCKED_HOST_ACTOR })
+      if (listRes?.mode) {
+        set(wizardMode, listRes.mode)
+      }
+      const groups = Array.isArray(listRes?.groups) ? listRes.groups : []
+      set(wizardGroups, groups)
+      set(wizardGroupsLoaded, true)
+      const currentSelected = read(wizardSelectedGroupId)
+      const chosen = groups.find((g) => g.groupId === currentSelected) || groups[0]
+      if (chosen) {
+        set(wizardSelectedGroupId, chosen.groupId)
+        const defaultLead =
+          chosen.members.find((m) => m.hasVideoStudioMcp)?.botId || chosen.members[0]?.botId || ''
+        set(wizardSelectedLeadBotId, defaultLead)
+      } else {
+        set(wizardSelectedGroupId, '')
+        set(wizardSelectedLeadBotId, '')
+      }
+    }
+  } catch (err) {
+    set(notice, formatError(err))
+  } finally {
+    set(busyAction, null)
+  }
+}
+
+async function handleImportSelectedGroup(): Promise<void> {
+  const snap = read(cockpitState)
+  const groups = read(wizardGroups)
+  const selectedGroupId = read(wizardSelectedGroupId)
+  const group = groups.find((g) => g.groupId === selectedGroupId)
+  if (!group) {
+    set(notice, {
+      tone: 'warning',
+      title: '尚未选择 Orca Group',
+      text: '请先选择一个已有 Orca Group，或切换至「从模板创建团队」。'
+    })
+    return
+  }
+
+  const leadBotId = read(wizardSelectedLeadBotId) || group.members[0]?.botId || null
+  const attachMissingMcp = read(wizardAttachMissingMcp)
+  set(busyAction, 'wizard-import')
+  set(notice, null)
+  try {
+    const res = await activeHostAdapter.panelMessaging.request<
+      Record<string, unknown>,
+      TeamProvisioningResult
+    >('studio.team.importGroup', {
+      groupId: group.groupId,
+      groupName: group.name,
+      memberBotIds: group.members.map((m) => m.botId),
+      defaultResponderBotId: leadBotId,
+      attachMissingMcp,
+      projectPath: snap?.activeProjectPath ?? null,
+      actor: LOCKED_HOST_ACTOR
+    })
+    set(wizardResult, res)
+    set(wizardReadyToOpenOrcaGroup, true)
+    set(notice, {
+      tone: 'success',
+      title: '团队已引入并绑定当前工程',
+      text: res.messageZh || `已引入团队「${group.name}」，可前往 Orca 原生 Group 开工。`
+    })
+    await refreshCockpit(true)
+  } catch (err) {
+    set(notice, formatError(err))
+  } finally {
+    set(busyAction, null)
+  }
+}
+
+async function handleProvisionFromTemplate(retryRoleKeys?: string[]): Promise<void> {
+  const snap = read(cockpitState)
+  const templateId = read(wizardTemplateId)
+  const groupName = read(wizardGroupName).trim()
+  const selectedRoleKeys = read(wizardSelectedRoleKeys)
+  const memberNameOverrides = read(wizardMemberNames)
+  const worktreeSelector = read(wizardWorktree).trim()
+  const attachMissingMcp = read(wizardAttachMissingMcp)
+
+  if (selectedRoleKeys.length === 0) {
+    set(notice, {
+      tone: 'warning',
+      title: '请至少勾选 1 位角色成员',
+      text: '团队成员不能为空，请至少保留 1 位角色后再发起创建（--offer）。'
+    })
+    return
+  }
+
+  set(busyAction, retryRoleKeys ? `wizard-retry:${retryRoleKeys.join(',')}` : 'wizard-provision')
+  set(notice, null)
+  try {
+    const res = await activeHostAdapter.panelMessaging.request<
+      Record<string, unknown>,
+      TeamProvisioningResult
+    >('studio.team.provisionTemplate', {
+      templateId,
+      ...(groupName ? { groupName } : {}),
+      selectedRoleKeys,
+      memberNameOverrides,
+      ...(worktreeSelector ? { worktreeSelector } : {}),
+      attachMissingMcp,
+      ...(retryRoleKeys && retryRoleKeys.length > 0 ? { retryRoleKeys } : {}),
+      projectPath: snap?.activeProjectPath ?? null,
+      actor: LOCKED_HOST_ACTOR
+    })
+    set(wizardResult, res)
+    set(wizardReadyToOpenOrcaGroup, true)
+    set(notice, {
+      tone: 'success',
+      title: '已通过官方 --offer 发起团队创建',
+      text: res.messageZh || `团队「${res.groupName}」创建提议已发送，请在 Orca 审批卡片确认。`
+    })
+    await refreshCockpit(true)
+  } catch (err) {
+    set(notice, formatError(err))
+  } finally {
+    set(busyAction, null)
+  }
+}
+
+async function handleRefreshTemplateProvisioning(): Promise<void> {
+  const snap = read(cockpitState)
+  const templateId = read(wizardTemplateId)
+  const groupName = read(wizardGroupName).trim()
+  const selectedRoleKeys = read(wizardSelectedRoleKeys)
+  const memberNames = read(wizardMemberNames)
+  const templates = read(wizardTemplates)
+  const tpl = templates.find((t) => t.templateId === templateId) || FALLBACK_TEAM_TEMPLATES[0]
+  const memberRequests = tpl.members
+    .filter((m) => selectedRoleKeys.includes(m.roleKey))
+    .map((m) => ({
+      roleKey: m.roleKey,
+      requestedName: (memberNames[m.roleKey] || m.defaultName).trim() || m.defaultName,
+      isDefaultLead: m.isDefaultLead
+    }))
+
+  set(busyAction, 'wizard-refresh')
+  set(notice, null)
+  try {
+    const res = await activeHostAdapter.panelMessaging.request<
+      Record<string, unknown>,
+      TeamProvisioningResult
+    >('studio.team.refreshProvisioning', {
+      templateId,
+      ...(groupName ? { groupName } : {}),
+      memberRequests,
+      attachMissingMcp: read(wizardAttachMissingMcp),
+      projectPath: snap?.activeProjectPath ?? null,
+      actor: LOCKED_HOST_ACTOR
+    })
+    set(wizardResult, res)
+    set(wizardReadyToOpenOrcaGroup, true)
+    set(notice, {
+      tone: 'success',
+      title: '已刷新 Orca 审批与挂载状态',
+      text: res.messageZh || `已刷新团队「${res.groupName}」成员状态。`
+    })
+    await refreshCockpit(true)
+  } catch (err) {
+    set(notice, formatError(err))
+  } finally {
+    set(busyAction, null)
+  }
+}
+
+async function handleCopyGuidedSetup(): Promise<void> {
+  const res = read(wizardResult)
+  const payload = res?.guidedGroupSetupPayload
+  if (!payload) return
+  let copied = false
+  try {
+    if (
+      typeof globalThis !== 'undefined' &&
+      'navigator' in globalThis &&
+      (globalThis as { navigator?: { clipboard?: { writeText?: (t: string) => Promise<void> } } })
+        .navigator?.clipboard?.writeText
+    ) {
+      await (
+        globalThis as { navigator: { clipboard: { writeText: (t: string) => Promise<void> } } }
+      ).navigator.clipboard.writeText(payload.starterPromptZh)
+      copied = true
+    }
+  } catch {
+    copied = false
+  }
+  set(notice, {
+    tone: 'success',
+    title: copied ? '已复制 Mode B 建群引导' : 'Mode B 建群引导已就绪',
+    text: `建议群名「${payload.suggestedGroupName}」，请在 Orca 原生 Group 中拉入成员并粘贴开场指令开工。`
+  })
+}
 
 function formatError(err: unknown): { tone: 'danger' | 'warning'; title: string; text: string } {
   if (err && typeof err === 'object') {
@@ -356,6 +797,7 @@ async function handleToggleAuthorizeBot(bot: StudioBotSignalRecord): Promise<voi
       { messageZh?: string }
     >('studio.authorize_studio_bot', {
       botId: bot.botId,
+      displayName: bot.displayName,
       projectPath: snap?.activeProjectPath ?? null,
       action,
       actor: LOCKED_HOST_ACTOR
@@ -363,7 +805,7 @@ async function handleToggleAuthorizeBot(bot: StudioBotSignalRecord): Promise<voi
     set(notice, {
       tone: 'success',
       title: action === 'bind' ? 'Bot 已授权联动' : 'Bot 已解除联动',
-      text: res?.messageZh || `${bot.displayName} 状态已更新。`
+      text: res?.messageZh || `已更新「${bot.displayName}」的工程联动状态。`
     })
     await refreshCockpit(true)
   } catch (err) {
@@ -477,6 +919,21 @@ export default function Panel() {
   const unrelatedExpanded = read(showUnrelatedBots)
   const busy = read(busyAction)
   const currentNotice = read(notice)
+  const activeWizardTab = read(wizardTab)
+  const currentWizardMode = read(wizardMode)
+  const templates = read(wizardTemplates)
+  const discoveredGroups = read(wizardGroups)
+  const groupsLoaded = read(wizardGroupsLoaded)
+  const selectedGroupId = read(wizardSelectedGroupId)
+  const selectedLeadBotId = read(wizardSelectedLeadBotId)
+  const attachMissingMcp = read(wizardAttachMissingMcp)
+  const selectedTemplateId = read(wizardTemplateId)
+  const currentWizardGroupName = read(wizardGroupName)
+  const currentWizardWorktree = read(wizardWorktree)
+  const selectedRoleKeys = read(wizardSelectedRoleKeys)
+  const memberNamesMap = read(wizardMemberNames)
+  const currentWizardResult = read(wizardResult)
+  const readyToOpenOrcaGroup = read(wizardReadyToOpenOrcaGroup)
 
   if (!snap) {
     return (
@@ -502,6 +959,10 @@ export default function Panel() {
   const sessionCap = snap.costCaps?.sessionCapUsd ?? Math.round(singleStepCap * 5 * 100) / 100
   const cycleCap = snap.costCaps?.cycleCapUsd ?? Math.round(singleStepCap * 15 * 100) / 100
   const proposals = Array.isArray(snap.recentProposals) ? snap.recentProposals : []
+  const activeGroup =
+    discoveredGroups.find((g) => g.groupId === selectedGroupId) || discoveredGroups[0] || null
+  const activeTemplate =
+    templates.find((t) => t.templateId === selectedTemplateId) || FALLBACK_TEAM_TEMPLATES[0]
 
   return (
     <Stack gap="md">
@@ -603,6 +1064,395 @@ export default function Panel() {
               { label: '周期上限', value: `$${cycleCap.toFixed(2)}` }
             ]}
           />
+
+          <Separator />
+
+          {/* OVS-25: Pure Config + Display Team Provisioning Wizard Triggers (strictly inside Section 2) */}
+          <Stack gap="xs">
+            <Row justify="between" align="center" wrap>
+              <Text size="xs" weight="semibold">
+                视频创作团队编排向导（纯配置）
+              </Text>
+              {activeWizardTab !== 'closed' ? (
+                <Button
+                  key="btn-close-team-wizard"
+                  variant="ghost"
+                  size="xs"
+                  icon="close"
+                  onPress={() => set(wizardTab, 'closed')}
+                >
+                  收起向导
+                </Button>
+              ) : null}
+            </Row>
+            <Row gap="xs" wrap>
+              <Button
+                key="btn-open-wizard-import"
+                variant={activeWizardTab === 'import' ? 'solid' : 'outline'}
+                tone="accent"
+                size="xs"
+                icon="link"
+                disabled={busy !== null}
+                onPress={() => void loadTeamWizardData('import')}
+              >
+                引入已有 Orca Group
+              </Button>
+              <Button
+                key="btn-open-wizard-template"
+                variant={activeWizardTab === 'template' ? 'solid' : 'outline'}
+                tone="accent"
+                size="xs"
+                icon="bot"
+                disabled={busy !== null}
+                onPress={() => void loadTeamWizardData('template')}
+              >
+                从模板创建团队
+              </Button>
+            </Row>
+
+            {activeWizardTab !== 'closed' ? (
+              <Box padding="sm" gap="sm" border="accent" radius="md" background="muted">
+                <Row justify="between" align="center" wrap>
+                  <Badge
+                    key="badge-wizard-mode"
+                    tone={currentWizardMode === 'native_host_cli' ? 'success' : 'accent'}
+                  >
+                    {formatModeBadgeZh(currentWizardMode)}
+                  </Badge>
+                  <Text size="xs" muted>
+                    纯配置向导 · 群聊请前往 Orca 原生 Group
+                  </Text>
+                </Row>
+
+                {activeWizardTab === 'import' ? (
+                  <Stack gap="xs">
+                    <Row justify="between" align="center" wrap>
+                      <Text size="xs" weight="semibold">
+                        流程 1：引入已有 Orca Group
+                      </Text>
+                      <Button
+                        key="btn-refresh-wizard-groups"
+                        variant="ghost"
+                        size="xs"
+                        icon="refresh"
+                        disabled={busy !== null}
+                        onPress={() => void loadTeamWizardData('import')}
+                      >
+                        刷新群列表
+                      </Button>
+                    </Row>
+
+                    {!groupsLoaded ? (
+                      <Spinner label="正在读取 Orca 真实协作团队..." />
+                    ) : discoveredGroups.length === 0 ? (
+                      <Box padding="sm" gap="xs" border={true} radius="sm" background="card">
+                        <Text size="xs" muted>
+                          暂未发现可引入的 Orca Group 或真实 Bots，建议直接从 3 套标准模板一键组建团队。
+                        </Text>
+                        <Button
+                          key="btn-switch-to-template-tab"
+                          variant="outline"
+                          tone="accent"
+                          size="xs"
+                          onPress={() => void loadTeamWizardData('template')}
+                        >
+                          改用「从模板创建团队」
+                        </Button>
+                      </Box>
+                    ) : (
+                      <Stack gap="xs">
+                        <Select
+                          key="select-wizard-group"
+                          label="选择已有 Orca Group / 编队"
+                          value={activeGroup?.groupId || ''}
+                          options={discoveredGroups.map((g) => ({
+                            value: g.groupId,
+                            label: `${g.name}（${g.members.length} 位）`
+                          }))}
+                          disabled={busy !== null}
+                          onChange={(value) => {
+                            set(wizardSelectedGroupId, value)
+                            const nextGrp = discoveredGroups.find((g) => g.groupId === value)
+                            if (nextGrp) {
+                              const lead =
+                                nextGrp.members.find((m) => m.hasVideoStudioMcp)?.botId ||
+                                nextGrp.members[0]?.botId ||
+                                ''
+                              set(wizardSelectedLeadBotId, lead)
+                            }
+                          }}
+                        />
+
+                        {activeGroup ? (
+                          <Stack gap="xs">
+                            <Text size="xs" weight="semibold">
+                              {`成员 3 信号就绪预览（${activeGroup.members.length} 位）`}
+                            </Text>
+                            {activeGroup.members.map((member) => (
+                              <Box
+                                key={`wizard-member-${member.botId}`}
+                                padding="xs"
+                                gap="xs"
+                                border={true}
+                                radius="sm"
+                                background="card"
+                              >
+                                <Row justify="between" align="center" wrap>
+                                  <Text size="xs" weight="medium">
+                                    {`${member.displayName} · ${member.agent}`}
+                                  </Text>
+                                  <Badge tone={member.hasVideoStudioMcp ? 'success' : 'warning'}>
+                                    {member.hasVideoStudioMcp ? 'MCP 就绪' : '待挂 MCP'}
+                                  </Badge>
+                                </Row>
+                                <Text size="xs" muted>
+                                  {member.specialtySummary}
+                                </Text>
+                              </Box>
+                            ))}
+
+                            <Select
+                              key="select-wizard-default-lead"
+                              label="指定默认负责人（★ Default Lead）"
+                              value={selectedLeadBotId || activeGroup.members[0]?.botId || ''}
+                              options={activeGroup.members.map((m) => ({
+                                value: m.botId,
+                                label: m.displayName
+                              }))}
+                              disabled={busy !== null}
+                              onChange={(value) => set(wizardSelectedLeadBotId, value)}
+                            />
+
+                            <Checkbox
+                              key="checkbox-attach-mcp"
+                              label="自动为缺失成员挂载 video-studio MCP"
+                              description="仅通过官方 orca bot tools add 命令安全挂载"
+                              checked={attachMissingMcp}
+                              disabled={busy !== null}
+                              onChange={(checked) => set(wizardAttachMissingMcp, checked)}
+                            />
+
+                            <Button
+                              key="btn-confirm-import-group"
+                              variant="solid"
+                              tone="accent"
+                              size="sm"
+                              icon="check"
+                              disabled={busy !== null}
+                              onPress={() => void handleImportSelectedGroup()}
+                            >
+                              一键引入并绑定当前工程
+                            </Button>
+                          </Stack>
+                        ) : null}
+                      </Stack>
+                    )}
+                  </Stack>
+                ) : (
+                  <Stack gap="xs">
+                    <Text size="xs" weight="semibold">
+                      流程 2：从模板创建视频团队（官方 --offer 审批）
+                    </Text>
+
+                    <Select
+                      key="select-wizard-template"
+                      label="选择视频团队模板（3 套预设）"
+                      value={activeTemplate.templateId}
+                      options={templates.map((t) => ({
+                        value: t.templateId,
+                        label: `${t.titleZh}（${t.members.length} 人）`
+                      }))}
+                      disabled={busy !== null}
+                      onChange={(value) =>
+                        selectTemplateDefaults(value as VideoTeamTemplateId)
+                      }
+                    />
+
+                    <Text size="xs" muted>
+                      {`${activeTemplate.summaryZh} 推荐预算上限：单步 $${activeTemplate.recommendedBudgetCapUsd.perTask.toFixed(2)} / 工程 $${activeTemplate.recommendedBudgetCapUsd.project.toFixed(2)}。`}
+                    </Text>
+
+                    <Input
+                      key="input-wizard-group-name"
+                      label="团队 / 群名称（配置）"
+                      value={currentWizardGroupName}
+                      placeholder="例如：新品广告 4 人成片组"
+                      maxLength={128}
+                      disabled={busy !== null}
+                      onChange={(val) => set(wizardGroupName, val)}
+                    />
+
+                    <Input
+                      key="input-wizard-worktree"
+                      label="绑定 Worktree（可选配置）"
+                      value={currentWizardWorktree}
+                      placeholder="留空默认当前工作区，如 feature-launch"
+                      maxLength={200}
+                      disabled={busy !== null}
+                      onChange={(val) => set(wizardWorktree, val)}
+                    />
+
+                    <Stack gap="xs">
+                      <Text size="xs" weight="semibold">
+                        成员角色子集与名称配置
+                      </Text>
+                      {activeTemplate.members.map((member) => {
+                        const checked = selectedRoleKeys.includes(member.roleKey)
+                        const customName = memberNamesMap[member.roleKey] ?? member.defaultName
+                        return (
+                          <Box
+                            key={`tpl-role-${member.roleKey}`}
+                            padding="xs"
+                            gap="xs"
+                            border={member.isDefaultLead ? 'accent' : true}
+                            radius="sm"
+                            background="card"
+                          >
+                            <Checkbox
+                              key={`check-role-${member.roleKey}`}
+                              label={
+                                member.isDefaultLead
+                                  ? `★ ${member.defaultName}（默认负责人）`
+                                  : member.defaultName
+                              }
+                              description={member.purposeOneLine}
+                              checked={checked}
+                              disabled={busy !== null}
+                              onChange={(isChecked) => {
+                                const prev = read(wizardSelectedRoleKeys)
+                                const next = isChecked
+                                  ? Array.from(new Set([...prev, member.roleKey]))
+                                  : prev.filter((k) => k !== member.roleKey)
+                                set(wizardSelectedRoleKeys, next)
+                              }}
+                            />
+                            {checked ? (
+                              <Input
+                                key={`name-role-${member.roleKey}`}
+                                label={`成员显示名（${member.defaultName}）`}
+                                value={customName}
+                                maxLength={128}
+                                disabled={busy !== null}
+                                onChange={(val) => {
+                                  const prev = read(wizardMemberNames)
+                                  set(wizardMemberNames, { ...prev, [member.roleKey]: val })
+                                }}
+                              />
+                            ) : null}
+                          </Box>
+                        )
+                      })}
+                    </Stack>
+
+                    <Row gap="xs" wrap>
+                      <Button
+                        key="btn-provision-template"
+                        variant="solid"
+                        tone="accent"
+                        size="sm"
+                        icon="rocket"
+                        disabled={busy !== null}
+                        onPress={() => void handleProvisionFromTemplate()}
+                      >
+                        开始在 Orca 发起创建（--offer）
+                      </Button>
+                      <Button
+                        key="btn-refresh-provisioning"
+                        variant="outline"
+                        size="sm"
+                        icon="refresh"
+                        disabled={busy !== null}
+                        onPress={() => void handleRefreshTemplateProvisioning()}
+                      >
+                        刷新审批状态
+                      </Button>
+                    </Row>
+                  </Stack>
+                )}
+
+                {currentWizardResult ? (
+                  <Stack gap="xs">
+                    <Separator />
+                    <Text size="xs" weight="semibold">
+                      成员编排与审批状态
+                    </Text>
+                    {currentWizardResult.memberStatuses.map((status) => {
+                      const badgeMeta = formatOfferStateZh(status.state)
+                      return (
+                        <Box
+                          key={`status-${status.roleKey}`}
+                          padding="xs"
+                          gap="xs"
+                          border={true}
+                          radius="sm"
+                          background="card"
+                        >
+                          <Row justify="between" align="center" wrap>
+                            <Text size="xs" weight="medium">
+                              {status.isDefaultLead ? `★ ${status.displayName}` : status.displayName}
+                            </Text>
+                            <Badge tone={badgeMeta.tone}>{badgeMeta.label}</Badge>
+                          </Row>
+                          {status.errorMessageZh ? (
+                            <Text size="xs" tone="danger">
+                              {status.errorMessageZh}
+                            </Text>
+                          ) : null}
+                          {status.state === 'declined_or_failed' && status.retryable !== false ? (
+                            <Button
+                              key={`btn-retry-${status.roleKey}`}
+                              variant="outline"
+                              tone="warning"
+                              size="xs"
+                              icon="refresh"
+                              disabled={busy !== null}
+                              onPress={() => void handleProvisionFromTemplate([status.roleKey])}
+                            >
+                              重试该成员
+                            </Button>
+                          ) : null}
+                        </Box>
+                      )
+                    })}
+
+                    {currentWizardResult.guidedGroupSetupPayload ? (
+                      <Box padding="xs" gap="xs" border={true} radius="sm" background="card">
+                        <Row justify="between" align="center" wrap>
+                          <Text size="xs" weight="semibold">
+                            Mode B 建群引导（无 SQLite 直写）
+                          </Text>
+                          <Button
+                            key="btn-copy-guided-setup"
+                            variant="outline"
+                            size="xs"
+                            icon="copy"
+                            onPress={() => void handleCopyGuidedSetup()}
+                          >
+                            复制建群引导
+                          </Button>
+                        </Row>
+                        <Code block>
+                          {currentWizardResult.guidedGroupSetupPayload.starterPromptZh}
+                        </Code>
+                      </Box>
+                    ) : null}
+
+                    {readyToOpenOrcaGroup ? (
+                      <Callout
+                        key="callout-go-orca-group"
+                        tone="success"
+                        title="前往 Orca 原生 Group 开工"
+                      >
+                        <Text size="xs">
+                          {`团队「${currentWizardResult.groupName}」配置已同步至当前工程，请直接前往 Orca 原生 Group 向默认负责人下达创作指令。`}
+                        </Text>
+                      </Callout>
+                    ) : null}
+                  </Stack>
+                ) : null}
+              </Box>
+            ) : null}
+          </Stack>
 
           <Separator />
 
