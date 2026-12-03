@@ -33,6 +33,9 @@ function makeCockpitHarness() {
         paused: false,
         isDefaultLead: true,
         specialtySummary: '拆解剧本分镜与开场钩子',
+        hostLabel: "Peter's Mac mini",
+        isRemoteHost: true,
+        server: { name: "Peter's Mac mini" },
         signals: {
           hasVideoStudioMcp: true,
           installedOvsSkills: ['ovs-commercial-pipeline', 'ovs-timeline-edit'],
@@ -227,13 +230,21 @@ function makeCockpitHarness() {
         messageZh: binding ? `已授权「${label}」联动当前视频工程。` : `已解除「${label}」与当前视频工程的联动绑定。`
       }
     },
-    'studio.propose_new_studio_bot': (input: unknown) => {
+    'studio.propose_new_studio_bot': (input: { name?: string; purpose?: string }) => {
       calls.push({ method: 'studio.propose_new_studio_bot', input })
+      const name = input?.name || 'video-director'
+      const cmd = `orca bot create --offer --name ${JSON.stringify(name)} --purpose ${JSON.stringify(input?.purpose || 'Orca Video Studio 多轨道视频分镜与精剪协同')}`
+      const targetHintZh = `已复制！请粘贴发送给左侧任意 Orca Bot，Orca 将弹出「${name}」原生创建确认卡；确认后点击刷新即可绑定`
       return {
         ok: true,
-        invokedOfferCli: true,
-        offerCommandPreview: 'orca bot create --offer --name video-director --purpose "..."',
-        messageZh: '已通过 orca bot create --offer 发起新建专属 Bot 提案。'
+        mode: 'bot_chat_handoff' as const,
+        cardPoppedInOrca: false,
+        invokedOfferCli: false,
+        botPromptText: `请帮我在 Orca 中使用原生「创建 Bot 确认卡」能力，提议新建专属 Bot：${name}`,
+        targetHintZh,
+        offerCommands: [cmd],
+        offerCommandPreview: cmd,
+        messageZh: targetHintZh
       }
     },
     'studio.focus_editor_proposal': (input: { proposalId: string; targetAnchor?: string }) => {
@@ -304,9 +315,13 @@ test('TC-33: panel.tsx has 0 legacy generation forms (Hero Reveal/Select Models/
   assert.equal(harness.getState().defaultResponderBotId, 'visual-grade-bot')
   assert.ok(activePanel.find({ text: /★ 视觉调色/ }))
 
-  // Propose new dedicated bot (--offer ONLY)
+  // Single-bot honest handoff button ("一键复制创建指令") -> honest non-green info banner, ZERO "--offer" or "已在 Orca 中弹出"
+  assert.ok(activePanel.find({ text: "Peter's Mac mini" }))
+  assert.ok(activePanel.find({ text: '本机' }))
   await activePanel.press({ testId: 'btn-propose-new-bot' })
-  assert.ok(activePanel.find({ text: /--offer/ }))
+  assert.ok(activePanel.find({ text: /已复制！请粘贴发送给左侧任意 Orca Bot/ }))
+  assert.equal(activePanel.find({ text: /--offer/ }), null)
+  assert.equal(activePanel.find({ text: /已在 Orca 中弹出/ }), null)
 
   // 5. Section 3: Recent Proposals Display & 1-click Jump to Editor / Split Compare
   assert.ok(activePanel.find({ text: /来自 Orca Group 的最近提案摘要/ }))
@@ -551,10 +566,23 @@ test('Hotfix #654 Fail-Honest UI: panel.tsx renders warning/danger Callout and N
   assert.deepEqual(activePanel.refusals, [])
 })
 
-test('OVS-25 TC-41: Sidebar Section 2 dual pure Config + Display wizard (Flow 1 Import Group & Flow 2 3-Template --offer) with 0 embedded chat, 0 legacy forms, and 0 raw UUID leaks', async () => {
+test('OVS-25 TC-41 & Item #682: Minimalist zero-jargon Sidebar Section 2 (host badges, default-collapsed 自定义成员名称, 一键复制建队指令, 展开指令, 已完成创建 · 刷新并绑定, single-bot error tone, 0 banned jargon, 0 raw UUID leaks)', async () => {
   const UUID_DIR = 'f47ac10b-58cc-4372-a567-0e02b2c3d479'
   const UUID_COLOR = 'a1234567-89ab-4cde-8f01-23456789abcd'
   const UUID_PATTERN = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i
+  const BANNED_JARGON = [
+    '--offer',
+    'Mode A',
+    'Mode B',
+    '安全桥接',
+    '无 SQLite 直写',
+    'SQLite',
+    '~/.orca/bots/',
+    'safe_bridge_guided',
+    'native_host_cli',
+    '已在 Orca 中弹出',
+    '已拒绝·可重试'
+  ]
 
   const harness = makeCockpitHarness()
   let refreshedOnce = false
@@ -566,10 +594,10 @@ test('OVS-25 TC-41: Sidebar Section 2 dual pure Config + Display wizard (Flow 1 
       'studio.team.detectMode': (input: unknown) => {
         wizardCalls.push({ method: 'studio.team.detectMode', input })
         return {
-          mode: 'safe_bridge_guided',
+          mode: 'safe_bridge_guided' as const,
           templates: [
             {
-              templateId: 'ai-ad-4bot-crew',
+              templateId: 'ai-ad-4bot-crew' as const,
               titleZh: 'AI 营销广告 4 人成片组',
               summaryZh: '4 人完整商业广告成片编队。',
               defaultGroupName: 'AI 营销广告 4 人成片组',
@@ -614,7 +642,7 @@ test('OVS-25 TC-41: Sidebar Section 2 dual pure Config + Display wizard (Flow 1 
               ]
             },
             {
-              templateId: 'short-form-2bot-duo',
+              templateId: 'short-form-2bot-duo' as const,
               titleZh: '自媒体短片极速 2 人组',
               summaryZh: '2 人极速出片编队。',
               defaultGroupName: '自媒体短片极速 2 人组',
@@ -641,7 +669,7 @@ test('OVS-25 TC-41: Sidebar Section 2 dual pure Config + Display wizard (Flow 1 
               ]
             },
             {
-              templateId: 'brand-polish-3bot-trio',
+              templateId: 'brand-polish-3bot-trio' as const,
               titleZh: '品牌片精修 3 人组',
               summaryZh: '3 人商业品牌片精修编队。',
               defaultGroupName: '品牌片精修 3 人组',
@@ -682,12 +710,12 @@ test('OVS-25 TC-41: Sidebar Section 2 dual pure Config + Display wizard (Flow 1 
       'studio.team.listGroups': (input: unknown) => {
         wizardCalls.push({ method: 'studio.team.listGroups', input })
         return {
-          mode: 'safe_bridge_guided',
+          mode: 'safe_bridge_guided' as const,
           groups: [
             {
               groupId: 'orca-studio-capable-bundle',
               name: '春季广告制作群',
-              sourceMode: 'safe_bridge_guided',
+              sourceMode: 'safe_bridge_guided' as const,
               replyMode: 'default_lead',
               isVideoStudioCapable: true,
               members: [
@@ -697,7 +725,9 @@ test('OVS-25 TC-41: Sidebar Section 2 dual pure Config + Display wizard (Flow 1 
                   agent: 'claude',
                   specialtySummary: '分镜拆解与广告统筹',
                   hasVideoStudioMcp: true,
-                  installedOvsSkills: ['ovs-storyboard']
+                  installedOvsSkills: ['ovs-storyboard'],
+                  hostLabel: 'Mac mini',
+                  isRemoteHost: true
                 },
                 {
                   botId: UUID_COLOR,
@@ -705,7 +735,9 @@ test('OVS-25 TC-41: Sidebar Section 2 dual pure Config + Display wizard (Flow 1 
                   agent: 'gemini',
                   specialtySummary: '电影级调色与音画质检',
                   hasVideoStudioMcp: false,
-                  installedOvsSkills: []
+                  installedOvsSkills: [],
+                  hostLabel: '本机',
+                  isRemoteHost: false
                 }
               ]
             }
@@ -715,6 +747,9 @@ test('OVS-25 TC-41: Sidebar Section 2 dual pure Config + Display wizard (Flow 1 
       'studio.team.importGroup': (input) => {
         wizardCalls.push({ method: 'studio.team.importGroup', input })
         return {
+          ok: true,
+          mode: 'direct_bind' as const,
+          cardPoppedInOrca: false,
           modeUsed: 'safe_bridge_guided' as const,
           groupName: '春季广告制作群',
           linkedBotIds: [UUID_DIR, UUID_COLOR],
@@ -750,8 +785,16 @@ test('OVS-25 TC-41: Sidebar Section 2 dual pure Config + Display wizard (Flow 1 
       },
       'studio.team.provisionTemplate': (input) => {
         wizardCalls.push({ method: 'studio.team.provisionTemplate', input })
-        const isRetry = Array.isArray(input.retryRoleKeys) && input.retryRoleKeys.length > 0
+        const hint =
+          '已复制！请粘贴发送给左侧任意 Orca Bot（如 peter local bot），即可一次弹出全部原生创建确认卡'
         return {
+          ok: true,
+          mode: 'bot_chat_handoff' as const,
+          cardPoppedInOrca: false,
+          botPromptText:
+            '请帮我在 Orca 中使用原生「创建 Bot 确认卡」能力，为视频团队「品牌片精修 3 人组」依次提议创建以下 3 位专属 Bot：1. 创意总监',
+          targetHintZh: hint,
+          offerCommands: ['orca bot create --offer --name "创意总监" --purpose "品牌视觉统筹"'],
           modeUsed: 'safe_bridge_guided' as const,
           groupName: String(input.groupName || '品牌片精修 3 人组'),
           linkedBotIds: [],
@@ -761,7 +804,7 @@ test('OVS-25 TC-41: Sidebar Section 2 dual pure Config + Display wizard (Flow 1 
               roleKey: 'creative-director',
               requestedName: '创意总监',
               displayName: '创意总监',
-              state: 'offered_pending_approval' as const,
+              state: 'awaiting_bot_chat_handoff' as const,
               isDefaultLead: true,
               hasVideoStudioMcp: false
             },
@@ -769,29 +812,24 @@ test('OVS-25 TC-41: Sidebar Section 2 dual pure Config + Display wizard (Flow 1 
               roleKey: 'motion-ae-specialist',
               requestedName: 'Motion Graphic 与 AE 专家',
               displayName: 'Motion Graphic 与 AE 专家',
-              state: isRetry ? ('offered_pending_approval' as const) : ('declined_or_failed' as const),
+              state: 'awaiting_bot_chat_handoff' as const,
               isDefaultLead: false,
-              hasVideoStudioMcp: false,
-              ...(isRetry
-                ? {}
-                : {
-                    errorMessageZh: '「Motion Graphic 与 AE 专家」的创建提议已被拒绝，可单独重试。',
-                    retryable: true
-                  })
+              hasVideoStudioMcp: false
             }
           ],
-          guidedGroupSetupPayload: {
-            suggestedGroupName: String(input.groupName || '品牌片精修 3 人组'),
-            memberDisplayNames: ['创意总监', 'Motion Graphic 与 AE 专家'],
-            starterPromptZh: '【Orca 建群与团队启动引导】\n建议群名称：品牌片精修 3 人组'
-          },
-          messageZh: '团队「品牌片精修 3 人组」编排已更新（绝不静默写入 ~/.orca/bots/）。'
+          messageZh: hint
         }
       },
       'studio.team.refreshProvisioning': (input) => {
         wizardCalls.push({ method: 'studio.team.refreshProvisioning', input })
         refreshedOnce = true
         return {
+          ok: true,
+          mode: 'bot_chat_handoff' as const,
+          cardPoppedInOrca: false,
+          botPromptText: '全部成员已创建并绑定当前工程。',
+          targetHintZh: '已就绪 2 / 2：全部成员已创建并绑定当前工程！',
+          offerCommands: [],
           modeUsed: 'safe_bridge_guided' as const,
           groupName: String(input.groupName || '品牌片精修 3 人组'),
           linkedBotIds: [UUID_DIR, UUID_COLOR],
@@ -821,13 +859,24 @@ test('OVS-25 TC-41: Sidebar Section 2 dual pure Config + Display wizard (Flow 1 
             memberDisplayNames: ['创意总监', 'Motion Graphic 与 AE 专家'],
             starterPromptZh: '【Orca 建群与团队启动引导】\n建议群名称：品牌片精修 3 人组'
           },
-          messageZh: '已刷新「品牌片精修 3 人组」审批状态：创意总监、Motion Graphic 与 AE 专家 已就绪并绑定当前工程。'
+          messageZh: '已就绪 2 / 2：全部成员已创建并绑定当前工程！'
         }
       }
     }
   })
 
+  const assertZeroBannedJargon = () => {
+    for (const token of BANNED_JARGON) {
+      assert.equal(
+        activePanel!.find({ text: token }),
+        null,
+        `Rendered panel leaked banned jargon token: ${token}`
+      )
+    }
+  }
+
   activePanel = await mount(panel, { host })
+  assertZeroBannedJargon()
 
   // Verify Section 2 triggers exist & wizard starts collapsed (0 Textarea, 0 Input)
   assert.ok(activePanel.find({ testId: 'btn-open-wizard-import' }))
@@ -837,52 +886,110 @@ test('OVS-25 TC-41: Sidebar Section 2 dual pure Config + Display wizard (Flow 1 
 
   // Flow 1: Open "引入已有 Orca Group" inside Section 2
   await activePanel.press({ testId: 'btn-open-wizard-import' })
-  assert.ok(activePanel.find({ text: /Mode B：安全桥接/ }))
+  assertZeroBannedJargon()
   assert.ok(activePanel.find({ text: /VideoStudio 制片导演/ }))
   assert.ok(activePanel.find({ text: /VideoStudio 调色质检师/ }))
-  assert.ok(activePanel.find({ text: 'MCP 就绪' }))
-  assert.ok(activePanel.find({ text: '待挂 MCP' }))
+  assert.ok(activePanel.find({ text: 'Mac mini' }))
+  assert.ok(activePanel.find({ text: '工具就绪' }))
+  assert.ok(activePanel.find({ text: '待连接工具' }))
   assert.equal(activePanel.find({ text: UUID_PATTERN }), null)
   assert.equal(activePanel.find({ type: 'Textarea' }), null)
 
   // Click 1-click import
   await activePanel.press({ testId: 'btn-confirm-import-group' })
+  assertZeroBannedJargon()
   assert.ok(activePanel.find({ text: /前往 Orca 原生 Group 开工/ }))
   assert.ok(activePanel.find({ text: /春季广告制作群/ }))
   assert.equal(activePanel.find({ text: UUID_PATTERN }), null)
 
   // Flow 2: Switch to "从模板创建团队" inside Section 2
   await activePanel.press({ testId: 'btn-open-wizard-template' })
-  assert.ok(activePanel.find({ text: /从模板创建视频团队/ }))
+  assertZeroBannedJargon()
+  // Default-collapsed `自定义成员名称 ▸` -> ZERO Input fields until expanded!
+  assert.ok(activePanel.find({ testId: 'btn-toggle-custom-member-names' }))
+  assert.equal(activePanel.find({ type: 'Input' }), null)
   assert.equal(activePanel.find({ type: 'Textarea' }), null)
-  assert.equal(activePanel.find({ text: /Hero Reveal/i }), null)
-  assert.equal(activePanel.find({ text: /Shot Prompt/i }), null)
 
-  // Switch template to brand-polish-3bot-trio, edit group name & worktree, and trigger --offer
-  await activePanel.select({ testId: 'select-wizard-template' }, 'brand-polish-3bot-trio')
+  // Select 3rd preset card (`brand-polish-3bot-trio`) -> expand custom member names disclosure
+  await activePanel.press({ testId: 'btn-select-tpl-brand-polish-3bot-trio' })
+  assert.equal(activePanel.find({ type: 'Input' }), null)
+  await activePanel.press({ testId: 'btn-toggle-custom-member-names' })
+  assert.ok(activePanel.find({ testId: 'input-wizard-group-name' }))
   await activePanel.type({ testId: 'input-wizard-group-name' }, '品牌片精修 3 人组', { replace: true })
   await activePanel.type({ testId: 'input-wizard-worktree' }, 'feat/brand-spot', { replace: true })
+
+  // Click primary button: `一键复制建队指令`
   await activePanel.press({ testId: 'btn-provision-template' })
-  assert.ok(activePanel.find({ text: '待你在 Orca 点击同意' }))
-  assert.ok(activePanel.find({ text: '已拒绝·可重试' }))
-  assert.ok(activePanel.find({ testId: 'btn-retry-motion-ae-specialist' }))
+  assertZeroBannedJargon()
+  assert.ok(
+    activePanel.find({
+      text: /已复制！请粘贴发送给左侧任意 Orca Bot（如 peter local bot），即可一次弹出全部原生创建确认卡/
+    })
+  )
+  assert.ok(activePanel.find({ text: '待在 Orca 中确认创建' }))
+  // Prompt is collapsed by default inside `展开指令 ▸`
+  assert.ok(activePanel.find({ testId: 'btn-toggle-team-prompt' }))
+  assert.equal(activePanel.find({ text: /依次提议创建以下 3 位专属 Bot/ }), null)
+  // Expand `展开指令` disclosure -> prompt visible
+  await activePanel.press({ testId: 'btn-toggle-team-prompt' })
+  assert.ok(activePanel.find({ text: /依次提议创建以下 3 位专属 Bot/ }))
+  // Notice callout must NOT be green success before bots are genuinely bound!
+  const noticeNode = activePanel.find({ testId: 'cockpit-notice' })
+  assert.ok(noticeNode)
+  assert.notEqual((noticeNode.props as { tone?: string }).tone, 'success')
+  assert.equal(activePanel.find({ testId: 'callout-go-orca-group' }), null)
 
-  // Retry declined member & refresh status
-  await activePanel.press({ testId: 'btn-retry-motion-ae-specialist' })
+  // Click follow-up button: `已完成创建 · 刷新并绑定` -> genuinely bound -> green success!
   await activePanel.press({ testId: 'btn-refresh-provisioning' })
+  assertZeroBannedJargon()
   assert.equal(refreshedOnce, true)
-  assert.ok(activePanel.find({ text: '已就绪并绑定' }))
+  assert.ok(activePanel.find({ text: '已创建并绑定' }))
+  assert.ok(activePanel.find({ testId: 'callout-go-orca-group' }))
+  const boundNotice = activePanel.find({ testId: 'cockpit-notice' })
+  assert.equal((boundNotice?.props as { tone?: string }).tone, 'success')
 
-  // Copy Mode B guided setup
+  // Copy guided setup
   await activePanel.press({ testId: 'btn-copy-guided-setup' })
-  assert.ok(activePanel.find({ text: /前往 Orca 原生 Group 开工/ }))
+  assertZeroBannedJargon()
   assert.equal(activePanel.find({ text: UUID_PATTERN }), null)
 
   // Every wizard RPC used locked actor="orca-plugin"
-  assert.ok(wizardCalls.length >= 6)
+  assert.ok(wizardCalls.length >= 5)
   for (const c of wizardCalls) {
     assert.equal((c.input as { actor?: string })?.actor, 'orca-plugin')
   }
+
+  assert.deepEqual(activePanel.errors, [])
+  assert.deepEqual(activePanel.warnings, [])
+  assert.deepEqual(activePanel.refusals, [])
+})
+
+test('Item #682 Single-Bot Handoff Error Tone: panel.tsx renders danger Callout when studio.propose_new_studio_bot returns ok=false (NEVER green fake popup)', async () => {
+  const harness = makeCockpitHarness()
+  const errHost = mockHost({
+    requests: {
+      ...harness.requests,
+      'studio.propose_new_studio_bot': () => ({
+        ok: false,
+        mode: 'bot_chat_handoff' as const,
+        cardPoppedInOrca: false,
+        invokedOfferCli: false,
+        botPromptText: '',
+        targetHintZh: '',
+        offerCommands: [],
+        offerCommandPreview: '',
+        messageZh: 'Bot 名称校验失败，请修改后重试。'
+      })
+    }
+  })
+
+  activePanel = await mount(panel, { host: errHost })
+  await activePanel.press({ testId: 'btn-propose-new-bot' })
+  const errNotice = activePanel.find({ testId: 'cockpit-notice' })
+  assert.ok(errNotice)
+  assert.equal((errNotice.props as { tone?: string }).tone, 'danger')
+  assert.ok(activePanel.find({ text: /创建指令生成失败/ }))
+  assert.equal(activePanel.find({ text: /已在 Orca 中弹出/ }), null)
 
   assert.deepEqual(activePanel.errors, [])
   assert.deepEqual(activePanel.warnings, [])

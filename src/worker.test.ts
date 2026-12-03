@@ -1662,6 +1662,7 @@ test('OVS-25 Worker RPCs: studio.team.* (detectMode, listGroups, importGroup, pr
   try {
     const UUID_LEAD = 'f47ac10b-58cc-4372-a567-0e02b2c3d479'
     const UUID_COLOR = 'a1234567-89ab-4cde-8f01-23456789abcd'
+    const UUID_OTHER = 'b2345678-9abc-4def-9012-3456789abcde'
 
     env.writeMockOrcaCli(`#!/usr/bin/env node
 const args = process.argv.slice(2)
@@ -1673,8 +1674,9 @@ if (args[0] === 'bot' && args[1] === 'list') {
     ok: true,
     result: {
       bots: [
-        { id: '${UUID_LEAD}', name: 'VideoStudio 制片导演', agent: 'claude', purpose: 'VideoStudio 分镜统筹' },
-        { id: '${UUID_COLOR}', name: 'VideoStudio 调色师', agent: 'gemini', purpose: 'VideoStudio 调色质检' }
+        { id: '${UUID_LEAD}', name: 'VideoStudio 制片导演', agent: 'claude', purpose: 'VideoStudio 分镜统筹', server: { name: "Peter's Mac mini" } },
+        { id: '${UUID_COLOR}', name: 'VideoStudio 调色师', agent: 'gemini', purpose: 'VideoStudio 调色质检', server: { name: "Peter's Mac mini" } },
+        { id: '${UUID_OTHER}', name: '日程提醒助手', agent: 'codex', purpose: '日常日历与邮件提醒' }
       ]
     }
   }))
@@ -1694,8 +1696,7 @@ if (args[0] === 'bot' && args[1] === 'tools' && args[2] === 'add') {
   process.exit(0)
 }
 if (args[0] === 'bot' && args[1] === 'create' && args[2] === '--offer') {
-  console.log(JSON.stringify({ ok: true, status: 'offered' }))
-  process.exit(0)
+  process.exit(99)
 }
 process.exit(1)
 `)
@@ -1713,14 +1714,18 @@ process.exit(1)
         ['ai-ad-4bot-crew', 'short-form-2bot-duo', 'brand-polish-3bot-trio']
       )
 
-      // 2. studio.team.listGroups lists capable bundle + folded bundle cleanly (3-signal discovery)
+      // 2. studio.team.listGroups lists capable bundle (both VideoStudio bots incl. paired Mac mini host) + folded unrelated bundle cleanly
       const listOut = await worker.request('studio.team.listGroups', { actor: 'orca-plugin' })
       assert.equal(listOut.mode, 'safe_bridge_guided')
       assert.equal(listOut.groups.length, 2)
-      assert.equal(listOut.groups[0].members.length, 1)
+      assert.equal(listOut.groups[0].members.length, 2)
       assert.equal(listOut.groups[0].members[0].hasVideoStudioMcp, true)
+      assert.equal(listOut.groups[0].members[0].hostLabel, "Peter's Mac mini")
+      assert.equal(listOut.groups[0].members[1].hasVideoStudioMcp, false)
+      assert.equal(listOut.groups[0].members[1].hostLabel, "Peter's Mac mini")
       assert.equal(listOut.groups[1].members.length, 1)
       assert.equal(listOut.groups[1].members[0].hasVideoStudioMcp, false)
+      assert.equal(listOut.groups[1].members[0].hostLabel, '本机')
 
       // 3. studio.team.importGroup rejects ../ with 400 INVALID_CLI_BOT_REF
       await assert.rejects(
@@ -2051,6 +2056,25 @@ process.exit(1)
         actor: 'orca-plugin'
       })
       assert.equal(provisioned128.groupName, groupName128)
+      assert.equal(provisioned128.ok, true)
+      assert.equal(provisioned128.mode, 'bot_chat_handoff')
+      assert.equal(provisioned128.cardPoppedInOrca, false)
+      assert.equal(
+        provisioned128.memberStatuses.some((s) => s.state === 'declined_or_failed'),
+        false
+      )
+
+      const proposedBot = await worker.request('studio.propose_new_studio_bot', {
+        name: 'VideoStudio 剪辑师',
+        purpose: '负责多轨卡点精剪与节奏微调',
+        actor: 'orca-plugin'
+      })
+      assert.equal(proposedBot.ok, true)
+      assert.equal(proposedBot.mode, 'bot_chat_handoff')
+      assert.equal(proposedBot.cardPoppedInOrca, false)
+      assert.equal(proposedBot.invokedOfferCli, false)
+      assert.ok(proposedBot.botPromptText.includes('VideoStudio 剪辑师'))
+      assert.equal(proposedBot.messageZh.includes('已在 Orca 中弹出'), false)
 
       const refreshed128 = await worker.request('studio.team.refreshProvisioning', {
         templateId: 'short-form-2bot-duo',

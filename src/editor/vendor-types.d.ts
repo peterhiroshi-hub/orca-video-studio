@@ -1,9 +1,9 @@
 // Standalone TypeScript ambient module declarations for offline-bundled `@ovs/workbench-ui` ESM chunks
-// built from IcestoneTech/video-studio-core@eb211af5d9947ff3c0dde619d7c34da786564b94.
+// built from IcestoneTech/video-studio-core@ff0add219490108a8b52d8aa6dda42df15797b85.
 // Stored outside `src/editor/vendor/` so `src/editor/vendor/` contains ONLY provenance-recorded bundles (P2-1).
 declare module "*/vendor/workbench-ui.js" {
   // Standalone TypeScript declarations for the offline-bundled `@ovs/workbench-ui` ESM chunks
-  // built from IcestoneTech/video-studio-core@eb211af5d9947ff3c0dde619d7c34da786564b94.
+  // built from IcestoneTech/video-studio-core@ff0add219490108a8b52d8aa6dda42df15797b85.
   // Zero external package dependencies so `tsc -p . --noEmit` runs 100% offline.
 
   export type WorkbenchStage = 'one_click' | 'rough_cut' | 'finishing'
@@ -193,6 +193,11 @@ declare module "*/vendor/workbench-ui.js" {
     explicitProjectBinding: boolean
   }
 
+  export interface OrcaBotServerInfo {
+    name?: string
+    on?: string
+  }
+
   export interface StudioBotCapabilityRecord {
     botId: string
     displayName: string
@@ -203,6 +208,9 @@ declare module "*/vendor/workbench-ui.js" {
     isDefaultLead: boolean
     specialtySummary: string
     signals: StudioBotCapabilitySignals
+    hostLabel?: string
+    isRemoteHost?: boolean
+    server?: OrcaBotServerInfo
   }
 
   export interface OrcaHostProbeResultV2 extends OrcaHostProbeResult {
@@ -531,7 +539,12 @@ declare module "*/vendor/workbench-ui.js" {
       readonly purpose: string
     }) => Promise<{
       readonly ok: boolean
+      readonly mode: 'bot_chat_handoff' | 'native_host_card'
+      readonly cardPoppedInOrca: boolean
       readonly invokedOfferCli: boolean
+      readonly botPromptText: string
+      readonly targetHintZh: string
+      readonly offerCommands: readonly string[]
       readonly offerCommandPreview: string
       readonly messageZh: string
     }>
@@ -773,6 +786,8 @@ declare module "*/vendor/workbench-ui.js" {
   export const OVS_CORE_SCHEMA_VERSION: '1.0.0'
   export const ORCA_PLUGIN_INSTALL_COMMAND: string
   export const ALL_IN_ONE_BANNED_JARGON_TOKENS: readonly string[]
+  export const BANNED_TEAM_JARGON_TOKENS: readonly string[]
+  export const TEAM_CREATION_HANDOFF_HINT_ZH: string
   export const BUILTIN_LOCAL_PERSPECTIVE_BOTS: readonly StudioBotCapabilityRecord[]
   export const DEFAULT_FAL_MODEL_CATALOG: readonly Record<string, unknown>[]
   export const DEFAULT_MODEL_POOL_SELECTION_CONFIG: ModelPoolSelectionConfig

@@ -486,7 +486,13 @@ test('TC-26 & Security: 3-signal discoverStudioCapableBots (concurrency <= 4, 2s
       cliCallCount += 1
       if (args[0] === 'bot' && args[1] === 'list') {
         return JSON.stringify(
-          botNames.map((id) => ({ botId: id, displayName: id, agent: 'codex', paused: false }))
+          botNames.map((id) => ({
+            botId: id,
+            displayName: id,
+            agent: 'codex',
+            paused: false,
+            ...(id === 'bot-capable-mcp' ? { specialty: 'VideoStudio 剪辑助手' } : {})
+          }))
         )
       }
       if (args[0] === 'bot' && args[1] === 'tools') {
@@ -516,7 +522,7 @@ test('TC-26 & Security: 3-signal discoverStudioCapableBots (concurrency <= 4, 2s
     assert.equal(first.capableUnboundCount, 3)
     assert.equal(first.unrelatedHiddenCount, 2)
     assert.equal(first.defaultResponderBotId, 'bot-linked')
-    assert.ok(maxObservedConcurrency <= 4, `Concurrency exceeded 4: ${maxObservedConcurrency}`)
+    assert.ok(maxObservedConcurrency <= 3, `Concurrency exceeded 3: ${maxObservedConcurrency}`)
     assert.ok(first.probeDurationMs <= 1200)
 
     // 2s TTL cache hit -> zero additional CLI calls
@@ -556,7 +562,7 @@ test('TC-26 & Security: 3-signal discoverStudioCapableBots (concurrency <= 4, 2s
     assert.ok(written.writeDurationMs <= 100)
     assert.equal(readActiveStudioSessionPointer({ stateDir }).activeProjectRevision, 4)
 
-    // proposeNewStudioBot invokes ONLY `orca bot create --offer` and NEVER creates files in botsDir!
+    // proposeNewStudioBot returns honest bot_chat_handoff (0 --offer CLI spawns) and NEVER creates files in botsDir!
     const botsBefore = fs.readdirSync(botsDir).sort()
     const capturedOfferArgs = []
     const offerRes = await proposeNewStudioBot(
@@ -570,8 +576,11 @@ test('TC-26 & Security: 3-signal discoverStudioCapableBots (concurrency <= 4, 2s
       }
     )
     assert.equal(offerRes.ok, true)
-    assert.equal(offerRes.invokedOfferCli, true)
-    assert.deepEqual(capturedOfferArgs[0].slice(0, 3), ['bot', 'create', '--offer'])
+    assert.equal(offerRes.mode, 'bot_chat_handoff')
+    assert.equal(offerRes.cardPoppedInOrca, false)
+    assert.equal(offerRes.invokedOfferCli, false)
+    assert.equal(capturedOfferArgs.length, 0)
+    assert.match(offerRes.botPromptText, /video-director/)
     assert.deepEqual(fs.readdirSync(botsDir).sort(), botsBefore)
   } finally {
     clearStudioBotsDiscoveryCache()

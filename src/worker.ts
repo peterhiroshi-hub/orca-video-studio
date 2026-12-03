@@ -1257,7 +1257,17 @@ export default function activate(orca: OrcaWorkerApi): void {
 
   hostAdapter.panelMessaging.handle<
     { schemaVersion?: string; name?: string; purpose?: string; actor?: unknown },
-    { ok: boolean; invokedOfferCli: boolean; offerCommandPreview: string; messageZh: string }
+    {
+      ok: boolean
+      mode: 'bot_chat_handoff' | 'native_host_card'
+      cardPoppedInOrca: boolean
+      invokedOfferCli: boolean
+      botPromptText: string
+      targetHintZh: string
+      offerCommands: string[]
+      offerCommandPreview: string
+      messageZh: string
+    }
   >('studio.propose_new_studio_bot', (input) =>
     withStateLock(async () => {
       assertProtocolVersion(input)

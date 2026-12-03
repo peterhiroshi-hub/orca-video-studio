@@ -4,10 +4,11 @@
 // Security & Reliability Invariants:
 // - Atomic sibling temp-file + `fs.renameSync` for `~/.orca/video-studio/active-session.json` & `studio-bots.json`
 // - Corrupt JSON auto-recovery (`*.bak` backup + clean fallback)
-// - Read-only 3-signal discovery: `shell: false`, bounded concurrency `<= 4`, `400ms` per-bot timeout,
-//   `2,000ms` TTL cache, hard overall budget `<= 1,200ms`, `SIGKILL` on hung children
-// - ZERO silent bot creation: `proposeNewStudioBot()` ONLY invokes `orca bot create --offer` (`shell: false`)
-//   and NEVER writes to `~/.orca/bots/`!
+// - Read-only 3-signal discovery: `shell: false`, bounded concurrency `<= 3`, `350ms` per-bot timeout,
+//   `2,000ms` TTL cache, hard overall budget `<= 1,200ms`, `SIGKILL` on hung children, selective probing
+// - ZERO silent bot creation: `proposeNewStudioBot()` and `provisionTeamFromTemplate()` return honest
+//   `bot_chat_handoff` payloads (`cardPoppedInOrca: false`, ZERO `--offer` spawns outside bot chat)
+//   and NEVER write to `~/.orca/bots/`!
 
 import { execFile, spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
@@ -27,11 +28,26 @@ export const ORCA_PLUGIN_KEY = 'peterhiroshi-hub.video-studio'
 export const EDITOR_OPEN_CLI_TIMEOUT_MS = 8000
 export const MAX_LOCAL_BOT_FILE_BYTES = 64 * 1024
 export const MAX_DISCOVERY_BUDGET_MS = 1200
-export const MAX_BOT_TOOLS_CONCURRENCY = 4
-export const PER_BOT_TOOLS_TIMEOUT_MS = 400
+export const MAX_BOT_TOOLS_CONCURRENCY = 3
+export const PER_BOT_TOOLS_TIMEOUT_MS = 350
 export const BOT_DISCOVERY_CACHE_TTL_MS = 2000
 export const MAX_NATIVE_GROUP_PROBE_TIMEOUT_MS = 500
 export const DEFAULT_TEAM_MODE_CACHE_TTL_MS = 5000
+
+export const BANNED_TEAM_JARGON_TOKENS = Object.freeze([
+  '--offer',
+  'Mode A',
+  'Mode B',
+  '安全桥接',
+  '无 SQLite 直写',
+  'SQLite',
+  '~/.orca/bots/',
+  'safe_bridge_guided',
+  'native_host_cli'
+])
+
+export const PLUGIN_TEAM_CREATION_HANDOFF_HINT_ZH =
+  '已复制！请粘贴发送给左侧任意 Orca Bot（如 peter local bot），即可一次弹出全部原生创建确认卡'
 
 const MAX_STDOUT_BYTES = 256 * 1024
 const SAFE_BOT_ID_REGEX = /^[A-Za-z0-9._-]{1,80}$/
@@ -44,11 +60,13 @@ const FORBIDDEN_TEAM_PROTO_KEYS = new Set(['__proto__', 'constructor', 'prototyp
 const FORBIDDEN_CREDENTIAL_KEY_PATTERN =
   /(?:^|[_-])(?:api[_-]?key|fal[_-]?key|access[_-]?token|refresh[_-]?token|auth[_-]?token|secret|password|private[_-]?key)(?:$|[_-])/i
 const FORBIDDEN_CREDENTIAL_VALUE_PATTERN =
-  /\bBearer\s+[A-Za-z0-9._-]{12,}|\bsk-[A-Za-z0-9_-]{16,}|\bgh[pous]_[A-Za-z0-9]{20,}|\bgithub_pat_[A-Za-z0-9_]{20,}|\bAKIA[0-9A-Z]{16}\b/
+  /\bBearer\s+[A-Za-z0-9._-]{12,}|\bsk-[A-Za-z0-9_-]{16,}|\bgh[pous]_[A-Za-z0-9]{20,}|\bgithub_pat_[A-Za-z0-9_]{20,}|\bAKIA[0-9A-Z]{16}\b|\bfal_[A-Za-z0-9._:-]{4,}/i
 const ALLOWED_PROJECT_EXTENSIONS = ['.ovs.json', '.ovs', '.otio']
-const VIDEO_STUDIO_TEXT_MARKER_REGEX = /video[\s_-]*studio|\bovs-/i
-const SOUL_CAPABILITY_MARKER_REGEX =
-  /<!--\s*ovs-capable\s*-->|\bvideostudio\b|\bvideo-studio-core\b|\borca-video-studio\b|\bovs-timeline-edit\b|\bovs-commercial-pipeline\b/i
+const VIDEO_STUDIO_ROLE_MARKERS_PATTERN =
+  /<!--\s*ovs-capable\s*-->|videostudio|video\s*studio|orca\s*video\s*studio|video-studio-core|orca-video-studio|视频工作台|分镜|剪辑|调色|成片/i
+const VIDEO_STUDIO_TEXT_MARKER_REGEX =
+  /videostudio|video[\s_-]*studio|orca\s*video\s*studio|video-studio-core|orca-video-studio|\bovs-|视频工作台|分镜|剪辑|调色|成片/i
+const SOUL_CAPABILITY_MARKER_REGEX = VIDEO_STUDIO_ROLE_MARKERS_PATTERN
 const discoveryCache = new Map()
 
 export const INVALID_CLI_BOT_REF_PATH_MSG_ZH =
@@ -807,6 +825,7 @@ export function parseBotListJson(stdout) {
           ? parsed
           : []
   const bots = []
+  const seenBotIds = new Set()
   for (const raw of items) {
     if (!raw || typeof raw !== 'object') continue
     const rawId =
@@ -818,15 +837,45 @@ export function parseBotListJson(stdout) {
             ? raw.name
             : ''
     const trimmedId = rawId.trim()
-    if (!trimmedId || !SAFE_BOT_ID_REGEX.test(trimmedId) || trimmedId.startsWith('-') || trimmedId.includes('..')) {
+    if (
+      !trimmedId ||
+      !SAFE_BOT_ID_REGEX.test(trimmedId) ||
+      trimmedId.startsWith('-') ||
+      trimmedId.includes('..') ||
+      seenBotIds.has(trimmedId)
+    ) {
       continue
     }
+    seenBotIds.add(trimmedId)
     const rawName = typeof raw.name === 'string' ? raw.name.trim() : ''
     const displayName =
       (typeof raw.displayName === 'string' && raw.displayName.trim()) ||
       rawName ||
       (typeof raw.title === 'string' && raw.title.trim()) ||
       trimmedId
+    const rawSpecialty = typeof raw.specialty === 'string' && raw.specialty.trim() ? raw.specialty.trim() : undefined
+    const rawPurpose = typeof raw.purpose === 'string' && raw.purpose.trim() ? raw.purpose.trim() : undefined
+    const rawDescription =
+      typeof raw.description === 'string' && raw.description.trim() ? raw.description.trim() : undefined
+
+    let server
+    let isRemoteHost = false
+    let hostLabel = '本机'
+    if (raw.server && typeof raw.server === 'object' && !Array.isArray(raw.server)) {
+      const serverName =
+        typeof raw.server.name === 'string' && raw.server.name.trim() ? raw.server.name.trim() : undefined
+      const serverOn =
+        typeof raw.server.on === 'string' && raw.server.on.trim() ? raw.server.on.trim() : undefined
+      if (serverName || serverOn) {
+        isRemoteHost = true
+        hostLabel = serverName || serverOn || '远端主机'
+        server = {
+          ...(serverName !== undefined ? { name: serverName } : {}),
+          ...(serverOn !== undefined ? { on: serverOn } : {})
+        }
+      }
+    }
+
     bots.push({
       botId: trimmedId,
       name: rawName || displayName,
@@ -838,10 +887,16 @@ export function parseBotListJson(stdout) {
       paused: raw.paused === true || raw.status === 'paused' || raw.state === 'paused',
       specialtySummary:
         (typeof raw.specialtySummary === 'string' && raw.specialtySummary.trim()) ||
-        (typeof raw.specialty === 'string' && raw.specialty.trim()) ||
-        (typeof raw.purpose === 'string' && raw.purpose.trim()) ||
-        (typeof raw.description === 'string' && raw.description.trim()) ||
-        'Orca 智能体成员'
+        rawSpecialty ||
+        rawPurpose ||
+        rawDescription ||
+        'Orca 智能体成员',
+      ...(rawSpecialty !== undefined ? { rawSpecialty } : {}),
+      ...(rawPurpose !== undefined ? { rawPurpose } : {}),
+      ...(rawDescription !== undefined ? { rawDescription } : {}),
+      hostLabel,
+      isRemoteHost,
+      ...(server !== undefined ? { server } : {})
     })
   }
   return bots
@@ -1034,18 +1089,23 @@ function inspectBotLocalSignalsReadOnly(orcaBotsDir, botRecordOrId, dirIndex, op
   return { installedOvsSkills, soulCapabilityTag, resolvedBotDir: botDir }
 }
 
-function computeBotProbePriority(rawBot, localSignals, explicitProjectBinding) {
-  if (explicitProjectBinding) return 0
-  if (
-    localSignals.soulCapabilityTag ||
-    localSignals.installedOvsSkills.length > 0 ||
-    VIDEO_STUDIO_TEXT_MARKER_REGEX.test(rawBot.name || '') ||
-    VIDEO_STUDIO_TEXT_MARKER_REGEX.test(rawBot.displayName || '') ||
-    VIDEO_STUDIO_TEXT_MARKER_REGEX.test(rawBot.specialtySummary || '')
-  ) {
-    return 1
-  }
-  return 2
+function hasVideoStudioRoleMetadataMarker(rawBot) {
+  const fields = [
+    rawBot.name,
+    rawBot.displayName,
+    rawBot.specialtySummary,
+    rawBot.rawSpecialty,
+    rawBot.rawPurpose,
+    rawBot.rawDescription
+  ]
+  return fields.some((field) => typeof field === 'string' && VIDEO_STUDIO_ROLE_MARKERS_PATTERN.test(field))
+}
+
+function isVideoStudioMetadataCandidate(rawBot) {
+  return (
+    VIDEO_STUDIO_TEXT_MARKER_REGEX.test(rawBot.botId || '') ||
+    hasVideoStudioRoleMetadataMarker(rawBot)
+  )
 }
 
 async function runBoundedPool(items, concurrency, worker) {
@@ -1184,43 +1244,78 @@ export async function discoverStudioCapableBots(options = {}) {
         platform: options.platform
       })
       const explicitProjectBinding = explicitBindingSet.has(rawBot.botId)
-      const priorityTier = computeBotProbePriority(rawBot, localSignals, explicitProjectBinding)
+      const roleDeclarationMatched =
+        localSignals.soulCapabilityTag || hasVideoStudioRoleMetadataMarker(rawBot)
+      const shouldProbeTools =
+        explicitProjectBinding ||
+        localSignals.installedOvsSkills.length > 0 ||
+        roleDeclarationMatched ||
+        isVideoStudioMetadataCandidate(rawBot)
+      const priorityTier = explicitProjectBinding ? 0 : shouldProbeTools ? 1 : 2
       return {
         rawBot,
         localSignals,
         explicitProjectBinding,
+        roleDeclarationMatched,
+        shouldProbeTools,
         priorityTier,
         originalIndex
       }
     })
     .sort((a, b) => a.priorityTier - b.priorityTier || a.originalIndex - b.originalIndex)
 
-  const inspectedBots = await runBoundedPool(preparedCandidates, maxConcurrency, async (candidate) => {
-    const { rawBot, localSignals, explicitProjectBinding } = candidate
+  const probeTargets = preparedCandidates.filter((c) => c.shouldProbeTools)
+  const probedMcpByBotId = new Map()
+  if (probeTargets.length > 0 && remainingMs() > 10) {
+    await runBoundedPool(probeTargets, maxConcurrency, async (candidate) => {
+      const { rawBot } = candidate
+      let hasVideoStudioMcp = false
+      const left = remainingMs()
+      const safeBotRef =
+        sanitizeCliBotRef(rawBot.name) ||
+        sanitizeCliBotRef(rawBot.displayName) ||
+        sanitizeCliBotRef(rawBot.botId)
+      if (left > 10 && safeBotRef) {
+        const probeStarted = Date.now()
+        let toolsStdout = await withBudgetDeadline(
+          runCli(
+            cliPath || 'orca',
+            ['bot', 'tools', '--bot', safeBotRef, '--json'],
+            Math.min(perBotTimeoutMs, left)
+          ),
+          remainingMs,
+          null
+        )
+        if (
+          toolsStdout === null &&
+          safeBotRef !== rawBot.botId &&
+          Date.now() - probeStarted < Math.floor(perBotTimeoutMs / 2) &&
+          remainingMs() > 10
+        ) {
+          toolsStdout = await withBudgetDeadline(
+            runCli(
+              cliPath || 'orca',
+              ['bot', 'tools', '--bot', rawBot.botId, '--json'],
+              Math.min(perBotTimeoutMs, remainingMs())
+            ),
+            remainingMs,
+            null
+          )
+        }
+        hasVideoStudioMcp = parseBotToolsHasVideoStudioMcp(toolsStdout)
+      }
+      probedMcpByBotId.set(rawBot.botId, hasVideoStudioMcp)
+      return hasVideoStudioMcp
+    })
+  }
 
-    let hasVideoStudioMcp = false
-    const left = remainingMs()
-    const safeBotRef =
-      sanitizeCliBotRef(rawBot.name) ||
-      sanitizeCliBotRef(rawBot.displayName) ||
-      sanitizeCliBotRef(rawBot.botId)
-    if (left > 10 && safeBotRef) {
-      const toolsStdout = await withBudgetDeadline(
-        runCli(
-          cliPath || 'orca',
-          ['bot', 'tools', '--bot', safeBotRef, '--json'],
-          Math.min(perBotTimeoutMs, left)
-        ),
-        remainingMs,
-        null
-      )
-      hasVideoStudioMcp = parseBotToolsHasVideoStudioMcp(toolsStdout)
-    }
-
+  const inspectedBots = preparedCandidates.map((candidate) => {
+    const { rawBot, localSignals, explicitProjectBinding, roleDeclarationMatched } = candidate
+    const hasVideoStudioMcp = probedMcpByBotId.get(rawBot.botId) ?? false
     const signals = {
       hasVideoStudioMcp,
       installedOvsSkills: localSignals.installedOvsSkills,
-      soulCapabilityTag: localSignals.soulCapabilityTag,
+      soulCapabilityTag: roleDeclarationMatched,
       explicitProjectBinding
     }
     const linkState = classifyStudioBotLinkState(signals)
@@ -1234,7 +1329,10 @@ export async function discoverStudioCapableBots(options = {}) {
       paused: rawBot.paused,
       isDefaultLead: false,
       specialtySummary: rawBot.specialtySummary,
-      signals
+      signals,
+      hostLabel: rawBot.hostLabel || '本机',
+      isRemoteHost: Boolean(rawBot.isRemoteHost),
+      ...(rawBot.server !== undefined ? { server: rawBot.server } : {})
     }
   })
 
@@ -1390,43 +1488,137 @@ export function authorizeStudioBot(input = {}, options = {}) {
   }
 }
 
-/**
- * Proposes creating a dedicated Studio Bot strictly via `orca bot create --offer` (`shell: false`).
- * NEVER writes silently to `~/.orca/bots/`!
- */
-export async function proposeNewStudioBot(input = {}, options = {}) {
-  const rawName = String(input.name || 'video-director').trim()
-  const safeName = assertSafeBotId(rawName)
-  const safePurpose = String(input.purpose || 'Orca Video Studio 多轨道视频剪辑与分镜协同')
-    .replace(/[\r\n\0]+/g, ' ')
-    .trim()
-    .slice(0, 240)
-  const args = ['bot', 'create', '--offer', '--name', safeName, '--purpose', safePurpose]
-  const offerCommandPreview = `orca bot create --offer --name ${safeName} --purpose ${JSON.stringify(safePurpose)}`
-
-  const cliPath = await resolveOrcaCliPath(options, () => 400)
-  const runCli =
-    options.runCliCommand ||
-    ((bin, cliArgs, timeoutMs) => execFileWithHardKill(bin, cliArgs, timeoutMs))
-
-  if (!cliPath && !options.runCliCommand) {
-    return {
-      ok: true,
-      invokedOfferCli: false,
-      offerCommandPreview,
-      messageZh: `未检测到本机 orca CLI；请在终端手动确认运行：${offerCommandPreview}（绝不静默写入 ~/.orca/bots/）。`
-    }
+function assertSafeBotPurpose(rawPurpose) {
+  if (typeof rawPurpose !== 'string') {
+    throw new TeamProvisioningError({
+      statusCode: 400,
+      code: 'INVALID_CLI_BOT_REF',
+      messageZh: "Bot 职责描述不能为空、不能以 '-' 开头，且不能包含控制字符。"
+    })
   }
+  const trimmed = rawPurpose.trim()
+  if (!trimmed || trimmed.length > 400 || trimmed.startsWith('-') || CONTROL_CHAR_PATTERN.test(rawPurpose)) {
+    throw new TeamProvisioningError({
+      statusCode: 400,
+      code: 'INVALID_CLI_BOT_REF',
+      messageZh: "Bot 职责描述不能为空、不能以 '-' 开头，且不能包含控制字符。"
+    })
+  }
+  if (FORBIDDEN_CREDENTIAL_VALUE_PATTERN.test(trimmed)) {
+    throw new TeamProvisioningError({
+      statusCode: 400,
+      code: 'INVALID_CLI_BOT_REF',
+      messageZh: '拒绝在 Bot 创建描述中写入明文凭据或密钥。'
+    })
+  }
+  return trimmed
+}
 
-  const stdout = await runCli(cliPath || 'orca', args, 1000)
+export function buildSingleBotCreationTargetHintZh(botName) {
+  const safeName = assertSafeCliBotRef(botName)
+  return `已复制！请粘贴发送给左侧任意 Orca Bot，Orca 将弹出「${safeName}」原生创建确认卡；确认后点击刷新即可绑定`
+}
+
+export function buildSanitizedOfferCommand({ name, purpose, worktreeSelector }) {
+  const safeName = assertSafeCliBotRef(name)
+  const safePurpose = assertSafeBotPurpose(purpose)
+  const safeWorktree =
+    typeof worktreeSelector === 'string' && worktreeSelector.trim().length > 0
+      ? assertSafeWorktreeSelector(worktreeSelector)
+      : undefined
+  return `orca bot create --offer --name ${JSON.stringify(safeName)} --purpose ${JSON.stringify(safePurpose)}${safeWorktree ? ` --worktree ${JSON.stringify(safeWorktree)}` : ''}`
+}
+
+export function buildSingleBotCreationPromptZh({ name, purpose, worktreeSelector }) {
+  const safeName = assertSafeCliBotRef(name)
+  const safePurpose = assertSafeBotPurpose(purpose)
+  const safeWorktree =
+    typeof worktreeSelector === 'string' && worktreeSelector.trim().length > 0
+      ? assertSafeWorktreeSelector(worktreeSelector)
+      : undefined
+  const lines = [
+    '请帮我在 Orca 中使用原生「创建 Bot 确认卡」能力，提议新建以下 Video Studio 专属 Bot（弹出确认卡由我点击同意后再创建）：',
+    `- 名称：${safeName}`,
+    `- 职责：${safePurpose}`,
+    ...(safeWorktree ? [`- 绑定工作区：${safeWorktree}`] : []),
+    '- 协作能力：具备 Video Studio 视频工作台协作能力，创建完成后将在工作台中一键绑定。',
+    '请直接弹出原生创建确认卡，不要跳过确认。'
+  ]
+  return lines.join('\n')
+}
+
+export function buildTeamCreationBotPromptZh({ groupName, members, worktreeSelector }) {
+  const safeGroupName = assertSafeCliBotRef(groupName)
+  const safeWorktree =
+    typeof worktreeSelector === 'string' && worktreeSelector.trim().length > 0
+      ? assertSafeWorktreeSelector(worktreeSelector)
+      : undefined
+  if (!Array.isArray(members) || members.length === 0) {
+    throw new TeamProvisioningError({
+      statusCode: 400,
+      code: 'EMPTY_TEAM_SELECTION',
+      messageZh: '请至少选择 1 位团队角色成员后再生成建队指令。'
+    })
+  }
+  const memberLines = members.map((m, idx) => {
+    const safeName = assertSafeCliBotRef(m.name)
+    const safePurpose = assertSafeBotPurpose(m.purpose)
+    const leadTag = m.isDefaultLead ? '（默认负责人）' : ''
+    return `${idx + 1}. ${safeName}${leadTag} — 职责：${safePurpose}`
+  })
+  const lines = [
+    `请帮我在 Orca 中使用原生「创建 Bot 确认卡」能力，为视频团队「${safeGroupName}」依次提议创建以下 ${memberLines.length} 位专属 Bot（每张确认卡均由我点击同意后再创建）：`,
+    ...memberLines,
+    ...(safeWorktree ? [`绑定工作区：${safeWorktree}`] : []),
+    '请为以上每位成员逐一弹出原生创建确认卡，并在角色描述中注明其具备 Video Studio 视频工作台协作能力。我确认创建后，会回到 Video Studio 点击刷新并自动绑定本工程。'
+  ]
+  return lines.join('\n')
+}
+
+/**
+ * Prepares an honest bot-chat handoff payload for creating a dedicated Studio Bot
+ * via Orca's native Create bot confirmation card (Item #682).
+ * NEVER invokes `orca bot create --offer` outside an active user-facing bot chat,
+ * NEVER forges `ORCA_AGENT_SESSION_ID`, NEVER claims `cardPoppedInOrca: true`,
+ * and NEVER writes silently to `~/.orca/bots/`!
+ */
+export async function proposeNewStudioBot(input = {}, _options = {}) {
+  const rawName =
+    typeof input?.name === 'string' && input.name.trim().length > 0 ? input.name : 'video-director'
+  const safeName = assertSafeCliBotRef(rawName)
+  if (safeName.length > 64) {
+    throw new TeamProvisioningError({
+      statusCode: 400,
+      code: 'INVALID_CLI_BOT_REF',
+      messageZh: 'Bot 名称长度不能超过 64 个字符。'
+    })
+  }
+  const rawPurpose =
+    typeof input?.purpose === 'string' && input.purpose.trim().length > 0
+      ? input.purpose
+      : 'Orca Video Studio 多轨道视频剪辑与分镜协同'
+  const safePurpose = assertSafeBotPurpose(rawPurpose)
+
+  const offerCommandPreview = buildSanitizedOfferCommand({
+    name: safeName,
+    purpose: safePurpose
+  })
+  const botPromptText = buildSingleBotCreationPromptZh({
+    name: safeName,
+    purpose: safePurpose
+  })
+  const targetHintZh = buildSingleBotCreationTargetHintZh(safeName)
+
   return {
     ok: true,
-    invokedOfferCli: stdout !== null,
+    mode: 'bot_chat_handoff',
+    cardPoppedInOrca: false,
+    invokedOfferCli: false,
+    botPromptText,
+    targetHintZh,
+    offerCommands: [offerCommandPreview],
     offerCommandPreview,
-    messageZh:
-      stdout !== null
-        ? `已向 Orca 提交新建专属 Bot 提案（--offer），请在 Orca 审批弹窗中确认创建。`
-        : `已生成新建专属 Bot 提案命令（--offer），请在 Orca 确认执行：${offerCommandPreview}`
+    messageZh: targetHintZh
   }
 }
 
@@ -2719,7 +2911,10 @@ function mapBotRecordToGroupMember(bot) {
       : [],
     soulCapabilityTag: Boolean(bot.signals?.soulCapabilityTag),
     paused: Boolean(bot.paused),
-    linkState: bot.linkState
+    linkState: bot.linkState,
+    ...(bot.hostLabel !== undefined ? { hostLabel: bot.hostLabel } : {}),
+    ...(bot.isRemoteHost !== undefined ? { isRemoteHost: Boolean(bot.isRemoteHost) } : {}),
+    ...(bot.server !== undefined ? { server: bot.server } : {})
   }
 }
 
@@ -3243,6 +3438,9 @@ export function createTeamProvisioningAdapter(options = {}) {
     const messageZh = `已引入团队「${groupName}」（共 ${updatedMembers.length} 位成员：${readableNames.join('、')}），默认负责人已设为「${effectiveDefaultLead.displayName}」。`
 
     return {
+      ok: true,
+      mode: 'direct_bind',
+      cardPoppedInOrca: false,
       modeUsed: mode,
       groupName,
       linkedBotIds,
@@ -3339,11 +3537,20 @@ export function createTeamProvisioningAdapter(options = {}) {
     const memberStatuses = []
     const linkedBotIds = []
     const displayNamesByBotId = new Map()
+    const offerCommands = []
+    const missingPromptMembers = []
+    const allPromptMembers = []
     let defaultResponderBotId = null
 
     for (const { member, requestedName } of resolvedRequests) {
       const isLead = member.roleKey === leadRoleKey
       const offerKey = `${template.templateId}::${requestedName.toLowerCase()}`
+      allPromptMembers.push({
+        name: requestedName,
+        purpose: member.purposeOneLine,
+        isDefaultLead: isLead
+      })
+
       const existingBot =
         realByNameLower.get(requestedName.toLowerCase()) ||
         realByIdLower.get(requestedName.toLowerCase())
@@ -3363,11 +3570,16 @@ export function createTeamProvisioningAdapter(options = {}) {
         linkedBotIds.push(existingBot.botId)
         displayNamesByBotId.set(existingBot.botId, existingBot.displayName)
         if (isLead) defaultResponderBotId = existingBot.botId
+        const sanitizedCmd = buildSanitizedOfferCommand({
+          name: requestedName,
+          purpose: member.purposeOneLine,
+          worktreeSelector: safeWorktree
+        })
         offerLedger.set(offerKey, {
           roleKey: member.roleKey,
           requestedName,
           state: nextState,
-          offerCommandPreview: `orca bot create --offer --name ${JSON.stringify(requestedName)}`
+          offerCommandPreview: sanitizedCmd
         })
         memberStatuses.push({
           roleKey: member.roleKey,
@@ -3381,108 +3593,35 @@ export function createTeamProvisioningAdapter(options = {}) {
         continue
       }
 
-      const cliArgs = [
-        'bot',
-        'create',
-        '--offer',
-        '--name',
+      // Honest Controlled Handoff (Item #682):
+      // Do NOT spawn `orca bot create --offer` outside an active interactive bot chat,
+      // and NEVER produce false `declined_or_failed` states!
+      const sanitizedCmd = buildSanitizedOfferCommand({
+        name: requestedName,
+        purpose: member.purposeOneLine,
+        worktreeSelector: safeWorktree
+      })
+      offerCommands.push(sanitizedCmd)
+      missingPromptMembers.push({
+        name: requestedName,
+        purpose: member.purposeOneLine,
+        isDefaultLead: isLead
+      })
+      offerLedger.set(offerKey, {
+        roleKey: member.roleKey,
         requestedName,
-        '--purpose',
-        member.purposeOneLine,
-        '--does',
-        member.doesSummary,
-        '--reports',
-        member.reportsSummary
-      ]
-      if (safeWorktree) {
-        cliArgs.push('--worktree', safeWorktree)
-      }
-      cliArgs.push('--json')
-
-      const offerCommandPreview = `orca bot create --offer --name ${JSON.stringify(requestedName)} --purpose ${JSON.stringify(member.purposeOneLine)}${safeWorktree ? ` --worktree ${JSON.stringify(safeWorktree)}` : ''}`
-
-      const priorOffer = offerLedger.get(offerKey)
-      if (
-        priorOffer &&
-        priorOffer.state === 'offered_pending_approval' &&
-        !retrySet.has(member.roleKey)
-      ) {
-        memberStatuses.push({
-          roleKey: member.roleKey,
-          requestedName,
-          displayName: requestedName,
-          state: 'offered_pending_approval',
-          isDefaultLead: isLead,
-          hasVideoStudioMcp: false,
-          offerCommandPreview: priorOffer.offerCommandPreview
-        })
-        continue
-      }
-
-      if (!cliPath) {
-        const errMsg = '未检测到本机 Orca CLI，请先安装并启动 Orca 后重试。'
-        offerLedger.set(offerKey, {
-          roleKey: member.roleKey,
-          requestedName,
-          state: 'declined_or_failed',
-          offerCommandPreview,
-          errorMessageZh: errMsg,
-          retryable: true
-        })
-        memberStatuses.push({
-          roleKey: member.roleKey,
-          requestedName,
-          displayName: requestedName,
-          state: 'declined_or_failed',
-          isDefaultLead: isLead,
-          hasVideoStudioMcp: false,
-          offerCommandPreview,
-          errorMessageZh: errMsg,
-          retryable: true
-        })
-        continue
-      }
-
-      const out = await runCli(cliPath, cliArgs, 4000)
-      const accepted = parseOfferCliAccepted(out)
-      if (!accepted) {
-        const errMsg = `「${requestedName}」的创建提议已被拒绝或未完成，不影响其他成员，可单独重试。`
-        offerLedger.set(offerKey, {
-          roleKey: member.roleKey,
-          requestedName,
-          state: 'declined_or_failed',
-          offerCommandPreview,
-          errorMessageZh: errMsg,
-          retryable: true
-        })
-        memberStatuses.push({
-          roleKey: member.roleKey,
-          requestedName,
-          displayName: requestedName,
-          state: 'declined_or_failed',
-          isDefaultLead: isLead,
-          hasVideoStudioMcp: false,
-          offerCommandPreview,
-          errorMessageZh: errMsg,
-          retryable: true
-        })
-      } else {
-        offerLedger.set(offerKey, {
-          roleKey: member.roleKey,
-          requestedName,
-          state: 'offered_pending_approval',
-          offerCommandPreview
-        })
-        memberStatuses.push({
-          roleKey: member.roleKey,
-          requestedName,
-          displayName: requestedName,
-          state: 'offered_pending_approval',
-          isDefaultLead: isLead,
-          hasVideoStudioMcp: false,
-          offerCommandPreview
-        })
-      }
+        state: 'awaiting_bot_chat_handoff',
+        offerCommandPreview: sanitizedCmd
+      })
+      memberStatuses.push({
+        roleKey: member.roleKey,
+        requestedName,
+        displayName: requestedName,
+        state: 'awaiting_bot_chat_handoff',
+        isDefaultLead: isLead,
+        hasVideoStudioMcp: false,
+        offerCommandPreview: sanitizedCmd
+      })
     }
 
     if (!defaultResponderBotId && linkedBotIds.length > 0) {
@@ -3521,25 +3660,33 @@ export function createTeamProvisioningAdapter(options = {}) {
       projectPath: effectiveProjectPath
     })
 
+    const promptMembers = missingPromptMembers.length > 0 ? missingPromptMembers : allPromptMembers
+    const botPromptText = buildTeamCreationBotPromptZh({
+      groupName,
+      members: promptMembers,
+      worktreeSelector: safeWorktree
+    })
+
     const readyCount = memberStatuses.filter((s) => s.state === 'ready_linked').length
-    const pendingCount = memberStatuses.filter((s) => s.state === 'offered_pending_approval').length
-    const declinedCount = memberStatuses.filter((s) => s.state === 'declined_or_failed').length
-
-    const summaryParts = []
-    if (readyCount > 0) summaryParts.push(`${readyCount} 位已就绪绑定`)
-    if (pendingCount > 0) summaryParts.push(`${pendingCount} 位待你在 Orca 确认`)
-    if (declinedCount > 0) summaryParts.push(`${declinedCount} 位已拒绝可重试`)
-
-    const messageZh = `团队「${groupName}」编排已更新：${summaryParts.join('，') || '已完成检查'}（绝不静默写入 ~/.orca/bots/）。`
+    const allReady = missingPromptMembers.length === 0 && readyCount === memberStatuses.length
+    const targetHintZh = allReady
+      ? `团队「${groupName}」全部 ${readyCount} 位成员已创建并绑定当前工程。`
+      : PLUGIN_TEAM_CREATION_HANDOFF_HINT_ZH
 
     return {
+      ok: true,
+      mode: 'bot_chat_handoff',
+      cardPoppedInOrca: false,
+      botPromptText,
+      targetHintZh,
+      offerCommands,
       modeUsed: mode,
       groupName,
       linkedBotIds,
       defaultResponderBotId,
       memberStatuses,
       ...(guidedGroupSetupPayload ? { guidedGroupSetupPayload } : {}),
-      messageZh
+      messageZh: targetHintZh
     }
   }
 
@@ -3651,7 +3798,7 @@ export function createTeamProvisioningAdapter(options = {}) {
         })
       } else {
         const prior = offerLedger.get(offerKey)
-        const state = prior?.state || 'offered_pending_approval'
+        const state = 'awaiting_bot_chat_handoff'
         memberStatuses.push({
           roleKey: req.roleKey,
           requestedName: req.requestedName,
@@ -3659,13 +3806,7 @@ export function createTeamProvisioningAdapter(options = {}) {
           state,
           isDefaultLead: req.isDefaultLead,
           hasVideoStudioMcp: false,
-          ...(prior?.offerCommandPreview ? { offerCommandPreview: prior.offerCommandPreview } : {}),
-          ...(prior?.errorMessageZh ? { errorMessageZh: prior.errorMessageZh } : {}),
-          ...(prior?.retryable !== undefined
-            ? { retryable: prior.retryable }
-            : state === 'declined_or_failed'
-              ? { retryable: true }
-              : {})
+          ...(prior?.offerCommandPreview ? { offerCommandPreview: prior.offerCommandPreview } : {})
         })
       }
     }
@@ -3699,16 +3840,46 @@ export function createTeamProvisioningAdapter(options = {}) {
     const missingMcpNames = memberStatuses
       .filter((s) => s.state === 'created_missing_mcp')
       .map((s) => s.displayName)
-    const pendingCount = memberStatuses.filter((s) => s.state === 'offered_pending_approval').length
+    const pendingStatuses = memberStatuses.filter(
+      (s) => s.state === 'awaiting_bot_chat_handoff' || s.state === 'offered_pending_approval'
+    )
 
+    const templateByRole = new Map(template.members.map((m) => [m.roleKey, m]))
+    const pendingPromptMembers = pendingStatuses.map((s) => ({
+      name: s.requestedName,
+      purpose: templateByRole.get(s.roleKey)?.purposeOneLine || '负责 Video Studio 视频协同创作',
+      isDefaultLead: s.isDefaultLead
+    }))
+    const fallbackPromptMembers = memberStatuses.map((s) => ({
+      name: s.requestedName,
+      purpose: templateByRole.get(s.roleKey)?.purposeOneLine || '负责 Video Studio 视频协同创作',
+      isDefaultLead: s.isDefaultLead
+    }))
+    const refreshOfferCommands = pendingPromptMembers.map((m) =>
+      buildSanitizedOfferCommand({ name: m.name, purpose: m.purpose })
+    )
+    const botPromptText = buildTeamCreationBotPromptZh({
+      groupName,
+      members: pendingPromptMembers.length > 0 ? pendingPromptMembers : fallbackPromptMembers
+    })
+
+    const totalCount = memberStatuses.length
     const messageZh =
-      readyNames.length > 0
-        ? `已刷新「${groupName}」审批状态：${readyNames.join('、')} 已就绪并绑定当前工程${pendingCount > 0 ? `，另有 ${pendingCount} 位待确认` : ''}。`
-        : missingMcpNames.length > 0
-          ? `已检测到「${missingMcpNames.join('、')}」已创建，正在等待挂载视频工具服务（video-studio MCP）。`
-          : `已刷新「${groupName}」审批状态，当前仍有 ${pendingCount} 位成员等待你在 Orca 中点击同意。`
+      readyNames.length === totalCount && totalCount > 0
+        ? `已就绪 ${readyNames.length} / ${totalCount}：全部成员已创建并绑定当前工程！`
+        : readyNames.length > 0
+          ? `已就绪 ${readyNames.length} / ${totalCount}：${readyNames.join('、')} 已绑定当前工程${pendingStatuses.length > 0 ? `，另有 ${pendingStatuses.length} 位待在 Orca 中确认创建` : ''}。`
+          : missingMcpNames.length > 0
+            ? `已检测到「${missingMcpNames.join('、')}」已创建，正在等待绑定视频工具服务。`
+            : `已就绪 0 / ${totalCount}：请先在 Orca 中确认创建确认卡，完成后再次点击「已完成创建 · 刷新并绑定」。`
 
     return {
+      ok: true,
+      mode: 'bot_chat_handoff',
+      cardPoppedInOrca: false,
+      botPromptText,
+      targetHintZh: pendingStatuses.length > 0 ? PLUGIN_TEAM_CREATION_HANDOFF_HINT_ZH : messageZh,
+      offerCommands: refreshOfferCommands,
       modeUsed: mode,
       groupName,
       linkedBotIds,

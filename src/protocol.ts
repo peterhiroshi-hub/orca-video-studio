@@ -165,7 +165,7 @@ declare module 'orca' {
         messageZh: string
       }
     }
-    /** v1.4: Proposes a new dedicated Studio Bot strictly via `orca bot create --offer` (zero silent writes). */
+    /** v1.4/Item #682: Prepares an honest bot-chat handoff payload for creating a dedicated Studio Bot (zero silent writes, zero fake card popups). */
     'studio.propose_new_studio_bot': {
       input: {
         schemaVersion?: string
@@ -175,7 +175,12 @@ declare module 'orca' {
       }
       output: {
         ok: boolean
+        mode: 'bot_chat_handoff' | 'native_host_card'
+        cardPoppedInOrca: boolean
         invokedOfferCli: boolean
+        botPromptText: string
+        targetHintZh: string
+        offerCommands: string[]
         offerCommandPreview: string
         messageZh: string
       }
