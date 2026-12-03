@@ -39,6 +39,8 @@ const CONTROL_CHAR_PATTERN = /[\u0000-\u001f\u007f]/
 const SHELL_METACHAR_PATTERN = /[;|&$`<>(){}[\]!*?~"']/
 const PATH_SEP_OR_TRAVERSAL_PATTERN = /[/\\]|\.\./
 const MAX_CLI_BOT_REF_LENGTH = 128
+const MAX_TEAM_GROUP_NAME_LENGTH = 128
+const FORBIDDEN_TEAM_PROTO_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
 const FORBIDDEN_CREDENTIAL_KEY_PATTERN =
   /(?:^|[_-])(?:api[_-]?key|fal[_-]?key|access[_-]?token|refresh[_-]?token|auth[_-]?token|secret|password|private[_-]?key)(?:$|[_-])/i
 const FORBIDDEN_CREDENTIAL_VALUE_PATTERN =
@@ -3048,14 +3050,74 @@ export function createTeamProvisioningAdapter(options = {}) {
     return buildGuidedGroupSetupPayload(groupName, memberDisplayNames, projectPath)
   }
 
-  const importGroupToProject = async (input = {}) => {
-    if (!input || typeof input !== 'object') {
+  const isPlainObjectStrict = (value) => {
+    if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+      return false
+    }
+    const proto = Object.getPrototypeOf(value)
+    return proto === Object.prototype || proto === null
+  }
+
+  const assertPlainObjectNoProtoKeys = (value, fieldName) => {
+    if (!isPlainObjectStrict(value)) {
       throw new TeamProvisioningError({
         statusCode: 400,
-        code: 'INVALID_CLI_BOT_REF',
+        code: 'invalid_params',
+        messageZh: `${fieldName} 必须为纯对象。`
+      })
+    }
+    if (Object.getOwnPropertySymbols(value).length > 0) {
+      throw new TeamProvisioningError({
+        statusCode: 400,
+        code: 'invalid_params',
+        messageZh: `${fieldName} 不允许包含 Symbol 属性键。`
+      })
+    }
+    const ownKeys = new Set([...Object.keys(value), ...Object.getOwnPropertyNames(value)])
+    for (const key of ownKeys) {
+      if (
+        Object.prototype.hasOwnProperty.call(value, key) &&
+        FORBIDDEN_TEAM_PROTO_KEYS.has(key)
+      ) {
+        throw new TeamProvisioningError({
+          statusCode: 400,
+          code: 'invalid_params',
+          messageZh: `${fieldName} 包含禁止的原型属性键 "${key}"。`
+        })
+      }
+    }
+    return value
+  }
+
+  const assertValidOptionalTeamGroupName = (groupName) => {
+    if (groupName === undefined) return
+    if (typeof groupName !== 'string') {
+      throw new TeamProvisioningError({
+        statusCode: 400,
+        code: 'invalid_params',
+        messageZh: 'groupName 必须为字符串。'
+      })
+    }
+    const trimmed = groupName.trim()
+    if (trimmed.length === 0 || trimmed.length > MAX_TEAM_GROUP_NAME_LENGTH) {
+      throw new TeamProvisioningError({
+        statusCode: 400,
+        code: 'invalid_params',
+        messageZh: `groupName 去除首尾空白后长度必须在 1 至 ${MAX_TEAM_GROUP_NAME_LENGTH} 个字符之间。`
+      })
+    }
+  }
+
+  const importGroupToProject = async (input = {}) => {
+    if (!isPlainObjectStrict(input)) {
+      throw new TeamProvisioningError({
+        statusCode: 400,
+        code: 'invalid_params',
         messageZh: '缺少有效的引入参数。'
       })
     }
+    assertPlainObjectNoProtoKeys(input, 'importGroup')
+    assertValidOptionalTeamGroupName(input.groupName)
 
     const safeGroupId = assertSafeCliBotRef(input.groupId)
     if (input.memberBotIds !== undefined) {
@@ -3200,6 +3262,11 @@ export function createTeamProvisioningAdapter(options = {}) {
   }
 
   const provisionTeamFromTemplate = async (input = {}) => {
+    assertPlainObjectNoProtoKeys(input, 'provisionTemplate')
+    assertValidOptionalTeamGroupName(input.groupName)
+    if (input.memberNameOverrides !== undefined) {
+      assertPlainObjectNoProtoKeys(input.memberNameOverrides, 'memberNameOverrides')
+    }
     const template = getVideoTeamTemplateById(String(input?.templateId || ''))
     if (!template) {
       throw new TeamProvisioningError({
@@ -3477,6 +3544,20 @@ export function createTeamProvisioningAdapter(options = {}) {
   }
 
   const refreshTemplateProvisioningStatus = async (input = {}) => {
+    assertPlainObjectNoProtoKeys(input, 'refreshProvisioning')
+    assertValidOptionalTeamGroupName(input.groupName)
+    if (input.memberRequests !== undefined) {
+      if (!Array.isArray(input.memberRequests)) {
+        throw new TeamProvisioningError({
+          statusCode: 400,
+          code: 'invalid_params',
+          messageZh: 'memberRequests 必须为对象数组。'
+        })
+      }
+      for (let i = 0; i < input.memberRequests.length; i += 1) {
+        assertPlainObjectNoProtoKeys(input.memberRequests[i], `memberRequests[${i}]`)
+      }
+    }
     const template = getVideoTeamTemplateById(String(input?.templateId || ''))
     if (!template) {
       throw new TeamProvisioningError({

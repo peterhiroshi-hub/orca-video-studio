@@ -567,3 +567,90 @@ test('TC-40: Dual-Mode auto-detection (Mode A native_host_cli vs Mode B safe_bri
     sandbox.cleanup()
   }
 })
+
+test('P1-P9-1 runtime defense-in-depth: dual-carrier-runtime enforces groupName <= 128 and rejects prototype-polluting nested overrides/memberRequests with 400 invalid_params', async () => {
+  const sandbox = makeTempSandbox('ovs25-p1-p9-1-runtime-')
+  try {
+    clearStudioBotsDiscoveryCache()
+    const cliCalls = []
+    const adapter = createTeamProvisioningAdapter({
+      stateDir: sandbox.stateDir,
+      orcaBotsDir: sandbox.orcaBotsDir,
+      cliPath: 'orca',
+      runCliCommand: async (_bin, args) => {
+        cliCalls.push([...args])
+        if (args[0] === 'bot' && args[1] === 'group' && args[2] === '--help') return null
+        if (args[0] === 'bot' && args[1] === 'list') {
+          return JSON.stringify({
+            ok: true,
+            result: {
+              bots: [
+                {
+                  id: 'lead-bot-01',
+                  name: 'VideoStudio 导演',
+                  agent: 'claude',
+                  purpose: 'VideoStudio 统筹'
+                }
+              ]
+            }
+          })
+        }
+        if (args[0] === 'bot' && args[1] === 'tools' && args[2] === '--bot') {
+          return JSON.stringify({ tools: ['video-studio:ovs_timeline_inspect'] })
+        }
+        if (args[0] === 'bot' && args[1] === 'create' && args[2] === '--offer') {
+          return JSON.stringify({ ok: true, status: 'offered' })
+        }
+        return null
+      }
+    })
+
+    const isInvalidParams400 = (err) =>
+      err instanceof TeamProvisioningError && err.statusCode === 400 && err.code === 'invalid_params'
+
+    const tooLong129 = 'x'.repeat(129)
+    await assert.rejects(
+      () => adapter.importGroupToProject({ groupId: 'orca-studio-capable-bundle', groupName: tooLong129 }),
+      isInvalidParams400
+    )
+    await assert.rejects(
+      () => adapter.provisionTeamFromTemplate({ templateId: 'short-form-2bot-duo', groupName: tooLong129 }),
+      isInvalidParams400
+    )
+    await assert.rejects(
+      () => adapter.refreshTemplateProvisioningStatus({ templateId: 'short-form-2bot-duo', groupName: tooLong129 }),
+      isInvalidParams400
+    )
+    await assert.rejects(
+      () =>
+        adapter.provisionTeamFromTemplate({
+          templateId: 'short-form-2bot-duo',
+          memberNameOverrides: JSON.parse('{"__proto__":{"polluted":true}}')
+        }),
+      isInvalidParams400
+    )
+    await assert.rejects(
+      () =>
+        adapter.refreshTemplateProvisioningStatus({
+          templateId: 'short-form-2bot-duo',
+          memberRequests: [
+            Object.assign(JSON.parse('{"__proto__":{}}'), {
+              roleKey: 'script-edit-lead',
+              requestedName: '主创'
+            })
+          ]
+        }),
+      isInvalidParams400
+    )
+    assert.equal(cliCalls.length, 0, 'Rejected runtime calls must not invoke CLI')
+
+    const valid128 = 'y'.repeat(128)
+    const imported = await adapter.importGroupToProject({
+      groupId: 'orca-studio-capable-bundle',
+      groupName: valid128
+    })
+    assert.equal(imported.groupName, valid128)
+  } finally {
+    sandbox.cleanup()
+  }
+})

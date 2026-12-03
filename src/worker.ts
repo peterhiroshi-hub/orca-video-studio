@@ -83,6 +83,7 @@ import {
   readActiveStudioSessionPointer,
   readStudioBotsRegistrySafe,
   syncActiveSessionFromState,
+  TeamProvisioningError,
   writeActiveStudioSessionPointer,
   type ImportExistingGroupInput,
   type OrcaGroupSummary,
@@ -1703,6 +1704,180 @@ export default function activate(orca: OrcaWorkerApi): void {
   // OVS-25: Dual-Mode TeamProvisioningAdapter RPCs (`AgentHostAdapter`)
   // ============================================================================
 
+  const MAX_TEAM_GROUP_NAME_LENGTH = 128
+  const FORBIDDEN_PROTO_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
+  const TEAM_DETECT_MODE_ALLOWED_KEYS = new Set(['schemaVersion', 'actor'])
+  const TEAM_LIST_GROUPS_ALLOWED_KEYS = new Set(['schemaVersion', 'actor'])
+  const TEAM_IMPORT_GROUP_ALLOWED_KEYS = new Set([
+    'schemaVersion',
+    'actor',
+    'groupId',
+    'groupName',
+    'memberBotIds',
+    'defaultResponderBotId',
+    'attachMissingMcp',
+    'projectPath'
+  ])
+  const TEAM_PROVISION_TEMPLATE_ALLOWED_KEYS = new Set([
+    'schemaVersion',
+    'actor',
+    'templateId',
+    'groupName',
+    'selectedRoleKeys',
+    'memberNameOverrides',
+    'defaultLeadRoleKey',
+    'worktreeSelector',
+    'attachMissingMcp',
+    'projectPath',
+    'retryRoleKeys'
+  ])
+  const TEAM_REFRESH_PROVISIONING_ALLOWED_KEYS = new Set([
+    'schemaVersion',
+    'actor',
+    'templateId',
+    'groupName',
+    'memberRequests',
+    'attachMissingMcp',
+    'projectPath'
+  ])
+  const TEAM_REFRESH_MEMBER_REQUEST_ALLOWED_KEYS = new Set([
+    'roleKey',
+    'requestedName',
+    'isDefaultLead'
+  ])
+
+  const createInvalidParamsError = (messageZh: string): TeamProvisioningError =>
+    new TeamProvisioningError({
+      statusCode: 400,
+      code: 'invalid_params',
+      messageZh
+    })
+
+  const isPlainObject = (value: unknown): value is Record<string, unknown> => {
+    if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+      return false
+    }
+    const proto = Object.getPrototypeOf(value)
+    return proto === Object.prototype || proto === null
+  }
+
+  const assertStrictObjectKeys = (
+    input: unknown,
+    allowedKeys: ReadonlySet<string>,
+    options: { allowUndefined?: boolean; fieldName?: string } = {}
+  ): Record<string, unknown> => {
+    const fieldName = options.fieldName ?? 'payload'
+    if (input === undefined) {
+      if (options.allowUndefined) {
+        return {}
+      }
+      throw createInvalidParamsError(`${fieldName} 必须为非空纯对象。`)
+    }
+    if (!isPlainObject(input)) {
+      throw createInvalidParamsError(`${fieldName} 必须为纯对象，不接受 null、数组或原始类型。`)
+    }
+    if (Object.getOwnPropertySymbols(input).length > 0) {
+      throw createInvalidParamsError(`${fieldName} 不允许包含 Symbol 属性键。`)
+    }
+    const ownKeys = new Set<string>([
+      ...Object.keys(input),
+      ...Object.getOwnPropertyNames(input)
+    ])
+    for (const key of ownKeys) {
+      if (!Object.prototype.hasOwnProperty.call(input, key)) {
+        continue
+      }
+      if (FORBIDDEN_PROTO_KEYS.has(key)) {
+        throw createInvalidParamsError(`${fieldName} 包含禁止的原型属性键 "${key}"。`)
+      }
+      if (!allowedKeys.has(key)) {
+        throw createInvalidParamsError(`${fieldName} 包含未允许的参数键 "${key}"。`)
+      }
+    }
+    return input
+  }
+
+  const assertStrictStringRecord = (
+    input: unknown,
+    fieldName: string
+  ): Record<string, string> => {
+    if (!isPlainObject(input)) {
+      throw createInvalidParamsError(`${fieldName} 必须为纯对象映射。`)
+    }
+    if (Object.getOwnPropertySymbols(input).length > 0) {
+      throw createInvalidParamsError(`${fieldName} 不允许包含 Symbol 属性键。`)
+    }
+    const ownKeys = new Set<string>([
+      ...Object.keys(input),
+      ...Object.getOwnPropertyNames(input)
+    ])
+    for (const key of ownKeys) {
+      if (!Object.prototype.hasOwnProperty.call(input, key)) {
+        continue
+      }
+      if (FORBIDDEN_PROTO_KEYS.has(key)) {
+        throw createInvalidParamsError(`${fieldName} 包含禁止的原型属性键 "${key}"。`)
+      }
+      if (key.length === 0 || key.length > 80) {
+        throw createInvalidParamsError(`${fieldName} 的角色键长度必须在 1 至 80 个字符之间。`)
+      }
+      if (typeof input[key] !== 'string') {
+        throw createInvalidParamsError(`${fieldName}["${key}"] 必须为字符串。`)
+      }
+    }
+    return input as Record<string, string>
+  }
+
+  const assertValidOptionalGroupName = (groupName: unknown): void => {
+    if (groupName === undefined) {
+      return
+    }
+    if (typeof groupName !== 'string') {
+      throw createInvalidParamsError('groupName 必须为字符串。')
+    }
+    const trimmed = groupName.trim()
+    if (trimmed.length === 0 || trimmed.length > MAX_TEAM_GROUP_NAME_LENGTH) {
+      throw createInvalidParamsError(
+        `groupName 去除首尾空白后长度必须在 1 至 ${MAX_TEAM_GROUP_NAME_LENGTH} 个字符之间。`
+      )
+    }
+  }
+
+  const assertStrictRefreshMemberRequests = (memberRequests: unknown): void => {
+    if (memberRequests === undefined) {
+      return
+    }
+    if (!Array.isArray(memberRequests)) {
+      throw createInvalidParamsError('memberRequests 必须为对象数组。')
+    }
+    for (let i = 0; i < memberRequests.length; i += 1) {
+      const item = assertStrictObjectKeys(
+        memberRequests[i],
+        TEAM_REFRESH_MEMBER_REQUEST_ALLOWED_KEYS,
+        { fieldName: `memberRequests[${i}]` }
+      )
+      if (
+        typeof item.roleKey !== 'string' ||
+        item.roleKey.trim().length === 0 ||
+        item.roleKey.trim().length > 80
+      ) {
+        throw createInvalidParamsError(`memberRequests[${i}].roleKey 必须为 1 至 80 字符的非空字符串。`)
+      }
+      if (
+        typeof item.requestedName !== 'string' ||
+        item.requestedName.trim().length === 0 ||
+        item.requestedName.trim().length > MAX_TEAM_GROUP_NAME_LENGTH
+      ) {
+        throw createInvalidParamsError(
+          `memberRequests[${i}].requestedName 必须为 1 至 ${MAX_TEAM_GROUP_NAME_LENGTH} 字符的非空字符串。`
+        )
+      }
+      if (item.isDefaultLead !== undefined && typeof item.isDefaultLead !== 'boolean') {
+        throw createInvalidParamsError(`memberRequests[${i}].isDefaultLead 必须为布尔值。`)
+      }
+    }
+  }
+
   let latestWorkerStateSnapshot: StudioProjectState | null = null
   const teamProvisioningAdapter = createTeamProvisioningAdapter({
     getActiveProjectContext: () =>
@@ -1719,8 +1894,12 @@ export default function activate(orca: OrcaWorkerApi): void {
     { mode: TeamProvisioningMode; templates: readonly VideoTeamTemplate[] }
   >('studio.team.detectMode', (input) =>
     withStateLock(async () => {
-      assertProtocolVersion(input)
-      resolveActorAndApplyMode(input, { surface: 'Plugin RPC' })
+      const validated = assertStrictObjectKeys(input, TEAM_DETECT_MODE_ALLOWED_KEYS, {
+        allowUndefined: true,
+        fieldName: 'studio.team.detectMode'
+      })
+      assertProtocolVersion(validated)
+      resolveActorAndApplyMode(validated, { surface: 'Plugin RPC' })
       const mode = await teamProvisioningAdapter.detectProvisioningMode()
       return {
         mode,
@@ -1734,8 +1913,12 @@ export default function activate(orca: OrcaWorkerApi): void {
     { mode: TeamProvisioningMode; groups: OrcaGroupSummary[] }
   >('studio.team.listGroups', (input) =>
     withStateLock(async () => {
-      assertProtocolVersion(input)
-      resolveActorAndApplyMode(input, { surface: 'Plugin RPC' })
+      const validated = assertStrictObjectKeys(input, TEAM_LIST_GROUPS_ALLOWED_KEYS, {
+        allowUndefined: true,
+        fieldName: 'studio.team.listGroups'
+      })
+      assertProtocolVersion(validated)
+      resolveActorAndApplyMode(validated, { surface: 'Plugin RPC' })
       const settings = await readStudioSettings(orca)
       latestWorkerStateSnapshot = await loadLocalProjectState(orca, settings, {
         refreshBridge: false
@@ -1753,21 +1936,25 @@ export default function activate(orca: OrcaWorkerApi): void {
     TeamProvisioningResult
   >('studio.team.importGroup', (input) =>
     withStateLock(async () => {
-      assertProtocolVersion(input)
-      resolveActorAndApplyMode(input, { surface: 'Plugin RPC' })
+      const validated = assertStrictObjectKeys(input, TEAM_IMPORT_GROUP_ALLOWED_KEYS, {
+        fieldName: 'studio.team.importGroup'
+      }) as unknown as ImportExistingGroupInput & { schemaVersion?: string; actor?: unknown }
+      assertValidOptionalGroupName(validated.groupName)
+      assertProtocolVersion(validated)
+      resolveActorAndApplyMode(validated, { surface: 'Plugin RPC' })
       const settings = await readStudioSettings(orca)
       const current = await loadLocalProjectState(orca, settings, { refreshBridge: false })
       latestWorkerStateSnapshot = current
-      const projectPath = input?.projectPath ?? current.activeProjectPath ?? null
+      const projectPath = validated.projectPath ?? current.activeProjectPath ?? null
       const result = await teamProvisioningAdapter.importGroupToProject({
-        groupId: input?.groupId,
-        ...(input?.groupName !== undefined ? { groupName: input.groupName } : {}),
-        ...(input?.memberBotIds !== undefined ? { memberBotIds: input.memberBotIds } : {}),
-        ...(input?.defaultResponderBotId !== undefined
-          ? { defaultResponderBotId: input.defaultResponderBotId }
+        groupId: validated.groupId,
+        ...(validated.groupName !== undefined ? { groupName: validated.groupName } : {}),
+        ...(validated.memberBotIds !== undefined ? { memberBotIds: validated.memberBotIds } : {}),
+        ...(validated.defaultResponderBotId !== undefined
+          ? { defaultResponderBotId: validated.defaultResponderBotId }
           : {}),
-        ...(input?.attachMissingMcp !== undefined
-          ? { attachMissingMcp: input.attachMissingMcp }
+        ...(validated.attachMissingMcp !== undefined
+          ? { attachMissingMcp: validated.attachMissingMcp }
           : {}),
         projectPath
       })
@@ -1788,31 +1975,38 @@ export default function activate(orca: OrcaWorkerApi): void {
     TeamProvisioningResult
   >('studio.team.provisionTemplate', (input) =>
     withStateLock(async () => {
-      assertProtocolVersion(input)
-      resolveActorAndApplyMode(input, { surface: 'Plugin RPC' })
+      const validated = assertStrictObjectKeys(input, TEAM_PROVISION_TEMPLATE_ALLOWED_KEYS, {
+        fieldName: 'studio.team.provisionTemplate'
+      }) as unknown as ProvisionTeamFromTemplateInput & { schemaVersion?: string; actor?: unknown }
+      assertValidOptionalGroupName(validated.groupName)
+      if (validated.memberNameOverrides !== undefined) {
+        assertStrictStringRecord(validated.memberNameOverrides, 'memberNameOverrides')
+      }
+      assertProtocolVersion(validated)
+      resolveActorAndApplyMode(validated, { surface: 'Plugin RPC' })
       const settings = await readStudioSettings(orca)
       const current = await loadLocalProjectState(orca, settings, { refreshBridge: false })
       latestWorkerStateSnapshot = current
-      const projectPath = input?.projectPath ?? current.activeProjectPath ?? null
+      const projectPath = validated.projectPath ?? current.activeProjectPath ?? null
       const result = await teamProvisioningAdapter.provisionTeamFromTemplate({
-        templateId: input?.templateId,
-        ...(input?.groupName !== undefined ? { groupName: input.groupName } : {}),
-        ...(input?.selectedRoleKeys !== undefined
-          ? { selectedRoleKeys: input.selectedRoleKeys }
+        templateId: validated.templateId,
+        ...(validated.groupName !== undefined ? { groupName: validated.groupName } : {}),
+        ...(validated.selectedRoleKeys !== undefined
+          ? { selectedRoleKeys: validated.selectedRoleKeys }
           : {}),
-        ...(input?.memberNameOverrides !== undefined
-          ? { memberNameOverrides: input.memberNameOverrides }
+        ...(validated.memberNameOverrides !== undefined
+          ? { memberNameOverrides: validated.memberNameOverrides }
           : {}),
-        ...(input?.defaultLeadRoleKey !== undefined
-          ? { defaultLeadRoleKey: input.defaultLeadRoleKey }
+        ...(validated.defaultLeadRoleKey !== undefined
+          ? { defaultLeadRoleKey: validated.defaultLeadRoleKey }
           : {}),
-        ...(input?.worktreeSelector !== undefined
-          ? { worktreeSelector: input.worktreeSelector }
+        ...(validated.worktreeSelector !== undefined
+          ? { worktreeSelector: validated.worktreeSelector }
           : {}),
-        ...(input?.attachMissingMcp !== undefined
-          ? { attachMissingMcp: input.attachMissingMcp }
+        ...(validated.attachMissingMcp !== undefined
+          ? { attachMissingMcp: validated.attachMissingMcp }
           : {}),
-        ...(input?.retryRoleKeys !== undefined ? { retryRoleKeys: input.retryRoleKeys } : {}),
+        ...(validated.retryRoleKeys !== undefined ? { retryRoleKeys: validated.retryRoleKeys } : {}),
         projectPath
       })
       const nextState: StudioProjectState = {
@@ -1834,18 +2028,28 @@ export default function activate(orca: OrcaWorkerApi): void {
     TeamProvisioningResult
   >('studio.team.refreshProvisioning', (input) =>
     withStateLock(async () => {
-      assertProtocolVersion(input)
-      resolveActorAndApplyMode(input, { surface: 'Plugin RPC' })
+      const validated = assertStrictObjectKeys(input, TEAM_REFRESH_PROVISIONING_ALLOWED_KEYS, {
+        fieldName: 'studio.team.refreshProvisioning'
+      }) as unknown as RefreshTemplateProvisioningInput & {
+        schemaVersion?: string
+        actor?: unknown
+      }
+      assertValidOptionalGroupName(validated.groupName)
+      assertStrictRefreshMemberRequests(validated.memberRequests)
+      assertProtocolVersion(validated)
+      resolveActorAndApplyMode(validated, { surface: 'Plugin RPC' })
       const settings = await readStudioSettings(orca)
       const current = await loadLocalProjectState(orca, settings, { refreshBridge: false })
       latestWorkerStateSnapshot = current
-      const projectPath = input?.projectPath ?? current.activeProjectPath ?? null
+      const projectPath = validated.projectPath ?? current.activeProjectPath ?? null
       const result = await teamProvisioningAdapter.refreshTemplateProvisioningStatus({
-        templateId: input?.templateId,
-        ...(input?.groupName !== undefined ? { groupName: input.groupName } : {}),
-        ...(input?.memberRequests !== undefined ? { memberRequests: input.memberRequests } : {}),
-        ...(input?.attachMissingMcp !== undefined
-          ? { attachMissingMcp: input.attachMissingMcp }
+        templateId: validated.templateId,
+        ...(validated.groupName !== undefined ? { groupName: validated.groupName } : {}),
+        ...(validated.memberRequests !== undefined
+          ? { memberRequests: validated.memberRequests }
+          : {}),
+        ...(validated.attachMissingMcp !== undefined
+          ? { attachMissingMcp: validated.attachMissingMcp }
           : {}),
         projectPath
       })
