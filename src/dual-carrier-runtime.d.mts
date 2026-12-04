@@ -9,6 +9,11 @@ export declare const PER_BOT_TOOLS_TIMEOUT_MS: number
 export declare const BOT_DISCOVERY_CACHE_TTL_MS: number
 export declare const MAX_NATIVE_GROUP_PROBE_TIMEOUT_MS: number
 export declare const DEFAULT_TEAM_MODE_CACHE_TTL_MS: number
+export declare const MAX_CLIPBOARD_TEXT_LENGTH: number
+export declare const CLIPBOARD_WRITE_TIMEOUT_MS: number
+export declare const MAX_BOT_CHATS_CONCURRENCY: number
+export declare const PER_BOT_CHATS_TIMEOUT_MS: number
+export declare const MAX_GROUP_DISCOVERY_BUDGET_MS: number
 export declare const INVALID_CLI_BOT_REF_PATH_MSG_ZH: string
 export declare const BANNED_TEAM_JARGON_TOKENS: readonly string[]
 export declare const PLUGIN_TEAM_CREATION_HANDOFF_HINT_ZH: string
@@ -42,6 +47,8 @@ export interface OrcaBotServerInfo {
   on?: string
 }
 
+export type OrcaGroupKind = 'orca_group' | 'custom_bots'
+
 export interface OrcaGroupMemberSummary {
   botId: string
   displayName: string
@@ -55,11 +62,19 @@ export interface OrcaGroupMemberSummary {
   hostLabel?: string
   isRemoteHost?: boolean
   server?: OrcaBotServerInfo
+  serverOn?: string
+  groupMemberChatId?: string
+  chatsCount?: number
+  hasHomeChat?: boolean
 }
 
 export interface OrcaGroupSummary {
   groupId: string
   name: string
+  groupKind?: OrcaGroupKind
+  hostLabel?: string
+  isRemoteHost?: boolean
+  serverOn?: string
   sourceMode: TeamProvisioningMode
   replyMode?: string
   members: OrcaGroupMemberSummary[]
@@ -160,6 +175,7 @@ export interface RefreshTemplateProvisioningInput {
 export interface TeamProvisioningAdapter {
   detectProvisioningMode(): Promise<TeamProvisioningMode>
   listExistingGroups(): Promise<OrcaGroupSummary[]>
+  listAvailableBots(): Promise<OrcaGroupMemberSummary[]>
   importGroupToProject(input: ImportExistingGroupInput): Promise<TeamProvisioningResult>
   provisionTeamFromTemplate(input: ProvisionTeamFromTemplateInput): Promise<TeamProvisioningResult>
   refreshTemplateProvisioningStatus(
@@ -334,7 +350,33 @@ export declare function parseBotListJson(stdout: string): Array<{
   hostLabel: string
   isRemoteHost: boolean
   server?: OrcaBotServerInfo
+  serverOn?: string
+  chatsCount?: number
+  hasHomeChat?: boolean
 }>
+
+export declare function parseOrcaBotChatsJson(
+  stdout: string | null
+): Array<{ chatId: string; title: string }>
+
+export declare function discoverRealOrcaGroups(options?: {
+  cliPath?: string | null
+  bots?: readonly Record<string, unknown>[]
+  runCliCommand?: (cliPath: string, args: readonly string[], timeoutMs: number) => Promise<string | null>
+  maxConcurrency?: number
+  perCallTimeoutMs?: number
+  totalBudgetMs?: number
+}): Promise<OrcaGroupSummary[]>
+
+export declare function writeClipboardTextSafe(
+  text: string,
+  options?: {
+    platform?: string
+    pbcopyBin?: string
+    timeoutMs?: number
+    spawnImpl?: (...args: unknown[]) => unknown
+  }
+): Promise<{ ok: boolean; error?: string }>
 
 export declare function buildLocalBotDirectoryIndex(
   orcaBotsDir: string,

@@ -1,4 +1,4 @@
-/* Bundled offline from IcestoneTech/video-studio-core@5f052caeb5a9e3919c7d02f8705109caceea3f6b (@ovs/workbench-ui) */
+/* Bundled offline from IcestoneTech/video-studio-core@e1739859643e8ddbdc0895930682454496a82c3a (@ovs/workbench-ui) */
 :root {
   color-scheme: dark;
   --bg-app: #0c0e13;
@@ -5599,4 +5599,78 @@ body,
   white-space: pre-wrap;
   word-break: break-word;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  user-select: text;
+  -webkit-user-select: text;
+  cursor: text;
+}
+
+.ovs-btn-copy-failed {
+  background: rgba(245, 158, 11, 0.18);
+  border: 1px solid rgba(251, 191, 36, 0.55);
+  color: #fde68a;
+}
+
+.ovs-btn-copy-failed:hover:not(:disabled) {
+  background: rgba(245, 158, 11, 0.28);
+  border-color: rgba(251, 191, 36, 0.75);
+}
+
+.ovs-import-mode-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.9);
+  border: 1px solid #26324c;
+}
+
+.ovs-import-mode-btn {
+  appearance: none;
+  border: none;
+  border-radius: 6px;
+  padding: 5px 10px;
+  font-size: 11.5px;
+  font-weight: 600;
+  background: transparent;
+  color: #94a3b8;
+  cursor: pointer;
+}
+
+.ovs-import-mode-btn:hover {
+  color: #e2e8f0;
+}
+
+.ovs-import-mode-active {
+  background: #334155;
+  color: #ffffff;
+}
+
+.ovs-member-select-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 0;
+}
+
+.ovs-member-select-helpers {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ovs-member-checkbox {
+  width: 15px;
+  height: 15px;
+  accent-color: #6366f1;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.ovs-group-card-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }

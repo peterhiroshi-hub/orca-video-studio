@@ -293,6 +293,17 @@ export function createWorkbenchUiHostAdapter(options: {
 
     async copyToClipboard(text: string): Promise<boolean> {
       try {
+        const res = await hostBridge.panelMessaging.request<
+          { text: string },
+          { ok?: boolean; error?: string } | null
+        >('studio.clipboard.writeText', { text })
+        if (res && typeof res === 'object' && 'ok' in res) {
+          return Boolean(res.ok)
+        }
+      } catch {
+        // Fall back to navigator.clipboard ONLY if the worker RPC is unavailable
+      }
+      try {
         if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
           await navigator.clipboard.writeText(text)
           return true
