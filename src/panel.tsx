@@ -1,13 +1,13 @@
-// Orca Video Studio sidebar cockpit (`ui: "components"`, `Standard PRD v1.4` §4.8, TC-33).
+// Orca Video Studio sidebar cockpit (`ui: "components"`, `Standard PRD v1.4` §4.8, TC-33, Item #682).
 // Pure 「Config + Display Layer」:
 // 1. Active Project Entry (current `.ovs.json` path + 1-click Open Multi-Track Editor / Create Project)
-// 2. Orca Group, 3-Signal Studio Bots & Policy Config (MCP Ready pill, Ask/Auto + 3-tier cost caps,
-//    linked_ready / capable_unbound / default-collapsed unrelated_hidden bots, authorize toggle,
-//    Default Lead crown selector, and `--offer`-only Propose New Dedicated Bot)
+// 2. Orca Group, VideoStudio Bots (with host badge) & Policy Config (MCP Ready pill, Ask/Auto + 3-tier cost caps,
+//    linked / capable / default-collapsed unrelated bots, authorize toggle, Default Lead selector,
+//    minimalist 0-jargon Team Setup & honest single-bot handoff)
 // 3. Recent Proposals from Orca Group (Display Only — 1-click Jump to Editor / Split Compare)
 //
 // Strictly ZERO legacy generation forms (`Hero Reveal`, `Select Models`, `Grade`, `Shot Prompt`),
-// ZERO duplicate Bot chat inputs (`<Textarea>` / `<Input>`), ZERO direct host runtime globals
+// ZERO embedded Bot chat room (`<Textarea>`), ZERO direct host runtime globals
 // (all host RPCs flow strictly through `AgentHostAdapter`), and ZERO external network calls.
 import {
   atom,
@@ -43,8 +43,8 @@ import {
 } from './bridge-contract'
 import type {
   BotOfferApprovalState,
+  OrcaBotServerInfo,
   OrcaGroupSummary,
-  TeamProvisioningMode,
   TeamProvisioningResult,
   VideoTeamTemplate,
   VideoTeamTemplateId
@@ -71,6 +71,9 @@ export type StudioBotSignalRecord = {
     soulCapabilityTag: boolean
     explicitProjectBinding: boolean
   }
+  hostLabel?: string
+  isRemoteHost?: boolean
+  server?: OrcaBotServerInfo
 }
 
 export type SidebarProposalSummary = {
@@ -106,6 +109,9 @@ export type PluginSidebarCockpitSnapshot = {
   }
   recentProposals: SidebarProposalSummary[]
 }
+
+const TEAM_HANDOFF_GUIDE_ZH =
+  '已复制！请粘贴发送给左侧任意 Orca Bot（如 peter local bot），即可一次弹出全部原生创建确认卡'
 
 const COST_TIER_PRESETS: ReadonlyArray<{
   id: string
@@ -163,6 +169,8 @@ export function resetPanelHostAdapter(): void {
   set(showUnrelatedBots, false)
   set(busyAction, null)
   set(notice, null)
+  set(singleBotPromptText, null)
+  set(showSingleBotPrompt, false)
   resetWizardState()
 }
 
@@ -179,8 +187,8 @@ const FALLBACK_TEAM_TEMPLATES: readonly VideoTeamTemplate[] = [
         defaultName: '制片导演',
         isDefaultLead: true,
         purposeOneLine: '统筹商业广告脚本拆解、分镜派单、预算控制与最终成片汇总。',
-        doesSummary: '默认负责人协调分工并汇总 propose_only 提案。<!-- ovs-capable -->',
-        reportsSummary: '向创作者汇报分镜进度、预估费用与 Needs Me 事项。',
+        doesSummary: '默认负责人协调分工并汇总提案。<!-- ovs-capable -->',
+        reportsSummary: '向创作者汇报分镜进度、预估费用与待确认事项。',
         requiredSkills: ['ovs-storyboard', 'ovs-pacing'],
         recommendedAgent: 'claude'
       },
@@ -190,7 +198,7 @@ const FALLBACK_TEAM_TEMPLATES: readonly VideoTeamTemplate[] = [
         isDefaultLead: false,
         purposeOneLine: '负责分镜脚本、多模型镜头选模与高一致性主画面视觉生成。',
         doesSummary: '执行镜头选模与参考帧锁定。<!-- ovs-capable -->',
-        reportsSummary: '提交多候选 Take 与一致性锁定摘要。',
+        reportsSummary: '提交多候选画面与一致性锁定摘要。',
         requiredSkills: ['ovs-visual-gen', 'ovs-shot-routing'],
         recommendedAgent: 'claude'
       },
@@ -290,14 +298,13 @@ const cockpitState = atom<PluginSidebarCockpitSnapshot | null>(null)
 const showUnrelatedBots = atom<boolean>(false)
 const busyAction = atom<string | null>(null)
 const notice = atom<{
-  tone: 'success' | 'danger' | 'warning' | 'neutral'
+  tone: 'accent' | 'success' | 'danger' | 'warning' | 'neutral'
   title: string
   text: string
 } | null>(null)
 
-// OVS-25 Sidebar Section 2 Pure Config + Display Team Wizard state
+// Item #682 Minimalist Sidebar Section 2 Team Setup state
 const wizardTab = atom<'closed' | 'import' | 'template'>('closed')
-const wizardMode = atom<TeamProvisioningMode>('safe_bridge_guided')
 const wizardTemplates = atom<readonly VideoTeamTemplate[]>(FALLBACK_TEAM_TEMPLATES)
 const wizardGroups = atom<OrcaGroupSummary[]>([])
 const wizardGroupsLoaded = atom<boolean>(false)
@@ -313,13 +320,16 @@ const wizardSelectedRoleKeys = atom<string[]>(
 const wizardMemberNames = atom<Record<string, string>>(
   Object.fromEntries(FALLBACK_TEAM_TEMPLATES[0].members.map((m) => [m.roleKey, m.defaultName]))
 )
+const showCustomMemberNames = atom<boolean>(false)
+const showTeamPromptDisclosure = atom<boolean>(false)
 const wizardResult = atom<TeamProvisioningResult | null>(null)
-const wizardReadyToOpenOrcaGroup = atom<boolean>(false)
+const wizardBoundConfirmed = atom<boolean>(false)
+const singleBotPromptText = atom<string | null>(null)
+const showSingleBotPrompt = atom<boolean>(false)
 
 function resetWizardState(): void {
   const firstTpl = FALLBACK_TEAM_TEMPLATES[0]
   set(wizardTab, 'closed')
-  set(wizardMode, 'safe_bridge_guided')
   set(wizardTemplates, FALLBACK_TEAM_TEMPLATES)
   set(wizardGroups, [])
   set(wizardGroupsLoaded, false)
@@ -337,32 +347,54 @@ function resetWizardState(): void {
     wizardMemberNames,
     Object.fromEntries(firstTpl.members.map((m) => [m.roleKey, m.defaultName]))
   )
+  set(showCustomMemberNames, false)
+  set(showTeamPromptDisclosure, false)
   set(wizardResult, null)
-  set(wizardReadyToOpenOrcaGroup, false)
+  set(wizardBoundConfirmed, false)
 }
 
-function formatOfferStateZh(state: BotOfferApprovalState): {
+async function copyTextToClipboard(text: string): Promise<boolean> {
+  try {
+    if (
+      typeof globalThis !== 'undefined' &&
+      'navigator' in globalThis &&
+      (globalThis as { navigator?: { clipboard?: { writeText?: (t: string) => Promise<void> } } })
+        .navigator?.clipboard?.writeText
+    ) {
+      await (
+        globalThis as { navigator: { clipboard: { writeText: (t: string) => Promise<void> } } }
+      ).navigator.clipboard.writeText(text)
+      return true
+    }
+  } catch {
+    // Ignore clipboard unavailability in sandboxed/headless environments
+  }
+  return false
+}
+
+function resolveHostBadgeLabel(bot: {
+  hostLabel?: string
+  server?: OrcaBotServerInfo
+}): string {
+  const candidate = bot.hostLabel?.trim() || bot.server?.name?.trim() || bot.server?.on?.trim()
+  return candidate || '本机'
+}
+
+function formatMemberStatusChipZh(state: BotOfferApprovalState): {
   label: string
-  tone: 'neutral' | 'accent' | 'warning' | 'success' | 'danger'
+  tone: 'neutral' | 'accent' | 'warning' | 'success'
 } {
   switch (state) {
-    case 'queued':
-      return { label: '排队中', tone: 'neutral' }
-    case 'offered_pending_approval':
-      return { label: '待你在 Orca 点击同意', tone: 'warning' }
-    case 'created_missing_mcp':
-      return { label: '已创建·待挂 MCP', tone: 'accent' }
     case 'ready_linked':
-      return { label: '已就绪并绑定', tone: 'success' }
-    case 'declined_or_failed':
-      return { label: '已拒绝·可重试', tone: 'danger' }
+      return { label: '已创建并绑定', tone: 'success' }
+    case 'created_missing_mcp':
+      return { label: '已创建·待连接工具', tone: 'accent' }
+    case 'awaiting_bot_chat_handoff':
+    case 'offered_pending_approval':
+    case 'queued':
+    default:
+      return { label: '待在 Orca 中确认创建', tone: 'neutral' }
   }
-}
-
-function formatModeBadgeZh(mode: TeamProvisioningMode): string {
-  return mode === 'native_host_cli'
-    ? 'Mode A：原生直连'
-    : 'Mode B：安全桥接（宿主开放后自动升级）'
 }
 
 function selectTemplateDefaults(templateId: VideoTeamTemplateId): void {
@@ -381,8 +413,10 @@ function selectTemplateDefaults(templateId: VideoTeamTemplateId): void {
     wizardMemberNames,
     Object.fromEntries(tpl.members.map((m) => [m.roleKey, m.defaultName]))
   )
+  set(showCustomMemberNames, false)
+  set(showTeamPromptDisclosure, false)
   set(wizardResult, null)
-  set(wizardReadyToOpenOrcaGroup, false)
+  set(wizardBoundConfirmed, false)
 }
 
 async function loadTeamWizardData(targetTab: 'import' | 'template'): Promise<void> {
@@ -393,12 +427,9 @@ async function loadTeamWizardData(targetTab: 'import' | 'template'): Promise<voi
     const modeRes = await activeHostAdapter.panelMessaging
       .request<
         Record<string, unknown>,
-        { mode?: TeamProvisioningMode; templates?: readonly VideoTeamTemplate[] }
+        { templates?: readonly VideoTeamTemplate[] }
       >('studio.team.detectMode', { actor: LOCKED_HOST_ACTOR })
       .catch(() => null)
-    if (modeRes?.mode) {
-      set(wizardMode, modeRes.mode)
-    }
     if (Array.isArray(modeRes?.templates) && modeRes.templates.length > 0) {
       set(wizardTemplates, modeRes.templates)
     }
@@ -406,11 +437,8 @@ async function loadTeamWizardData(targetTab: 'import' | 'template'): Promise<voi
     if (targetTab === 'import') {
       const listRes = await activeHostAdapter.panelMessaging.request<
         Record<string, unknown>,
-        { mode?: TeamProvisioningMode; groups?: OrcaGroupSummary[] }
+        { groups?: OrcaGroupSummary[] }
       >('studio.team.listGroups', { actor: LOCKED_HOST_ACTOR })
-      if (listRes?.mode) {
-        set(wizardMode, listRes.mode)
-      }
       const groups = Array.isArray(listRes?.groups) ? listRes.groups : []
       set(wizardGroups, groups)
       set(wizardGroupsLoaded, true)
@@ -465,10 +493,11 @@ async function handleImportSelectedGroup(): Promise<void> {
       actor: LOCKED_HOST_ACTOR
     })
     set(wizardResult, res)
-    set(wizardReadyToOpenOrcaGroup, true)
+    const bound = Array.isArray(res.linkedBotIds) && res.linkedBotIds.length > 0
+    set(wizardBoundConfirmed, bound)
     set(notice, {
-      tone: 'success',
-      title: '团队已引入并绑定当前工程',
+      tone: bound ? 'success' : 'accent',
+      title: bound ? '团队已引入并绑定当前工程' : '团队配置已更新',
       text: res.messageZh || `已引入团队「${group.name}」，可前往 Orca 原生 Group 开工。`
     })
     await refreshCockpit(true)
@@ -479,7 +508,7 @@ async function handleImportSelectedGroup(): Promise<void> {
   }
 }
 
-async function handleProvisionFromTemplate(retryRoleKeys?: string[]): Promise<void> {
+async function handleProvisionFromTemplate(): Promise<void> {
   const snap = read(cockpitState)
   const templateId = read(wizardTemplateId)
   const groupName = read(wizardGroupName).trim()
@@ -492,12 +521,12 @@ async function handleProvisionFromTemplate(retryRoleKeys?: string[]): Promise<vo
     set(notice, {
       tone: 'warning',
       title: '请至少勾选 1 位角色成员',
-      text: '团队成员不能为空，请至少保留 1 位角色后再发起创建（--offer）。'
+      text: '团队成员不能为空，请至少保留 1 位角色后再复制建队指令。'
     })
     return
   }
 
-  set(busyAction, retryRoleKeys ? `wizard-retry:${retryRoleKeys.join(',')}` : 'wizard-provision')
+  set(busyAction, 'wizard-provision')
   set(notice, null)
   try {
     const res = await activeHostAdapter.panelMessaging.request<
@@ -510,17 +539,41 @@ async function handleProvisionFromTemplate(retryRoleKeys?: string[]): Promise<vo
       memberNameOverrides,
       ...(worktreeSelector ? { worktreeSelector } : {}),
       attachMissingMcp,
-      ...(retryRoleKeys && retryRoleKeys.length > 0 ? { retryRoleKeys } : {}),
       projectPath: snap?.activeProjectPath ?? null,
       actor: LOCKED_HOST_ACTOR
     })
     set(wizardResult, res)
-    set(wizardReadyToOpenOrcaGroup, true)
-    set(notice, {
-      tone: 'success',
-      title: '已通过官方 --offer 发起团队创建',
-      text: res.messageZh || `团队「${res.groupName}」创建提议已发送，请在 Orca 审批卡片确认。`
-    })
+    set(showTeamPromptDisclosure, false)
+
+    if (res.botPromptText) {
+      await copyTextToClipboard(res.botPromptText)
+    }
+
+    const total = res.memberStatuses.length
+    const readyCount = res.memberStatuses.filter((m) => m.state === 'ready_linked').length
+    const allBound = total > 0 && readyCount === total
+    set(wizardBoundConfirmed, allBound)
+
+    if (res.ok === false) {
+      set(notice, {
+        tone: 'danger',
+        title: '建队指令生成失败',
+        text: res.messageZh || '未能生成建队指令，请检查成员名称后重试。'
+      })
+    } else if (allBound) {
+      set(notice, {
+        tone: 'success',
+        title: '全部成员已创建并绑定',
+        text: res.messageZh || `团队「${res.groupName}」全部 ${readyCount} 位成员已绑定当前工程。`
+      })
+    } else {
+      // Honest NON-GREEN info banner — confirmation card has NOT popped automatically!
+      set(notice, {
+        tone: 'accent',
+        title: '建队指令已复制',
+        text: res.targetHintZh || TEAM_HANDOFF_GUIDE_ZH
+      })
+    }
     await refreshCockpit(true)
   } catch (err) {
     set(notice, formatError(err))
@@ -560,11 +613,17 @@ async function handleRefreshTemplateProvisioning(): Promise<void> {
       actor: LOCKED_HOST_ACTOR
     })
     set(wizardResult, res)
-    set(wizardReadyToOpenOrcaGroup, true)
+    const readyCount = res.memberStatuses.filter((s) => s.state === 'ready_linked').length
+    const genuinelyBound = Array.isArray(res.linkedBotIds) && res.linkedBotIds.length > 0 && readyCount > 0
+    set(wizardBoundConfirmed, genuinelyBound)
     set(notice, {
-      tone: 'success',
-      title: '已刷新 Orca 审批与挂载状态',
-      text: res.messageZh || `已刷新团队「${res.groupName}」成员状态。`
+      tone: genuinelyBound ? 'success' : 'accent',
+      title: genuinelyBound ? '已刷新并绑定新建成员' : '尚未检测到新建成员',
+      text:
+        res.messageZh ||
+        (genuinelyBound
+          ? `已就绪 ${readyCount} / ${res.memberStatuses.length}，成员已自动绑定当前工程。`
+          : '请先在左侧 Orca Bot 对话中发送建队指令并点击确认卡，再点刷新。')
     })
     await refreshCockpit(true)
   } catch (err) {
@@ -578,25 +637,10 @@ async function handleCopyGuidedSetup(): Promise<void> {
   const res = read(wizardResult)
   const payload = res?.guidedGroupSetupPayload
   if (!payload) return
-  let copied = false
-  try {
-    if (
-      typeof globalThis !== 'undefined' &&
-      'navigator' in globalThis &&
-      (globalThis as { navigator?: { clipboard?: { writeText?: (t: string) => Promise<void> } } })
-        .navigator?.clipboard?.writeText
-    ) {
-      await (
-        globalThis as { navigator: { clipboard: { writeText: (t: string) => Promise<void> } } }
-      ).navigator.clipboard.writeText(payload.starterPromptZh)
-      copied = true
-    }
-  } catch {
-    copied = false
-  }
+  const copied = await copyTextToClipboard(payload.starterPromptZh)
   set(notice, {
-    tone: 'success',
-    title: copied ? '已复制 Mode B 建群引导' : 'Mode B 建群引导已就绪',
+    tone: 'accent',
+    title: copied ? '已复制建群启动指引' : '建群启动指引已就绪',
     text: `建议群名「${payload.suggestedGroupName}」，请在 Orca 原生 Group 中拉入成员并粘贴开场指令开工。`
   })
 }
@@ -837,23 +881,47 @@ async function handleSetDefaultLead(bot: StudioBotSignalRecord): Promise<void> {
 }
 
 async function handleProposeNewBot(): Promise<void> {
+  const defaultBotName = 'video-director'
   set(busyAction, 'propose-bot')
   set(notice, null)
   try {
     const res = await activeHostAdapter.panelMessaging.request<
       Record<string, unknown>,
-      { offerCommandPreview?: string; messageZh?: string }
+      {
+        ok?: boolean
+        cardPoppedInOrca?: boolean
+        botPromptText?: string
+        targetHintZh?: string
+        messageZh?: string
+      }
     >('studio.propose_new_studio_bot', {
-      name: 'video-director',
+      name: defaultBotName,
       purpose: 'Orca Video Studio 多轨道视频分镜与精剪协同',
       actor: LOCKED_HOST_ACTOR
     })
+    if (!res || res.ok === false) {
+      set(singleBotPromptText, null)
+      set(showSingleBotPrompt, false)
+      set(notice, {
+        tone: 'danger',
+        title: '创建指令生成失败',
+        text: res?.messageZh || '未能生成专属 Bot 创建指令，请稍后重试。'
+      })
+      return
+    }
+    if (res.botPromptText) {
+      await copyTextToClipboard(res.botPromptText)
+      set(singleBotPromptText, res.botPromptText)
+      set(showSingleBotPrompt, false)
+    }
+    const hintText =
+      res.targetHintZh ||
+      `已复制！请粘贴发送给左侧任意 Orca Bot，Orca 将弹出「${defaultBotName}」原生创建确认卡；确认后点击刷新即可绑定`
+    // Honest NON-GREEN info banner — never claim a native popup already opened!
     set(notice, {
-      tone: 'neutral',
-      title: '已发起专属 Bot 创建提案（--offer）',
-      text:
-        res?.messageZh ||
-        `请在 Orca 审批弹窗中确认创建：${res?.offerCommandPreview || 'orca bot create --offer'}`
+      tone: 'accent',
+      title: '已复制创建指令',
+      text: hintText
     })
   } catch (err) {
     set(notice, formatError(err))
@@ -920,7 +988,6 @@ export default function Panel() {
   const busy = read(busyAction)
   const currentNotice = read(notice)
   const activeWizardTab = read(wizardTab)
-  const currentWizardMode = read(wizardMode)
   const templates = read(wizardTemplates)
   const discoveredGroups = read(wizardGroups)
   const groupsLoaded = read(wizardGroupsLoaded)
@@ -932,8 +999,12 @@ export default function Panel() {
   const currentWizardWorktree = read(wizardWorktree)
   const selectedRoleKeys = read(wizardSelectedRoleKeys)
   const memberNamesMap = read(wizardMemberNames)
+  const customNamesOpen = read(showCustomMemberNames)
+  const teamPromptOpen = read(showTeamPromptDisclosure)
   const currentWizardResult = read(wizardResult)
-  const readyToOpenOrcaGroup = read(wizardReadyToOpenOrcaGroup)
+  const boundConfirmed = read(wizardBoundConfirmed)
+  const lastSingleBotPrompt = read(singleBotPromptText)
+  const singleBotPromptOpen = read(showSingleBotPrompt)
 
   if (!snap) {
     return (
@@ -988,7 +1059,7 @@ export default function Panel() {
       {/* Section 1: Active Project Entry */}
       <Card
         title="活跃工程入口（Active Project）"
-        description="打开或新建 .ovs.json 工程，并自动写入 active-session.json 供 Orca Bots 零复制联动。"
+        description="打开或新建 .ovs.json 工程，并自动同步当前工作区供 Orca Bots 联动。"
       >
         <Stack gap="sm">
           <KeyValue
@@ -1029,9 +1100,9 @@ export default function Panel() {
         </Stack>
       </Card>
 
-      {/* Section 2: Orca Group, 3-Signal Studio Bots & Policy Config */}
+      {/* Section 2: Orca Group, VideoStudio Bots & Policy Config */}
       <Card
-        title="Orca Group、3 信号可联动 Bots 与策略配置"
+        title="Orca Group、可联动 Bots 与策略配置"
         description={snap.linkedGroupLabel || '仅展示具备视频能力的 Bots；权限与费用上限实时生效。'}
       >
         <Stack gap="sm">
@@ -1067,11 +1138,11 @@ export default function Panel() {
 
           <Separator />
 
-          {/* OVS-25: Pure Config + Display Team Provisioning Wizard Triggers (strictly inside Section 2) */}
+          {/* Minimalist Pure-Config Team Setup Triggers */}
           <Stack gap="xs">
             <Row justify="between" align="center" wrap>
               <Text size="xs" weight="semibold">
-                视频创作团队编排向导（纯配置）
+                视频创作团队配置
               </Text>
               {activeWizardTab !== 'closed' ? (
                 <Button
@@ -1081,7 +1152,7 @@ export default function Panel() {
                   icon="close"
                   onPress={() => set(wizardTab, 'closed')}
                 >
-                  收起向导
+                  收起
                 </Button>
               ) : null}
             </Row>
@@ -1112,23 +1183,11 @@ export default function Panel() {
 
             {activeWizardTab !== 'closed' ? (
               <Box padding="sm" gap="sm" border="accent" radius="md" background="muted">
-                <Row justify="between" align="center" wrap>
-                  <Badge
-                    key="badge-wizard-mode"
-                    tone={currentWizardMode === 'native_host_cli' ? 'success' : 'accent'}
-                  >
-                    {formatModeBadgeZh(currentWizardMode)}
-                  </Badge>
-                  <Text size="xs" muted>
-                    纯配置向导 · 群聊请前往 Orca 原生 Group
-                  </Text>
-                </Row>
-
                 {activeWizardTab === 'import' ? (
                   <Stack gap="xs">
                     <Row justify="between" align="center" wrap>
                       <Text size="xs" weight="semibold">
-                        流程 1：引入已有 Orca Group
+                        引入已有 Orca Group
                       </Text>
                       <Button
                         key="btn-refresh-wizard-groups"
@@ -1138,16 +1197,16 @@ export default function Panel() {
                         disabled={busy !== null}
                         onPress={() => void loadTeamWizardData('import')}
                       >
-                        刷新群列表
+                        刷新列表
                       </Button>
                     </Row>
 
                     {!groupsLoaded ? (
-                      <Spinner label="正在读取 Orca 真实协作团队..." />
+                      <Spinner label="正在读取可用协作团队..." />
                     ) : discoveredGroups.length === 0 ? (
                       <Box padding="sm" gap="xs" border={true} radius="sm" background="card">
                         <Text size="xs" muted>
-                          暂未发现可引入的 Orca Group 或真实 Bots，建议直接从 3 套标准模板一键组建团队。
+                          暂未发现可引入的 Orca Group，建议直接从 3 套预设模板创建团队。
                         </Text>
                         <Button
                           key="btn-switch-to-template-tab"
@@ -1163,7 +1222,7 @@ export default function Panel() {
                       <Stack gap="xs">
                         <Select
                           key="select-wizard-group"
-                          label="选择已有 Orca Group / 编队"
+                          label="选择已有团队"
                           value={activeGroup?.groupId || ''}
                           options={discoveredGroups.map((g) => ({
                             value: g.groupId,
@@ -1185,9 +1244,6 @@ export default function Panel() {
 
                         {activeGroup ? (
                           <Stack gap="xs">
-                            <Text size="xs" weight="semibold">
-                              {`成员 3 信号就绪预览（${activeGroup.members.length} 位）`}
-                            </Text>
                             {activeGroup.members.map((member) => (
                               <Box
                                 key={`wizard-member-${member.botId}`}
@@ -1198,11 +1254,16 @@ export default function Panel() {
                                 background="card"
                               >
                                 <Row justify="between" align="center" wrap>
-                                  <Text size="xs" weight="medium">
-                                    {`${member.displayName} · ${member.agent}`}
-                                  </Text>
+                                  <Row gap="xs" align="center" wrap>
+                                    <Text size="xs" weight="medium">
+                                      {member.displayName}
+                                    </Text>
+                                    <Badge tone={member.isRemoteHost ? 'accent' : 'neutral'}>
+                                      {resolveHostBadgeLabel(member)}
+                                    </Badge>
+                                  </Row>
                                   <Badge tone={member.hasVideoStudioMcp ? 'success' : 'warning'}>
-                                    {member.hasVideoStudioMcp ? 'MCP 就绪' : '待挂 MCP'}
+                                    {member.hasVideoStudioMcp ? '工具就绪' : '待连接工具'}
                                   </Badge>
                                 </Row>
                                 <Text size="xs" muted>
@@ -1213,7 +1274,7 @@ export default function Panel() {
 
                             <Select
                               key="select-wizard-default-lead"
-                              label="指定默认负责人（★ Default Lead）"
+                              label="默认负责人（★ Default Lead）"
                               value={selectedLeadBotId || activeGroup.members[0]?.botId || ''}
                               options={activeGroup.members.map((m) => ({
                                 value: m.botId,
@@ -1225,8 +1286,7 @@ export default function Panel() {
 
                             <Checkbox
                               key="checkbox-attach-mcp"
-                              label="自动为缺失成员挂载 video-studio MCP"
-                              description="仅通过官方 orca bot tools add 命令安全挂载"
+                              label="自动为成员开启视频工作台工具权限"
                               checked={attachMissingMcp}
                               disabled={busy !== null}
                               onChange={(checked) => set(wizardAttachMissingMcp, checked)}
@@ -1250,111 +1310,155 @@ export default function Panel() {
                   </Stack>
                 ) : (
                   <Stack gap="xs">
+                    {/* 1. Compact Template Selector (3 preset cards + role capsules) */}
                     <Text size="xs" weight="semibold">
-                      流程 2：从模板创建视频团队（官方 --offer 审批）
+                      选择团队模板
                     </Text>
-
-                    <Select
-                      key="select-wizard-template"
-                      label="选择视频团队模板（3 套预设）"
-                      value={activeTemplate.templateId}
-                      options={templates.map((t) => ({
-                        value: t.templateId,
-                        label: `${t.titleZh}（${t.members.length} 人）`
-                      }))}
-                      disabled={busy !== null}
-                      onChange={(value) =>
-                        selectTemplateDefaults(value as VideoTeamTemplateId)
-                      }
-                    />
-
-                    <Text size="xs" muted>
-                      {`${activeTemplate.summaryZh} 推荐预算上限：单步 $${activeTemplate.recommendedBudgetCapUsd.perTask.toFixed(2)} / 工程 $${activeTemplate.recommendedBudgetCapUsd.project.toFixed(2)}。`}
-                    </Text>
-
-                    <Input
-                      key="input-wizard-group-name"
-                      label="团队 / 群名称（配置）"
-                      value={currentWizardGroupName}
-                      placeholder="例如：新品广告 4 人成片组"
-                      maxLength={128}
-                      disabled={busy !== null}
-                      onChange={(val) => set(wizardGroupName, val)}
-                    />
-
-                    <Input
-                      key="input-wizard-worktree"
-                      label="绑定 Worktree（可选配置）"
-                      value={currentWizardWorktree}
-                      placeholder="留空默认当前工作区，如 feature-launch"
-                      maxLength={200}
-                      disabled={busy !== null}
-                      onChange={(val) => set(wizardWorktree, val)}
-                    />
-
                     <Stack gap="xs">
-                      <Text size="xs" weight="semibold">
-                        成员角色子集与名称配置
-                      </Text>
-                      {activeTemplate.members.map((member) => {
-                        const checked = selectedRoleKeys.includes(member.roleKey)
-                        const customName = memberNamesMap[member.roleKey] ?? member.defaultName
+                      {templates.map((tpl) => {
+                        const isSelected = tpl.templateId === activeTemplate.templateId
                         return (
                           <Box
-                            key={`tpl-role-${member.roleKey}`}
+                            key={`tpl-card-${tpl.templateId}`}
                             padding="xs"
                             gap="xs"
-                            border={member.isDefaultLead ? 'accent' : true}
+                            border={isSelected ? 'accent' : true}
                             radius="sm"
                             background="card"
                           >
-                            <Checkbox
-                              key={`check-role-${member.roleKey}`}
-                              label={
-                                member.isDefaultLead
-                                  ? `★ ${member.defaultName}（默认负责人）`
-                                  : member.defaultName
-                              }
-                              description={member.purposeOneLine}
-                              checked={checked}
-                              disabled={busy !== null}
-                              onChange={(isChecked) => {
-                                const prev = read(wizardSelectedRoleKeys)
-                                const next = isChecked
-                                  ? Array.from(new Set([...prev, member.roleKey]))
-                                  : prev.filter((k) => k !== member.roleKey)
-                                set(wizardSelectedRoleKeys, next)
-                              }}
-                            />
-                            {checked ? (
-                              <Input
-                                key={`name-role-${member.roleKey}`}
-                                label={`成员显示名（${member.defaultName}）`}
-                                value={customName}
-                                maxLength={128}
+                            <Row justify="between" align="center" wrap>
+                              <Text size="xs" weight="semibold">
+                                {`${tpl.titleZh}（${tpl.members.length} 人）`}
+                              </Text>
+                              <Button
+                                key={`btn-select-tpl-${tpl.templateId}`}
+                                variant={isSelected ? 'solid' : 'outline'}
+                                tone={isSelected ? 'accent' : 'neutral'}
+                                size="xs"
                                 disabled={busy !== null}
-                                onChange={(val) => {
-                                  const prev = read(wizardMemberNames)
-                                  set(wizardMemberNames, { ...prev, [member.roleKey]: val })
-                                }}
-                              />
+                                onPress={() => selectTemplateDefaults(tpl.templateId)}
+                              >
+                                {isSelected ? '已选择' : '选用'}
+                              </Button>
+                            </Row>
+                            <Text size="xs" muted>
+                              {tpl.summaryZh}
+                            </Text>
+                            {isSelected ? (
+                              <Row gap="xs" wrap>
+                                {tpl.members.map((member) => {
+                                  const chosen = selectedRoleKeys.includes(member.roleKey)
+                                  const display =
+                                    memberNamesMap[member.roleKey]?.trim() || member.defaultName
+                                  return (
+                                    <Badge
+                                      key={`capsule-${member.roleKey}`}
+                                      tone={chosen ? (member.isDefaultLead ? 'accent' : 'neutral') : 'warning'}
+                                    >
+                                      {member.isDefaultLead ? `★ ${display}` : display}
+                                    </Badge>
+                                  )
+                                })}
+                              </Row>
                             ) : null}
                           </Box>
                         )
                       })}
                     </Stack>
 
+                    {/* Default-collapsed custom member names disclosure */}
+                    <Button
+                      key="btn-toggle-custom-member-names"
+                      variant="ghost"
+                      size="xs"
+                      onPress={() => set(showCustomMemberNames, !customNamesOpen)}
+                    >
+                      {customNamesOpen ? '自定义成员名称 ▾' : '自定义成员名称 ▸'}
+                    </Button>
+
+                    {customNamesOpen ? (
+                      <Stack gap="xs">
+                        <Input
+                          key="input-wizard-group-name"
+                          label="团队名称"
+                          value={currentWizardGroupName}
+                          placeholder="例如：新品广告 4 人成片组"
+                          maxLength={128}
+                          disabled={busy !== null}
+                          onChange={(val) => set(wizardGroupName, val)}
+                        />
+
+                        <Input
+                          key="input-wizard-worktree"
+                          label="绑定工作区（可选）"
+                          value={currentWizardWorktree}
+                          placeholder="留空默认当前工作区"
+                          maxLength={200}
+                          disabled={busy !== null}
+                          onChange={(val) => set(wizardWorktree, val)}
+                        />
+
+                        {activeTemplate.members.map((member) => {
+                          const checked = selectedRoleKeys.includes(member.roleKey)
+                          const customName = memberNamesMap[member.roleKey] ?? member.defaultName
+                          return (
+                            <Box
+                              key={`tpl-role-${member.roleKey}`}
+                              padding="xs"
+                              gap="xs"
+                              border={member.isDefaultLead ? 'accent' : true}
+                              radius="sm"
+                              background="card"
+                            >
+                              <Checkbox
+                                key={`check-role-${member.roleKey}`}
+                                label={
+                                  member.isDefaultLead
+                                    ? `★ ${member.defaultName}（默认负责人）`
+                                    : member.defaultName
+                                }
+                                description={member.purposeOneLine}
+                                checked={checked}
+                                disabled={busy !== null}
+                                onChange={(isChecked) => {
+                                  const prev = read(wizardSelectedRoleKeys)
+                                  const next = isChecked
+                                    ? Array.from(new Set([...prev, member.roleKey]))
+                                    : prev.filter((k) => k !== member.roleKey)
+                                  set(wizardSelectedRoleKeys, next)
+                                }}
+                              />
+                              {checked ? (
+                                <Input
+                                  key={`name-role-${member.roleKey}`}
+                                  label={`自定义名称（${member.defaultName}）`}
+                                  value={customName}
+                                  maxLength={128}
+                                  disabled={busy !== null}
+                                  onChange={(val) => {
+                                    const prev = read(wizardMemberNames)
+                                    set(wizardMemberNames, { ...prev, [member.roleKey]: val })
+                                  }}
+                                />
+                              ) : null}
+                            </Box>
+                          )
+                        })}
+                      </Stack>
+                    ) : null}
+
+                    {/* 2. Primary Action: 1-click Copy Team Creation Prompt + 3. Follow-up Refresh & Bind */}
                     <Row gap="xs" wrap>
                       <Button
                         key="btn-provision-template"
                         variant="solid"
                         tone="accent"
                         size="sm"
-                        icon="rocket"
+                        icon="copy"
                         disabled={busy !== null}
                         onPress={() => void handleProvisionFromTemplate()}
                       >
-                        开始在 Orca 发起创建（--offer）
+                        一键复制建队指令
                       </Button>
                       <Button
                         key="btn-refresh-provisioning"
@@ -1364,7 +1468,7 @@ export default function Panel() {
                         disabled={busy !== null}
                         onPress={() => void handleRefreshTemplateProvisioning()}
                       >
-                        刷新审批状态
+                        已完成创建 · 刷新并绑定
                       </Button>
                     </Row>
                   </Stack>
@@ -1373,53 +1477,58 @@ export default function Panel() {
                 {currentWizardResult ? (
                   <Stack gap="xs">
                     <Separator />
-                    <Text size="xs" weight="semibold">
-                      成员编排与审批状态
-                    </Text>
-                    {currentWizardResult.memberStatuses.map((status) => {
-                      const badgeMeta = formatOfferStateZh(status.state)
-                      return (
-                        <Box
-                          key={`status-${status.roleKey}`}
-                          padding="xs"
-                          gap="xs"
-                          border={true}
-                          radius="sm"
-                          background="card"
+                    {currentWizardResult.botPromptText ? (
+                      <Stack gap="xs">
+                        {!boundConfirmed ? (
+                          <Callout
+                            key="callout-team-handoff-guide"
+                            tone="accent"
+                            title="发送给任意 Orca Bot 弹出创建确认卡"
+                          >
+                            <Text size="xs">
+                              {currentWizardResult.targetHintZh || TEAM_HANDOFF_GUIDE_ZH}
+                            </Text>
+                          </Callout>
+                        ) : null}
+                        <Button
+                          key="btn-toggle-team-prompt"
+                          variant="ghost"
+                          size="xs"
+                          onPress={() => set(showTeamPromptDisclosure, !teamPromptOpen)}
                         >
-                          <Row justify="between" align="center" wrap>
+                          {teamPromptOpen ? '收起指令 ▾' : '展开指令 ▸'}
+                        </Button>
+                        {teamPromptOpen ? (
+                          <Code block>{currentWizardResult.botPromptText}</Code>
+                        ) : null}
+                      </Stack>
+                    ) : null}
+
+                    {/* Compact honest status chips — ZERO red error cards */}
+                    <Stack gap="xs">
+                      {currentWizardResult.memberStatuses.map((status) => {
+                        const chip = formatMemberStatusChipZh(status.state)
+                        return (
+                          <Row
+                            key={`status-${status.roleKey}`}
+                            justify="between"
+                            align="center"
+                            wrap
+                          >
                             <Text size="xs" weight="medium">
                               {status.isDefaultLead ? `★ ${status.displayName}` : status.displayName}
                             </Text>
-                            <Badge tone={badgeMeta.tone}>{badgeMeta.label}</Badge>
+                            <Badge tone={chip.tone}>{chip.label}</Badge>
                           </Row>
-                          {status.errorMessageZh ? (
-                            <Text size="xs" tone="danger">
-                              {status.errorMessageZh}
-                            </Text>
-                          ) : null}
-                          {status.state === 'declined_or_failed' && status.retryable !== false ? (
-                            <Button
-                              key={`btn-retry-${status.roleKey}`}
-                              variant="outline"
-                              tone="warning"
-                              size="xs"
-                              icon="refresh"
-                              disabled={busy !== null}
-                              onPress={() => void handleProvisionFromTemplate([status.roleKey])}
-                            >
-                              重试该成员
-                            </Button>
-                          ) : null}
-                        </Box>
-                      )
-                    })}
+                        )
+                      })}
+                    </Stack>
 
-                    {currentWizardResult.guidedGroupSetupPayload ? (
+                    {currentWizardResult.guidedGroupSetupPayload && boundConfirmed ? (
                       <Box padding="xs" gap="xs" border={true} radius="sm" background="card">
                         <Row justify="between" align="center" wrap>
                           <Text size="xs" weight="semibold">
-                            Mode B 建群引导（无 SQLite 直写）
+                            建群启动指引
                           </Text>
                           <Button
                             key="btn-copy-guided-setup"
@@ -1428,7 +1537,7 @@ export default function Panel() {
                             icon="copy"
                             onPress={() => void handleCopyGuidedSetup()}
                           >
-                            复制建群引导
+                            复制启动指引
                           </Button>
                         </Row>
                         <Code block>
@@ -1437,14 +1546,14 @@ export default function Panel() {
                       </Box>
                     ) : null}
 
-                    {readyToOpenOrcaGroup ? (
+                    {boundConfirmed ? (
                       <Callout
                         key="callout-go-orca-group"
                         tone="success"
                         title="前往 Orca 原生 Group 开工"
                       >
                         <Text size="xs">
-                          {`团队「${currentWizardResult.groupName}」配置已同步至当前工程，请直接前往 Orca 原生 Group 向默认负责人下达创作指令。`}
+                          {`团队「${currentWizardResult.groupName}」已绑定当前工程，请直接前往 Orca 原生 Group 向默认负责人下达创作指令。`}
                         </Text>
                       </Callout>
                     ) : null}
@@ -1491,13 +1600,16 @@ export default function Panel() {
                   background="card"
                 >
                   <Row justify="between" align="center" wrap>
-                    <Row gap="xs" align="center">
+                    <Row gap="xs" align="center" wrap>
                       <Badge tone={bot.paused ? 'warning' : 'success'}>
                         {bot.paused ? '已暂停' : '已联动'}
                       </Badge>
                       <Text size="xs" weight="semibold">
                         {bot.isDefaultLead ? `★ ${bot.displayName}` : bot.displayName}
                       </Text>
+                      <Badge tone={bot.isRemoteHost ? 'accent' : 'neutral'}>
+                        {resolveHostBadgeLabel(bot)}
+                      </Badge>
                     </Row>
                     <Row gap="xs">
                       <Button
@@ -1546,13 +1658,16 @@ export default function Panel() {
                   background="muted"
                 >
                   <Row justify="between" align="center" wrap>
-                    <Row gap="xs" align="center">
+                    <Row gap="xs" align="center" wrap>
                       <Badge tone="neutral">
                         {bot.linkState === 'needs_mcp_setup' ? '待接 MCP' : '可联动'}
                       </Badge>
                       <Text size="xs" weight="medium">
                         {bot.displayName}
                       </Text>
+                      <Badge tone={bot.isRemoteHost ? 'accent' : 'neutral'}>
+                        {resolveHostBadgeLabel(bot)}
+                      </Badge>
                     </Row>
                     <Button
                       key={`auth-${bot.botId}`}
@@ -1573,7 +1688,7 @@ export default function Panel() {
             </Stack>
           ) : null}
 
-          {/* Default-collapsed Unrelated Hidden Bots */}
+          {/* Default-collapsed Unrelated Hidden Bots + Single-Bot Creation Handoff */}
           <Row justify="between" align="center" wrap>
             <Button
               key="btn-toggle-unrelated"
@@ -1588,21 +1703,40 @@ export default function Panel() {
               key="btn-propose-new-bot"
               variant="outline"
               size="xs"
-              icon="bot"
+              icon="copy"
               disabled={busy !== null}
               onPress={handleProposeNewBot}
             >
-              提议新建专属 Bot
+              一键复制创建指令
             </Button>
           </Row>
+
+          {lastSingleBotPrompt ? (
+            <Stack gap="xs">
+              <Button
+                key="btn-toggle-single-bot-prompt"
+                variant="ghost"
+                size="xs"
+                onPress={() => set(showSingleBotPrompt, !singleBotPromptOpen)}
+              >
+                {singleBotPromptOpen ? '收起单 Bot 指令 ▾' : '展开单 Bot 指令 ▸'}
+              </Button>
+              {singleBotPromptOpen ? <Code block>{lastSingleBotPrompt}</Code> : null}
+            </Stack>
+          ) : null}
 
           {unrelatedExpanded && unrelatedBots.length > 0 ? (
             <Stack gap="xs">
               {unrelatedBots.map((bot) => (
                 <Row key={`bot-unrelated-${bot.botId}`} justify="between" align="center" wrap>
-                  <Text size="xs" muted>
-                    {`${bot.displayName}（无视频工具信号）`}
-                  </Text>
+                  <Row gap="xs" align="center" wrap>
+                    <Text size="xs" muted>
+                      {`${bot.displayName}（无视频工具信号）`}
+                    </Text>
+                    <Badge tone={bot.isRemoteHost ? 'accent' : 'neutral'}>
+                      {resolveHostBadgeLabel(bot)}
+                    </Badge>
+                  </Row>
                   <Button
                     key={`auth-${bot.botId}`}
                     variant="ghost"

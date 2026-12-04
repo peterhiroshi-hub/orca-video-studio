@@ -3,7 +3,7 @@
  * Reproducible offline bundler for `@ovs/workbench-ui` (`IcestoneTech/video-studio-core`).
  *
  * Reads `video-studio-core` strictly read-only at pinned commit
- * `eb211af5d9947ff3c0dde619d7c34da786564b94`, bundles `@ovs/workbench-ui` and its
+ * `5f052caeb5a9e3919c7d02f8705109caceea3f6b`, bundles `@ovs/workbench-ui` and its
  * pure browser dependencies into chunked production ESM files under `src/editor/vendor/`
  * with every single file strictly < 512 KiB (comfortably below Orca's 1 MiB hard limit),
  * zero `node:*` imports, zero `eval(` / `new Function(`, zero `orca.` globals, and
@@ -19,8 +19,8 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
-const PINNED_CORE_SHA = 'eb211af5d9947ff3c0dde619d7c34da786564b94'
-const DEFAULT_CORE_DIR = '/Users/mahao/orca/workspaces/video-studio-core/ovs-25-team-provisioning'
+const PINNED_CORE_SHA = '5f052caeb5a9e3919c7d02f8705109caceea3f6b'
+const DEFAULT_CORE_DIR = '/Users/mahao/orca/workspaces/video-studio-core/item-682-r1-core-seal'
 const MAX_CHUNK_BYTES = 512 * 1024 // 512 KiB strict budget (< 1 MiB Orca hard limit)
 
 const __filename = fileURLToPath(import.meta.url)
@@ -123,6 +123,7 @@ import {
 } from "@ovs/workbench-ui";
 import {
   ALL_IN_ONE_BANNED_JARGON_TOKENS,
+  BANNED_TEAM_JARGON_TOKENS,
   BOT_ROLE_DEFAULTS,
   BUILTIN_LOCAL_PERSPECTIVE_BOTS,
   DEFAULT_FAL_MODEL_CATALOG,
@@ -130,6 +131,7 @@ import {
   ORCA_PLUGIN_INSTALL_COMMAND,
   OVS_CORE_SCHEMA_VERSION,
   PRESET_VIDEO_TEAM_TEMPLATES,
+  TEAM_CREATION_HANDOFF_HINT_ZH,
   ActiveStudioSessionPointerSchema,
   BotActionEventSchema,
   BotDrivenParameterPatchSchema,
@@ -138,19 +140,26 @@ import {
   GitHubBindingStateSchema,
   GitHubBotActionRequestSchema,
   NeedsMeDecisionCardSchema,
+  OrcaBotServerInfoSchema,
   OrcaHostProbeResultSchema,
   OrcaHostProbeResultV2Schema,
   PluginSidebarCockpitStateSchema,
   ProjectDocumentSchema,
+  ProposeNewStudioBotResultSchema,
   StudioBotCapabilityRecordSchema,
   StudioCarrierModeSchema,
   StudioHostCapabilitiesSchema,
   TeamProvisioningError,
+  TeamProvisioningResultSchema,
   applyConfirmedBotPatchToProject,
   applyTimelineEditProposalInProject,
   assertSafeCliBotRef,
   buildGuidedGroupSetupPayload,
   buildMultiBotCollabPrompt,
+  buildSanitizedOfferCommand,
+  buildSingleBotCreationPromptZh,
+  buildSingleBotCreationTargetHintZh,
+  buildTeamCreationBotPromptZh,
   classifyStudioBotLinkState,
   createBuiltinLocalPerspectiveBots,
   createDefaultCollaborationRoomState,
@@ -227,6 +236,7 @@ export {
   MultiBotCursorLayer,
   isBotPresenceActive,
   ALL_IN_ONE_BANNED_JARGON_TOKENS,
+  BANNED_TEAM_JARGON_TOKENS,
   BOT_ROLE_DEFAULTS,
   BUILTIN_LOCAL_PERSPECTIVE_BOTS,
   DEFAULT_FAL_MODEL_CATALOG,
@@ -234,6 +244,7 @@ export {
   ORCA_PLUGIN_INSTALL_COMMAND,
   OVS_CORE_SCHEMA_VERSION,
   PRESET_VIDEO_TEAM_TEMPLATES,
+  TEAM_CREATION_HANDOFF_HINT_ZH,
   ActiveStudioSessionPointerSchema,
   BotActionEventSchema,
   BotDrivenParameterPatchSchema,
@@ -242,19 +253,26 @@ export {
   GitHubBindingStateSchema,
   GitHubBotActionRequestSchema,
   NeedsMeDecisionCardSchema,
+  OrcaBotServerInfoSchema,
   OrcaHostProbeResultSchema,
   OrcaHostProbeResultV2Schema,
   PluginSidebarCockpitStateSchema,
   ProjectDocumentSchema,
+  ProposeNewStudioBotResultSchema,
   StudioBotCapabilityRecordSchema,
   StudioCarrierModeSchema,
   StudioHostCapabilitiesSchema,
   TeamProvisioningError,
+  TeamProvisioningResultSchema,
   applyConfirmedBotPatchToProject,
   applyTimelineEditProposalInProject,
   assertSafeCliBotRef,
   buildGuidedGroupSetupPayload,
   buildMultiBotCollabPrompt,
+  buildSanitizedOfferCommand,
+  buildSingleBotCreationPromptZh,
+  buildSingleBotCreationTargetHintZh,
+  buildTeamCreationBotPromptZh,
   classifyStudioBotLinkState,
   createBuiltinLocalPerspectiveBots,
   createDefaultCollaborationRoomState,

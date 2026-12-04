@@ -308,7 +308,7 @@ test('TC-38: Flow 1 importGroupToProject validates refs (400 INVALID_CLI_BOT_REF
   }
 })
 
-test('TC-39: Flow 2 provisionTeamFromTemplate & refreshTemplateProvisioningStatus — 3 preset templates, idempotent --offer dedupe, isolated declined_or_failed retry, MCP attach, and ZERO ~/.orca/bots/ writes', async () => {
+test('TC-39 (Item #682): Flow 2 provisionTeamFromTemplate & refreshTemplateProvisioningStatus — 3 preset templates, honest bot_chat_handoff (0 --offer CLI spawns, 0 false declined_or_failed), MCP attach on refresh, and ZERO ~/.orca/bots/ writes', async () => {
   const sandbox = makeTempSandbox('ovs25-tc39-')
   try {
     clearStudioBotsDiscoveryCache()
@@ -332,7 +332,6 @@ test('TC-39: Flow 2 provisionTeamFromTemplate & refreshTemplateProvisioningStatu
     const botsSnapshotBefore = snapshotDirEntries(sandbox.orcaBotsDir)
 
     const cliCalls = []
-    let declineVisualPartner = true
     let partnerCreatedInOrca = false
     let leadCreatedInOrca = false
 
@@ -348,20 +347,15 @@ test('TC-39: Flow 2 provisionTeamFromTemplate & refreshTemplateProvisioningStatu
         if (args[0] === 'bot' && args[1] === 'list') {
           const bots = []
           if (leadCreatedInOrca) {
-            bots.push({ id: 'bot-script-lead-uuid', name: '口播主创A', agent: 'claude', purpose: '口播脚本剪辑' })
+            bots.push({ id: 'bot-script-lead-uuid', name: '口播主创A', agent: 'claude', purpose: 'VideoStudio 口播脚本剪辑' })
           }
           if (partnerCreatedInOrca) {
-            bots.push({ id: 'bot-visual-pack-uuid', name: '视觉包装搭档', agent: 'codex', purpose: '视觉包装' })
+            bots.push({ id: 'bot-visual-pack-uuid', name: '视觉包装搭档', agent: 'codex', purpose: 'VideoStudio 视觉包装' })
           }
           return JSON.stringify({ ok: true, result: { bots } })
         }
         if (args[0] === 'bot' && args[1] === 'create' && args[2] === '--offer') {
-          const nameIdx = args.indexOf('--name')
-          const requestedName = nameIdx >= 0 ? args[nameIdx + 1] : ''
-          if (requestedName === '视觉包装搭档' && declineVisualPartner) {
-            return JSON.stringify({ ok: false, status: 'declined' })
-          }
-          return JSON.stringify({ ok: true, status: 'offered' })
+          throw new Error('provisionTeamFromTemplate must NEVER spawn `orca bot create --offer`')
         }
         if (args[0] === 'bot' && args[1] === 'tools' && args[2] === '--bot') {
           return JSON.stringify({ tools: [] }) // missing MCP until `tools add`
@@ -388,7 +382,7 @@ test('TC-39: Flow 2 provisionTeamFromTemplate & refreshTemplateProvisioningStatu
     )
     assert.equal(cliCalls.length, 0)
 
-    // Pass 1: lead offered_pending_approval, partner declined_or_failed (isolated!)
+    // Pass 1: honest bot_chat_handoff (0 --offer CLI spawns, 0 false declined_or_failed!)
     const first = await adapter.provisionTeamFromTemplate({
       templateId: 'short-form-2bot-duo',
       groupName: '极速口播 2 人组',
@@ -400,20 +394,24 @@ test('TC-39: Flow 2 provisionTeamFromTemplate & refreshTemplateProvisioningStatu
       projectPath: '/Users/demo/short.ovs.json'
     })
 
+    assert.equal(first.ok, true)
+    assert.equal(first.mode, 'bot_chat_handoff')
+    assert.equal(first.cardPoppedInOrca, false)
     assert.equal(first.modeUsed, 'safe_bridge_guided')
     assert.equal(first.memberStatuses.length, 2)
-    assert.equal(first.memberStatuses[0].state, 'offered_pending_approval')
-    assert.equal(first.memberStatuses[1].state, 'declined_or_failed')
-    assert.equal(first.memberStatuses[1].retryable, true)
+    assert.equal(first.memberStatuses[0].state, 'awaiting_bot_chat_handoff')
+    assert.equal(first.memberStatuses[1].state, 'awaiting_bot_chat_handoff')
+    assert.equal(first.memberStatuses.some((s) => s.state === 'declined_or_failed'), false)
+    assert.ok(first.botPromptText?.includes('口播主创A'))
+    assert.ok(first.botPromptText?.includes('视觉包装搭档'))
+    assert.equal(first.offerCommands?.length, 2)
+    assert.ok(first.offerCommands?.[0].includes('--worktree "feat/short-form"'))
     assert.ok(first.guidedGroupSetupPayload?.starterPromptZh.includes('极速口播 2 人组'))
 
     const offerCallsAfterFirst = cliCalls.filter((c) => c[1] === 'create' && c[2] === '--offer')
-    assert.equal(offerCallsAfterFirst.length, 2)
-    assert.ok(offerCallsAfterFirst[0].includes('--worktree'))
-    assert.ok(offerCallsAfterFirst[0].includes('feat/short-form'))
+    assert.equal(offerCallsAfterFirst.length, 0)
 
-    // Pass 2 (double-click idempotency): lead is NOT re-offered, declined partner is retried cleanly
-    declineVisualPartner = false
+    // Pass 2 (idempotent re-click): still 0 --offer CLI spawns
     const second = await adapter.provisionTeamFromTemplate({
       templateId: 'short-form-2bot-duo',
       groupName: '极速口播 2 人组',
@@ -421,13 +419,12 @@ test('TC-39: Flow 2 provisionTeamFromTemplate & refreshTemplateProvisioningStatu
         'script-edit-lead': '口播主创A',
         'visual-pack-partner': '视觉包装搭档'
       },
-      retryRoleKeys: ['visual-pack-partner'],
       projectPath: '/Users/demo/short.ovs.json'
     })
     const offerCallsAfterSecond = cliCalls.filter((c) => c[1] === 'create' && c[2] === '--offer')
-    assert.equal(offerCallsAfterSecond.length, 3, 'Only declined partner should emit a retry --offer; lead is deduped')
-    assert.equal(second.memberStatuses[0].state, 'offered_pending_approval')
-    assert.equal(second.memberStatuses[1].state, 'offered_pending_approval')
+    assert.equal(offerCallsAfterSecond.length, 0)
+    assert.equal(second.memberStatuses[0].state, 'awaiting_bot_chat_handoff')
+    assert.equal(second.memberStatuses[1].state, 'awaiting_bot_chat_handoff')
 
     // Pass 3: User approves both in Orca -> refresh transitions to ready_linked + attaches MCP
     leadCreatedInOrca = true
@@ -441,8 +438,7 @@ test('TC-39: Flow 2 provisionTeamFromTemplate & refreshTemplateProvisioningStatu
     assert.equal(refreshed.memberStatuses.every((m) => m.state === 'ready_linked' && m.hasVideoStudioMcp), true)
     assert.deepEqual(refreshed.linkedBotIds, ['bot-script-lead-uuid', 'bot-visual-pack-uuid'])
     assert.equal(refreshed.defaultResponderBotId, 'bot-script-lead-uuid')
-    assert.match(refreshed.messageZh, /口播主创A/)
-    assert.match(refreshed.messageZh, /视觉包装搭档/)
+    assert.match(refreshed.messageZh, /已就绪 2 \/ 2/)
     assert.doesNotMatch(refreshed.messageZh, UUID_REGEX)
 
     // Verify ZERO writes to ~/.orca/bots/

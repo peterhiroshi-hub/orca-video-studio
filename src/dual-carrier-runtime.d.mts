@@ -10,6 +10,8 @@ export declare const BOT_DISCOVERY_CACHE_TTL_MS: number
 export declare const MAX_NATIVE_GROUP_PROBE_TIMEOUT_MS: number
 export declare const DEFAULT_TEAM_MODE_CACHE_TTL_MS: number
 export declare const INVALID_CLI_BOT_REF_PATH_MSG_ZH: string
+export declare const BANNED_TEAM_JARGON_TOKENS: readonly string[]
+export declare const PLUGIN_TEAM_CREATION_HANDOFF_HINT_ZH: string
 
 export declare class StateStoreSecurityError extends Error {
   readonly code: 'STATE_SYMLINK_BLOCKED' | 'SANDBOX_VIOLATION' | 'STATE_CREDENTIAL_BLOCKED'
@@ -21,8 +23,11 @@ export declare class StateStoreSecurityError extends Error {
 }
 
 export type TeamProvisioningMode = 'native_host_cli' | 'safe_bridge_guided'
+export type BotHandoffMode = 'bot_chat_handoff' | 'native_host_card'
+export type TeamProvisioningHandoffMode = 'bot_chat_handoff' | 'native_host_card' | 'direct_bind'
 export type BotOfferApprovalState =
   | 'queued'
+  | 'awaiting_bot_chat_handoff'
   | 'offered_pending_approval'
   | 'created_missing_mcp'
   | 'ready_linked'
@@ -31,6 +36,11 @@ export type VideoTeamTemplateId =
   | 'ai-ad-4bot-crew'
   | 'short-form-2bot-duo'
   | 'brand-polish-3bot-trio'
+
+export interface OrcaBotServerInfo {
+  name?: string
+  on?: string
+}
 
 export interface OrcaGroupMemberSummary {
   botId: string
@@ -42,6 +52,9 @@ export interface OrcaGroupMemberSummary {
   soulCapabilityTag?: boolean
   paused?: boolean
   linkState?: string
+  hostLabel?: string
+  isRemoteHost?: boolean
+  server?: OrcaBotServerInfo
 }
 
 export interface OrcaGroupSummary {
@@ -96,6 +109,12 @@ export interface GuidedGroupSetupPayload {
 }
 
 export interface TeamProvisioningResult {
+  ok?: boolean
+  mode?: TeamProvisioningHandoffMode
+  cardPoppedInOrca?: boolean
+  botPromptText?: string
+  targetHintZh?: string
+  offerCommands?: string[]
   modeUsed: TeamProvisioningMode
   groupName: string
   linkedBotIds: string[]
@@ -270,12 +289,34 @@ export declare function authorizeStudioBot(
   mcpAttached: boolean
   messageZh: string
 }
+export declare function buildSingleBotCreationTargetHintZh(botName: string): string
+export declare function buildSanitizedOfferCommand(input: {
+  name: string
+  purpose: string
+  worktreeSelector?: string
+}): string
+export declare function buildSingleBotCreationPromptZh(input: {
+  name: string
+  purpose: string
+  worktreeSelector?: string
+}): string
+export declare function buildTeamCreationBotPromptZh(input: {
+  groupName: string
+  members: readonly { name: string; purpose: string; isDefaultLead?: boolean }[]
+  worktreeSelector?: string
+}): string
+
 export declare function proposeNewStudioBot(
   input?: Record<string, unknown>,
   options?: Record<string, unknown>
 ): Promise<{
   ok: boolean
+  mode: BotHandoffMode
+  cardPoppedInOrca: boolean
   invokedOfferCli: boolean
+  botPromptText: string
+  targetHintZh: string
+  offerCommands: string[]
   offerCommandPreview: string
   messageZh: string
 }>
@@ -287,6 +328,12 @@ export declare function parseBotListJson(stdout: string): Array<{
   agent: string
   paused: boolean
   specialtySummary: string
+  rawSpecialty?: string
+  rawPurpose?: string
+  rawDescription?: string
+  hostLabel: string
+  isRemoteHost: boolean
+  server?: OrcaBotServerInfo
 }>
 
 export declare function buildLocalBotDirectoryIndex(
