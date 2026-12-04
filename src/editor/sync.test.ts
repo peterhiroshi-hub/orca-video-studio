@@ -715,7 +715,7 @@ test('OVS-18 <-> OVS-19 desktop interop: full ProjectDocument .ovs.json opens, m
 
 test('OVS-22 real @ovs/workbench-ui vendor bundle: pinned 45521d54 provenance, WorkbenchStore sync, and AgentHostAdapter wiring', async () => {
   assert.equal(VENDOR_PROVENANCE.coreRepo, 'IcestoneTech/video-studio-core')
-  assert.equal(VENDOR_PROVENANCE.coreCommit, '5f052caeb5a9e3919c7d02f8705109caceea3f6b')
+  assert.equal(VENDOR_PROVENANCE.coreCommit, 'e1739859643e8ddbdc0895930682454496a82c3a')
   assert.equal(VENDOR_PROVENANCE.packageName, '@ovs/workbench-ui')
 
   const worker = await mountWorker(workerMain)

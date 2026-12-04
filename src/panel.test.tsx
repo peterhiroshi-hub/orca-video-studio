@@ -127,6 +127,7 @@ function makeCockpitHarness() {
   const calls: Array<{ method: string; input: unknown }> = []
 
   const requests = {
+    'studio.clipboard.writeText': () => ({ ok: true }),
     'studio.get_cockpit_state': (input: unknown) => {
       calls.push({ method: 'studio.get_cockpit_state', input })
       return state
@@ -591,6 +592,7 @@ test('OVS-25 TC-41 & Item #682: Minimalist zero-jargon Sidebar Section 2 (host b
   const host = mockHost({
     requests: {
       ...harness.requests,
+      'studio.clipboard.writeText': () => ({ ok: true }),
       'studio.team.detectMode': (input: unknown) => {
         wizardCalls.push({ method: 'studio.team.detectMode', input })
         return {
@@ -990,6 +992,345 @@ test('Item #682 Single-Bot Handoff Error Tone: panel.tsx renders danger Callout 
   assert.equal((errNotice.props as { tone?: string }).tone, 'danger')
   assert.ok(activePanel.find({ text: /创建指令生成失败/ }))
   assert.equal(activePanel.find({ text: /已在 Orca 中弹出/ }), null)
+
+  assert.deepEqual(activePanel.errors, [])
+  assert.deepEqual(activePanel.warnings, [])
+  assert.deepEqual(activePanel.refusals, [])
+})
+
+test('Item #701 Honest Copy Feedback: copyTextToClipboard returning false NEVER claims "建队指令已复制", shows warning banner and auto-expands prompt on template, single-bot, and guided setup', async () => {
+  const harness = makeCockpitHarness()
+  const clipboardRequests: unknown[] = []
+  const failCopyHost = mockHost({
+    requests: {
+      ...harness.requests,
+      'studio.clipboard.writeText': (input: unknown) => {
+        clipboardRequests.push(input)
+        return { ok: false, error: 'PBCOPY_EXIT_1' }
+      },
+      'studio.team.detectMode': () => ({
+        mode: 'safe_bridge_guided' as const,
+        templates: []
+      }),
+      'studio.team.provisionTemplate': () => ({
+        ok: true,
+        mode: 'bot_chat_handoff' as const,
+        cardPoppedInOrca: false,
+        botPromptText: '请帮我在 Orca 中依次提议创建以下 2 位视频专属 Bot：口播主创、视觉搭档',
+        targetHintZh: '已复制！请粘贴发送给左侧任意 Orca Bot',
+        offerCommands: [],
+        modeUsed: 'safe_bridge_guided' as const,
+        groupName: '自媒体短片极速 2 人组',
+        linkedBotIds: [],
+        defaultResponderBotId: null,
+        memberStatuses: [
+          {
+            roleKey: 'script-edit-lead',
+            requestedName: '口播脚本剪辑主创',
+            displayName: '口播脚本剪辑主创',
+            state: 'awaiting_bot_chat_handoff' as const,
+            isDefaultLead: true,
+            hasVideoStudioMcp: false
+          }
+        ],
+        guidedGroupSetupPayload: {
+          suggestedGroupName: '自媒体短片极速 2 人组',
+          memberDisplayNames: ['口播脚本剪辑主创'],
+          starterPromptZh: '【Orca 建群与团队启动引导】\n建议群名称：自媒体短片极速 2 人组'
+        },
+        messageZh: '待发送建队指令'
+      }),
+      'studio.team.refreshProvisioning': () => ({
+        ok: true,
+        mode: 'bot_chat_handoff' as const,
+        cardPoppedInOrca: false,
+        modeUsed: 'safe_bridge_guided' as const,
+        groupName: '自媒体短片极速 2 人组',
+        linkedBotIds: ['bot-1'],
+        defaultResponderBotId: 'bot-1',
+        memberStatuses: [
+          {
+            roleKey: 'script-edit-lead',
+            requestedName: '口播脚本剪辑主创',
+            displayName: '口播脚本剪辑主创',
+            botId: 'bot-1',
+            state: 'ready_linked' as const,
+            isDefaultLead: true,
+            hasVideoStudioMcp: true
+          }
+        ],
+        guidedGroupSetupPayload: {
+          suggestedGroupName: '自媒体短片极速 2 人组',
+          memberDisplayNames: ['口播脚本剪辑主创'],
+          starterPromptZh: '【Orca 建群与团队启动引导】\n建议群名称：自媒体短片极速 2 人组'
+        },
+        messageZh: '已绑定'
+      }),
+      'studio.propose_new_studio_bot': () => ({
+        ok: true,
+        mode: 'bot_chat_handoff' as const,
+        cardPoppedInOrca: false,
+        invokedOfferCli: false,
+        botPromptText: '请帮我在 Orca 中提议创建专属视频 Bot「video-director」',
+        targetHintZh: '已复制！请粘贴发送给左侧任意 Orca Bot',
+        offerCommands: [],
+        offerCommandPreview: '',
+        messageZh: '待发送'
+      })
+    }
+  })
+
+  activePanel = await mount(panel, { host: failCopyHost })
+
+  // 1. Template handoff copy failure -> warning banner, NEVER "建队指令已复制", prompt auto-expanded!
+  await activePanel.press({ testId: 'btn-open-wizard-template' })
+  await activePanel.press({ testId: 'btn-provision-template' })
+  assert.equal(clipboardRequests.length, 1)
+  const tplNotice = activePanel.find({ testId: 'cockpit-notice' })
+  assert.ok(tplNotice)
+  assert.equal((tplNotice.props as { tone?: string }).tone, 'warning')
+  assert.equal(activePanel.find({ text: /建队指令已复制/ }), null)
+  assert.ok(activePanel.find({ text: /自动复制失败，请展开下方指令手动复制/ }))
+  // Prompt is automatically expanded without clicking toggle!
+  assert.ok(activePanel.find({ text: /请帮我在 Orca 中依次提议创建以下 2 位视频专属 Bot/ }))
+
+  // 2. Guided setup copy failure -> warning banner, NEVER "已复制建群启动指引"
+  await activePanel.press({ testId: 'btn-refresh-provisioning' })
+  await activePanel.press({ testId: 'btn-copy-guided-setup' })
+  const guidedNotice = activePanel.find({ testId: 'cockpit-notice' })
+  assert.equal((guidedNotice?.props as { tone?: string }).tone, 'warning')
+  assert.equal(activePanel.find({ text: /已复制建群启动指引/ }), null)
+  assert.ok(activePanel.find({ text: /自动复制失败，请展开下方指令手动复制/ }))
+
+  // 3. Single-bot handoff copy failure -> warning banner, NEVER "已复制创建指令", single-bot prompt auto-expanded!
+  await activePanel.press({ testId: 'btn-propose-new-bot' })
+  const singleNotice = activePanel.find({ testId: 'cockpit-notice' })
+  assert.equal((singleNotice?.props as { tone?: string }).tone, 'warning')
+  assert.equal(activePanel.find({ text: /已复制创建指令/ }), null)
+  assert.ok(activePanel.find({ text: /自动复制失败，请展开下方指令手动复制/ }))
+  assert.ok(activePanel.find({ text: /请帮我在 Orca 中提议创建专属视频 Bot「video-director」/ }))
+
+  assert.deepEqual(activePanel.errors, [])
+  assert.deepEqual(activePanel.warnings, [])
+  assert.deepEqual(activePanel.refusals, [])
+})
+
+test('Item #701 Real Orca Groups & Per-Member Checkboxes: mode switch, real group cards, collapsible 其他项目群组, per-member checkboxes, Default Lead sync, 0-checked disable, host filter, and checked-only importGroup payload', async () => {
+  const BANNED_JARGON = [
+    '--offer',
+    'Mode A',
+    'Mode B',
+    '安全桥接',
+    '无 SQLite 直写',
+    'SQLite',
+    '~/.orca/bots/',
+    'safe_bridge_guided',
+    'native_host_cli'
+  ]
+  const harness = makeCockpitHarness()
+  const importPayloads: Array<Record<string, unknown>> = []
+
+  const localDirector = {
+    botId: 'local-director',
+    displayName: '本地制片导演',
+    agent: 'claude',
+    specialtySummary: '本机分镜与广告统筹',
+    hasVideoStudioMcp: true,
+    installedOvsSkills: ['ovs-storyboard'],
+    soulCapabilityTag: true,
+    linkState: 'capable_unbound',
+    hostLabel: '本机',
+    isRemoteHost: false
+  }
+  const localEditor = {
+    botId: 'local-editor',
+    displayName: '本地剪辑师',
+    agent: 'codex',
+    specialtySummary: '本机多轨精剪与卡点',
+    hasVideoStudioMcp: false,
+    installedOvsSkills: ['ovs-timeline'],
+    soulCapabilityTag: true,
+    linkState: 'needs_mcp_setup',
+    hostLabel: '本机',
+    isRemoteHost: false
+  }
+  const remoteLeader = {
+    botId: 'remote-leader',
+    displayName: '远端 VideoStudio Leader',
+    agent: 'claude',
+    specialtySummary: '远端制片统筹',
+    hasVideoStudioMcp: true,
+    installedOvsSkills: [],
+    soulCapabilityTag: true,
+    linkState: 'capable_unbound',
+    hostLabel: "Peter's Mac mini",
+    isRemoteHost: true,
+    serverOn: 'mac-mini-lan'
+  }
+  const remoteQa = {
+    botId: 'remote-qa',
+    displayName: '远端调色质检师',
+    agent: 'gemini',
+    specialtySummary: '远端调色与声画质检',
+    hasVideoStudioMcp: true,
+    installedOvsSkills: [],
+    soulCapabilityTag: true,
+    linkState: 'capable_unbound',
+    hostLabel: "Peter's Mac mini",
+    isRemoteHost: true,
+    serverOn: 'mac-mini-lan'
+  }
+  const opsBot = {
+    botId: 'ops-oncall',
+    displayName: '运维值班 Bot',
+    agent: 'codex',
+    specialtySummary: '常规运维告警',
+    hasVideoStudioMcp: false,
+    installedOvsSkills: [],
+    soulCapabilityTag: false,
+    linkState: 'unrelated_hidden',
+    hostLabel: '本机',
+    isRemoteHost: false
+  }
+
+  const realGroupsHost = mockHost({
+    requests: {
+      ...harness.requests,
+      'studio.clipboard.writeText': () => ({ ok: true }),
+      'studio.team.detectMode': () => ({
+        mode: 'safe_bridge_guided' as const,
+        templates: []
+      }),
+      'studio.team.listGroups': () => ({
+        mode: 'safe_bridge_guided' as const,
+        groups: [
+          {
+            groupId: 'orca-group-local-1111111111',
+            name: 'videostudio-group',
+            groupKind: 'orca_group' as const,
+            hostLabel: '本机',
+            isRemoteHost: false,
+            sourceMode: 'safe_bridge_guided' as const,
+            replyMode: 'default_lead',
+            isVideoStudioCapable: true,
+            members: [localDirector, localEditor]
+          },
+          {
+            groupId: 'orca-group-mac-mini-2222222222',
+            name: 'VideoStudio Team',
+            groupKind: 'orca_group' as const,
+            hostLabel: "Peter's Mac mini",
+            isRemoteHost: true,
+            serverOn: 'mac-mini-lan',
+            sourceMode: 'safe_bridge_guided' as const,
+            replyMode: 'default_lead',
+            isVideoStudioCapable: true,
+            members: [remoteLeader, remoteQa]
+          },
+          {
+            groupId: 'orca-group-local-3333333333',
+            name: 'ops-daily',
+            groupKind: 'orca_group' as const,
+            hostLabel: '本机',
+            isRemoteHost: false,
+            sourceMode: 'safe_bridge_guided' as const,
+            replyMode: 'mentions_only',
+            isVideoStudioCapable: false,
+            members: [opsBot]
+          }
+        ],
+        availableBots: [localDirector, localEditor, remoteLeader, remoteQa, opsBot]
+      }),
+      'studio.team.importGroup': (input) => {
+        importPayloads.push(input as unknown as Record<string, unknown>)
+        const ids = Array.isArray(input.memberBotIds) ? input.memberBotIds : []
+        return {
+          ok: true,
+          mode: 'direct_bind' as const,
+          cardPoppedInOrca: false,
+          modeUsed: 'safe_bridge_guided' as const,
+          groupName: String(input.groupName || 'videostudio-group'),
+          linkedBotIds: ids,
+          defaultResponderBotId: (input.defaultResponderBotId as string | null) ?? ids[0] ?? null,
+          memberStatuses: ids.map((botId, idx) => ({
+            roleKey: `group-member-${idx + 1}`,
+            requestedName: botId,
+            displayName: botId === 'local-editor' ? '本地剪辑师' : '本地制片导演',
+            botId,
+            state: 'ready_linked' as const,
+            isDefaultLead: botId === input.defaultResponderBotId,
+            hasVideoStudioMcp: true
+          })),
+          messageZh: '已引入勾选成员'
+        }
+      }
+    }
+  })
+
+  activePanel = await mount(panel, { host: realGroupsHost })
+  await activePanel.press({ testId: 'btn-open-wizard-import' })
+
+  // 1. Defaults to 选择 Orca Group mode, shows real groups, folds 其他项目群组
+  assert.ok(activePanel.find({ text: /选择 Orca Group/ }))
+  assert.ok(activePanel.find({ text: /按 Bot 自选/ }))
+  assert.ok(activePanel.find({ text: 'videostudio-group' }))
+  assert.ok(activePanel.find({ text: 'VideoStudio Team' }))
+  assert.equal(activePanel.find({ text: 'ops-daily' }), null)
+  assert.ok(activePanel.find({ text: /其他项目群组/ }))
+  assert.ok(activePanel.find({ text: '已选 2 / 2 位' }))
+
+  // Expand 其他项目群组 -> ops-daily visible
+  await activePanel.press({ testId: 'btn-toggle-other-groups' })
+  assert.ok(activePanel.find({ text: 'ops-daily' }))
+
+  // 2. Uncheck current Default Lead (local-director) -> Lead shifts to local-editor, counter -> 1 / 2
+  await activePanel.toggle({ testId: 'check-import-member-local-director' })
+  assert.ok(activePanel.find({ text: '已选 1 / 2 位' }))
+  const shiftedLeadBtn = activePanel.find({ testId: 'btn-import-lead-local-editor' })
+  assert.ok(shiftedLeadBtn)
+  assert.equal((shiftedLeadBtn.props as { variant?: string }).variant, 'solid')
+
+  // 3. Clicking Default Lead (★) on unchecked local-director auto-checks it AND makes it Lead!
+  await activePanel.press({ testId: 'btn-import-lead-local-director' })
+  assert.ok(activePanel.find({ text: '已选 2 / 2 位' }))
+  const restoredLeadBtn = activePanel.find({ testId: 'btn-import-lead-local-director' })
+  assert.equal((restoredLeadBtn?.props as { variant?: string }).variant, 'solid')
+
+  // 4. Click 清空 -> 0 / 2, submit button disabled!
+  await activePanel.press({ testId: 'btn-clear-all-members' })
+  assert.ok(activePanel.find({ text: '已选 0 / 2 位' }))
+  const submitDisabled = activePanel.find({ testId: 'btn-confirm-import-group' })
+  assert.equal((submitDisabled?.props as { disabled?: boolean }).disabled, true)
+
+  // 5. Switch to 按 Bot 自选 -> defaults to ONLY local VideoStudio bots checked (2 / 5) + multi-host filter works
+  await activePanel.press({ testId: 'btn-import-mode-custom' })
+  assert.ok(activePanel.find({ testId: 'btn-host-filter-local' }))
+  assert.ok(activePanel.find({ testId: 'btn-host-filter-all' }))
+  assert.ok(activePanel.find({ text: '已选 2 / 5 位' }))
+  // Filter to 仅本机 -> hides remote bots
+  await activePanel.press({ testId: 'btn-host-filter-local' })
+  assert.equal(activePanel.find({ text: '远端 VideoStudio Leader' }), null)
+  assert.ok(activePanel.find({ text: '已选 2 / 3 位' }))
+  await activePanel.press({ testId: 'btn-host-filter-all' })
+
+  // 6. Switch back to 选择 Orca Group -> uncheck local-director, keep ONLY local-editor -> submit sends ONLY ['local-editor']!
+  await activePanel.press({ testId: 'btn-import-mode-group' })
+  await activePanel.toggle({ testId: 'check-import-member-local-director' })
+  await activePanel.press({ testId: 'btn-confirm-import-group' })
+
+  assert.equal(importPayloads.length, 1)
+  assert.equal(importPayloads[0].groupId, 'orca-group-local-1111111111')
+  assert.deepEqual(importPayloads[0].memberBotIds, ['local-editor'])
+  assert.equal(importPayloads[0].defaultResponderBotId, 'local-editor')
+
+  // 7. Zero banned jargon tokens
+  for (const token of BANNED_JARGON) {
+    assert.equal(
+      activePanel.find({ text: token }),
+      null,
+      `Rendered panel leaked banned jargon token: ${token}`
+    )
+  }
 
   assert.deepEqual(activePanel.errors, [])
   assert.deepEqual(activePanel.warnings, [])

@@ -44,6 +44,7 @@ import {
 import type {
   BotOfferApprovalState,
   OrcaBotServerInfo,
+  OrcaGroupMemberSummary,
   OrcaGroupSummary,
   TeamProvisioningResult,
   VideoTeamTemplate,
@@ -112,6 +113,7 @@ export type PluginSidebarCockpitSnapshot = {
 
 const TEAM_HANDOFF_GUIDE_ZH =
   '已复制！请粘贴发送给左侧任意 Orca Bot（如 peter local bot），即可一次弹出全部原生创建确认卡'
+const CLIPBOARD_COPY_FAILED_ZH = '自动复制失败，请展开下方指令手动复制'
 
 const COST_TIER_PRESETS: ReadonlyArray<{
   id: string
@@ -303,13 +305,18 @@ const notice = atom<{
   text: string
 } | null>(null)
 
-// Item #682 Minimalist Sidebar Section 2 Team Setup state
+// Item #682 & Item #701 Minimalist Sidebar Section 2 Team Setup state
 const wizardTab = atom<'closed' | 'import' | 'template'>('closed')
+const wizardImportMode = atom<'orca-group' | 'custom-bots'>('orca-group')
+const wizardHostFilter = atom<'all' | 'local'>('all')
 const wizardTemplates = atom<readonly VideoTeamTemplate[]>(FALLBACK_TEAM_TEMPLATES)
 const wizardGroups = atom<OrcaGroupSummary[]>([])
+const wizardAvailableBots = atom<OrcaGroupMemberSummary[]>([])
 const wizardGroupsLoaded = atom<boolean>(false)
 const wizardSelectedGroupId = atom<string>('')
+const wizardCheckedBotIds = atom<string[]>([])
 const wizardSelectedLeadBotId = atom<string>('')
+const wizardShowOtherGroups = atom<boolean>(false)
 const wizardAttachMissingMcp = atom<boolean>(true)
 const wizardTemplateId = atom<VideoTeamTemplateId>('ai-ad-4bot-crew')
 const wizardGroupName = atom<string>(FALLBACK_TEAM_TEMPLATES[0].defaultGroupName)
@@ -322,6 +329,7 @@ const wizardMemberNames = atom<Record<string, string>>(
 )
 const showCustomMemberNames = atom<boolean>(false)
 const showTeamPromptDisclosure = atom<boolean>(false)
+const wizardTeamCopyFailed = atom<boolean>(false)
 const wizardResult = atom<TeamProvisioningResult | null>(null)
 const wizardBoundConfirmed = atom<boolean>(false)
 const singleBotPromptText = atom<string | null>(null)
@@ -330,11 +338,16 @@ const showSingleBotPrompt = atom<boolean>(false)
 function resetWizardState(): void {
   const firstTpl = FALLBACK_TEAM_TEMPLATES[0]
   set(wizardTab, 'closed')
+  set(wizardImportMode, 'orca-group')
+  set(wizardHostFilter, 'all')
   set(wizardTemplates, FALLBACK_TEAM_TEMPLATES)
   set(wizardGroups, [])
+  set(wizardAvailableBots, [])
   set(wizardGroupsLoaded, false)
   set(wizardSelectedGroupId, '')
+  set(wizardCheckedBotIds, [])
   set(wizardSelectedLeadBotId, '')
+  set(wizardShowOtherGroups, false)
   set(wizardAttachMissingMcp, true)
   set(wizardTemplateId, firstTpl.templateId)
   set(wizardGroupName, firstTpl.defaultGroupName)
@@ -349,11 +362,26 @@ function resetWizardState(): void {
   )
   set(showCustomMemberNames, false)
   set(showTeamPromptDisclosure, false)
+  set(wizardTeamCopyFailed, false)
   set(wizardResult, null)
   set(wizardBoundConfirmed, false)
 }
 
 async function copyTextToClipboard(text: string): Promise<boolean> {
+  if (typeof text !== 'string' || text.length === 0) {
+    return false
+  }
+  try {
+    const res = await activeHostAdapter.panelMessaging.request<
+      { text: string },
+      { ok?: boolean; error?: string } | null
+    >('studio.clipboard.writeText', { text })
+    if (res && typeof res === 'object' && 'ok' in res) {
+      return Boolean(res.ok)
+    }
+  } catch {
+    // Fall back to navigator.clipboard ONLY if the worker RPC is unavailable
+  }
   try {
     if (
       typeof globalThis !== 'undefined' &&
@@ -370,6 +398,152 @@ async function copyTextToClipboard(text: string): Promise<boolean> {
     // Ignore clipboard unavailability in sandboxed/headless environments
   }
   return false
+}
+
+function isMemberVideoStudioCapable(member: OrcaGroupMemberSummary): boolean {
+  return (
+    member.hasVideoStudioMcp ||
+    (Array.isArray(member.installedOvsSkills) && member.installedOvsSkills.length > 0) ||
+    Boolean(member.soulCapabilityTag) ||
+    member.linkState === 'linked_ready' ||
+    member.linkState === 'capable_unbound' ||
+    member.linkState === 'needs_mcp_setup'
+  )
+}
+
+function mapCockpitBotToMember(bot: StudioBotSignalRecord): OrcaGroupMemberSummary {
+  return {
+    botId: bot.botId,
+    displayName: bot.displayName,
+    agent: bot.agent,
+    specialtySummary: bot.specialtySummary,
+    hasVideoStudioMcp: Boolean(bot.signals?.hasVideoStudioMcp),
+    installedOvsSkills: Array.isArray(bot.signals?.installedOvsSkills)
+      ? [...bot.signals.installedOvsSkills]
+      : [],
+    soulCapabilityTag: Boolean(bot.signals?.soulCapabilityTag),
+    paused: Boolean(bot.paused),
+    linkState: bot.linkState,
+    ...(bot.hostLabel !== undefined ? { hostLabel: bot.hostLabel } : {}),
+    ...(bot.isRemoteHost !== undefined ? { isRemoteHost: bot.isRemoteHost } : {}),
+    ...(bot.server !== undefined ? { server: bot.server } : {})
+  }
+}
+
+function buildAvailableBotsPool(
+  rpcAvailableBots: readonly OrcaGroupMemberSummary[],
+  groups: readonly OrcaGroupSummary[],
+  snap: PluginSidebarCockpitSnapshot | null
+): OrcaGroupMemberSummary[] {
+  const byId = new Map<string, OrcaGroupMemberSummary>()
+  for (const bot of rpcAvailableBots) {
+    if (bot?.botId && !byId.has(bot.botId)) {
+      byId.set(bot.botId, bot)
+    }
+  }
+  if (byId.size === 0 && snap && Array.isArray(snap.discoveredBots)) {
+    for (const bot of snap.discoveredBots) {
+      if (bot.origin === 'orca_real_bot' && !byId.has(bot.botId)) {
+        byId.set(bot.botId, mapCockpitBotToMember(bot))
+      }
+    }
+  }
+  for (const grp of groups) {
+    for (const member of grp.members) {
+      if (member?.botId && !byId.has(member.botId)) {
+        byId.set(member.botId, member)
+      }
+    }
+  }
+  return Array.from(byId.values())
+}
+
+function pickDefaultLeadForChecked(
+  members: readonly OrcaGroupMemberSummary[],
+  checkedIds: readonly string[],
+  currentLead: string
+): string {
+  if (checkedIds.length === 0) return ''
+  if (currentLead && checkedIds.includes(currentLead)) {
+    return currentLead
+  }
+  const checkedSet = new Set(checkedIds)
+  const checkedMembers = members.filter((m) => checkedSet.has(m.botId))
+  return (
+    checkedMembers.find((m) => m.hasVideoStudioMcp)?.botId ||
+    checkedMembers[0]?.botId ||
+    checkedIds[0] ||
+    ''
+  )
+}
+
+function getDefaultCustomCheckedIds(bots: readonly OrcaGroupMemberSummary[]): string[] {
+  return bots
+    .filter((b) => !b.isRemoteHost && isMemberVideoStudioCapable(b))
+    .map((b) => b.botId)
+}
+
+function applySelectedRealGroup(group: OrcaGroupSummary): void {
+  const checkedIds = group.members.map((m) => m.botId)
+  set(wizardSelectedGroupId, group.groupId)
+  set(wizardCheckedBotIds, checkedIds)
+  set(wizardSelectedLeadBotId, pickDefaultLeadForChecked(group.members, checkedIds, ''))
+}
+
+function switchImportMode(
+  nextMode: 'orca-group' | 'custom-bots',
+  realGroups: readonly OrcaGroupSummary[],
+  availableBots: readonly OrcaGroupMemberSummary[]
+): void {
+  set(wizardImportMode, nextMode)
+  if (nextMode === 'orca-group') {
+    const currentId = read(wizardSelectedGroupId)
+    const chosen =
+      realGroups.find((g) => g.groupId === currentId) ||
+      realGroups.find((g) => g.isVideoStudioCapable !== false) ||
+      realGroups[0] ||
+      null
+    if (chosen) {
+      applySelectedRealGroup(chosen)
+    } else {
+      set(wizardSelectedGroupId, '')
+      set(wizardCheckedBotIds, [])
+      set(wizardSelectedLeadBotId, '')
+    }
+  } else {
+    set(wizardHostFilter, 'all')
+    const defaultChecked = getDefaultCustomCheckedIds(availableBots)
+    set(wizardCheckedBotIds, defaultChecked)
+    set(wizardSelectedLeadBotId, pickDefaultLeadForChecked(availableBots, defaultChecked, ''))
+  }
+}
+
+function toggleImportMember(
+  botId: string,
+  nextChecked: boolean,
+  membersPool: readonly OrcaGroupMemberSummary[]
+): void {
+  const prev = read(wizardCheckedBotIds)
+  const next = nextChecked
+    ? Array.from(new Set([...prev, botId]))
+    : prev.filter((id) => id !== botId)
+  set(wizardCheckedBotIds, next)
+  const currentLead = read(wizardSelectedLeadBotId)
+  if (!nextChecked && currentLead === botId) {
+    set(wizardSelectedLeadBotId, pickDefaultLeadForChecked(membersPool, next, ''))
+  } else if (nextChecked && !currentLead) {
+    set(wizardSelectedLeadBotId, pickDefaultLeadForChecked(membersPool, next, ''))
+  }
+}
+
+function selectImportDefaultLead(
+  botId: string,
+  membersPool: readonly OrcaGroupMemberSummary[]
+): void {
+  const prev = read(wizardCheckedBotIds)
+  const next = prev.includes(botId) ? prev : [...prev, botId]
+  set(wizardCheckedBotIds, next)
+  set(wizardSelectedLeadBotId, pickDefaultLeadForChecked(membersPool, next, botId))
 }
 
 function resolveHostBadgeLabel(bot: {
@@ -415,6 +589,7 @@ function selectTemplateDefaults(templateId: VideoTeamTemplateId): void {
   )
   set(showCustomMemberNames, false)
   set(showTeamPromptDisclosure, false)
+  set(wizardTeamCopyFailed, false)
   set(wizardResult, null)
   set(wizardBoundConfirmed, false)
 }
@@ -437,21 +612,32 @@ async function loadTeamWizardData(targetTab: 'import' | 'template'): Promise<voi
     if (targetTab === 'import') {
       const listRes = await activeHostAdapter.panelMessaging.request<
         Record<string, unknown>,
-        { groups?: OrcaGroupSummary[] }
+        { groups?: OrcaGroupSummary[]; availableBots?: OrcaGroupMemberSummary[] }
       >('studio.team.listGroups', { actor: LOCKED_HOST_ACTOR })
       const groups = Array.isArray(listRes?.groups) ? listRes.groups : []
+      const rpcAvailableBots = Array.isArray(listRes?.availableBots) ? listRes.availableBots : []
+      const availableBots = buildAvailableBotsPool(rpcAvailableBots, groups, read(cockpitState))
       set(wizardGroups, groups)
+      set(wizardAvailableBots, availableBots)
       set(wizardGroupsLoaded, true)
-      const currentSelected = read(wizardSelectedGroupId)
-      const chosen = groups.find((g) => g.groupId === currentSelected) || groups[0]
-      if (chosen) {
-        set(wizardSelectedGroupId, chosen.groupId)
-        const defaultLead =
-          chosen.members.find((m) => m.hasVideoStudioMcp)?.botId || chosen.members[0]?.botId || ''
-        set(wizardSelectedLeadBotId, defaultLead)
+      const realGroups = groups.filter((g) => g.groupKind !== 'custom_bots')
+      if (realGroups.length > 0) {
+        set(wizardImportMode, 'orca-group')
+        const currentSelected = read(wizardSelectedGroupId)
+        const chosen =
+          realGroups.find((g) => g.groupId === currentSelected) ||
+          realGroups.find((g) => g.isVideoStudioCapable !== false) ||
+          realGroups[0]
+        if (chosen) {
+          applySelectedRealGroup(chosen)
+        }
       } else {
+        set(wizardImportMode, 'custom-bots')
+        set(wizardHostFilter, 'all')
         set(wizardSelectedGroupId, '')
-        set(wizardSelectedLeadBotId, '')
+        const defaultChecked = getDefaultCustomCheckedIds(availableBots)
+        set(wizardCheckedBotIds, defaultChecked)
+        set(wizardSelectedLeadBotId, pickDefaultLeadForChecked(availableBots, defaultChecked, ''))
       }
     }
   } catch (err) {
@@ -463,20 +649,48 @@ async function loadTeamWizardData(targetTab: 'import' | 'template'): Promise<voi
 
 async function handleImportSelectedGroup(): Promise<void> {
   const snap = read(cockpitState)
+  const mode = read(wizardImportMode)
   const groups = read(wizardGroups)
+  const realGroups = groups.filter((g) => g.groupKind !== 'custom_bots')
+  const availableBots = buildAvailableBotsPool(read(wizardAvailableBots), groups, snap)
   const selectedGroupId = read(wizardSelectedGroupId)
-  const group = groups.find((g) => g.groupId === selectedGroupId)
-  if (!group) {
+  const group =
+    mode === 'orca-group'
+      ? realGroups.find((g) => g.groupId === selectedGroupId) || realGroups[0] || null
+      : null
+
+  if (mode === 'orca-group' && !group) {
     set(notice, {
       tone: 'warning',
       title: '尚未选择 Orca Group',
-      text: '请先选择一个已有 Orca Group，或切换至「从模板创建团队」。'
+      text: '请先选择一个已有 Orca Group，或切换至「按 Bot 自选」/「从模板创建团队」。'
     })
     return
   }
 
-  const leadBotId = read(wizardSelectedLeadBotId) || group.members[0]?.botId || null
+  const activeMembersPool = mode === 'orca-group' && group ? group.members : availableBots
+  const poolIdSet = new Set(activeMembersPool.map((m) => m.botId))
+  const checkedBotIds = read(wizardCheckedBotIds).filter((id) => poolIdSet.has(id))
+
+  if (checkedBotIds.length === 0) {
+    set(notice, {
+      tone: 'warning',
+      title: '请至少勾选 1 位成员',
+      text: '请先勾选至少 1 位要接入本工程的 Bot 成员后再提交。'
+    })
+    return
+  }
+
+  const leadBotId = pickDefaultLeadForChecked(
+    activeMembersPool,
+    checkedBotIds,
+    read(wizardSelectedLeadBotId)
+  )
   const attachMissingMcp = read(wizardAttachMissingMcp)
+  const targetGroupId = mode === 'orca-group' && group ? group.groupId : 'custom-selected-bots'
+  const targetGroupName =
+    mode === 'orca-group' && group ? group.name : '自定义视频协作团队'
+
   set(busyAction, 'wizard-import')
   set(notice, null)
   try {
@@ -484,10 +698,10 @@ async function handleImportSelectedGroup(): Promise<void> {
       Record<string, unknown>,
       TeamProvisioningResult
     >('studio.team.importGroup', {
-      groupId: group.groupId,
-      groupName: group.name,
-      memberBotIds: group.members.map((m) => m.botId),
-      defaultResponderBotId: leadBotId,
+      groupId: targetGroupId,
+      groupName: targetGroupName,
+      memberBotIds: checkedBotIds,
+      defaultResponderBotId: leadBotId || null,
       attachMissingMcp,
       projectPath: snap?.activeProjectPath ?? null,
       actor: LOCKED_HOST_ACTOR
@@ -498,7 +712,7 @@ async function handleImportSelectedGroup(): Promise<void> {
     set(notice, {
       tone: bound ? 'success' : 'accent',
       title: bound ? '团队已引入并绑定当前工程' : '团队配置已更新',
-      text: res.messageZh || `已引入团队「${group.name}」，可前往 Orca 原生 Group 开工。`
+      text: res.messageZh || `已引入团队「${targetGroupName}」，可前往 Orca 原生 Group 开工。`
     })
     await refreshCockpit(true)
   } catch (err) {
@@ -543,30 +757,44 @@ async function handleProvisionFromTemplate(): Promise<void> {
       actor: LOCKED_HOST_ACTOR
     })
     set(wizardResult, res)
-    set(showTeamPromptDisclosure, false)
-
-    if (res.botPromptText) {
-      await copyTextToClipboard(res.botPromptText)
-    }
 
     const total = res.memberStatuses.length
     const readyCount = res.memberStatuses.filter((m) => m.state === 'ready_linked').length
     const allBound = total > 0 && readyCount === total
     set(wizardBoundConfirmed, allBound)
 
+    let copied = false
+    if (res.botPromptText && !allBound && res.ok !== false) {
+      copied = await copyTextToClipboard(res.botPromptText)
+    }
+
     if (res.ok === false) {
+      set(showTeamPromptDisclosure, false)
+      set(wizardTeamCopyFailed, false)
       set(notice, {
         tone: 'danger',
         title: '建队指令生成失败',
         text: res.messageZh || '未能生成建队指令，请检查成员名称后重试。'
       })
     } else if (allBound) {
+      set(showTeamPromptDisclosure, false)
+      set(wizardTeamCopyFailed, false)
       set(notice, {
         tone: 'success',
         title: '全部成员已创建并绑定',
         text: res.messageZh || `团队「${res.groupName}」全部 ${readyCount} 位成员已绑定当前工程。`
       })
+    } else if (!copied) {
+      set(showTeamPromptDisclosure, true)
+      set(wizardTeamCopyFailed, true)
+      set(notice, {
+        tone: 'warning',
+        title: '自动复制失败',
+        text: CLIPBOARD_COPY_FAILED_ZH
+      })
     } else {
+      set(showTeamPromptDisclosure, false)
+      set(wizardTeamCopyFailed, false)
       // Honest NON-GREEN info banner — confirmation card has NOT popped automatically!
       set(notice, {
         tone: 'accent',
@@ -638,9 +866,18 @@ async function handleCopyGuidedSetup(): Promise<void> {
   const payload = res?.guidedGroupSetupPayload
   if (!payload) return
   const copied = await copyTextToClipboard(payload.starterPromptZh)
+  if (!copied) {
+    set(showTeamPromptDisclosure, true)
+    set(notice, {
+      tone: 'warning',
+      title: '自动复制失败',
+      text: CLIPBOARD_COPY_FAILED_ZH
+    })
+    return
+  }
   set(notice, {
     tone: 'accent',
-    title: copied ? '已复制建群启动指引' : '建群启动指引已就绪',
+    title: '已复制建群启动指引',
     text: `建议群名「${payload.suggestedGroupName}」，请在 Orca 原生 Group 中拉入成员并粘贴开场指令开工。`
   })
 }
@@ -909,11 +1146,21 @@ async function handleProposeNewBot(): Promise<void> {
       })
       return
     }
+    let copied = false
     if (res.botPromptText) {
-      await copyTextToClipboard(res.botPromptText)
       set(singleBotPromptText, res.botPromptText)
-      set(showSingleBotPrompt, false)
+      copied = await copyTextToClipboard(res.botPromptText)
     }
+    if (!copied) {
+      set(showSingleBotPrompt, true)
+      set(notice, {
+        tone: 'warning',
+        title: '自动复制失败',
+        text: CLIPBOARD_COPY_FAILED_ZH
+      })
+      return
+    }
+    set(showSingleBotPrompt, false)
     const hintText =
       res.targetHintZh ||
       `已复制！请粘贴发送给左侧任意 Orca Bot，Orca 将弹出「${defaultBotName}」原生创建确认卡；确认后点击刷新即可绑定`
@@ -988,11 +1235,16 @@ export default function Panel() {
   const busy = read(busyAction)
   const currentNotice = read(notice)
   const activeWizardTab = read(wizardTab)
+  const importMode = read(wizardImportMode)
+  const hostFilter = read(wizardHostFilter)
   const templates = read(wizardTemplates)
   const discoveredGroups = read(wizardGroups)
+  const rpcAvailableBots = read(wizardAvailableBots)
   const groupsLoaded = read(wizardGroupsLoaded)
   const selectedGroupId = read(wizardSelectedGroupId)
+  const checkedBotIds = read(wizardCheckedBotIds)
   const selectedLeadBotId = read(wizardSelectedLeadBotId)
+  const otherGroupsExpanded = read(wizardShowOtherGroups)
   const attachMissingMcp = read(wizardAttachMissingMcp)
   const selectedTemplateId = read(wizardTemplateId)
   const currentWizardGroupName = read(wizardGroupName)
@@ -1001,6 +1253,7 @@ export default function Panel() {
   const memberNamesMap = read(wizardMemberNames)
   const customNamesOpen = read(showCustomMemberNames)
   const teamPromptOpen = read(showTeamPromptDisclosure)
+  const teamCopyFailed = read(wizardTeamCopyFailed)
   const currentWizardResult = read(wizardResult)
   const boundConfirmed = read(wizardBoundConfirmed)
   const lastSingleBotPrompt = read(singleBotPromptText)
@@ -1030,8 +1283,38 @@ export default function Panel() {
   const sessionCap = snap.costCaps?.sessionCapUsd ?? Math.round(singleStepCap * 5 * 100) / 100
   const cycleCap = snap.costCaps?.cycleCapUsd ?? Math.round(singleStepCap * 15 * 100) / 100
   const proposals = Array.isArray(snap.recentProposals) ? snap.recentProposals : []
+  const realOrcaGroups = discoveredGroups.filter((g) => g.groupKind !== 'custom_bots')
+  const capableRealGroups = realOrcaGroups.filter((g) => g.isVideoStudioCapable !== false)
+  const otherRealGroups = realOrcaGroups.filter((g) => g.isVideoStudioCapable === false)
+  const availableBots = buildAvailableBotsPool(rpcAvailableBots, discoveredGroups, snap)
+  const hasLocalBots = availableBots.some((b) => !b.isRemoteHost)
+  const hasRemoteBots = availableBots.some((b) => Boolean(b.isRemoteHost))
+  const hasMultiHostBots = hasLocalBots && hasRemoteBots
   const activeGroup =
-    discoveredGroups.find((g) => g.groupId === selectedGroupId) || discoveredGroups[0] || null
+    realOrcaGroups.find((g) => g.groupId === selectedGroupId) ||
+    capableRealGroups[0] ||
+    realOrcaGroups[0] ||
+    null
+  const activeImportPool: OrcaGroupMemberSummary[] =
+    importMode === 'orca-group'
+      ? activeGroup?.members ?? []
+      : availableBots
+  const visibleImportMembers: OrcaGroupMemberSummary[] =
+    importMode === 'custom-bots' && hostFilter === 'local'
+      ? activeImportPool.filter((m) => !m.isRemoteHost)
+      : activeImportPool
+  const activePoolIdSet = new Set(activeImportPool.map((m) => m.botId))
+  const checkedInActive = checkedBotIds.filter((id) => activePoolIdSet.has(id))
+  const checkedInActiveSet = new Set(checkedInActive)
+  const visibleCheckedCount = visibleImportMembers.filter((m) =>
+    checkedInActiveSet.has(m.botId)
+  ).length
+  const effectiveImportLeadId = pickDefaultLeadForChecked(
+    activeImportPool,
+    checkedInActive,
+    selectedLeadBotId
+  )
+  const poolHasLocalMembers = activeImportPool.some((m) => !m.isRemoteHost)
   const activeTemplate =
     templates.find((t) => t.templateId === selectedTemplateId) || FALLBACK_TEAM_TEMPLATES[0]
 
@@ -1203,7 +1486,7 @@ export default function Panel() {
 
                     {!groupsLoaded ? (
                       <Spinner label="正在读取可用协作团队..." />
-                    ) : discoveredGroups.length === 0 ? (
+                    ) : realOrcaGroups.length === 0 && availableBots.length === 0 ? (
                       <Box padding="sm" gap="xs" border={true} radius="sm" background="card">
                         <Text size="xs" muted>
                           暂未发现可引入的 Orca Group，建议直接从 3 套预设模板创建团队。
@@ -1220,69 +1503,304 @@ export default function Panel() {
                       </Box>
                     ) : (
                       <Stack gap="xs">
-                        <Select
-                          key="select-wizard-group"
-                          label="选择已有团队"
-                          value={activeGroup?.groupId || ''}
-                          options={discoveredGroups.map((g) => ({
-                            value: g.groupId,
-                            label: `${g.name}（${g.members.length} 位）`
-                          }))}
-                          disabled={busy !== null}
-                          onChange={(value) => {
-                            set(wizardSelectedGroupId, value)
-                            const nextGrp = discoveredGroups.find((g) => g.groupId === value)
-                            if (nextGrp) {
-                              const lead =
-                                nextGrp.members.find((m) => m.hasVideoStudioMcp)?.botId ||
-                                nextGrp.members[0]?.botId ||
-                                ''
-                              set(wizardSelectedLeadBotId, lead)
+                        {/* Mode Toggle: 选择 Orca Group | 按 Bot 自选 */}
+                        <Row gap="xs" wrap>
+                          <Button
+                            key="btn-import-mode-group"
+                            variant={importMode === 'orca-group' ? 'solid' : 'outline'}
+                            tone={importMode === 'orca-group' ? 'accent' : 'neutral'}
+                            size="xs"
+                            disabled={busy !== null}
+                            onPress={() =>
+                              switchImportMode('orca-group', realOrcaGroups, availableBots)
                             }
-                          }}
-                        />
+                          >
+                            {`选择 Orca Group（${realOrcaGroups.length}）`}
+                          </Button>
+                          <Button
+                            key="btn-import-mode-custom"
+                            variant={importMode === 'custom-bots' ? 'solid' : 'outline'}
+                            tone={importMode === 'custom-bots' ? 'accent' : 'neutral'}
+                            size="xs"
+                            disabled={busy !== null}
+                            onPress={() =>
+                              switchImportMode('custom-bots', realOrcaGroups, availableBots)
+                            }
+                          >
+                            {`按 Bot 自选（${availableBots.length}）`}
+                          </Button>
+                        </Row>
 
-                        {activeGroup ? (
-                          <Stack gap="xs">
-                            {activeGroup.members.map((member) => (
-                              <Box
-                                key={`wizard-member-${member.botId}`}
-                                padding="xs"
-                                gap="xs"
-                                border={true}
-                                radius="sm"
-                                background="card"
+                        {importMode === 'orca-group' ? (
+                          realOrcaGroups.length === 0 ? (
+                            <Box padding="sm" gap="xs" border={true} radius="sm" background="card">
+                              <Text size="xs" muted>
+                                暂未发现已建好的 Orca Group，可切换至「按 Bot 自选」直接勾选成员。
+                              </Text>
+                              <Button
+                                key="btn-fallback-to-custom-bots"
+                                variant="outline"
+                                tone="accent"
+                                size="xs"
+                                onPress={() =>
+                                  switchImportMode('custom-bots', realOrcaGroups, availableBots)
+                                }
                               >
-                                <Row justify="between" align="center" wrap>
-                                  <Row gap="xs" align="center" wrap>
-                                    <Text size="xs" weight="medium">
-                                      {member.displayName}
-                                    </Text>
-                                    <Badge tone={member.isRemoteHost ? 'accent' : 'neutral'}>
-                                      {resolveHostBadgeLabel(member)}
-                                    </Badge>
-                                  </Row>
-                                  <Badge tone={member.hasVideoStudioMcp ? 'success' : 'warning'}>
-                                    {member.hasVideoStudioMcp ? '工具就绪' : '待连接工具'}
-                                  </Badge>
-                                </Row>
-                                <Text size="xs" muted>
-                                  {member.specialtySummary}
-                                </Text>
-                              </Box>
-                            ))}
+                                切换至「按 Bot 自选」
+                              </Button>
+                            </Box>
+                          ) : (
+                            <Stack gap="xs">
+                              {capableRealGroups.map((grp) => {
+                                const isSelected = grp.groupId === activeGroup?.groupId
+                                return (
+                                  <Box
+                                    key={`real-group-card-${grp.groupId}`}
+                                    padding="xs"
+                                    gap="xs"
+                                    border={isSelected ? 'accent' : true}
+                                    radius="sm"
+                                    background="card"
+                                  >
+                                    <Row justify="between" align="center" wrap>
+                                      <Row gap="xs" align="center" wrap>
+                                        <Text size="xs" weight="semibold">
+                                          {grp.name}
+                                        </Text>
+                                        <Badge tone={grp.isRemoteHost ? 'accent' : 'neutral'}>
+                                          {grp.hostLabel || (grp.isRemoteHost ? '远端主机' : '本机')}
+                                        </Badge>
+                                        <Badge tone="neutral">{`${grp.members.length} 位`}</Badge>
+                                      </Row>
+                                      <Button
+                                        key={`btn-select-real-group-${grp.groupId}`}
+                                        variant={isSelected ? 'solid' : 'outline'}
+                                        tone={isSelected ? 'accent' : 'neutral'}
+                                        size="xs"
+                                        disabled={busy !== null}
+                                        onPress={() => applySelectedRealGroup(grp)}
+                                      >
+                                        {isSelected ? '已选择' : '选择'}
+                                      </Button>
+                                    </Row>
+                                  </Box>
+                                )
+                              })}
 
-                            <Select
-                              key="select-wizard-default-lead"
-                              label="默认负责人（★ Default Lead）"
-                              value={selectedLeadBotId || activeGroup.members[0]?.botId || ''}
-                              options={activeGroup.members.map((m) => ({
-                                value: m.botId,
-                                label: m.displayName
-                              }))}
+                              {otherRealGroups.length > 0 ? (
+                                <Stack gap="xs">
+                                  <Button
+                                    key="btn-toggle-other-groups"
+                                    variant="ghost"
+                                    size="xs"
+                                    onPress={() =>
+                                      set(wizardShowOtherGroups, !otherGroupsExpanded)
+                                    }
+                                  >
+                                    {otherGroupsExpanded
+                                      ? `收起其他项目群组（${otherRealGroups.length}）▾`
+                                      : `其他项目群组（${otherRealGroups.length}）▸`}
+                                  </Button>
+                                  {otherGroupsExpanded
+                                    ? otherRealGroups.map((grp) => {
+                                        const isSelected = grp.groupId === activeGroup?.groupId
+                                        return (
+                                          <Box
+                                            key={`real-group-card-${grp.groupId}`}
+                                            padding="xs"
+                                            gap="xs"
+                                            border={isSelected ? 'accent' : true}
+                                            radius="sm"
+                                            background="card"
+                                          >
+                                            <Row justify="between" align="center" wrap>
+                                              <Row gap="xs" align="center" wrap>
+                                                <Text size="xs" weight="medium">
+                                                  {grp.name}
+                                                </Text>
+                                                <Badge tone={grp.isRemoteHost ? 'accent' : 'neutral'}>
+                                                  {grp.hostLabel ||
+                                                    (grp.isRemoteHost ? '远端主机' : '本机')}
+                                                </Badge>
+                                                <Badge tone="neutral">{`${grp.members.length} 位`}</Badge>
+                                              </Row>
+                                              <Button
+                                                key={`btn-select-real-group-${grp.groupId}`}
+                                                variant={isSelected ? 'solid' : 'outline'}
+                                                tone={isSelected ? 'accent' : 'neutral'}
+                                                size="xs"
+                                                disabled={busy !== null}
+                                                onPress={() => applySelectedRealGroup(grp)}
+                                              >
+                                                {isSelected ? '已选择' : '选择'}
+                                              </Button>
+                                            </Row>
+                                          </Box>
+                                        )
+                                      })
+                                    : null}
+                                </Stack>
+                              ) : null}
+                            </Stack>
+                          )
+                        ) : hasMultiHostBots ? (
+                          <Row gap="xs" align="center" wrap>
+                            <Text size="xs" muted>
+                              主机筛选：
+                            </Text>
+                            <Button
+                              key="btn-host-filter-local"
+                              variant={hostFilter === 'local' ? 'solid' : 'outline'}
+                              tone={hostFilter === 'local' ? 'accent' : 'neutral'}
+                              size="xs"
                               disabled={busy !== null}
-                              onChange={(value) => set(wizardSelectedLeadBotId, value)}
-                            />
+                              onPress={() => set(wizardHostFilter, 'local')}
+                            >
+                              仅本机
+                            </Button>
+                            <Button
+                              key="btn-host-filter-all"
+                              variant={hostFilter === 'all' ? 'solid' : 'outline'}
+                              tone={hostFilter === 'all' ? 'accent' : 'neutral'}
+                              size="xs"
+                              disabled={busy !== null}
+                              onPress={() => set(wizardHostFilter, 'all')}
+                            >
+                              全部
+                            </Button>
+                          </Row>
+                        ) : null}
+
+                        {visibleImportMembers.length > 0 ? (
+                          <Stack gap="xs">
+                            <Row justify="between" align="center" wrap>
+                              <Text size="xs" weight="semibold">
+                                {`已选 ${visibleCheckedCount} / ${visibleImportMembers.length} 位`}
+                              </Text>
+                              <Row gap="xs" wrap>
+                                <Button
+                                  key="btn-select-all-members"
+                                  variant="ghost"
+                                  size="xs"
+                                  disabled={busy !== null}
+                                  onPress={() => {
+                                    const next = Array.from(
+                                      new Set([
+                                        ...checkedInActive,
+                                        ...visibleImportMembers.map((m) => m.botId)
+                                      ])
+                                    )
+                                    set(wizardCheckedBotIds, next)
+                                    set(
+                                      wizardSelectedLeadBotId,
+                                      pickDefaultLeadForChecked(
+                                        activeImportPool,
+                                        next,
+                                        selectedLeadBotId
+                                      )
+                                    )
+                                  }}
+                                >
+                                  全选
+                                </Button>
+                                <Button
+                                  key="btn-clear-all-members"
+                                  variant="ghost"
+                                  size="xs"
+                                  disabled={busy !== null}
+                                  onPress={() => {
+                                    set(wizardCheckedBotIds, [])
+                                    set(wizardSelectedLeadBotId, '')
+                                  }}
+                                >
+                                  清空
+                                </Button>
+                                {poolHasLocalMembers ? (
+                                  <Button
+                                    key="btn-select-local-members"
+                                    variant="ghost"
+                                    size="xs"
+                                    disabled={busy !== null}
+                                    onPress={() => {
+                                      const localIds = activeImportPool
+                                        .filter((m) => !m.isRemoteHost)
+                                        .map((m) => m.botId)
+                                      set(wizardCheckedBotIds, localIds)
+                                      set(
+                                        wizardSelectedLeadBotId,
+                                        pickDefaultLeadForChecked(
+                                          activeImportPool,
+                                          localIds,
+                                          selectedLeadBotId
+                                        )
+                                      )
+                                    }}
+                                  >
+                                    仅选本机
+                                  </Button>
+                                ) : null}
+                              </Row>
+                            </Row>
+
+                            {visibleImportMembers.map((member) => {
+                              const isChecked = checkedInActiveSet.has(member.botId)
+                              const isLead = isChecked && effectiveImportLeadId === member.botId
+                              return (
+                                <Box
+                                  key={`wizard-member-${member.botId}`}
+                                  padding="xs"
+                                  gap="xs"
+                                  border={isLead ? 'accent' : true}
+                                  radius="sm"
+                                  background="card"
+                                >
+                                  <Row justify="between" align="center" wrap>
+                                    <Row gap="xs" align="center" wrap>
+                                      <Checkbox
+                                        key={`check-import-member-${member.botId}`}
+                                        label={isChecked ? '已选' : '选择'}
+                                        checked={isChecked}
+                                        disabled={busy !== null}
+                                        onChange={(nextChecked) =>
+                                          toggleImportMember(
+                                            member.botId,
+                                            nextChecked,
+                                            activeImportPool
+                                          )
+                                        }
+                                      />
+                                      <Text size="xs" weight="medium">
+                                        {member.displayName}
+                                      </Text>
+                                      <Badge tone={member.isRemoteHost ? 'accent' : 'neutral'}>
+                                        {resolveHostBadgeLabel(member)}
+                                      </Badge>
+                                    </Row>
+                                    <Row gap="xs" align="center" wrap>
+                                      <Badge tone={member.hasVideoStudioMcp ? 'success' : 'warning'}>
+                                        {member.hasVideoStudioMcp ? '工具就绪' : '待连接工具'}
+                                      </Badge>
+                                      <Button
+                                        key={`btn-import-lead-${member.botId}`}
+                                        variant={isLead ? 'solid' : 'ghost'}
+                                        tone={isLead ? 'accent' : 'neutral'}
+                                        size="xs"
+                                        icon="star"
+                                        disabled={busy !== null}
+                                        onPress={() =>
+                                          selectImportDefaultLead(member.botId, activeImportPool)
+                                        }
+                                      >
+                                        {isLead ? '★ 默认负责' : '★ 设为负责'}
+                                      </Button>
+                                    </Row>
+                                  </Row>
+                                  <Text size="xs" muted>
+                                    {member.specialtySummary}
+                                  </Text>
+                                </Box>
+                              )
+                            })}
 
                             <Checkbox
                               key="checkbox-attach-mcp"
@@ -1298,10 +1816,12 @@ export default function Panel() {
                               tone="accent"
                               size="sm"
                               icon="check"
-                              disabled={busy !== null}
+                              disabled={busy !== null || checkedInActive.length === 0}
                               onPress={() => void handleImportSelectedGroup()}
                             >
-                              一键引入并绑定当前工程
+                              {checkedInActive.length > 0
+                                ? `一键引入并绑定（已选 ${checkedInActive.length} 位）`
+                                : '请至少勾选 1 位成员'}
                             </Button>
                           </Stack>
                         ) : null}
@@ -1482,11 +2002,17 @@ export default function Panel() {
                         {!boundConfirmed ? (
                           <Callout
                             key="callout-team-handoff-guide"
-                            tone="accent"
-                            title="发送给任意 Orca Bot 弹出创建确认卡"
+                            tone={teamCopyFailed ? 'warning' : 'accent'}
+                            title={
+                              teamCopyFailed
+                                ? '自动复制失败，请手动复制下方指令'
+                                : '发送给任意 Orca Bot 弹出创建确认卡'
+                            }
                           >
                             <Text size="xs">
-                              {currentWizardResult.targetHintZh || TEAM_HANDOFF_GUIDE_ZH}
+                              {teamCopyFailed
+                                ? CLIPBOARD_COPY_FAILED_ZH
+                                : currentWizardResult.targetHintZh || TEAM_HANDOFF_GUIDE_ZH}
                             </Text>
                           </Callout>
                         ) : null}

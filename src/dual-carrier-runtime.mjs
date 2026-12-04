@@ -11,7 +11,7 @@
 //   and NEVER write to `~/.orca/bots/`!
 
 import { execFile, spawn } from 'node:child_process'
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -33,6 +33,11 @@ export const PER_BOT_TOOLS_TIMEOUT_MS = 350
 export const BOT_DISCOVERY_CACHE_TTL_MS = 2000
 export const MAX_NATIVE_GROUP_PROBE_TIMEOUT_MS = 500
 export const DEFAULT_TEAM_MODE_CACHE_TTL_MS = 5000
+export const MAX_CLIPBOARD_TEXT_LENGTH = 65536
+export const CLIPBOARD_WRITE_TIMEOUT_MS = 2000
+export const MAX_BOT_CHATS_CONCURRENCY = 4
+export const PER_BOT_CHATS_TIMEOUT_MS = 800
+export const MAX_GROUP_DISCOVERY_BUDGET_MS = 1500
 
 export const BANNED_TEAM_JARGON_TOKENS = Object.freeze([
   '--offer',
@@ -816,17 +821,51 @@ export function parseBotListJson(stdout) {
   } catch {
     return []
   }
-  const items =
-    parsed && typeof parsed === 'object' && !Array.isArray(parsed) && Array.isArray(parsed.result?.bots)
-      ? parsed.result.bots
-      : parsed && typeof parsed === 'object' && !Array.isArray(parsed) && Array.isArray(parsed.bots)
-        ? parsed.bots
-        : Array.isArray(parsed)
-          ? parsed
-          : []
+  const items = []
+  if (Array.isArray(parsed)) {
+    for (const raw of parsed) {
+      items.push({ raw, fallbackServer: undefined })
+    }
+  } else if (parsed && typeof parsed === 'object') {
+    if (parsed.result && typeof parsed.result === 'object') {
+      if (Array.isArray(parsed.result.bots)) {
+        for (const raw of parsed.result.bots) {
+          items.push({ raw, fallbackServer: undefined })
+        }
+      }
+      if (Array.isArray(parsed.result.clients)) {
+        for (const client of parsed.result.clients) {
+          if (!client || typeof client !== 'object') continue
+          const clientName =
+            typeof client.name === 'string' && client.name.trim() ? client.name.trim() : undefined
+          const clientOn =
+            (typeof client.onClient === 'string' && client.onClient.trim()
+              ? client.onClient.trim()
+              : undefined) ||
+            (typeof client.on === 'string' && client.on.trim() ? client.on.trim() : undefined)
+          const fallbackServer =
+            clientName || clientOn
+              ? {
+                  ...(clientName !== undefined ? { name: clientName } : {}),
+                  ...(clientOn !== undefined ? { on: clientOn } : {})
+                }
+              : undefined
+          if (Array.isArray(client.bots)) {
+            for (const raw of client.bots) {
+              items.push({ raw, fallbackServer })
+            }
+          }
+        }
+      }
+    } else if (Array.isArray(parsed.bots)) {
+      for (const raw of parsed.bots) {
+        items.push({ raw, fallbackServer: undefined })
+      }
+    }
+  }
   const bots = []
   const seenBotIds = new Set()
-  for (const raw of items) {
+  for (const { raw, fallbackServer } of items) {
     if (!raw || typeof raw !== 'object') continue
     const rawId =
       typeof raw.botId === 'string'
@@ -874,6 +913,21 @@ export function parseBotListJson(stdout) {
           ...(serverOn !== undefined ? { on: serverOn } : {})
         }
       }
+    } else if (fallbackServer) {
+      isRemoteHost = true
+      hostLabel = fallbackServer.name || fallbackServer.on || '远端主机'
+      server = fallbackServer
+    }
+
+    let chatsCount
+    let hasHomeChat
+    if (raw.chats && typeof raw.chats === 'object' && !Array.isArray(raw.chats)) {
+      if (typeof raw.chats.count === 'number' && Number.isInteger(raw.chats.count) && raw.chats.count >= 0) {
+        chatsCount = raw.chats.count
+      }
+      if (typeof raw.chats.home === 'boolean') {
+        hasHomeChat = raw.chats.home
+      }
     }
 
     bots.push({
@@ -896,10 +950,368 @@ export function parseBotListJson(stdout) {
       ...(rawDescription !== undefined ? { rawDescription } : {}),
       hostLabel,
       isRemoteHost,
-      ...(server !== undefined ? { server } : {})
+      ...(server !== undefined ? { server } : {}),
+      ...(server?.on !== undefined ? { serverOn: server.on } : {}),
+      ...(chatsCount !== undefined ? { chatsCount } : {}),
+      ...(hasHomeChat !== undefined ? { hasHomeChat } : {})
     })
   }
   return bots
+}
+
+/**
+ * Parses `orca bot chats --json` stdout and strictly returns active real Orca
+ * Group member chats (`id.startsWith('bot-group-member-') && closed !== true &&
+ * home !== true && title.trim().length > 0`).
+ */
+export function parseOrcaBotChatsJson(stdout) {
+  if (!stdout) return []
+  let parsed
+  try {
+    parsed = JSON.parse(stdout)
+  } catch {
+    return []
+  }
+
+  let items = []
+  if (Array.isArray(parsed)) {
+    items = parsed
+  } else if (parsed && typeof parsed === 'object') {
+    if (Array.isArray(parsed.result)) {
+      items = parsed.result
+    } else if (parsed.result && typeof parsed.result === 'object' && Array.isArray(parsed.result.chats)) {
+      items = parsed.result.chats
+    } else if (Array.isArray(parsed.chats)) {
+      items = parsed.chats
+    }
+  }
+
+  const out = []
+  const seenChatIds = new Set()
+  for (const raw of items) {
+    if (!raw || typeof raw !== 'object') continue
+    const { id, closed, home, title } = raw
+    if (
+      typeof id !== 'string' ||
+      !id.startsWith('bot-group-member-') ||
+      closed === true ||
+      home === true ||
+      typeof title !== 'string'
+    ) {
+      continue
+    }
+    const trimmedTitle = title.trim()
+    if (trimmedTitle.length === 0 || seenChatIds.has(id)) {
+      continue
+    }
+    seenChatIds.add(id)
+    out.push({ chatId: id, title: trimmedTitle })
+  }
+  return out
+}
+
+function toAsciiHostSlug(hostScope) {
+  if (hostScope === 'local') return 'local'
+  const slug = String(hostScope || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 24)
+  return slug || 'remote'
+}
+
+/**
+ * Reconstructs real Orca Groups strictly via public `orca bot chats --json`
+ * (`shell: false`, strict `assertSafeBotId`/`assertSafeCliBotRef`, ZERO SQLite).
+ */
+export async function discoverRealOrcaGroups(options = {}) {
+  const realBots = Array.isArray(options.bots)
+    ? options.bots.filter((b) => b && b.origin === 'orca_real_bot')
+    : []
+  if (!options.cliPath || realBots.length === 0) {
+    return []
+  }
+
+  const maxConcurrency = Math.min(
+    MAX_BOT_CHATS_CONCURRENCY,
+    Math.max(1, Math.round(options.maxConcurrency ?? MAX_BOT_CHATS_CONCURRENCY))
+  )
+  const perCallTimeoutMs = Math.min(
+    PER_BOT_CHATS_TIMEOUT_MS,
+    Math.max(50, Math.round(options.perCallTimeoutMs ?? PER_BOT_CHATS_TIMEOUT_MS))
+  )
+  const totalBudgetMs = Math.min(
+    MAX_GROUP_DISCOVERY_BUDGET_MS,
+    Math.max(100, Math.round(options.totalBudgetMs ?? MAX_GROUP_DISCOVERY_BUDGET_MS))
+  )
+  const deadline = Date.now() + totalBudgetMs
+  const remainingMs = () => Math.max(0, deadline - Date.now())
+
+  const runCli =
+    options.runCliCommand ||
+    ((bin, args, timeoutMs) => execFileWithHardKill(bin, args, timeoutMs))
+
+  // Fast pre-prune: skip bots that only have a single Home Chat
+  const eligibleBots = realBots.filter(
+    (bot) => !(bot.chatsCount === 1 && bot.hasHomeChat === true)
+  )
+  const localBots = eligibleBots.filter((bot) => !bot.isRemoteHost)
+  const remoteCapableBots = eligibleBots.filter(
+    (bot) =>
+      bot.isRemoteHost === true &&
+      bot.linkState !== 'unrelated_hidden' &&
+      Boolean(bot.serverOn || bot.server?.on)
+  )
+
+  const groupsByKey = new Map()
+
+  const recordBotChats = (bot, chats) => {
+    if (!Array.isArray(chats) || chats.length === 0) return
+    const isRemote = bot.isRemoteHost === true
+    const serverOn = isRemote ? bot.serverOn || bot.server?.on : undefined
+    const hostLabel = isRemote
+      ? bot.server?.name || bot.hostLabel || serverOn || '远端主机'
+      : '本机'
+    const hostScope = isRemote ? serverOn || hostLabel : 'local'
+    const hostSlug = toAsciiHostSlug(hostScope)
+
+    for (const chat of chats) {
+      const key = `${hostScope}\0${chat.title}`
+      let acc = groupsByKey.get(key)
+      if (!acc) {
+        const hash = createHash('sha256')
+          .update(`${hostScope}:${chat.title}`, 'utf8')
+          .digest('hex')
+          .slice(0, 10)
+        const groupId = assertSafeCliBotRef(`orca-group-${hostSlug}-${hash}`)
+        acc = {
+          groupId,
+          name: chat.title,
+          hostLabel,
+          isRemoteHost: isRemote,
+          ...(serverOn !== undefined ? { serverOn } : {}),
+          membersByBotId: new Map()
+        }
+        groupsByKey.set(key, acc)
+      }
+      if (!acc.membersByBotId.has(bot.botId)) {
+        acc.membersByBotId.set(bot.botId, {
+          ...mapBotRecordToGroupMember(bot),
+          hostLabel,
+          isRemoteHost: isRemote,
+          groupMemberChatId: chat.chatId
+        })
+      }
+    }
+  }
+
+  // Phase 1: Local bots first (never blocked by remote paired host latency/errors)
+  if (localBots.length > 0 && remainingMs() > 10) {
+    await runBoundedPool(localBots, maxConcurrency, async (bot) => {
+      const left = remainingMs()
+      if (left <= 10) return
+      let safeBotId
+      try {
+        safeBotId = assertSafeBotId(bot.botId)
+      } catch {
+        return
+      }
+      try {
+        const stdout = await withBudgetDeadline(
+          Promise.resolve().then(() =>
+            runCli(
+              options.cliPath,
+              ['bot', 'chats', '--bot', safeBotId, '--json'],
+              Math.min(perCallTimeoutMs, left)
+            )
+          ),
+          remainingMs,
+          null
+        )
+        recordBotChats(bot, parseOrcaBotChatsJson(stdout))
+      } catch {
+        // Silent per-bot degradation
+      }
+    })
+  }
+
+  // Phase 2: Remote paired VideoStudio bots (silent degradation on timeout/error)
+  if (remoteCapableBots.length > 0 && remainingMs() > 10) {
+    await runBoundedPool(remoteCapableBots, maxConcurrency, async (bot) => {
+      const left = remainingMs()
+      const rawServerOn = bot.serverOn || bot.server?.on
+      if (left <= 10 || !rawServerOn) return
+      let safeBotId
+      let safeEnv
+      try {
+        safeBotId = assertSafeBotId(bot.botId)
+        safeEnv = assertSafeCliBotRef(rawServerOn)
+      } catch {
+        return
+      }
+      try {
+        const stdout = await withBudgetDeadline(
+          Promise.resolve().then(() =>
+            runCli(
+              options.cliPath,
+              ['bot', 'chats', '--environment', safeEnv, '--bot', safeBotId, '--json'],
+              Math.min(perCallTimeoutMs, left)
+            )
+          ),
+          remainingMs,
+          null
+        )
+        recordBotChats(bot, parseOrcaBotChatsJson(stdout))
+      } catch {
+        // Silent remote degradation — never break local real Orca Groups
+      }
+    })
+  }
+
+  const groups = []
+  for (const acc of groupsByKey.values()) {
+    const members = Array.from(acc.membersByBotId.values())
+    if (members.length === 0) continue
+    const isVideoStudioCapable = members.some(isMemberVideoStudioCapable)
+    groups.push({
+      groupId: acc.groupId,
+      name: acc.name,
+      groupKind: 'orca_group',
+      hostLabel: acc.hostLabel,
+      isRemoteHost: acc.isRemoteHost,
+      ...(acc.serverOn !== undefined ? { serverOn: acc.serverOn } : {}),
+      sourceMode: 'safe_bridge_guided',
+      replyMode: isVideoStudioCapable ? 'default_lead' : 'mentions_only',
+      members,
+      isVideoStudioCapable
+    })
+  }
+
+  const rankOf = (g) => {
+    const capable = g.isVideoStudioCapable !== false
+    const remote = g.isRemoteHost === true
+    if (!remote && capable) return 0
+    if (remote && capable) return 1
+    if (!remote && !capable) return 2
+    return 3
+  }
+
+  groups.sort((a, b) => rankOf(a) - rankOf(b) || a.name.localeCompare(b.name))
+  return groups
+}
+
+/**
+ * Safely writes UTF-8 text to the macOS system clipboard via `/usr/bin/pbcopy`
+ * (`shell: false`, hard `2000ms` timeout with `SIGKILL` kill on stall).
+ * Safely degrades on non-`darwin` platforms with `{ ok: false, error: 'UNSUPPORTED_PLATFORM' }`.
+ */
+export async function writeClipboardTextSafe(text, options = {}) {
+  if (typeof text !== 'string' || text.length < 1 || text.length > MAX_CLIPBOARD_TEXT_LENGTH) {
+    throw new TeamProvisioningError({
+      statusCode: 400,
+      code: 'invalid_params',
+      messageZh: `clipboard text 必须为 1 至 ${MAX_CLIPBOARD_TEXT_LENGTH} 字符的非空字符串。`
+    })
+  }
+
+  const platform = options.platform ?? process.platform
+  if (platform !== 'darwin') {
+    return { ok: false, error: 'UNSUPPORTED_PLATFORM' }
+  }
+
+  const pbcopyBin = options.pbcopyBin ?? '/usr/bin/pbcopy'
+  const timeoutMs = Math.max(20, Math.round(options.timeoutMs ?? CLIPBOARD_WRITE_TIMEOUT_MS))
+  const spawnImpl = options.spawnImpl ?? spawn
+
+  return new Promise((resolve) => {
+    let settled = false
+    let timedOut = false
+    let hadError = false
+    let stderr = ''
+
+    const finish = (result) => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      resolve(result)
+    }
+
+    let child
+    try {
+      child = spawnImpl(pbcopyBin, [], {
+        shell: false,
+        stdio: ['pipe', 'ignore', 'pipe']
+      })
+    } catch (err) {
+      resolve({
+        ok: false,
+        error: err && typeof err === 'object' && 'code' in err ? String(err.code) : 'PBCOPY_SPAWN_ERROR'
+      })
+      return
+    }
+
+    const timer = setTimeout(() => {
+      timedOut = true
+      try {
+        child.kill('SIGKILL')
+      } catch {
+        // ignore if already exited
+      }
+      finish({ ok: false, error: 'PBCOPY_TIMEOUT' })
+    }, timeoutMs)
+
+    child.stderr?.on('data', (chunk) => {
+      if (stderr.length < 2048) {
+        const piece = typeof chunk === 'string' ? chunk : chunk.toString('utf8')
+        stderr += piece.slice(0, 2048 - stderr.length)
+      }
+    })
+
+    child.stdin?.on('error', () => {
+      // Prevent unhandled EPIPE error when child closes stdin early
+    })
+
+    child.once('error', (err) => {
+      hadError = true
+      finish({
+        ok: false,
+        error: err && typeof err === 'object' && 'code' in err ? String(err.code) : 'PBCOPY_SPAWN_ERROR'
+      })
+    })
+
+    child.once('close', (code, signal) => {
+      if (!timedOut && !hadError && code === 0 && !signal) {
+        finish({ ok: true })
+        return
+      }
+      const trimmedStderr = stderr.trim()
+      finish({
+        ok: false,
+        error:
+          trimmedStderr ||
+          (timedOut
+            ? 'PBCOPY_TIMEOUT'
+            : signal
+              ? `PBCOPY_SIGNAL_${signal}`
+              : `PBCOPY_EXIT_${String(code)}`)
+      })
+    })
+
+    try {
+      if (child.stdin) {
+        child.stdin.end(text, 'utf8')
+      } else {
+        hadError = true
+        finish({ ok: false, error: 'PBCOPY_NO_STDIN' })
+      }
+    } catch (err) {
+      hadError = true
+      finish({
+        ok: false,
+        error: err && typeof err === 'object' && 'code' in err ? String(err.code) : 'PBCOPY_STDIN_ERROR'
+      })
+    }
+  })
 }
 
 function parseBotToolsHasVideoStudioMcp(stdout) {
@@ -1332,7 +1744,10 @@ export async function discoverStudioCapableBots(options = {}) {
       signals,
       hostLabel: rawBot.hostLabel || '本机',
       isRemoteHost: Boolean(rawBot.isRemoteHost),
-      ...(rawBot.server !== undefined ? { server: rawBot.server } : {})
+      ...(rawBot.server !== undefined ? { server: rawBot.server } : {}),
+      ...(rawBot.serverOn !== undefined ? { serverOn: rawBot.serverOn } : {}),
+      ...(rawBot.chatsCount !== undefined ? { chatsCount: rawBot.chatsCount } : {}),
+      ...(rawBot.hasHomeChat !== undefined ? { hasHomeChat: rawBot.hasHomeChat } : {})
     }
   })
 
@@ -2914,7 +3329,10 @@ function mapBotRecordToGroupMember(bot) {
     linkState: bot.linkState,
     ...(bot.hostLabel !== undefined ? { hostLabel: bot.hostLabel } : {}),
     ...(bot.isRemoteHost !== undefined ? { isRemoteHost: Boolean(bot.isRemoteHost) } : {}),
-    ...(bot.server !== undefined ? { server: bot.server } : {})
+    ...(bot.server !== undefined ? { server: bot.server } : {}),
+    ...(bot.serverOn !== undefined ? { serverOn: bot.serverOn } : {}),
+    ...(bot.chatsCount !== undefined ? { chatsCount: bot.chatsCount } : {}),
+    ...(bot.hasHomeChat !== undefined ? { hasHomeChat: bot.hasHomeChat } : {})
   }
 }
 
@@ -3155,6 +3573,9 @@ export function createTeamProvisioningAdapter(options = {}) {
         return {
           groupId: grp.groupId,
           name: grp.name,
+          groupKind: 'orca_group',
+          hostLabel: '本机',
+          isRemoteHost: false,
           sourceMode: 'native_host_cli',
           ...(grp.replyMode ? { replyMode: grp.replyMode } : {}),
           members,
@@ -3168,9 +3589,24 @@ export function createTeamProvisioningAdapter(options = {}) {
       return enriched
     }
 
-    // Mode B (`safe_bridge_guided`): ZERO SQLite access; aggregate discovered real Bots
+    // Mode B (`safe_bridge_guided`): ZERO SQLite access.
+    // First reconstruct real Orca Groups strictly via public `orca bot chats --json`.
     if (realBots.length === 0) return []
 
+    const resolvedCliPath = probe?.orcaCliPath || options.cliPath || (options.runCliCommand ? 'orca' : null)
+    if (resolvedCliPath) {
+      const realOrcaGroups = await discoverRealOrcaGroups({
+        cliPath: resolvedCliPath,
+        bots: realBots,
+        runCliCommand: runCli
+      })
+      if (realOrcaGroups.length > 0) {
+        // Real Orca Groups exist: NEVER lump multi-host bots into a synthetic merged default group!
+        return realOrcaGroups
+      }
+    }
+
+    // Fallback when zero real Orca Group chats exist yet: expose custom_bots bundles
     const studioCapableBots = realBots.filter((b) => b.linkState !== 'unrelated_hidden')
     const unrelatedBots = realBots.filter((b) => b.linkState === 'unrelated_hidden')
     const groups = []
@@ -3179,6 +3615,7 @@ export function createTeamProvisioningAdapter(options = {}) {
       groups.push({
         groupId: 'orca-studio-capable-bundle',
         name: 'VideoStudio 协作编队（已发现真实 Bots）',
+        groupKind: 'custom_bots',
         sourceMode: 'safe_bridge_guided',
         replyMode: 'default_lead',
         members: studioCapableBots.map(mapBotRecordToGroupMember),
@@ -3190,6 +3627,7 @@ export function createTeamProvisioningAdapter(options = {}) {
       groups.push({
         groupId: 'orca-other-bots-bundle',
         name: '其他项目 Orca Bots（默认折叠）',
+        groupKind: 'custom_bots',
         sourceMode: 'safe_bridge_guided',
         replyMode: 'mentions_only',
         members: unrelatedBots.map(mapBotRecordToGroupMember),
@@ -3198,6 +3636,14 @@ export function createTeamProvisioningAdapter(options = {}) {
     }
 
     return groups
+  }
+
+  const listAvailableBots = async () => {
+    const probe = await runDiscovery(false)
+    const discovered = Array.isArray(probe?.discoveredBots) ? probe.discoveredBots : []
+    return discovered
+      .filter((b) => b && b.origin === 'orca_real_bot')
+      .map(mapBotRecordToGroupMember)
   }
 
   const finalizeGroupMode = async ({
@@ -3315,6 +3761,7 @@ export function createTeamProvisioningAdapter(options = {}) {
     assertValidOptionalTeamGroupName(input.groupName)
 
     const safeGroupId = assertSafeCliBotRef(input.groupId)
+    let explicitMemberIds
     if (input.memberBotIds !== undefined) {
       if (!Array.isArray(input.memberBotIds)) {
         throw new TeamProvisioningError({
@@ -3323,9 +3770,16 @@ export function createTeamProvisioningAdapter(options = {}) {
           messageZh: 'memberBotIds 必须为合法的 Bot 引用数组。'
         })
       }
-      for (const ref of input.memberBotIds) {
-        assertSafeCliBotRef(ref)
+      if (input.memberBotIds.length === 0) {
+        throw new TeamProvisioningError({
+          statusCode: 400,
+          code: 'EMPTY_TEAM_SELECTION',
+          messageZh: '请至少勾选一位 Bot 成员后再接入本工程。'
+        })
       }
+      explicitMemberIds = Array.from(
+        new Set(input.memberBotIds.map((ref) => assertSafeCliBotRef(ref)))
+      )
     }
     if (input.defaultResponderBotId !== undefined && input.defaultResponderBotId !== null) {
       assertSafeCliBotRef(input.defaultResponderBotId)
@@ -3344,24 +3798,24 @@ export function createTeamProvisioningAdapter(options = {}) {
     )
 
     let targetMembers = []
-    if (matchedGroup) {
-      if (Array.isArray(input.memberBotIds) && input.memberBotIds.length > 0) {
-        const allowSet = new Set(input.memberBotIds)
-        targetMembers = matchedGroup.members.filter((m) => allowSet.has(m.botId))
-        for (const explicitId of input.memberBotIds) {
-          if (!targetMembers.some((m) => m.botId === explicitId)) {
-            const real = realBotsById.get(explicitId)
-            if (real) targetMembers.push(mapBotRecordToGroupMember(real))
-          }
+    if (explicitMemberIds !== undefined) {
+      // Strictly import ONLY explicitly checked memberBotIds — NEVER silently include unchecked siblings!
+      const groupMembersById = new Map(
+        (matchedGroup?.members ?? []).map((m) => [m.botId, m])
+      )
+      for (const checkedId of explicitMemberIds) {
+        const fromGroup = groupMembersById.get(checkedId)
+        if (fromGroup) {
+          targetMembers.push(fromGroup)
+          continue
         }
-      } else {
-        targetMembers = [...matchedGroup.members]
+        const fromDiscovered = realBotsById.get(checkedId)
+        if (fromDiscovered) {
+          targetMembers.push(mapBotRecordToGroupMember(fromDiscovered))
+        }
       }
-    } else if (Array.isArray(input.memberBotIds) && input.memberBotIds.length > 0) {
-      for (const explicitId of input.memberBotIds) {
-        const real = realBotsById.get(explicitId)
-        if (real) targetMembers.push(mapBotRecordToGroupMember(real))
-      }
+    } else if (matchedGroup) {
+      targetMembers = [...matchedGroup.members]
     }
 
     if (targetMembers.length === 0) {
@@ -3893,6 +4347,7 @@ export function createTeamProvisioningAdapter(options = {}) {
   return {
     detectProvisioningMode,
     listExistingGroups,
+    listAvailableBots,
     importGroupToProject,
     provisionTeamFromTemplate,
     refreshTemplateProvisioningStatus,
