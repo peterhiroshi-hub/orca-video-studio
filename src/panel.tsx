@@ -83,7 +83,7 @@ export type SidebarProposalSummary = {
   authorBotName: string
   targetAnchor?: string
   status: 'pending' | 'applied' | 'rejected' | 'rolled_back'
-  kind?: 'timeline' | 'patch' | 'needs_me'
+  kind?: 'timeline' | 'patch' | 'needs_me' | 'transition' | 'motion_graphic' | 'ae_template'
   createdAtIso: string
 }
 
@@ -1170,6 +1170,53 @@ async function handleProposeNewBot(): Promise<void> {
       title: '已复制创建指令',
       text: hintText
     })
+  } catch (err) {
+    set(notice, formatError(err))
+  } finally {
+    set(busyAction, null)
+  }
+}
+
+async function handleReviewMotionProposal(
+  proposal: SidebarProposalSummary,
+  decision: 'approve' | 'reject'
+): Promise<void> {
+  set(busyAction, `review:${decision}:${proposal.proposalId}`)
+  set(notice, null)
+  try {
+    const res = await activeHostAdapter.panelMessaging.request<
+      Record<string, unknown>,
+      {
+        ok?: boolean
+        committed?: boolean
+        decision?: 'approve' | 'reject'
+        code?: string
+        statusCode?: number
+        messageZh?: string
+      }
+    >('studio.review_motion_proposal', {
+      proposalId: proposal.proposalId,
+      decision,
+      actor: LOCKED_HOST_ACTOR
+    })
+    if (res?.ok === true) {
+      set(notice, {
+        tone: decision === 'approve' ? 'success' : 'neutral',
+        title: decision === 'approve' ? '提案已采纳并应用' : '提案已拒绝',
+        text:
+          res.messageZh ||
+          (decision === 'approve'
+            ? `已将「${proposal.titleZh}」应用至当前工程时间轴。`
+            : `已拒绝并移除提案「${proposal.titleZh}」。`)
+      })
+    } else {
+      set(notice, {
+        tone: res?.statusCode === 423 || res?.statusCode === 409 ? 'warning' : 'danger',
+        title: decision === 'approve' ? '未能应用提案' : '未能拒绝提案',
+        text: res?.messageZh || '提案审批失败，请刷新最新工程状态后重试。'
+      })
+    }
+    await refreshCockpit(false)
   } catch (err) {
     set(notice, formatError(err))
   } finally {
@@ -2279,57 +2326,88 @@ export default function Panel() {
         </Stack>
       </Card>
 
-      {/* Section 3: Recent Proposals from Orca Group (Display Only — Zero Chat Input) */}
+      {/* Section 3: Recent Proposals from Orca Group (Motion/Transition Approve/Reject + Editor Jump — Zero Chat Input) */}
       <Card
         title="来自 Orca Group 的最近提案摘要"
-        description="只读展示待采纳提案与 Needs Me 确认项，点击直接跳转主多轨道编辑器分屏对比。"
+        description="查看待采纳的转场/动效/AE 提案与 Needs Me 确认项，可直接采纳应用、拒绝或跳转主多轨道编辑器分屏对比。"
       >
         {proposals.length === 0 ? (
           <EmptyState
             title="暂无待处理提案"
-            description="在 Orca Group 向已联动 Bot 下达剪辑/调色指令后，提案摘要将自动出现在此处。"
+            description="在 Orca Group 向已联动 Bot 下达剪辑/调色/转场指令后，提案摘要将自动出现在此处。"
             icon="bell"
           />
         ) : (
           <Stack gap="xs">
-            {proposals.map((item) => (
-              <Box
-                key={`proposal-${item.proposalId}`}
-                padding="sm"
-                gap="xs"
-                border={item.kind === 'needs_me' ? 'warning' : true}
-                radius="md"
-                background="card"
-              >
-                <Row justify="between" align="center" wrap>
-                  <Row gap="xs" align="center">
-                    <Badge tone={item.kind === 'needs_me' ? 'warning' : 'accent'}>
-                      {formatProposalStatusZh(item.status, item.kind)}
-                    </Badge>
-                    <Text size="xs" weight="semibold">
-                      {formatBotAuthorNameZh(item.authorBotName)}
+            {proposals.map((item) => {
+              const isReviewableMotion =
+                item.status === 'pending' &&
+                (item.kind === 'transition' ||
+                  item.kind === 'motion_graphic' ||
+                  item.kind === 'ae_template')
+              return (
+                <Box
+                  key={`proposal-${item.proposalId}`}
+                  padding="sm"
+                  gap="xs"
+                  border={item.kind === 'needs_me' ? 'warning' : true}
+                  radius="md"
+                  background="card"
+                >
+                  <Row justify="between" align="center" wrap>
+                    <Row gap="xs" align="center">
+                      <Badge tone={item.kind === 'needs_me' ? 'warning' : 'accent'}>
+                        {formatProposalStatusZh(item.status, item.kind)}
+                      </Badge>
+                      <Text size="xs" weight="semibold">
+                        {formatBotAuthorNameZh(item.authorBotName)}
+                      </Text>
+                    </Row>
+                    <Text size="xs" muted>
+                      {formatTargetAnchorZh(item.targetAnchor || 'zone:split_compare')}
                     </Text>
                   </Row>
-                  <Text size="xs" muted>
-                    {formatTargetAnchorZh(item.targetAnchor || 'zone:split_compare')}
-                  </Text>
-                </Row>
-                <Text size="xs">{item.titleZh}</Text>
-                <Row justify="end">
-                  <Button
-                    key={`focus-${item.proposalId}`}
-                    variant="outline"
-                    tone="accent"
-                    size="xs"
-                    icon="next"
-                    disabled={busy !== null}
-                    onPress={() => void handleJumpToProposal(item)}
-                  >
-                    在编辑器中查看 / 分屏对比
-                  </Button>
-                </Row>
-              </Box>
-            ))}
+                  <Text size="xs">{item.titleZh}</Text>
+                  <Row justify="end" gap="xs" wrap>
+                    {isReviewableMotion ? (
+                      <Button
+                        key={`btn-reject-proposal-${item.proposalId}`}
+                        variant="outline"
+                        tone="neutral"
+                        size="xs"
+                        disabled={busy !== null}
+                        onPress={() => void handleReviewMotionProposal(item, 'reject')}
+                      >
+                        拒绝
+                      </Button>
+                    ) : null}
+                    {isReviewableMotion ? (
+                      <Button
+                        key={`btn-approve-proposal-${item.proposalId}`}
+                        variant="solid"
+                        tone="accent"
+                        size="xs"
+                        disabled={busy !== null}
+                        onPress={() => void handleReviewMotionProposal(item, 'approve')}
+                      >
+                        采纳并应用
+                      </Button>
+                    ) : null}
+                    <Button
+                      key={`focus-${item.proposalId}`}
+                      variant="outline"
+                      tone="accent"
+                      size="xs"
+                      icon="next"
+                      disabled={busy !== null}
+                      onPress={() => void handleJumpToProposal(item)}
+                    >
+                      在编辑器中查看 / 分屏对比
+                    </Button>
+                  </Row>
+                </Box>
+              )
+            })}
           </Stack>
         )}
       </Card>

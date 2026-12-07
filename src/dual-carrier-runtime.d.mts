@@ -487,3 +487,13 @@ export declare function launchProjectInNativeEditor(options: {
   errorCode?: string
   messageZh: string
 }>
+
+export declare function resolveConfiguredMcpStateFilePath(): string | null
+export declare function readSharedMcpStateFileSafe(): {
+  filePath: string
+  mtimeMs: number
+  rawState: unknown
+} | null
+export declare function writeSharedMcpStateFileAtomicSafe(
+  state: unknown
+): { filePath: string; mtimeMs: number } | null

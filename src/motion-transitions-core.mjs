@@ -54,7 +54,7 @@ export const MIT_GL_TRANSITION_MANIFEST = Object.freeze([
     wgslIndex: 1,
     displayNameZh: '渐黑转场',
     displayNameEn: 'Fade Black',
-    glTransitionsSource: 'gl-transitions/transitions/fadeColor.glsl',
+    glTransitionsSource: 'gl-transitions/transitions/FadeColor.glsl',
     author: 'gre (Gaetan Renaudeau)',
     license: 'MIT',
     ffmpegXfadeName: 'fadeblack',
@@ -65,7 +65,7 @@ export const MIT_GL_TRANSITION_MANIFEST = Object.freeze([
     wgslIndex: 2,
     displayNameZh: '渐白闪光',
     displayNameEn: 'Fade White',
-    glTransitionsSource: 'gl-transitions/transitions/fadeColor.glsl',
+    glTransitionsSource: 'gl-transitions/transitions/FadeColor.glsl',
     author: 'gre (Gaetan Renaudeau)',
     license: 'MIT',
     ffmpegXfadeName: 'fadewhite',
@@ -176,7 +176,7 @@ export const MIT_GL_TRANSITION_MANIFEST = Object.freeze([
     displayNameZh: '时钟扫掠',
     displayNameEn: 'Radial Wipe',
     glTransitionsSource: 'gl-transitions/transitions/Radial.glsl',
-    author: 'Xaymar',
+    author: 'Xaychru',
     license: 'MIT',
     ffmpegXfadeName: 'radial',
     defaultDurationSec: 0.65
@@ -218,6 +218,7 @@ export const COMMERCIAL_MOTION_TEMPLATES = Object.freeze([
     estimatedCostUsd: 0,
     localOnly: true,
     descriptionZh: '商业级动态入场主标题 + 品牌流光强调条（Straight-Alpha）',
+    descriptionEn: 'High-impact kinetic hero headline with animated accent rail.',
     defaultParams: Object.freeze({
       title: '全新世代影像引擎',
       subtitle: 'ORCA VIDEO STUDIO · 4K 实时渲染',
@@ -246,6 +247,7 @@ export const COMMERCIAL_MOTION_TEMPLATES = Object.freeze([
     estimatedCostUsd: 0,
     localOnly: true,
     descriptionZh: '半透明玻璃态主讲人信息卡 + 左侧品牌指示竖条',
+    descriptionEn: 'Glassmorphism lower-third speaker card with animated accent rail.',
     defaultParams: Object.freeze({
       title: '林夕 · 创意总监',
       subtitle: 'BRAND FILM & COMMERCIAL DIRECTION',
@@ -274,6 +276,7 @@ export const COMMERCIAL_MOTION_TEMPLATES = Object.freeze([
     estimatedCostUsd: 0,
     localOnly: true,
     descriptionZh: '带脉冲锚点与折线引出的商业商品特写卖点标注',
+    descriptionEn: 'Product callout pin with pulse ring, leader line, and spec card.',
     defaultParams: Object.freeze({
       title: '航空级钛合金机身',
       subtitle: 'CNC 一体精雕 · 仅重 168g',
@@ -302,6 +305,7 @@ export const COMMERCIAL_MOTION_TEMPLATES = Object.freeze([
     estimatedCostUsd: 0,
     localOnly: true,
     descriptionZh: '实时数字滚动计数 + 品牌能量进度条数据动效卡',
+    descriptionEn: 'Animated count-up KPI readout paired with smooth progress bar.',
     defaultParams: Object.freeze({
       title: '转化率提升',
       subtitle: '本地零成本实时渲染',
@@ -330,6 +334,7 @@ export const COMMERCIAL_MOTION_TEMPLATES = Object.freeze([
     estimatedCostUsd: 0,
     localOnly: true,
     descriptionZh: '短视频黄金 3 秒顶部弹入式胶囊标签徽章',
+    descriptionEn: 'High-retention top pill hook badge for social short-form openers.',
     defaultParams: Object.freeze({
       title: '3 秒抓住观众注意力',
       subtitle: '热门爆款模板',
@@ -358,6 +363,7 @@ export const COMMERCIAL_MOTION_TEMPLATES = Object.freeze([
     estimatedCostUsd: 0,
     localOnly: true,
     descriptionZh: '双层几何色块扫掠过场卡片，无缝衔接章节转场',
+    descriptionEn: 'Two-layer geometric brand sweep card for bold chapter transitions.',
     defaultParams: Object.freeze({
       title: 'CHAPTER 02',
       subtitle: '核心功能展示',
@@ -386,6 +392,7 @@ export const COMMERCIAL_MOTION_TEMPLATES = Object.freeze([
     estimatedCostUsd: 0,
     localOnly: true,
     descriptionZh: '品牌标志 + 行动号召按钮落版收尾画面',
+    descriptionEn: 'Bold brand closing slate with animated emblem and CTA button.',
     defaultParams: Object.freeze({
       title: 'ORCA VIDEO STUDIO',
       subtitle: '开启高效商业视频创作',
@@ -414,6 +421,7 @@ export const COMMERCIAL_MOTION_TEMPLATES = Object.freeze([
     estimatedCostUsd: 0,
     localOnly: true,
     descriptionZh: '随时间轴节奏逐词高亮放大的短视频口播花字',
+    descriptionEn: 'Beat-synced kinetic word-by-word highlighted caption strip.',
     defaultParams: Object.freeze({
       title: '逐词高亮花字',
       subtitle: 'ORCA VIDEO STUDIO',
@@ -447,7 +455,269 @@ export const DOTLOTTIE_SECURITY_LIMITS = Object.freeze({
 const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/
 const UNSAFE_HTML_OR_SCRIPT_RE =
   /(<\s*\/?\s*(?:script|iframe|svg|img|object|embed|style|link|meta|form|body|html)\b|javascript\s*:|vbscript\s*:|data\s*:\s*text\/html|\bon[a-z]{2,20}\s*=|\beval\s*\(|\bnew\s+Function\s*\()/i
-const EXTERNAL_URL_RE = /https?:\/\/(?!127\.0\.0\.1|localhost)/i
+const FORBIDDEN_URL_PROTOCOL_RE =
+  /(?:^|[\s"'(=])(?:https?|ftp|ftps|file|ws|wss|javascript|vbscript|blob|filesystem|chrome|about|mailto|tel)\s*:/i
+const PROTOCOL_RELATIVE_URL_RE = /(?:^|[\s"'(=])\/\/[A-Za-z0-9._-]/
+const ALLOWED_INLINE_RASTER_DATA_URI_RE =
+  /^data:image\/(?:png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=\r\n]+$/i
+const ANY_URI_SCHEME_RE = /^[a-zA-Z][a-zA-Z0-9+.-]*:/
+const LOTTIE_PATH_OR_URL_KEYS = new Set([
+  'u',
+  'p',
+  'fpath',
+  'path',
+  'url',
+  'href',
+  'src',
+  'uri',
+  'file',
+  'source',
+  'assetpath',
+  'imagepath',
+  'fontpath',
+  'audiopath',
+  'videopath',
+  'ref'
+])
+const MAX_INLINE_LOTTIE_PAYLOAD_CHARS = 2 * 1024 * 1024 // 2 MiB bounded inline JSON payload
+
+export const RESERVED_OBJECT_KEYS = Object.freeze(new Set(['__proto__', 'constructor', 'prototype']))
+
+function isPlainObjectStrict(value) {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+    return false
+  }
+  const proto = Object.getPrototypeOf(value)
+  return proto === Object.prototype || proto === null
+}
+
+/**
+ * Recursively rejects `__proto__`, `constructor`, `prototype`, Symbol keys, and non-plain prototypes.
+ */
+export function assertNoReservedKeysRecursive(
+  value,
+  fieldPath = 'payload',
+  errorCode = 'INVALID_SCHEMA',
+  maxDepth = 64
+) {
+  const seen = new Set()
+  function walk(node, pathLabel, depth) {
+    if (node === null || node === undefined || typeof node !== 'object') {
+      return null
+    }
+    if (depth > maxDepth) {
+      return makeFailure(400, errorCode, `${pathLabel} 嵌套层级超出安全上限（最大 ${maxDepth} 层）。`, {
+        field: pathLabel
+      })
+    }
+    if (seen.has(node)) {
+      return makeFailure(400, errorCode, `${pathLabel} 包含循环引用，已拒绝。`, {
+        field: pathLabel
+      })
+    }
+    seen.add(node)
+    try {
+      if (Array.isArray(node)) {
+        for (let i = 0; i < node.length; i += 1) {
+          const err = walk(node[i], `${pathLabel}[${i}]`, depth + 1)
+          if (err) return err
+        }
+        return null
+      }
+      const proto = Object.getPrototypeOf(node)
+      if (proto !== Object.prototype && proto !== null) {
+        return makeFailure(
+          400,
+          errorCode,
+          `${pathLabel} 包含非法对象原型（禁止原型污染），已拦截。`,
+          { field: pathLabel }
+        )
+      }
+      if (Object.getOwnPropertySymbols(node).length > 0) {
+        return makeFailure(400, errorCode, `${pathLabel} 不允许包含 Symbol 属性键。`, {
+          field: pathLabel
+        })
+      }
+      const ownNames = Object.getOwnPropertyNames(node)
+      for (const key of ownNames) {
+        if (RESERVED_OBJECT_KEYS.has(key)) {
+          return makeFailure(
+            400,
+            errorCode,
+            `${pathLabel} 包含被禁止的保留属性键 "${key}"（防原型污染拦截）。`,
+            { field: `${pathLabel}.${key}`, reservedKey: key }
+          )
+        }
+        const err = walk(node[key], `${pathLabel}.${key}`, depth + 1)
+        if (err) return err
+      }
+      return null
+    } finally {
+      seen.delete(node)
+    }
+  }
+  return walk(value, fieldPath, 0)
+}
+
+/**
+ * Parses raw JSON text while rejecting `__proto__`, `constructor`, and `prototype` keys at ANY nesting level.
+ */
+export function parseJsonRejectingReservedKeys(
+  rawText,
+  errorCode = 'INVALID_LOTTIE_JSON',
+  label = 'JSON'
+) {
+  if (typeof rawText !== 'string') {
+    return makeFailure(400, errorCode, `${label} 必须为字符串。`)
+  }
+  let parsed
+  try {
+    parsed = JSON.parse(rawText, (key, value) => {
+      if (RESERVED_OBJECT_KEYS.has(key)) {
+        const err = new Error(`Forbidden reserved key "${key}"`)
+        err.isReservedKey = true
+        err.reservedKey = key
+        throw err
+      }
+      return value
+    })
+  } catch (err) {
+    if (err && err.isReservedKey) {
+      return makeFailure(
+        400,
+        errorCode,
+        `${label} 包含被禁止的保留属性键 "${err.reservedKey}"（防原型污染拦截）。`,
+        { reservedKey: err.reservedKey }
+      )
+    }
+    return makeFailure(400, errorCode, `${label} 不是合法 JSON。`)
+  }
+  const keyCheck = assertNoReservedKeysRecursive(parsed, label, errorCode)
+  if (keyCheck) return keyCheck
+  return { ok: true, value: parsed }
+}
+
+function checkOfflineSafeStringValue(str, fieldPath, isPathOrUrlField) {
+  if (str.includes('\0')) {
+    return makeFailure(
+      400,
+      'UNSAFE_LOTTIE_ASSET',
+      `${fieldPath} 包含非法空字节，离线安全策略已拒绝。`,
+      { field: fieldPath }
+    )
+  }
+  if (UNSAFE_HTML_OR_SCRIPT_RE.test(str)) {
+    return makeFailure(
+      400,
+      'UNSAFE_LOTTIE_ASSET',
+      `${fieldPath} 包含被禁止的脚本或 HTML 标签片段，已安全拦截。`,
+      { field: fieldPath }
+    )
+  }
+  const trimmed = str.trim()
+  if (FORBIDDEN_URL_PROTOCOL_RE.test(trimmed)) {
+    return makeFailure(
+      400,
+      'UNSAFE_LOTTIE_ASSET',
+      `${fieldPath} 包含被禁止的非本地 URL 协议，离线安全策略已拒绝。`,
+      { field: fieldPath }
+    )
+  }
+  if (PROTOCOL_RELATIVE_URL_RE.test(trimmed) || trimmed.startsWith('//')) {
+    return makeFailure(
+      400,
+      'UNSAFE_LOTTIE_ASSET',
+      `${fieldPath} 包含协议相对外部 URL（//），离线安全策略已拒绝。`,
+      { field: fieldPath }
+    )
+  }
+  if (/^data\s*:/i.test(trimmed) && !ALLOWED_INLINE_RASTER_DATA_URI_RE.test(trimmed)) {
+    return makeFailure(
+      400,
+      'UNSAFE_LOTTIE_ASSET',
+      `${fieldPath} 包含非安全内联 data: URI（仅允许内联 PNG/JPEG/WebP/GIF Base64），已安全拦截。`,
+      { field: fieldPath }
+    )
+  }
+  if (isPathOrUrlField && trimmed.length > 0) {
+    if (trimmed.includes('\\')) {
+      return makeFailure(
+        400,
+        'UNSAFE_LOTTIE_ASSET',
+        `${fieldPath} 包含反斜杠路径字符，离线安全策略已拒绝。`,
+        { field: fieldPath }
+      )
+    }
+    if (trimmed.startsWith('/') || /^[A-Za-z]:/.test(trimmed)) {
+      return makeFailure(
+        400,
+        'UNSAFE_LOTTIE_ASSET',
+        `${fieldPath} 包含绝对路径引用，离线安全策略已拒绝。`,
+        { field: fieldPath }
+      )
+    }
+    if (/(?:^|\/)\.\.(?:\/|$)/.test(trimmed)) {
+      return makeFailure(
+        400,
+        'UNSAFE_LOTTIE_ASSET',
+        `${fieldPath} 包含目录穿越（..），离线安全策略已拒绝。`,
+        { field: fieldPath }
+      )
+    }
+    if (ANY_URI_SCHEME_RE.test(trimmed) && !ALLOWED_INLINE_RASTER_DATA_URI_RE.test(trimmed)) {
+      return makeFailure(
+        400,
+        'UNSAFE_LOTTIE_ASSET',
+        `${fieldPath} 包含非本地 URI 协议，离线安全策略已拒绝。`,
+        { field: fieldPath }
+      )
+    }
+  }
+  return null
+}
+
+/**
+ * Recursively scans a Lottie manifest or animation document for reserved keys, non-local URLs,
+ * unsafe data URIs, scripts/HTML, and path traversals (`..`, `\`, absolute paths).
+ */
+export function assertOfflineSafeLottieTree(root, rootLabel = 'lottie', maxDepth = 64) {
+  const reservedErr = assertNoReservedKeysRecursive(root, rootLabel, 'UNSAFE_LOTTIE_ASSET', maxDepth)
+  if (reservedErr) return reservedErr
+
+  function walk(node, fieldPath, parentKey, inAssetOrFontContext, depth) {
+    if (depth > maxDepth) {
+      return makeFailure(400, 'UNSAFE_LOTTIE_ASSET', `${fieldPath} 嵌套层级超出安全上限。`, {
+        field: fieldPath
+      })
+    }
+    if (typeof node === 'string') {
+      const lowerKey = String(parentKey || '').toLowerCase()
+      const isPathField =
+        LOTTIE_PATH_OR_URL_KEYS.has(lowerKey) ||
+        (inAssetOrFontContext && (lowerKey === 'u' || lowerKey === 'p' || lowerKey === 'fpath'))
+      return checkOfflineSafeStringValue(node, fieldPath, isPathField)
+    }
+    if (node === null || node === undefined || typeof node !== 'object') {
+      return null
+    }
+    if (Array.isArray(node)) {
+      for (let i = 0; i < node.length; i += 1) {
+        const err = walk(node[i], `${fieldPath}[${i}]`, parentKey, inAssetOrFontContext, depth + 1)
+        if (err) return err
+      }
+      return null
+    }
+    for (const key of Object.getOwnPropertyNames(node)) {
+      const lower = key.toLowerCase()
+      const nextContext = inAssetOrFontContext || lower === 'assets' || lower === 'fonts'
+      const err = walk(node[key], `${fieldPath}.${key}`, key, nextContext, depth + 1)
+      if (err) return err
+    }
+    return null
+  }
+
+  return walk(root, rootLabel, '', rootLabel === 'manifest', 0)
+}
 
 const TRANSITION_PARAM_ALLOWED_KEYS = new Set([
   'smoothness',
@@ -619,21 +889,39 @@ function checkRevisionAndProject(state, rawInput) {
       }
     )
   }
-  if (
-    typeof rawInput.expectedProjectId === 'string' &&
-    rawInput.expectedProjectId.trim() &&
-    rawInput.expectedProjectId.trim() !== state.projectId
-  ) {
-    return makeFailure(
-      400,
-      'INVARIANT_VIOLATION',
-      `工程 ID 不匹配：期望 "${state.projectId}"，收到 "${rawInput.expectedProjectId}"。`
-    )
+  if (rawInput.expectedProjectId !== undefined) {
+    if (
+      typeof rawInput.expectedProjectId !== 'string' ||
+      rawInput.expectedProjectId.trim().length === 0 ||
+      rawInput.expectedProjectId.trim().length > 128
+    ) {
+      return makeFailure(400, 'INVALID_REQUEST', 'expectedProjectId 必须为 1~128 字符的非空字符串。')
+    }
+    if (rawInput.expectedProjectId.trim() !== state.projectId) {
+      return makeFailure(
+        400,
+        'INVARIANT_VIOLATION',
+        `工程 ID 不匹配：期望 "${state.projectId}"，收到 "${rawInput.expectedProjectId}"。`
+      )
+    }
+  }
+  if (rawInput.trackId !== undefined) {
+    if (
+      typeof rawInput.trackId !== 'string' ||
+      rawInput.trackId.trim().length === 0 ||
+      rawInput.trackId.trim().length > 64
+    ) {
+      return makeFailure(400, 'INVALID_REQUEST', 'trackId 必须为 1~64 字符的非空字符串。')
+    }
   }
   return null
 }
 
 function validateActorAndBotMetadata(rawInput, defaultBotId, defaultRole, defaultBubbleZh) {
+  const reservedErr = assertNoReservedKeysRecursive(rawInput, 'input', 'INVALID_SCHEMA')
+  if (reservedErr) {
+    return { error: reservedErr }
+  }
   if (rawInput.applyMode !== undefined && rawInput.applyMode !== 'propose_only') {
     return {
       error: makeFailure(
@@ -652,11 +940,44 @@ function validateActorAndBotMetadata(rawInput, defaultBotId, defaultRole, defaul
       )
     }
   }
+  if (rawInput.role !== undefined) {
+    if (typeof rawInput.role !== 'string' || !STUDIO_BOT_ROLES.includes(rawInput.role)) {
+      return {
+        error: makeFailure(
+          400,
+          'INVALID_REQUEST',
+          `不支持的 role "${String(rawInput.role)}"，仅允许：${STUDIO_BOT_ROLES.join(', ')}。`
+        )
+      }
+    }
+  }
+  if (rawInput.targetAnchor !== undefined) {
+    if (
+      typeof rawInput.targetAnchor !== 'string' ||
+      rawInput.targetAnchor.trim().length === 0 ||
+      rawInput.targetAnchor.trim().length > 120
+    ) {
+      return {
+        error: makeFailure(400, 'INVALID_REQUEST', 'targetAnchor 必须为 1~120 字符的非空字符串。')
+      }
+    }
+  }
+  if (rawInput.actionBubbleZh !== undefined) {
+    const bubbleCheck = assertSafeDeclarativeString(rawInput.actionBubbleZh, 'actionBubbleZh', 200, false)
+    if (!bubbleCheck.ok) return { error: bubbleCheck }
+  }
+  if (rawInput.reason !== undefined) {
+    if (typeof rawInput.reason !== 'string' || rawInput.reason.length > 500) {
+      return {
+        error: makeFailure(400, 'INVALID_REQUEST', 'reason 必须为不超过 500 字符的字符串。')
+      }
+    }
+  }
   const botId =
     typeof rawInput.botId === 'string' && rawInput.botId.trim()
       ? rawInput.botId.trim()
       : defaultBotId
-  const role = STUDIO_BOT_ROLES.includes(rawInput.role) ? rawInput.role : defaultRole
+  const role = rawInput.role !== undefined ? rawInput.role : defaultRole
   const targetAnchor =
     typeof rawInput.targetAnchor === 'string' && rawInput.targetAnchor.trim()
       ? rawInput.targetAnchor.trim()
@@ -748,10 +1069,19 @@ function appendPresenceAndProposal(state, { botId, role, targetAnchor, actionBub
  * Discovery helper for `ovs_list_transitions`.
  */
 export function listMotionAndTransitionsState(rawInput = {}) {
-  const presetFilter =
-    typeof rawInput?.presetId === 'string' && rawInput.presetId.trim()
-      ? rawInput.presetId.trim()
-      : null
+  if (rawInput !== undefined && !isPlainObjectStrict(rawInput)) {
+    return makeFailure(400, 'INVALID_REQUEST', '请求参数必须为对象。')
+  }
+  const reservedErr = assertNoReservedKeysRecursive(rawInput, 'input', 'INVALID_SCHEMA')
+  if (reservedErr) return reservedErr
+
+  let presetFilter = null
+  if (rawInput?.presetId !== undefined) {
+    if (typeof rawInput.presetId !== 'string' || rawInput.presetId.trim().length === 0) {
+      return makeFailure(400, 'INVALID_REQUEST', 'presetId 必须为非空字符串。')
+    }
+    presetFilter = rawInput.presetId.trim()
+  }
   if (presetFilter && !TRANSITION_BY_ID.has(presetFilter)) {
     return makeFailure(
       400,
@@ -820,7 +1150,23 @@ export function applyTransitionState(state, rawInput) {
   const lockErr = checkTrackLock(track, meta.botId, clipId, '应用/清除转场')
   if (lockErr) return lockErr
 
+  if (rawInput.clear !== undefined && typeof rawInput.clear !== 'boolean') {
+    return makeFailure(400, 'INVALID_REQUEST', 'clear 必须为布尔值。')
+  }
   const isClear = rawInput.clear === true
+  if (
+    isClear &&
+    (rawInput.presetId !== undefined ||
+      rawInput.durationSec !== undefined ||
+      rawInput.easing !== undefined ||
+      rawInput.params !== undefined)
+  ) {
+    return makeFailure(
+      400,
+      'INVALID_REQUEST',
+      'clear=true 时禁止同时传入 presetId、durationSec、easing 或 params。'
+    )
+  }
   const fps = typeof state?.fps === 'number' && state.fps > 0 ? state.fps : 24
   const clipDurSec =
     typeof clip.durationSec === 'number' && Number.isFinite(clip.durationSec) && clip.durationSec > 0
@@ -1030,7 +1376,17 @@ export function applyMotionGraphicState(state, rawInput) {
   const lockErr = checkTrackLock(track, meta.botId, clipId, '应用/移除商业动效模板')
   if (lockErr) return lockErr
 
+  if (rawInput.clear !== undefined && typeof rawInput.clear !== 'boolean') {
+    return makeFailure(400, 'INVALID_REQUEST', 'clear 必须为布尔值。')
+  }
   const isClear = rawInput.clear === true
+  if (isClear && (rawInput.templateId !== undefined || rawInput.params !== undefined)) {
+    return makeFailure(
+      400,
+      'INVALID_REQUEST',
+      'clear=true 时禁止同时传入 templateId 或 params。'
+    )
+  }
   let templateMeta = null
   let mergedParams = null
 
@@ -1226,12 +1582,16 @@ export function applyMotionGraphicState(state, rawInput) {
 }
 
 /**
- * Validates a Bodymovin Lottie JSON object strictly (structure + zero external URLs / script payloads).
+ * Validates a Bodymovin Lottie JSON object strictly (structure + recursive reserved keys +
+ * complete offline URL/protocol/path-traversal blocking + script/HTML blocking).
  */
 export function validateLottieDocumentStrict(rawDoc) {
-  if (!rawDoc || typeof rawDoc !== 'object' || Array.isArray(rawDoc)) {
+  if (!isPlainObjectStrict(rawDoc)) {
     return makeFailure(400, 'INVALID_LOTTIE_JSON', 'Lottie JSON 必须为有效对象。')
   }
+  const reservedErr = assertNoReservedKeysRecursive(rawDoc, 'lottieDocument', 'UNSAFE_LOTTIE_ASSET')
+  if (reservedErr) return reservedErr
+
   const fr = Number(rawDoc.fr)
   const w = Number(rawDoc.w)
   const h = Number(rawDoc.h)
@@ -1253,21 +1613,9 @@ export function validateLottieDocumentStrict(rawDoc) {
     return makeFailure(400, 'INVALID_LOTTIE_JSON', 'Lottie 图层数超出安全上限（最多 512 层）。')
   }
 
-  // Reject external http(s):// URLs inside asset references or serialized document
-  if (Array.isArray(rawDoc.assets)) {
-    for (const asset of rawDoc.assets) {
-      if (!asset || typeof asset !== 'object') continue
-      for (const key of ['u', 'p']) {
-        if (typeof asset[key] === 'string' && EXTERNAL_URL_RE.test(asset[key])) {
-          return makeFailure(
-            400,
-            'UNSAFE_LOTTIE_ASSET',
-            `Lottie 资产包含外部网络 URL（${key}），离线安全策略已拒绝。`
-          )
-        }
-      }
-    }
-  }
+  const offlineErr = assertOfflineSafeLottieTree(rawDoc, 'lottieDocument')
+  if (offlineErr) return offlineErr
+
   const serialized = JSON.stringify(rawDoc)
   if (UNSAFE_HTML_OR_SCRIPT_RE.test(serialized)) {
     return makeFailure(
@@ -1290,7 +1638,8 @@ export function validateLottieDocumentStrict(rawDoc) {
       durationSec: Math.round(((op - ip) / fr) * 1000) / 1000,
       layerCount: rawDoc.layers.length,
       assetCount: Array.isArray(rawDoc.assets) ? rawDoc.assets.length : 0
-    }
+    },
+    document: serialized.length <= MAX_INLINE_LOTTIE_PAYLOAD_CHARS ? JSON.parse(serialized) : null
   }
 }
 
@@ -1299,7 +1648,7 @@ export function validateLottieDocumentStrict(rawDoc) {
  * (upgraded Bodymovin Lottie JSON + hardened `.lottie` ZIP archives).
  */
 export function applyAeTemplateState(state, rawInput, parsedTemplate) {
-  if (!rawInput || typeof rawInput !== 'object' || Array.isArray(rawInput)) {
+  if (!isPlainObjectStrict(rawInput)) {
     return makeFailure(400, 'INVALID_REQUEST', '请求参数必须为对象。')
   }
   const meta = validateActorAndBotMetadata(
@@ -1309,6 +1658,26 @@ export function applyAeTemplateState(state, rawInput, parsedTemplate) {
     '已提议应用 AE/Lottie 本地模板（Straight-Alpha）'
   )
   if (meta.error) return meta.error
+
+  if (rawInput.templateId !== undefined) {
+    if (
+      typeof rawInput.templateId !== 'string' ||
+      rawInput.templateId.trim().length === 0 ||
+      rawInput.templateId.trim().length > 120
+    ) {
+      return makeFailure(400, 'INVALID_REQUEST', 'templateId 必须为 1~120 字符的非空字符串。')
+    }
+  }
+  if (rawInput.animationId !== undefined) {
+    if (
+      typeof rawInput.animationId !== 'string' ||
+      rawInput.animationId.trim().length === 0 ||
+      rawInput.animationId.trim().length > 120 ||
+      /[\\/\0]|\.\./.test(rawInput.animationId)
+    ) {
+      return makeFailure(400, 'INVALID_REQUEST', 'animationId 必须为不含路径分隔符的安全非空字符串。')
+    }
+  }
 
   const revErr = checkRevisionAndProject(state, rawInput)
   if (revErr) return revErr
@@ -1333,21 +1702,27 @@ export function applyAeTemplateState(state, rawInput, parsedTemplate) {
     )
   }
 
-  // Validate textOverrides strictly
+  // Validate textOverrides strictly (with recursive reserved-key rejection)
   const cleanTextOverrides = {}
   if (rawInput.textOverrides !== undefined) {
-    if (
-      !rawInput.textOverrides ||
-      typeof rawInput.textOverrides !== 'object' ||
-      Array.isArray(rawInput.textOverrides)
-    ) {
+    if (!isPlainObjectStrict(rawInput.textOverrides)) {
       return makeFailure(400, 'INVALID_SCHEMA', 'textOverrides 必须为字符串键值对象。')
     }
+    const textReservedErr = assertNoReservedKeysRecursive(
+      rawInput.textOverrides,
+      'textOverrides',
+      'INVALID_SCHEMA'
+    )
+    if (textReservedErr) return textReservedErr
+
     const entries = Object.entries(rawInput.textOverrides)
     if (entries.length > 64) {
       return makeFailure(400, 'INVALID_SCHEMA', 'textOverrides 最多支持 64 条文本覆盖。')
     }
     for (const [k, v] of entries) {
+      if (RESERVED_OBJECT_KEYS.has(k.trim())) {
+        return makeFailure(400, 'INVALID_SCHEMA', `textOverrides 禁止保留属性键 "${k}"。`)
+      }
       const kCheck = assertSafeDeclarativeString(k, 'textOverrides key', 80, false)
       if (!kCheck.ok) return kCheck
       const vCheck = assertSafeDeclarativeString(v, `textOverrides.${k}`, 256, true)
@@ -1359,13 +1734,15 @@ export function applyAeTemplateState(state, rawInput, parsedTemplate) {
   // Validate paramOverrides strictly
   const cleanParamOverrides = {}
   if (rawInput.paramOverrides !== undefined) {
-    if (
-      !rawInput.paramOverrides ||
-      typeof rawInput.paramOverrides !== 'object' ||
-      Array.isArray(rawInput.paramOverrides)
-    ) {
+    if (!isPlainObjectStrict(rawInput.paramOverrides)) {
       return makeFailure(400, 'INVALID_SCHEMA', 'paramOverrides 必须为对象。')
     }
+    const paramReservedErr = assertNoReservedKeysRecursive(
+      rawInput.paramOverrides,
+      'paramOverrides',
+      'INVALID_SCHEMA'
+    )
+    if (paramReservedErr) return paramReservedErr
     const badKeys = Object.keys(rawInput.paramOverrides).filter(
       (k) => !AE_PARAM_OVERRIDE_ALLOWED_KEYS.has(k)
     )
@@ -1431,24 +1808,62 @@ export function applyAeTemplateState(state, rawInput, parsedTemplate) {
     }
   }
 
+  // Validate reconstructable animation payload / safe sourceRef (P1-P4)
+  let lottiePayload = null
+  if (resolvedTemplate.lottieDocument && isPlainObjectStrict(resolvedTemplate.lottieDocument)) {
+    const serializedPayload = JSON.stringify(resolvedTemplate.lottieDocument)
+    if (serializedPayload.length <= MAX_INLINE_LOTTIE_PAYLOAD_CHARS) {
+      lottiePayload = JSON.parse(serializedPayload)
+    }
+  }
+  let sourceRef = null
+  if (resolvedTemplate.sourceRef && isPlainObjectStrict(resolvedTemplate.sourceRef)) {
+    const rel = resolvedTemplate.sourceRef.relativePath
+    if (
+      typeof rel === 'string' &&
+      rel.trim().length > 0 &&
+      !rel.startsWith('/') &&
+      !rel.includes('\\') &&
+      !/(?:^|\/)\.\.(?:\/|$)/.test(rel)
+    ) {
+      sourceRef = {
+        kind: 'workspace_relative_path',
+        relativePath: rel.trim(),
+        format: resolvedTemplate.format,
+        ...(typeof resolvedTemplate.sourceRef.sha256 === 'string'
+          ? { sha256: resolvedTemplate.sourceRef.sha256 }
+          : {})
+      }
+    }
+  }
+  const manifest =
+    resolvedTemplate.manifest && isPlainObjectStrict(resolvedTemplate.manifest)
+      ? deepClone(resolvedTemplate.manifest)
+      : null
+
   const templateId =
     typeof rawInput.templateId === 'string' && rawInput.templateId.trim()
       ? rawInput.templateId.trim().slice(0, 120)
       : `ae_${stableShortHash(`${resolvedTemplate.format}:${resolvedTemplate.activeAnimationId || resolvedTemplate.summary.name}`)}`
 
-  const simulatedClip = deepClone(clip)
-  if (!simulatedClip.metadata || typeof simulatedClip.metadata !== 'object') {
-    simulatedClip.metadata = {}
-  }
-  simulatedClip.metadata.aeTemplate = {
+  const aeTemplatePayload = {
     templateId,
     format: resolvedTemplate.format,
     activeAnimationId: resolvedTemplate.activeAnimationId ?? null,
     summary: resolvedTemplate.summary,
+    ...(lottiePayload ? { lottiePayload } : {}),
+    ...(sourceRef ? { sourceRef } : {}),
+    ...(manifest ? { manifest } : {}),
     textOverrides: cleanTextOverrides,
     paramOverrides: cleanParamOverrides,
     alphaMode: 'straight'
   }
+
+  const simulatedClip = deepClone(clip)
+  if (!simulatedClip.metadata || typeof simulatedClip.metadata !== 'object') {
+    simulatedClip.metadata = {}
+  }
+  simulatedClip.metadata.aeTemplate = deepClone(aeTemplatePayload)
 
   const proposalId = `aeprop_${stableShortHash(
     `${state.projectId}:${state.revision}:${clipId}:${templateId}:${Date.now()}`
@@ -1468,6 +1883,9 @@ export function applyAeTemplateState(state, rawInput, parsedTemplate) {
     format: resolvedTemplate.format,
     activeAnimationId: resolvedTemplate.activeAnimationId ?? null,
     summary: resolvedTemplate.summary,
+    ...(lottiePayload ? { lottiePayload } : {}),
+    ...(sourceRef ? { sourceRef } : {}),
+    ...(manifest ? { manifest } : {}),
     textOverrides: cleanTextOverrides,
     paramOverrides: cleanParamOverrides,
     createdAtIso: new Date().toISOString()
@@ -1495,6 +1913,8 @@ export function applyAeTemplateState(state, rawInput, parsedTemplate) {
     activeAnimationId: resolvedTemplate.activeAnimationId ?? null,
     archiveEntries: resolvedTemplate.archiveEntries ?? null,
     templateSummary: resolvedTemplate.summary,
+    ...(lottiePayload ? { lottiePayload } : {}),
+    ...(sourceRef ? { sourceRef } : {}),
     textOverrides: cleanTextOverrides,
     paramOverrides: cleanParamOverrides,
     costRouting: {
@@ -1508,6 +1928,237 @@ export function applyAeTemplateState(state, rawInput, parsedTemplate) {
     simulatedClip,
     botPresence: presenceEntry,
     proposal,
+    state: nextState
+  }
+}
+
+/**
+ * Formats a human-readable Chinese summary for any pending motion/transition/AE proposal
+ * without leaking raw internal tokens (`trprop_`, `mgprop_`, `aeprop_`, `track:`, `clip:`).
+ */
+export function formatMotionProposalTitleZh(proposal) {
+  if (!proposal || typeof proposal !== 'object') {
+    return '动效与转场提案'
+  }
+  if (proposal.kind === 'transition') {
+    const edgeLabel = proposal.edge === 'out' ? '出场' : '入场'
+    if (proposal.operation === 'clear_transition') {
+      return `转场提案：清除${edgeLabel}转场`
+    }
+    const entry = TRANSITION_BY_ID.get(proposal.transition?.presetId)
+    const presetName = entry ? entry.displayNameZh : '平滑转场'
+    const dur =
+      typeof proposal.transition?.durationSec === 'number'
+        ? `（${proposal.transition.durationSec}s）`
+        : ''
+    return `转场提案：应用「${presetName}」${edgeLabel}转场${dur}`
+  }
+  if (proposal.kind === 'motion_graphic') {
+    if (proposal.operation === 'clear_motion_graphic') {
+      return '商业动效提案：移除镜头动效模板'
+    }
+    const tpl = MOTION_TEMPLATE_BY_ID.get(proposal.templateId)
+    const tplName = tpl ? tpl.nameZh : '商业动效模板'
+    return `商业动效提案：应用「${tplName}」（$0.00 本地渲染）`
+  }
+  if (proposal.kind === 'ae_template') {
+    const name =
+      typeof proposal.summary?.name === 'string' && proposal.summary.name.trim()
+        ? proposal.summary.name.trim()
+        : '自定义动效模板'
+    return `AE/Lottie 模板提案：应用「${name}」（Straight-Alpha）`
+  }
+  return '动效与转场提案'
+}
+
+/**
+ * Pure reducer that consumes a pending proposal from `state.pendingMotionProposals`:
+ * - `decision: "approve"`: enforces `409 REVISION_CONFLICT` (when `expectedRevision` supplied) and
+ *   `423 TRACK_LOCKED`, mutates the real target clip (`transitionIn`/`transitionOut`,
+ *   `metadata.commercialMotion`, or `metadata.aeTemplate` with reconstructable `lottiePayload`/`sourceRef`),
+ *   bumps `revision`, and removes the consumed proposal from `pendingMotionProposals`.
+ * - `decision: "reject"`: removes the proposal from `pendingMotionProposals` without mutating
+ *   timeline clips or bumping `revision`.
+ */
+export function resolveMotionProposalState(state, rawInput) {
+  if (!isPlainObjectStrict(rawInput)) {
+    return makeFailure(400, 'INVALID_REQUEST', '审批请求参数必须为对象。')
+  }
+  const reservedErr = assertNoReservedKeysRecursive(rawInput, 'reviewInput', 'INVALID_SCHEMA')
+  if (reservedErr) return reservedErr
+
+  const proposalId =
+    typeof rawInput.proposalId === 'string' && rawInput.proposalId.trim().length > 0
+      ? rawInput.proposalId.trim()
+      : ''
+  if (!proposalId) {
+    return makeFailure(400, 'INVALID_REQUEST', 'proposalId 必须为非空字符串。')
+  }
+  const decision = rawInput.decision
+  if (decision !== 'approve' && decision !== 'reject') {
+    return makeFailure(400, 'INVALID_REQUEST', 'decision 必须为 "approve" 或 "reject"。')
+  }
+
+  const currentRev = Number.isSafeInteger(state?.revision) ? state.revision : 1
+  if (rawInput.expectedRevision !== undefined) {
+    if (
+      !Number.isSafeInteger(rawInput.expectedRevision) ||
+      rawInput.expectedRevision < 0 ||
+      rawInput.expectedRevision >= Number.MAX_SAFE_INTEGER
+    ) {
+      return makeFailure(400, 'INVALID_REQUEST', 'expectedRevision 必须为安全非负整数。')
+    }
+    if (rawInput.expectedRevision !== currentRev) {
+      return makeFailure(
+        409,
+        'REVISION_CONFLICT',
+        `工程版本已更新（期望修订 v${rawInput.expectedRevision}，当前 v${currentRev}），请刷新后再审批提案。`,
+        { currentRevision: currentRev, expectedRevision: rawInput.expectedRevision }
+      )
+    }
+  }
+
+  const existingProposals = Array.isArray(state?.pendingMotionProposals)
+    ? state.pendingMotionProposals
+    : []
+  const idx = existingProposals.findIndex((p) => p && p.proposalId === proposalId)
+  if (idx === -1) {
+    return makeFailure(404, 'PROPOSAL_NOT_FOUND', `未找到待处理动效/转场提案 ${proposalId}。`, {
+      proposalId
+    })
+  }
+
+  const proposal = existingProposals[idx]
+  const nextState = deepClone(state)
+  const remainingProposals = existingProposals
+    .filter((p) => p && p.proposalId !== proposalId)
+    .map((p) => deepClone(p))
+
+  const nowIso = new Date().toISOString()
+
+  if (decision === 'reject') {
+    nextState.pendingMotionProposals = remainingProposals
+    const actionEvent = {
+      id: `act_${stableShortHash(`reject:${proposalId}:${nowIso}`)}`,
+      botId: proposal.botId || 'visual-grade-bot',
+      role: proposal.role || 'visual-grade-bot',
+      targetAnchor: `clip:${proposal.clipId || 'clip_v1_intro_01'}`,
+      summaryZh: `已拒绝提案：${formatMotionProposalTitleZh(proposal)}`,
+      timestampIso: nowIso,
+      proposalId
+    }
+    const existingActions = Array.isArray(nextState.botActions) ? nextState.botActions : []
+    nextState.botActions = [...existingActions.slice(-49), actionEvent]
+    return {
+      ok: true,
+      committed: false,
+      decision: 'reject',
+      proposalId,
+      operation: proposal.operation,
+      revision: currentRev,
+      proposal: deepClone(proposal),
+      messageZh: `已拒绝并移除提案：${formatMotionProposalTitleZh(proposal)}。`,
+      state: nextState
+    }
+  }
+
+  // Approve & Apply to the real project document
+  const tracks = Array.isArray(nextState.tracks) ? nextState.tracks : []
+  const located = findClipAndTrack(tracks, proposal.clipId, proposal.trackId)
+  if (located.error) return located.error
+
+  const { track, clip } = located
+  const trackId = getTrackIdKey(track)
+  const clipId = getClipIdKey(clip)
+
+  const lockErr = checkTrackLock(track, proposal.botId || 'visual-grade-bot', clipId, '应用提案')
+  if (lockErr) return lockErr
+
+  if (proposal.kind === 'transition') {
+    const edge = proposal.edge === 'out' ? 'out' : 'in'
+    if (proposal.operation === 'clear_transition') {
+      if (edge === 'in') delete clip.transitionIn
+      else delete clip.transitionOut
+    } else {
+      if (!proposal.transition || !isPlainObjectStrict(proposal.transition)) {
+        return makeFailure(400, 'INVALID_SCHEMA', '转场提案缺少有效的 transition 数据。')
+      }
+      if (edge === 'in') clip.transitionIn = deepClone(proposal.transition)
+      else clip.transitionOut = deepClone(proposal.transition)
+    }
+  } else if (proposal.kind === 'motion_graphic') {
+    if (!clip.metadata || typeof clip.metadata !== 'object' || Array.isArray(clip.metadata)) {
+      clip.metadata = {}
+    }
+    if (proposal.operation === 'clear_motion_graphic') {
+      delete clip.metadata.commercialMotion
+    } else {
+      if (typeof proposal.templateId !== 'string' || !MOTION_TEMPLATE_BY_ID.has(proposal.templateId)) {
+        return makeFailure(400, 'INVALID_MOTION_TEMPLATE', '动效提案包含无效的商业动效模板 ID。')
+      }
+      clip.metadata.commercialMotion = {
+        engine: proposal.engine || 'animejs-v4',
+        templateId: proposal.templateId,
+        params: deepClone(proposal.params || {})
+      }
+    }
+  } else if (proposal.kind === 'ae_template') {
+    if (!clip.metadata || typeof clip.metadata !== 'object' || Array.isArray(clip.metadata)) {
+      clip.metadata = {}
+    }
+    clip.metadata.aeTemplate = {
+      templateId: proposal.templateId,
+      format: proposal.format,
+      activeAnimationId: proposal.activeAnimationId ?? null,
+      summary: deepClone(proposal.summary || {}),
+      ...(proposal.lottiePayload ? { lottiePayload: deepClone(proposal.lottiePayload) } : {}),
+      ...(proposal.sourceRef ? { sourceRef: deepClone(proposal.sourceRef) } : {}),
+      ...(proposal.manifest ? { manifest: deepClone(proposal.manifest) } : {}),
+      textOverrides: deepClone(proposal.textOverrides || {}),
+      paramOverrides: deepClone(proposal.paramOverrides || {}),
+      alphaMode: 'straight'
+    }
+  } else {
+    return makeFailure(400, 'INVALID_REQUEST', `不支持的提案类型 "${String(proposal.kind)}"。`)
+  }
+
+  nextState.pendingMotionProposals = remainingProposals
+  nextState.revision = currentRev + 1
+  nextState.updatedAt = Date.now()
+
+  if (Array.isArray(nextState.botPresence)) {
+    const stillHasPendingForBot = remainingProposals.some((p) => p.botId === proposal.botId)
+    nextState.botPresence = nextState.botPresence.map((entry) =>
+      entry && entry.botId === proposal.botId && !stillHasPendingForBot
+        ? { ...entry, status: 'idle', actionBubbleZh: '提案已采纳应用', updatedAtIso: nowIso }
+        : entry
+    )
+  }
+
+  const actionEvent = {
+    id: `act_${stableShortHash(`approve:${proposalId}:${nowIso}`)}`,
+    botId: proposal.botId || 'visual-grade-bot',
+    role: proposal.role || 'visual-grade-bot',
+    targetAnchor: `clip:${clipId}`,
+    summaryZh: `已采纳并应用：${formatMotionProposalTitleZh(proposal)}`,
+    timestampIso: nowIso,
+    proposalId
+  }
+  const existingActions = Array.isArray(nextState.botActions) ? nextState.botActions : []
+  nextState.botActions = [...existingActions.slice(-49), actionEvent]
+
+  return {
+    ok: true,
+    committed: true,
+    decision: 'approve',
+    proposalId,
+    operation: proposal.operation,
+    trackId,
+    clipId,
+    revision: nextState.revision,
+    appliedClip: deepClone(clip),
+    proposal: deepClone(proposal),
+    messageZh: `已采纳并应用：${formatMotionProposalTitleZh(proposal)}（修订 v${nextState.revision}）。`,
     state: nextState
   }
 }

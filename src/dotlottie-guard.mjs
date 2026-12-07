@@ -1,20 +1,42 @@
 // Hardened zero-dependency Node `.lottie` ZIP archive parser for `src/mcp-server.mjs`.
-// Mirrors `packages/ae-bridge/src/node/dotLottieParser.ts` from `video-studio-core@6ab74572`:
+// Mirrors `packages/ae-bridge/src/node/dotLottieParser.ts` from `video-studio-core@8a637f23`:
 // - Archive size <= 10 MiB
 // - Entry count <= 128
-// - Pre-decompression path traversal / backslash / null-byte / absolute-path / symlink rejection
-// - Declared AND actual per-entry (<= 10 MiB), total uncompressed (<= 32 MiB), and compression ratio (<= 100:1) zip-bomb guards
+// - Pre-decompression path traversal / backslash / null-byte / absolute-path / symlink / duplicate-entry rejection
+// - Declared AND actual per-entry (<= 10 MiB), total uncompressed (<= 32 MiB), compression ratio (<= 100:1), and CRC-32 checksum guards
 // - Bounded `zlib.inflateRawSync(..., { maxOutputLength })` preventing memory blowups even on forged headers.
 
 import zlib from 'node:zlib'
 import {
+  assertOfflineSafeLottieTree,
   DOTLOTTIE_SECURITY_LIMITS,
+  parseJsonRejectingReservedKeys,
   validateLottieDocumentStrict
 } from './motion-transitions-core.mjs'
 
 const EOCD_SIG = 0x06054b50
 const CD_SIG = 0x02014b50
 const LFH_SIG = 0x04034b50
+
+const CRC32_TABLE = (() => {
+  const table = new Uint32Array(256)
+  for (let i = 0; i < 256; i += 1) {
+    let c = i
+    for (let k = 0; k < 8; k += 1) {
+      c = (c & 1) !== 0 ? 0xedb88320 ^ (c >>> 1) : c >>> 1
+    }
+    table[i] = c >>> 0
+  }
+  return table
+})()
+
+function computeCrc32(buf) {
+  let crc = 0xffffffff
+  for (let i = 0; i < buf.length; i += 1) {
+    crc = CRC32_TABLE[(crc ^ buf[i]) & 0xff] ^ (crc >>> 8)
+  }
+  return (crc ^ 0xffffffff) >>> 0
+}
 
 function readU16LE(buf, offset) {
   return (buf[offset] | (buf[offset + 1] << 8)) >>> 0
@@ -135,6 +157,7 @@ export function parseDotLottieArchiveSafe(archiveBuffer, options = {}) {
 
   // Pass 1: Pre-check EVERY Central Directory entry BEFORE any decompression
   const entries = []
+  const seenCdEntryNames = new Set()
   let cursor = cdOffset
   let declaredTotalUncompressed = 0
 
@@ -145,6 +168,7 @@ export function parseDotLottieArchiveSafe(archiveBuffer, options = {}) {
     const versionMadeBy = readU16LE(buf, cursor + 4)
     const flags = readU16LE(buf, cursor + 8)
     const method = readU16LE(buf, cursor + 10)
+    const expectedCrc32 = readU32LE(buf, cursor + 16)
     const compressedSize = readU32LE(buf, cursor + 20)
     const uncompressedSize = readU32LE(buf, cursor + 24)
     const nameLen = readU16LE(buf, cursor + 28)
@@ -159,6 +183,16 @@ export function parseDotLottieArchiveSafe(archiveBuffer, options = {}) {
     const entryName = buf.subarray(cursor + 46, nameEnd).toString('utf8')
     const nameCheck = assertStrictDotLottieEntryName(entryName)
     if (!nameCheck.ok) return nameCheck
+
+    // P2-3: Reject duplicate ZIP entry names before decompression
+    if (seenCdEntryNames.has(entryName)) {
+      return makeArchiveFailure(
+        'UNSAFE_ARCHIVE_ENTRY',
+        `DotLottie 安全守卫已拦截重复 ZIP 条目 "${entryName}"。`,
+        { entryName }
+      )
+    }
+    seenCdEntryNames.add(entryName)
 
     // Reject encrypted entries
     if ((flags & 0x01) !== 0) {
@@ -215,7 +249,9 @@ export function parseDotLottieArchiveSafe(archiveBuffer, options = {}) {
 
     entries.push({
       entryName,
+      flags,
       method,
+      expectedCrc32,
       compressedSize,
       uncompressedSize,
       localHeaderOffset
@@ -223,7 +259,7 @@ export function parseDotLottieArchiveSafe(archiveBuffer, options = {}) {
     cursor = nameEnd + extraLen + commentLen
   }
 
-  // Pass 2: Extract entries with bounded inflateRawSync and actual byte/ratio verification
+  // Pass 2: Extract entries with bounded inflateRawSync and actual byte/ratio/CRC-32 verification
   const extracted = new Map()
   let actualTotalUncompressed = 0
 
@@ -237,6 +273,8 @@ export function parseDotLottieArchiveSafe(archiveBuffer, options = {}) {
         { entryName: entry.entryName }
       )
     }
+    const lfhFlags = readU16LE(buf, lfh + 6)
+    const lfhCrc32 = readU32LE(buf, lfh + 14)
     const lfhNameLen = readU16LE(buf, lfh + 26)
     const lfhExtraLen = readU16LE(buf, lfh + 28)
     const lfhNameEnd = lfh + 30 + lfhNameLen
@@ -315,38 +353,85 @@ export function parseDotLottieArchiveSafe(archiveBuffer, options = {}) {
       }
     }
 
+    // P2-3: Verify actual uncompressed size & CRC-32 checksum integrity
+    if (outBuf.byteLength !== entry.uncompressedSize) {
+      return makeArchiveFailure(
+        'INVALID_ARCHIVE',
+        `条目 "${entry.entryName}" 解压后字节数 (${outBuf.byteLength}) 与中央目录声明 (${entry.uncompressedSize}) 不一致。`,
+        { entryName: entry.entryName, actualBytes: outBuf.byteLength, declaredBytes: entry.uncompressedSize }
+      )
+    }
+    const actualCrc32 = computeCrc32(outBuf)
+    if (actualCrc32 !== entry.expectedCrc32) {
+      return makeArchiveFailure(
+        'INVALID_ARCHIVE',
+        `条目 "${entry.entryName}" CRC-32 校验失败（归档数据已损坏或被篡改）。`,
+        { entryName: entry.entryName, expectedCrc32: entry.expectedCrc32, actualCrc32 }
+      )
+    }
+    if ((lfhFlags & 0x08) === 0 && (entry.flags & 0x08) === 0 && lfhCrc32 !== actualCrc32) {
+      return makeArchiveFailure(
+        'INVALID_ARCHIVE',
+        `条目 "${entry.entryName}" 本地文件头 CRC-32 校验不一致。`,
+        { entryName: entry.entryName, lfhCrc32, actualCrc32 }
+      )
+    }
+
+    if (extracted.has(entry.entryName)) {
+      return makeArchiveFailure(
+        'UNSAFE_ARCHIVE_ENTRY',
+        `DotLottie 安全守卫已拦截重复 ZIP 条目 "${entry.entryName}"。`,
+        { entryName: entry.entryName }
+      )
+    }
     extracted.set(entry.entryName, outBuf)
   }
 
-  // Parse manifest.json
+  // Parse manifest.json strictly (rejecting reserved prototype keys + non-local URLs)
   const manifestBuf = extracted.get('manifest.json')
   if (!manifestBuf) {
     return makeArchiveFailure('INVALID_ARCHIVE', '.lottie 归档缺少 manifest.json。')
   }
-  let manifest
-  try {
-    manifest = JSON.parse(manifestBuf.toString('utf8'))
-  } catch {
-    return makeArchiveFailure('INVALID_ARCHIVE', '.lottie 的 manifest.json 不是合法 JSON。')
-  }
-  if (!manifest || typeof manifest !== 'object' || !Array.isArray(manifest.animations) || manifest.animations.length === 0) {
+  const manifestParsed = parseJsonRejectingReservedKeys(
+    manifestBuf.toString('utf8'),
+    'INVALID_ARCHIVE',
+    '.lottie manifest.json'
+  )
+  if (!manifestParsed.ok) return manifestParsed
+  const manifest = manifestParsed.value
+  if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest) || !Array.isArray(manifest.animations) || manifest.animations.length === 0) {
     return makeArchiveFailure('INVALID_ARCHIVE', '.lottie manifest.json 必须包含非空 animations 数组。')
+  }
+  const manifestOfflineErr = assertOfflineSafeLottieTree(manifest, 'manifest')
+  if (manifestOfflineErr) return manifestOfflineErr
+
+  // Build null-prototype / Map lookup for animations to avoid prototype key collisions
+  const animationMetaById = new Map()
+  for (const item of manifest.animations) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) continue
+    if (typeof item.id !== 'string' || !item.id.trim()) continue
+    const cleanId = item.id.trim()
+    const idCheck = assertStrictDotLottieEntryName(cleanId)
+    if (!idCheck.ok) return idCheck
+    if (!animationMetaById.has(cleanId)) {
+      animationMetaById.set(cleanId, item)
+    }
+  }
+  if (animationMetaById.size === 0) {
+    return makeArchiveFailure('INVALID_ARCHIVE', '.lottie manifest.json 中未找到有效 animation id。')
   }
 
   const requestedAnimId =
     typeof options.animationId === 'string' && options.animationId.trim()
       ? options.animationId.trim()
       : null
-  const activeAnimEntry =
-    (requestedAnimId && manifest.animations.find((a) => a && a.id === requestedAnimId)) ||
-    (manifest.activeAnimationId &&
-      manifest.animations.find((a) => a && a.id === manifest.activeAnimationId)) ||
-    manifest.animations[0]
+  const activeId =
+    (requestedAnimId && animationMetaById.has(requestedAnimId) && requestedAnimId) ||
+    (typeof manifest.activeAnimationId === 'string' &&
+      animationMetaById.has(manifest.activeAnimationId) &&
+      manifest.activeAnimationId) ||
+    Array.from(animationMetaById.keys())[0]
 
-  if (!activeAnimEntry || typeof activeAnimEntry.id !== 'string' || !activeAnimEntry.id.trim()) {
-    return makeArchiveFailure('INVALID_ARCHIVE', '.lottie manifest.json 中未找到有效 animation id。')
-  }
-  const activeId = activeAnimEntry.id.trim()
   const animIdCheck = assertStrictDotLottieEntryName(`animations/${activeId}.json`)
   if (!animIdCheck.ok) return animIdCheck
 
@@ -359,21 +444,33 @@ export function parseDotLottieArchiveSafe(archiveBuffer, options = {}) {
     )
   }
 
-  let lottieJson
-  try {
-    lottieJson = JSON.parse(animBuf.toString('utf8'))
-  } catch {
-    return makeArchiveFailure('INVALID_LOTTIE_JSON', `.lottie 内部动画 animations/${activeId}.json JSON 解析失败。`)
-  }
+  const animParsed = parseJsonRejectingReservedKeys(
+    animBuf.toString('utf8'),
+    'INVALID_LOTTIE_JSON',
+    `.lottie 内部动画 animations/${activeId}.json`
+  )
+  if (!animParsed.ok) return animParsed
 
-  const validation = validateLottieDocumentStrict(lottieJson)
+  const validation = validateLottieDocumentStrict(animParsed.value)
   if (!validation.ok) return validation
+
+  const sanitizedManifest = {
+    version: typeof manifest.version === 'string' ? manifest.version : '1.0',
+    activeAnimationId: activeId,
+    animations: Array.from(animationMetaById.entries()).map(([id, entry]) => ({
+      id,
+      ...(typeof entry.speed === 'number' && Number.isFinite(entry.speed) ? { speed: entry.speed } : {}),
+      ...(typeof entry.loop === 'boolean' ? { loop: entry.loop } : {})
+    }))
+  }
 
   return {
     ok: true,
     format: 'dotlottie_zip',
     activeAnimationId: activeId,
     archiveEntries: Array.from(extracted.keys()).sort(),
+    manifest: sanitizedManifest,
+    lottieDocument: validation.document,
     summary: validation.summary
   }
 }

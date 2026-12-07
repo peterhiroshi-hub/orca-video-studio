@@ -1114,6 +1114,12 @@ export function normalizeStudioState(raw, fallbackOptions = {}) {
       ...(typeof rawTrack.lockedBy === 'string' && rawTrack.lockedBy.trim()
         ? { lockedBy: rawTrack.lockedBy.trim() }
         : {}),
+      ...(typeof rawTrack.lockState === 'string' && rawTrack.lockState.trim()
+        ? { lockState: rawTrack.lockState.trim() }
+        : {}),
+      ...(rawTrack.metadata && typeof rawTrack.metadata === 'object' && !Array.isArray(rawTrack.metadata)
+        ? { metadata: rawTrack.metadata }
+        : {}),
       clipIds: clips.map((c) => c.clipId),
       clips
     })

@@ -4356,3 +4356,45 @@ export function createTeamProvisioningAdapter(options = {}) {
     }
   }
 }
+
+export function resolveConfiguredMcpStateFilePath() {
+  const raw = typeof process !== 'undefined' ? process.env?.OVS_STATE_FILE : undefined
+  if (typeof raw !== 'string' || !raw.trim()) return null
+  return path.resolve(raw.trim())
+}
+
+export function readSharedMcpStateFileSafe() {
+  const filePath = resolveConfiguredMcpStateFilePath()
+  if (!filePath) return null
+  try {
+    const stat = fs.lstatSync(filePath)
+    if (stat.isSymbolicLink() || !stat.isFile()) return null
+    const rawText = fs.readFileSync(filePath, 'utf8')
+    const parsed = JSON.parse(rawText)
+    return { filePath, mtimeMs: stat.mtimeMs, rawState: parsed }
+  } catch {
+    return null
+  }
+}
+
+export function writeSharedMcpStateFileAtomicSafe(state) {
+  const filePath = resolveConfiguredMcpStateFilePath()
+  if (!filePath) return null
+  try {
+    const dir = path.dirname(filePath)
+    fs.mkdirSync(dir, { recursive: true })
+    try {
+      const existingStat = fs.lstatSync(filePath)
+      if (existingStat.isSymbolicLink()) return null
+    } catch {
+      // File does not exist yet
+    }
+    const tmpPath = `${filePath}.worker-${process.pid}-${Date.now()}.tmp`
+    fs.writeFileSync(tmpPath, `${JSON.stringify(state, null, 2)}\n`, 'utf8')
+    fs.renameSync(tmpPath, filePath)
+    const stat = fs.lstatSync(filePath)
+    return { filePath, mtimeMs: stat.mtimeMs }
+  } catch {
+    return null
+  }
+}

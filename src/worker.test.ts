@@ -2218,3 +2218,166 @@ process.exit(1)
     env.cleanup()
   }
 })
+
+test('Item #809 R1 P1-P1: worker surfaces pendingMotionProposals from shared MCP state file in studio.get_cockpit_state and applies/rejects via strict studio.review_motion_proposal RPC', async () => {
+  const { readSharedMcpStateFileSafe, writeSharedMcpStateFileAtomicSafe } = await import(
+    './dual-carrier-runtime.mjs'
+  )
+  const { applyTransitionState, applyMotionGraphicState, applyAeTemplateState } = await import(
+    './motion-transitions-core.mjs'
+  )
+
+  const env = createEditorLaunchTestEnv('ovs-worker-r1-p1-')
+  const stateFile = env.join(env.stateDir, 'studio-state.json')
+  const nodeEnv = (globalThis as { process?: { env: Record<string, string | undefined> } }).process
+    ?.env
+  const prevStateFileEnv = nodeEnv?.OVS_STATE_FILE
+  if (nodeEnv) nodeEnv.OVS_STATE_FILE = stateFile
+
+  try {
+    // Seed shared MCP state file with 3 pendingMotionProposals (transition + motion_graphic + ae_template)
+    const baseState = createDefaultTrialProject({ fps: 24, projectId: 'proj_worker_r1_p1' })
+    const v1ClipId = baseState.tracks.find((t) => t.trackId === 'V1')!.clips[0].clipId
+
+    const trRes = applyTransitionState(baseState as unknown as Record<string, unknown>, {
+      clipId: v1ClipId,
+      edge: 'in',
+      presetId: 'crosszoom',
+      durationSec: 0.55,
+      expectedRevision: baseState.revision
+    })
+    assert.equal(trRes.ok, true)
+    const trState = trRes.state as Record<string, unknown>
+
+    const mgRes = applyMotionGraphicState(trState, {
+      clipId: v1ClipId,
+      templateId: 'kpi_counter_bar',
+      params: { title: '转化率', kpiValue: 250, accentColor: '#38BDF8' },
+      expectedRevision: trState.revision as number
+    })
+    assert.equal(mgRes.ok, true)
+    const mgState = mgRes.state as Record<string, unknown>
+
+    const aeRes = applyAeTemplateState(
+      mgState,
+      {
+        clipId: v1ClipId,
+        templateId: 'ae_worker_hero',
+        textOverrides: { headline: 'WORKER E2E' },
+        expectedRevision: mgState.revision as number
+      },
+      {
+        ok: true,
+        format: 'lottie_json',
+        activeAnimationId: null,
+        summary: { name: 'Worker Hero', width: 1920, height: 1080, fps: 24, durationSec: 3, layerCount: 1, assetCount: 0 },
+        lottieDocument: {
+          v: '5.12.2',
+          nm: 'Worker Hero',
+          fr: 24,
+          ip: 0,
+          op: 72,
+          w: 1920,
+          h: 1080,
+          assets: [],
+          layers: [{ ty: 4, nm: 'Accent' }]
+        }
+      }
+    )
+    assert.equal(aeRes.ok, true)
+    writeSharedMcpStateFileAtomicSafe(aeRes.state)
+
+    const trProposalId = String(trRes.proposalId)
+    const mgProposalId = String(mgRes.proposalId)
+    const aeProposalId = String(aeRes.proposalId)
+
+    const host = mockHost({
+      capabilities: ['storage:own', 'settings:own', 'workspace:read', 'workspace:write'],
+      settings: { enableLiveBridge: false, defaultFps: 24 }
+    })
+    const worker = await mountWorker(main, { host })
+
+    try {
+      // 1. Cockpit state visibly surfaces all 3 pending motion proposals (zero raw tokens)
+      const cockpit = await worker.request('studio.get_cockpit_state', { actor: 'orca-plugin' })
+      const proposals = cockpit.recentProposals as Array<Record<string, unknown>>
+      assert.equal(proposals.length, 3)
+      assert.ok(proposals.some((p) => p.proposalId === trProposalId && p.kind === 'transition'))
+      assert.ok(proposals.some((p) => p.proposalId === mgProposalId && p.kind === 'motion_graphic'))
+      assert.ok(proposals.some((p) => p.proposalId === aeProposalId && p.kind === 'ae_template'))
+
+      // 2. P1-P9-1 strict RPC validation rejects unknown keys & prototype keys
+      await assert.rejects(
+        () =>
+          worker.request('studio.review_motion_proposal', {
+            proposalId: trProposalId,
+            decision: 'approve',
+            actor: 'orca-plugin',
+            unknownKey: true
+          } as never),
+        /未允许的参数键|invalid_params/i
+      )
+      await assert.rejects(
+        () =>
+          worker.request(
+            'studio.review_motion_proposal',
+            JSON.parse(
+              `{"proposalId":"${trProposalId}","decision":"approve","actor":"orca-plugin","__proto__":{"pwn":true}}`
+            )
+          ),
+        /禁止的原型属性键|invalid_params/i
+      )
+
+      // 3. Approve transition proposal -> mutates real project state, bumps revision, updates disk stateFile
+      const approvedTr = await worker.request('studio.review_motion_proposal', {
+        proposalId: trProposalId,
+        decision: 'approve',
+        actor: 'orca-plugin'
+      })
+      assert.equal(approvedTr.ok, true)
+      assert.equal(approvedTr.committed, true)
+      assert.equal(approvedTr.revision, baseState.revision + 1)
+
+      // 4. Approve AE proposal -> writes reconstructable lottiePayload onto real clip
+      const approvedAe = await worker.request('studio.review_motion_proposal', {
+        proposalId: aeProposalId,
+        decision: 'approve',
+        actor: 'orca-plugin'
+      })
+      assert.equal(approvedAe.ok, true)
+      assert.equal(approvedAe.committed, true)
+
+      // 5. Reject motion graphic proposal -> removes from queue without applying commercialMotion
+      const rejectedMg = await worker.request('studio.review_motion_proposal', {
+        proposalId: mgProposalId,
+        decision: 'reject',
+        actor: 'orca-plugin'
+      })
+      assert.equal(rejectedMg.ok, true)
+      assert.equal(rejectedMg.committed, false)
+
+      // 6. Verify final persisted state in BOTH worker storage and shared OVS_STATE_FILE
+      const finalState = await worker.request('studio.get_state', { actor: 'orca-plugin' })
+      const finalClip = finalState.tracks.find((t) => t.trackId === 'V1')!.clips[0]
+      assert.equal(finalClip.transitionIn?.presetId, 'crosszoom')
+      const finalAe = finalClip.metadata?.aeTemplate as Record<string, unknown> | undefined
+      assert.equal(finalAe?.templateId, 'ae_worker_hero')
+      assert.equal((finalAe?.lottiePayload as Record<string, unknown> | undefined)?.nm, 'Worker Hero')
+      assert.equal(finalClip.metadata?.commercialMotion, undefined)
+      assert.equal((finalState.pendingMotionProposals ?? []).length, 0)
+
+      const diskFinal = readSharedMcpStateFileSafe()?.rawState as Record<string, unknown>
+      assert.equal((diskFinal.pendingMotionProposals as unknown[]).length, 0)
+      const diskTracks = diskFinal.tracks as Array<{ clips: Array<{ transitionIn?: { presetId?: string } }> }>
+      assert.equal(diskTracks[0].clips[0].transitionIn?.presetId, 'crosszoom')
+    } finally {
+      await worker.deactivate()
+    }
+  } finally {
+    if (nodeEnv) {
+      if (prevStateFileEnv === undefined) delete nodeEnv.OVS_STATE_FILE
+      else nodeEnv.OVS_STATE_FILE = prevStateFileEnv
+    }
+    env.cleanup()
+  }
+})

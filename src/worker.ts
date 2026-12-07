@@ -82,11 +82,13 @@ import {
   PRESET_VIDEO_TEAM_TEMPLATES,
   proposeNewStudioBot,
   readActiveStudioSessionPointer,
+  readSharedMcpStateFileSafe,
   readStudioBotsRegistrySafe,
   syncActiveSessionFromState,
   TeamProvisioningError,
   writeActiveStudioSessionPointer,
   writeClipboardTextSafe,
+  writeSharedMcpStateFileAtomicSafe,
   type ImportExistingGroupInput,
   type OrcaGroupMemberSummary,
   type OrcaGroupSummary,
@@ -123,6 +125,10 @@ import {
   postLiveUpsertVoiceProfile,
   probeLiveBridgeHealth
 } from './live-bridge.mjs'
+import {
+  formatMotionProposalTitleZh,
+  resolveMotionProposalState
+} from './motion-transitions-core.mjs'
 import './protocol'
 
 export { isLoopbackWorkbenchUrl }
@@ -211,6 +217,9 @@ async function resolveBridgeStatus(
   return probe.bridge
 }
 
+let lastWrittenMcpStateFilePath: string | null = null
+let lastWrittenMcpStateMtimeMs = -1
+
 async function loadLocalProjectState(
   orca: OrcaWorkerApi,
   settings: StudioSettings,
@@ -221,7 +230,42 @@ async function loadLocalProjectState(
     fps: settings.defaultFps,
     workbenchUrl: settings.workbenchUrl
   })
-  const needsInitPersist = stored === null || stored !== state
+  let needsInitPersist = stored === null || stored !== state
+
+  // Sync pendingMotionProposals & shared state from OVS_STATE_FILE when explicitly configured
+  const sharedDisk = readSharedMcpStateFileSafe()
+  if (sharedDisk) {
+    const normalizedDisk = normalizeStudioState(sharedDisk.rawState, {
+      fps: settings.defaultFps,
+      workbenchUrl: settings.workbenchUrl
+    })
+    const fileChangedExternally =
+      sharedDisk.filePath !== lastWrittenMcpStateFilePath ||
+      sharedDisk.mtimeMs !== lastWrittenMcpStateMtimeMs
+    if (stored === null) {
+      state = normalizedDisk
+      needsInitPersist = true
+    } else if (fileChangedExternally) {
+      const diskProposals = Array.isArray(normalizedDisk.pendingMotionProposals)
+        ? normalizedDisk.pendingMotionProposals
+        : []
+      const sameProject = normalizedDisk.projectId === state.projectId
+      state = {
+        ...state,
+        ...(sameProject && normalizedDisk.revision >= state.revision
+          ? { revision: normalizedDisk.revision, tracks: normalizedDisk.tracks }
+          : {}),
+        pendingMotionProposals: diskProposals,
+        ...(Array.isArray(normalizedDisk.botPresence)
+          ? { botPresence: normalizedDisk.botPresence }
+          : {}),
+        ...(Array.isArray(normalizedDisk.botActions)
+          ? { botActions: normalizedDisk.botActions }
+          : {})
+      }
+      needsInitPersist = true
+    }
+  }
 
   let bridgeChanged = false
   if (
@@ -284,6 +328,11 @@ async function persistAndBroadcast(
   reason: string
 ): Promise<void> {
   await orca.storage.set(OVS_STORAGE_KEY, state)
+  const written = writeSharedMcpStateFileAtomicSafe(state)
+  if (written) {
+    lastWrittenMcpStateFilePath = written.filePath
+    lastWrittenMcpStateMtimeMs = written.mtimeMs
+  }
   orca.panels.post('studio.stateChanged', { state, reason })
 }
 
@@ -1022,9 +1071,40 @@ export default function activate(orca: OrcaWorkerApi): void {
       authorBotName: string
       targetAnchor: string
       status: 'pending' | 'applied' | 'rejected' | 'rolled_back'
-      kind: 'timeline' | 'patch' | 'needs_me'
+      kind: 'timeline' | 'patch' | 'needs_me' | 'transition' | 'motion_graphic' | 'ae_template'
       createdAtIso: string
     }> = []
+
+    const motionProps = Array.isArray(state.pendingMotionProposals)
+      ? state.pendingMotionProposals
+      : []
+    for (const p of motionProps) {
+      if (!p || typeof p !== 'object') continue
+      const kind: 'transition' | 'motion_graphic' | 'ae_template' =
+        p.kind === 'transition' || p.kind === 'motion_graphic' || p.kind === 'ae_template'
+          ? p.kind
+          : 'motion_graphic'
+      const rawAnchor =
+        typeof p.clipId === 'string' && p.clipId.trim()
+          ? `clip:${p.clipId.trim()}`
+          : typeof p.trackId === 'string' && p.trackId.trim()
+            ? `track:${p.trackId.trim()}`
+            : 'track:V1'
+      proposals.push({
+        proposalId: String(p.proposalId || 'mgprop_pending'),
+        titleZh: formatMotionProposalTitleZh(p),
+        authorBotName: formatBotAuthorNameZh(p.botId || 'visual-grade-bot'),
+        targetAnchor: formatTargetAnchorZh(rawAnchor),
+        status:
+          p.status === 'applied'
+            ? 'applied'
+            : p.status === 'rejected'
+              ? 'rejected'
+              : 'pending',
+        kind,
+        createdAtIso: String(p.createdAtIso || new Date(state.updatedAt || Date.now()).toISOString())
+      })
+    }
 
     const timelineProps = Array.isArray(state.pendingTimelineProposals)
       ? state.pendingTimelineProposals
@@ -1759,6 +1839,14 @@ export default function activate(orca: OrcaWorkerApi): void {
     'isDefaultLead'
   ])
   const CLIPBOARD_WRITE_TEXT_ALLOWED_KEYS = new Set(['text'])
+  const LIST_MOTION_PROPOSALS_ALLOWED_KEYS = new Set(['schemaVersion', 'actor'])
+  const REVIEW_MOTION_PROPOSAL_ALLOWED_KEYS = new Set([
+    'schemaVersion',
+    'actor',
+    'proposalId',
+    'decision',
+    'expectedRevision'
+  ])
 
   const createInvalidParamsError = (messageZh: string): TeamProvisioningError =>
     new TeamProvisioningError({
@@ -2095,6 +2183,88 @@ export default function activate(orca: OrcaWorkerApi): void {
       latestWorkerStateSnapshot = nextState
       await persistAndBroadcast(orca, nextState, 'team.refreshed')
       return result
+    })
+  )
+
+  hostAdapter.panelMessaging.handle<
+    { schemaVersion?: string; actor?: unknown } | undefined,
+    { ok: true; revision: number; proposals: Array<Record<string, unknown>> }
+  >('studio.list_motion_proposals', (input) =>
+    withStateLock(async () => {
+      const validated = assertStrictObjectKeys(input, LIST_MOTION_PROPOSALS_ALLOWED_KEYS, {
+        allowUndefined: true,
+        fieldName: 'studio.list_motion_proposals'
+      })
+      assertProtocolVersion(validated)
+      resolveActorAndApplyMode(validated, { surface: 'Plugin RPC' })
+      const settings = await readStudioSettings(orca)
+      const current = await loadLocalProjectState(orca, settings, { refreshBridge: false })
+      return {
+        ok: true,
+        revision: current.revision,
+        proposals: Array.isArray(current.pendingMotionProposals)
+          ? (current.pendingMotionProposals as Array<Record<string, unknown>>)
+          : []
+      }
+    })
+  )
+
+  hostAdapter.panelMessaging.handle<
+    {
+      schemaVersion?: string
+      proposalId: string
+      decision: 'approve' | 'reject'
+      expectedRevision?: number
+      actor?: unknown
+    },
+    Record<string, unknown>
+  >('studio.review_motion_proposal', (input) =>
+    withStateLock(async () => {
+      const validated = assertStrictObjectKeys(input, REVIEW_MOTION_PROPOSAL_ALLOWED_KEYS, {
+        fieldName: 'studio.review_motion_proposal'
+      })
+      assertProtocolVersion(validated)
+      resolveActorAndApplyMode(validated, { surface: 'Plugin RPC' })
+      if (
+        typeof validated.proposalId !== 'string' ||
+        validated.proposalId.trim().length === 0 ||
+        validated.proposalId.trim().length > 128
+      ) {
+        throw createInvalidParamsError('proposalId 必须为 1 至 128 字符的非空字符串。')
+      }
+      if (validated.decision !== 'approve' && validated.decision !== 'reject') {
+        throw createInvalidParamsError('decision 必须为 "approve" 或 "reject"。')
+      }
+      if (
+        validated.expectedRevision !== undefined &&
+        (typeof validated.expectedRevision !== 'number' ||
+          !Number.isSafeInteger(validated.expectedRevision) ||
+          validated.expectedRevision < 0)
+      ) {
+        throw createInvalidParamsError('expectedRevision 必须为安全非负整数。')
+      }
+      const settings = await readStudioSettings(orca)
+      const current = await loadLocalProjectState(orca, settings, { refreshBridge: false })
+      const outcome = resolveMotionProposalState(
+        current as unknown as Record<string, unknown>,
+        {
+          proposalId: validated.proposalId.trim(),
+          decision: validated.decision,
+          ...(validated.expectedRevision !== undefined
+            ? { expectedRevision: validated.expectedRevision }
+            : {})
+        }
+      )
+      if (outcome.ok === true && outcome.state) {
+        await persistAndBroadcast(
+          orca,
+          outcome.state as unknown as StudioProjectState,
+          validated.decision === 'approve'
+            ? 'motion.proposal_approved'
+            : 'motion.proposal_rejected'
+        )
+      }
+      return outcome
     })
   )
 

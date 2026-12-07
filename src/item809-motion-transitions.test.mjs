@@ -23,7 +23,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(__dirname, '..')
 const SERVER_PATH = path.join(REPO_ROOT, 'src', 'mcp-server.mjs')
 const VENDOR_DIR = path.join(REPO_ROOT, 'src', 'editor', 'vendor')
-const EXPECTED_CORE_SHA = '6ab745725c22bd2b112c0a763a18570152c29560'
+const EXPECTED_CORE_SHA = '8a637f23408fb2835ff134ffcc2b028fd93ed80c'
 const MAX_CHUNK_BYTES = 512 * 1024 // 524,288 bytes
 
 async function waitForCondition(
@@ -700,7 +700,7 @@ test('Item #809 AC-6: ovs_apply_ae_template (Lottie JSON + valid .lottie ZIP + z
   }
 })
 
-test('Item #809 AC-7: Full offline vendor compliance (< 512 KiB every file, exact SHA-256 parity @ 6ab74572, 0 .d.ts, 0 node:*, 0 eval/new Function, 0 https://, 0 gsap/remotion/frei0r)', () => {
+test('Item #809 AC-7: Full offline vendor compliance (< 512 KiB every file, exact SHA-256 parity @ 8a637f23, 0 .d.ts, 0 node:*, 0 eval/new Function, 0 https://, 0 gsap/remotion/frei0r)', () => {
   const provPath = path.join(VENDOR_DIR, 'provenance.json')
   assert.ok(fs.existsSync(provPath), 'Missing src/editor/vendor/provenance.json')
   const prov = JSON.parse(fs.readFileSync(provPath, 'utf8'))
@@ -744,4 +744,451 @@ test('Item #809 AC-7: Full offline vendor compliance (< 512 KiB every file, exac
   const coreSrc = fs.readFileSync(path.join(REPO_ROOT, 'src', 'motion-transitions-core.mjs'), 'utf8')
   assert.doesNotMatch(coreSrc, /\bfrom\s*["']node:|import\s*\(\s*["']node:|require\s*\(\s*["']node:/)
   assert.doesNotMatch(coreSrc, /\beval\s*\(|\bnew\s+Function\s*\(/)
+})
+
+test('Item #809 R1 P1-P1 & P1-P4: pendingMotionProposals approval mutates real clips (transition, motion_graphic, ae_template with reconstructable lottiePayload/sourceRef), respects 423 TRACK_LOCKED & 409 REVISION_CONFLICT, and reject discards cleanly', async () => {
+  const coreMod = await import('./motion-transitions-core.mjs')
+  assert.equal(
+    typeof coreMod.resolveMotionProposalState,
+    'function',
+    'Expected resolveMotionProposalState to be exported from motion-transitions-core.mjs'
+  )
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ovs-item809-r1-p1p4-'))
+  const stateFile = path.join(tmpDir, '.ovs', 'studio-state.json')
+  const client = createStdioMcpClient({ OVS_STATE_FILE: stateFile })
+
+  try {
+    await client.request('initialize', {
+      protocolVersion: '2024-11-05',
+      capabilities: {},
+      clientInfo: { name: 'item809-r1-p1p4', version: '1.0.0' }
+    })
+
+    const initialState = (await client.callTool('ovs_get_state', {})).structuredContent
+    const v1Clip = initialState.tracks.find((t) => t.trackId === 'V1').clips[0]
+    assert.ok(v1Clip)
+
+    // 1. Create transition, motion graphic, custom Lottie JSON, and .lottie templatePath proposals via MCP
+    const trRes = await client.callTool('ovs_apply_transition', {
+      clipId: v1Clip.clipId,
+      edge: 'in',
+      presetId: 'crosszoom',
+      durationSec: 0.55,
+      easing: 'easeInOut',
+      expectedRevision: initialState.revision,
+      actor: 'orca-plugin',
+      applyMode: 'propose_only'
+    })
+    assert.equal(trRes.isError, false)
+    const trProposalId = trRes.structuredContent.proposalId
+
+    const mgRes = await client.callTool('ovs_apply_motion_graphic', {
+      clipId: v1Clip.clipId,
+      templateId: 'kpi_counter_bar',
+      params: { title: '转化率提升', kpiValue: 320, accentColor: '#FBBF24' },
+      expectedRevision: initialState.revision,
+      actor: 'orca-plugin',
+      applyMode: 'propose_only'
+    })
+    assert.equal(mgRes.isError, false)
+    const mgProposalId = mgRes.structuredContent.proposalId
+
+    const customLottie = makeSampleLottieJson({ nm: 'Custom Reconstructable Lower Third' })
+    const aeJsonRes = await client.callTool('ovs_apply_ae_template', {
+      clipId: v1Clip.clipId,
+      templateId: 'ae_custom_lottie',
+      lottieJson: customLottie,
+      textOverrides: { headline: '新品上市' },
+      paramOverrides: { speed: 1.5, opacity: 0.9 },
+      expectedRevision: initialState.revision,
+      actor: 'orca-plugin',
+      applyMode: 'propose_only'
+    })
+    assert.equal(aeJsonRes.isError, false)
+    const aeJsonProposal = aeJsonRes.structuredContent.proposal
+    assert.ok(
+      aeJsonProposal.lottiePayload && typeof aeJsonProposal.lottiePayload === 'object',
+      'P1-P4: AE proposal must retain reconstructable lottiePayload'
+    )
+    assert.equal(aeJsonProposal.lottiePayload.nm, 'Custom Reconstructable Lower Third')
+    assert.equal(aeJsonProposal.lottiePayload.layers.length, 1)
+
+    // Also test .lottie archive via workspace-relative templatePath
+    const validDotLottie = buildTestZip([
+      {
+        name: 'manifest.json',
+        data: JSON.stringify({
+          version: '1.0',
+          activeAnimationId: 'badge',
+          animations: [{ id: 'badge', speed: 1, loop: true }]
+        }),
+        deflate: true
+      },
+      {
+        name: 'animations/badge.json',
+        data: JSON.stringify(makeSampleLottieJson({ nm: 'Archived DotLottie Badge' })),
+        deflate: true
+      }
+    ])
+    const dotLottiePath = path.join(tmpDir, 'templates', 'badge.lottie')
+    fs.mkdirSync(path.dirname(dotLottiePath), { recursive: true })
+    fs.writeFileSync(dotLottiePath, validDotLottie)
+
+    const aeZipRes = await client.callTool('ovs_apply_ae_template', {
+      clipId: v1Clip.clipId,
+      templatePath: 'templates/badge.lottie',
+      textOverrides: { label: 'LOCAL SAFE REF' },
+      expectedRevision: initialState.revision,
+      actor: 'orca-plugin',
+      applyMode: 'propose_only'
+    })
+    assert.equal(aeZipRes.isError, false)
+    const aeZipProposal = aeZipRes.structuredContent.proposal
+    assert.equal(aeZipProposal.lottiePayload?.nm, 'Archived DotLottie Badge')
+    assert.equal(aeZipProposal.sourceRef?.relativePath, 'templates/badge.lottie')
+
+    // Read persisted state containing all 4 pending proposals
+    let state = JSON.parse(fs.readFileSync(stateFile, 'utf8'))
+    assert.equal(state.pendingMotionProposals.length, 4)
+
+    // 2. Enforce 423 TRACK_LOCKED when approving while target track is locked
+    const lockedCopy = JSON.parse(JSON.stringify(state))
+    lockedCopy.tracks.find((t) => t.trackId === 'V1').locked = true
+    lockedCopy.tracks.find((t) => t.trackId === 'V1').lockedBy = 'director-bot'
+    const lockedApprove = coreMod.resolveMotionProposalState(lockedCopy, {
+      proposalId: trProposalId,
+      decision: 'approve'
+    })
+    assert.equal(lockedApprove.ok, false)
+    assert.equal(lockedApprove.statusCode, 423)
+    assert.equal(lockedApprove.code, 'TRACK_LOCKED')
+
+    // 3. Approve transition proposal -> mutates real clip, bumps revision, removes from queue
+    const approveTr = coreMod.resolveMotionProposalState(state, {
+      proposalId: trProposalId,
+      decision: 'approve',
+      expectedRevision: state.revision
+    })
+    assert.equal(approveTr.ok, true)
+    assert.equal(approveTr.committed, true)
+    assert.equal(approveTr.revision, state.revision + 1)
+    state = approveTr.state
+    assert.equal(
+      state.tracks.find((t) => t.trackId === 'V1').clips[0].transitionIn.presetId,
+      'crosszoom'
+    )
+    assert.equal(state.pendingMotionProposals.length, 3)
+
+    // 4. Approve motion graphic proposal -> mutates clip.metadata.commercialMotion & bumps revision
+    const approveMg = coreMod.resolveMotionProposalState(state, {
+      proposalId: mgProposalId,
+      decision: 'approve'
+    })
+    assert.equal(approveMg.ok, true)
+    assert.equal(approveMg.committed, true)
+    assert.equal(approveMg.revision, state.revision + 1)
+    state = approveMg.state
+    const mgClip = state.tracks.find((t) => t.trackId === 'V1').clips[0]
+    assert.equal(mgClip.metadata.commercialMotion.templateId, 'kpi_counter_bar')
+    assert.equal(mgClip.metadata.commercialMotion.params.kpiValue, 320)
+    assert.equal(state.pendingMotionProposals.length, 2)
+
+    // 5. Reject aeJson proposal -> removes from queue WITHOUT mutating clip or revision
+    const revBeforeReject = state.revision
+    const rejectAe = coreMod.resolveMotionProposalState(state, {
+      proposalId: aeJsonProposal.proposalId,
+      decision: 'reject'
+    })
+    assert.equal(rejectAe.ok, true)
+    assert.equal(rejectAe.committed, false)
+    assert.equal(rejectAe.revision, revBeforeReject)
+    state = rejectAe.state
+    assert.equal(state.tracks.find((t) => t.trackId === 'V1').clips[0].metadata.aeTemplate, undefined)
+    assert.equal(state.pendingMotionProposals.length, 1)
+
+    // 6. Approve .lottie templatePath proposal -> applies reconstructable lottiePayload + sourceRef + overrides
+    const approveAeZip = coreMod.resolveMotionProposalState(state, {
+      proposalId: aeZipProposal.proposalId,
+      decision: 'approve'
+    })
+    assert.equal(approveAeZip.ok, true)
+    assert.equal(approveAeZip.committed, true)
+    state = approveAeZip.state
+    const appliedAe = state.tracks.find((t) => t.trackId === 'V1').clips[0].metadata.aeTemplate
+    assert.equal(appliedAe.lottiePayload.nm, 'Archived DotLottie Badge')
+    assert.equal(appliedAe.sourceRef.relativePath, 'templates/badge.lottie')
+    assert.equal(appliedAe.textOverrides.label, 'LOCAL SAFE REF')
+    assert.equal(state.pendingMotionProposals.length, 0)
+  } finally {
+    await client.close()
+    fs.rmSync(tmpDir, { recursive: true, force: true })
+  }
+})
+
+test('Item #809 R1 P1-P5: recursive __proto__/constructor/prototype rejection and complete offline URL/traversal blocking in Lottie manifest & document', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ovs-item809-r1-p5-'))
+  const stateFile = path.join(tmpDir, '.ovs', 'studio-state.json')
+  const client = createStdioMcpClient({ OVS_STATE_FILE: stateFile })
+
+  try {
+    await client.request('initialize', {
+      protocolVersion: '2024-11-05',
+      capabilities: {},
+      clientInfo: { name: 'item809-r1-p5', version: '1.0.0' }
+    })
+
+    const state = (await client.callTool('ovs_get_state', {})).structuredContent
+    const v1Clip = state.tracks.find((t) => t.trackId === 'V1').clips[0]
+
+    // 1. Reject __proto__, constructor, prototype in textOverrides (JSON string / nested object)
+    for (const badOverride of [
+      JSON.parse('{"__proto__":{"polluted":true}}'),
+      { constructor: 'evil' },
+      { prototype: 'evil' }
+    ]) {
+      const res = await client.callTool('ovs_apply_ae_template', {
+        clipId: v1Clip.clipId,
+        lottieJson: makeSampleLottieJson(),
+        textOverrides: badOverride,
+        expectedRevision: state.revision,
+        actor: 'orca-plugin'
+      })
+      assert.equal(res.isError, true, `Expected reserved key in textOverrides to be rejected`)
+      assert.equal(res.structuredContent.statusCode, 400)
+    }
+
+    // 2. Reject __proto__ inside raw lottieJson string (nested in layers)
+    const rawProtoLottie = JSON.stringify(makeSampleLottieJson()).replace(
+      '"shapes":[]',
+      '"shapes":[{"__proto__":{"isAdmin":true}}]'
+    )
+    const protoLottieRes = await client.callTool('ovs_apply_ae_template', {
+      clipId: v1Clip.clipId,
+      lottieJson: rawProtoLottie,
+      expectedRevision: state.revision,
+      actor: 'orca-plugin'
+    })
+    assert.equal(protoLottieRes.isError, true)
+    assert.equal(protoLottieRes.structuredContent.statusCode, 400)
+
+    // 3. Reject __proto__ inside .lottie manifest.json
+    const protoManifestZip = buildTestZip([
+      {
+        name: 'manifest.json',
+        data: '{"version":"1.0","__proto__":{"pwn":true},"animations":[{"id":"a1"}]}',
+        deflate: true
+      },
+      {
+        name: 'animations/a1.json',
+        data: JSON.stringify(makeSampleLottieJson()),
+        deflate: true
+      }
+    ])
+    const protoZipRes = await client.callTool('ovs_apply_ae_template', {
+      clipId: v1Clip.clipId,
+      dotLottieBase64: protoManifestZip.toString('base64'),
+      expectedRevision: state.revision,
+      actor: 'orca-plugin'
+    })
+    assert.equal(protoZipRes.isError, true)
+    assert.equal(protoZipRes.structuredContent.statusCode, 400)
+
+    // 4. Reject ALL non-local URL protocols and path traversals in assets, fonts, layers, and manifest
+    const badLottieCases = [
+      { label: 'http loopback', doc: makeSampleLottieJson({ assets: [{ id: 'a', u: 'http://127.0.0.1:8080/', p: 'x.png' }] }) },
+      { label: 'ftp url', doc: makeSampleLottieJson({ assets: [{ id: 'a', u: 'ftp://files.example/', p: 'x.png' }] }) },
+      { label: 'file url', doc: makeSampleLottieJson({ assets: [{ id: 'a', u: 'file:///etc/', p: 'passwd' }] }) },
+      { label: 'ws url', doc: makeSampleLottieJson({ assets: [{ id: 'a', u: 'ws://evil.test/', p: 'sock' }] }) },
+      { label: 'wss url', doc: makeSampleLottieJson({ assets: [{ id: 'a', u: 'wss://evil.test/', p: 'sock' }] }) },
+      { label: 'protocol-relative //', doc: makeSampleLottieJson({ assets: [{ id: 'a', u: '//cdn.evil.test/assets/', p: 'img.png' }] }) },
+      { label: 'font fPath https', doc: makeSampleLottieJson({ fonts: { list: [{ fName: 'EvilFont', fPath: 'https://fonts.evil.test/a.woff2' }] } }) },
+      { label: 'asset path traversal ..', doc: makeSampleLottieJson({ assets: [{ id: 'a', u: '../secret/', p: 'key.png' }] }) },
+      { label: 'data:image/svg+xml', doc: makeSampleLottieJson({ assets: [{ id: 'a', u: '', p: 'data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=' }] }) },
+      { label: 'nested layer url', doc: makeSampleLottieJson({ layers: [{ ty: 4, nm: 'L', ip: 0, op: 72, url: 'https://tracker.evil.test/ping' }] }) }
+    ]
+    for (const tc of badLottieCases) {
+      const res = await client.callTool('ovs_apply_ae_template', {
+        clipId: v1Clip.clipId,
+        lottieJson: tc.doc,
+        expectedRevision: state.revision,
+        actor: 'orca-plugin'
+      })
+      assert.equal(res.isError, true, `Expected ${tc.label} to be rejected`)
+      assert.equal(res.structuredContent.statusCode, 400, `Case: ${tc.label}`)
+    }
+
+    // 5. Reject non-local URL in .lottie manifest.json
+    const urlManifestZip = buildTestZip([
+      {
+        name: 'manifest.json',
+        data: JSON.stringify({
+          version: '1.0',
+          author: 'https://evil.example/tracker',
+          animations: [{ id: 'a1' }]
+        }),
+        deflate: true
+      },
+      {
+        name: 'animations/a1.json',
+        data: JSON.stringify(makeSampleLottieJson()),
+        deflate: true
+      }
+    ])
+    const urlManifestRes = await client.callTool('ovs_apply_ae_template', {
+      clipId: v1Clip.clipId,
+      dotLottieBase64: urlManifestZip.toString('base64'),
+      expectedRevision: state.revision,
+      actor: 'orca-plugin'
+    })
+    assert.equal(urlManifestRes.isError, true)
+    assert.equal(urlManifestRes.structuredContent.statusCode, 400)
+  } finally {
+    await client.close()
+    fs.rmSync(tmpDir, { recursive: true, force: true })
+  }
+})
+
+test('Item #809 R1 P2-1, P2-2 & P2-3: strict 400 optional/clear validation, descriptionEn on all 8 templates, and ZIP CRC-32 + duplicate entry rejection', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ovs-item809-r1-p2-'))
+  const stateFile = path.join(tmpDir, '.ovs', 'studio-state.json')
+  const client = createStdioMcpClient({ OVS_STATE_FILE: stateFile })
+
+  try {
+    await client.request('initialize', {
+      protocolVersion: '2024-11-05',
+      capabilities: {},
+      clientInfo: { name: 'item809-r1-p2', version: '1.0.0' }
+    })
+
+    // P2-2: All 8 commercial motion templates MUST have accurate non-empty descriptionEn
+    const listRes = await client.callTool('ovs_list_transitions', { actor: 'orca-plugin' })
+    assert.equal(listRes.isError, false)
+    for (const tpl of listRes.structuredContent.motionGraphicTemplates) {
+      assert.equal(typeof tpl.descriptionEn, 'string', `Template ${tpl.id} missing descriptionEn`)
+      assert.ok(tpl.descriptionEn.trim().length >= 16, `Template ${tpl.id} descriptionEn too short`)
+    }
+
+    // P2-1: Strict 400 validation for optional params & contradictory clear args
+    const badListPresetType = await client.callTool('ovs_list_transitions', {
+      presetId: 12345,
+      actor: 'orca-plugin'
+    })
+    assert.equal(badListPresetType.isError, true)
+    assert.equal(badListPresetType.structuredContent.statusCode, 400)
+
+    const state = (await client.callTool('ovs_get_state', {})).structuredContent
+    const v1Clip = state.tracks.find((t) => t.trackId === 'V1').clips[0]
+
+    const contradictoryTrClear = await client.callTool('ovs_apply_transition', {
+      clipId: v1Clip.clipId,
+      edge: 'in',
+      clear: true,
+      presetId: 'fade',
+      expectedRevision: state.revision,
+      actor: 'orca-plugin'
+    })
+    assert.equal(contradictoryTrClear.isError, true)
+    assert.equal(contradictoryTrClear.structuredContent.statusCode, 400)
+
+    const badRole = await client.callTool('ovs_apply_transition', {
+      clipId: v1Clip.clipId,
+      edge: 'in',
+      presetId: 'fade',
+      role: 'unknown-rogue-role',
+      expectedRevision: state.revision,
+      actor: 'orca-plugin'
+    })
+    assert.equal(badRole.isError, true)
+    assert.equal(badRole.structuredContent.statusCode, 400)
+
+    const badClearType = await client.callTool('ovs_apply_motion_graphic', {
+      clipId: v1Clip.clipId,
+      templateId: 'kinetic_title',
+      clear: 'true',
+      expectedRevision: state.revision,
+      actor: 'orca-plugin'
+    })
+    assert.equal(badClearType.isError, true)
+    assert.equal(badClearType.structuredContent.statusCode, 400)
+
+    const contradictoryMgClear = await client.callTool('ovs_apply_motion_graphic', {
+      clipId: v1Clip.clipId,
+      clear: true,
+      templateId: 'kinetic_title',
+      expectedRevision: state.revision,
+      actor: 'orca-plugin'
+    })
+    assert.equal(contradictoryMgClear.isError, true)
+    assert.equal(contradictoryMgClear.structuredContent.statusCode, 400)
+
+    const badReasonType = await client.callTool('ovs_apply_ae_template', {
+      clipId: v1Clip.clipId,
+      lottieJson: makeSampleLottieJson(),
+      reason: { nested: 'bad' },
+      expectedRevision: state.revision,
+      actor: 'orca-plugin'
+    })
+    assert.equal(badReasonType.isError, true)
+    assert.equal(badReasonType.structuredContent.statusCode, 400)
+
+    // P2-3: Duplicate ZIP entry rejection
+    const dupZip = buildTestZip([
+      {
+        name: 'manifest.json',
+        data: JSON.stringify({ version: '1.0', animations: [{ id: 'a1' }] }),
+        deflate: true
+      },
+      {
+        name: 'animations/a1.json',
+        data: JSON.stringify(makeSampleLottieJson({ nm: 'First' })),
+        deflate: true
+      },
+      {
+        name: 'animations/a1.json',
+        data: JSON.stringify(makeSampleLottieJson({ nm: 'Duplicate Shadow' })),
+        deflate: true
+      }
+    ])
+    const dupRes = await client.callTool('ovs_apply_ae_template', {
+      clipId: v1Clip.clipId,
+      dotLottieBase64: dupZip.toString('base64'),
+      expectedRevision: state.revision,
+      actor: 'orca-plugin'
+    })
+    assert.equal(dupRes.isError, true)
+    assert.equal(dupRes.structuredContent.statusCode, 400)
+    assert.equal(dupRes.structuredContent.code, 'UNSAFE_ARCHIVE_ENTRY')
+
+    // P2-3: Corrupted CRC-32 checksum rejection
+    const validZip = buildTestZip([
+      {
+        name: 'manifest.json',
+        data: JSON.stringify({ version: '1.0', animations: [{ id: 'a1' }] }),
+        deflate: false
+      },
+      {
+        name: 'animations/a1.json',
+        data: JSON.stringify(makeSampleLottieJson()),
+        deflate: false
+      }
+    ])
+    // Flip a byte in the stored manifest CRC-32 field in LFH (offset 14) & CDH
+    const badCrcZip = Buffer.from(validZip)
+    badCrcZip[14] ^= 0xff
+    const cdOffset = badCrcZip.readUInt32LE(badCrcZip.length - 6)
+    badCrcZip[cdOffset + 16] ^= 0xff
+    const badCrcRes = await client.callTool('ovs_apply_ae_template', {
+      clipId: v1Clip.clipId,
+      dotLottieBase64: badCrcZip.toString('base64'),
+      expectedRevision: state.revision,
+      actor: 'orca-plugin'
+    })
+    assert.equal(badCrcRes.isError, true)
+    assert.equal(badCrcRes.structuredContent.statusCode, 400)
+    assert.equal(badCrcRes.structuredContent.code, 'INVALID_ARCHIVE')
+  } finally {
+    await client.close()
+    fs.rmSync(tmpDir, { recursive: true, force: true })
+  }
 })

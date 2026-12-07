@@ -92,6 +92,8 @@ export type {
   BridgeApplyMode,
   BridgeErrorCode,
   BridgeErrorPayload,
+  BridgeJsonObject,
+  BridgeJsonValue,
   BridgeStatus,
   CandidateTake,
   CandidateTakeAnchor,

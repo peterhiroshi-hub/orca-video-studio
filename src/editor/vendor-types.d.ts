@@ -1,9 +1,9 @@
 // Standalone TypeScript ambient module declarations for offline-bundled `@ovs/workbench-ui` ESM chunks
-// built from IcestoneTech/video-studio-core@6ab745725c22bd2b112c0a763a18570152c29560.
+// built from IcestoneTech/video-studio-core@8a637f23408fb2835ff134ffcc2b028fd93ed80c.
 // Stored outside `src/editor/vendor/` so `src/editor/vendor/` contains ONLY provenance-recorded bundles (P2-1).
 declare module "*/vendor/workbench-ui.js" {
   // Standalone TypeScript declarations for the offline-bundled `@ovs/workbench-ui` ESM chunks
-  // built from IcestoneTech/video-studio-core@6ab745725c22bd2b112c0a763a18570152c29560.
+  // built from IcestoneTech/video-studio-core@8a637f23408fb2835ff134ffcc2b028fd93ed80c.
   // Zero external package dependencies so `tsc -p . --noEmit` runs 100% offline.
 
   export type WorkbenchStage = 'one_click' | 'rough_cut' | 'finishing'
@@ -53,6 +53,8 @@ declare module "*/vendor/workbench-ui.js" {
     | 'studio.team.importGroup'
     | 'studio.team.provisionTemplate'
     | 'studio.team.refreshProvisioning'
+    | 'studio.list_motion_proposals'
+    | 'studio.review_motion_proposal'
 
   export type BotRoleId =
     | 'director-bot'
@@ -578,6 +580,18 @@ declare module "*/vendor/workbench-ui.js" {
       readonly installPluginCommand: string
       readonly messageZh: string
     }>
+    renderLottieFrame?: (input: {
+      readonly lottieJson: string | Record<string, unknown>
+      readonly timeSec: number
+      readonly width?: number
+      readonly height?: number
+      readonly canvas?: HTMLCanvasElement | null
+      readonly timeoutMs?: number
+    }) => Promise<{
+      readonly engine: string
+      readonly backend: string
+      readonly wasmUrl: string
+    }>
   }
 
   export interface CoreRationalTime {
@@ -694,6 +708,7 @@ declare module "*/vendor/workbench-ui.js" {
     stepFingerprintCache?: Array<{ fingerprint: string; [key: string]: unknown }>
     pendingNeedsMeCards?: NeedsMeDecisionCard[]
     pendingTimelineProposals?: PendingTimelineEditProposal[]
+    pendingMotionProposals?: Array<Record<string, unknown>>
     modelPoolConfig?: ModelPoolSelectionConfig
     cycleSpentUsd?: number
     linkedBotIds?: string[]
@@ -783,6 +798,9 @@ declare module "*/vendor/workbench-ui.js" {
     unmount(): void
   }
 
+  export const ClipTransitionSchema: {
+    safeParse(value: unknown): { success: true; data: Record<string, unknown> } | { success: false; error: unknown }
+  }
   export type ClipTransitionPresetId =
     | 'fade'
     | 'fadeblack'

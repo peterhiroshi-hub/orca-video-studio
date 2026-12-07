@@ -1,4 +1,4 @@
-/* Bundled offline from IcestoneTech/video-studio-core@6ab745725c22bd2b112c0a763a18570152c29560 (@ovs/workbench-ui) */
+/* Bundled offline from IcestoneTech/video-studio-core@8a637f23408fb2835ff134ffcc2b028fd93ed80c (@ovs/workbench-ui) */
 import { o as I, n as g, e as C, s as n, r as ee, u as he, b as E, a as k, t as wo, Z as Q, l as $, d as ze, c as xe } from "./zod-vendor.js";
 const Do = new Uint32Array([
   1116352408,
@@ -472,7 +472,7 @@ const Zo = [
     wgslIndex: 1,
     displayNameZh: "渐黑转场",
     displayNameEn: "Fade Black",
-    glTransitionsSource: "gl-transitions/transitions/fadeColor.glsl",
+    glTransitionsSource: "gl-transitions/transitions/FadeColor.glsl",
     author: "gre (Gaetan Renaudeau)",
     license: "MIT",
     ffmpegXfadeName: "fadeblack",
@@ -483,7 +483,7 @@ const Zo = [
     wgslIndex: 2,
     displayNameZh: "渐白闪光",
     displayNameEn: "Fade White",
-    glTransitionsSource: "gl-transitions/transitions/fadeColor.glsl",
+    glTransitionsSource: "gl-transitions/transitions/FadeColor.glsl",
     author: "gre (Gaetan Renaudeau)",
     license: "MIT",
     ffmpegXfadeName: "fadewhite",
@@ -594,7 +594,7 @@ const Zo = [
     displayNameZh: "时钟扫掠",
     displayNameEn: "Radial Wipe",
     glTransitionsSource: "gl-transitions/transitions/Radial.glsl",
-    author: "Xaymar",
+    author: "Xaychru",
     license: "MIT",
     ffmpegXfadeName: "radial",
     defaultDurationSec: 0.65
@@ -8362,8 +8362,8 @@ const kr = I({
   /anime\.?js/i,
   /\bxfade\b/i,
   /gl-?transitions?/i,
-  /transition\s*(?:effect|preset|wipe|fade|zoom)/i,
-  /转场/,
+  /transition\s*(?:effect|preset|wipe|fade|zoom|overlay|pack)/i,
+  /转场(?:特效|预设|模板|动效|包装)/,
   /动效/,
   /ae\s*模板/i
 ], Ar = [

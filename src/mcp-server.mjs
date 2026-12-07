@@ -65,12 +65,14 @@ import {
   applyAeTemplateState,
   applyMotionGraphicState,
   applyTransitionState,
+  assertNoReservedKeysRecursive,
   CLIP_TRANSITION_EASINGS,
   CLIP_TRANSITION_EDGES,
   CLIP_TRANSITION_PRESET_IDS,
   COMMERCIAL_MOTION_TEMPLATE_IDS,
   DOTLOTTIE_SECURITY_LIMITS,
   listMotionAndTransitionsState,
+  parseJsonRejectingReservedKeys,
   validateLottieDocumentStrict
 } from './motion-transitions-core.mjs'
 import {
@@ -1743,7 +1745,10 @@ function validateWave3ToolArgsStrict(toolName, args) {
       messageZh: `工具 ${toolName} 的请求参数必须为 JSON 对象。`
     }
   }
-  const unknownKeys = Object.keys(args).filter((k) => !allowed.has(k))
+  const reservedErr = assertNoReservedKeysRecursive(args, toolName, 'INVALID_SCHEMA')
+  if (reservedErr) return reservedErr
+
+  const unknownKeys = Object.getOwnPropertyNames(args).filter((k) => !allowed.has(k))
   if (unknownKeys.length > 0) {
     return {
       ok: false,
@@ -2273,10 +2278,50 @@ async function handleToolCall(name, args) {
         const validateCanonicalPath = buildCanonicalSandboxPathValidator(allowedProjectRoot)
 
         const resolveParsedTemplate = () => {
+          if (
+            args?.dotLottieBase64 !== undefined &&
+            (typeof args.dotLottieBase64 !== 'string' || args.dotLottieBase64.trim().length === 0)
+          ) {
+            return {
+              ok: false,
+              committed: false,
+              statusCode: 400,
+              code: 'INVALID_REQUEST',
+              messageZh: 'dotLottieBase64 必须为非空 Base64 字符串。'
+            }
+          }
+          if (
+            args?.templatePath !== undefined &&
+            (typeof args.templatePath !== 'string' || args.templatePath.trim().length === 0)
+          ) {
+            return {
+              ok: false,
+              committed: false,
+              statusCode: 400,
+              code: 'INVALID_REQUEST',
+              messageZh: 'templatePath 必须为非空字符串。'
+            }
+          }
+          if (
+            args?.lottieJson !== undefined &&
+            (args.lottieJson === null ||
+              Array.isArray(args.lottieJson) ||
+              (typeof args.lottieJson !== 'object' &&
+                (typeof args.lottieJson !== 'string' || args.lottieJson.trim().length === 0)))
+          ) {
+            return {
+              ok: false,
+              committed: false,
+              statusCode: 400,
+              code: 'INVALID_LOTTIE_JSON',
+              messageZh: 'lottieJson 必须为非空 JSON 字符串或对象。'
+            }
+          }
+
           const providedSources = [
             args?.lottieJson !== undefined,
-            typeof args?.dotLottieBase64 === 'string' && args.dotLottieBase64.trim().length > 0,
-            typeof args?.templatePath === 'string' && args.templatePath.trim().length > 0
+            args?.dotLottieBase64 !== undefined,
+            args?.templatePath !== undefined
           ].filter(Boolean).length
           if (providedSources === 0) {
             return {
@@ -2337,17 +2382,13 @@ async function handleToolCall(name, args) {
                   messageZh: 'lottieJson 字符串超出 10 MiB 安全上限。'
                 }
               }
-              try {
-                parsedObj = JSON.parse(parsedObj)
-              } catch {
-                return {
-                  ok: false,
-                  committed: false,
-                  statusCode: 400,
-                  code: 'INVALID_LOTTIE_JSON',
-                  messageZh: 'lottieJson 字符串不是合法 JSON。'
-                }
-              }
+              const safeParsed = parseJsonRejectingReservedKeys(
+                parsedObj,
+                'INVALID_LOTTIE_JSON',
+                'lottieJson'
+              )
+              if (!safeParsed.ok) return safeParsed
+              parsedObj = safeParsed.value
             }
             const validation = validateLottieDocumentStrict(parsedObj)
             if (!validation.ok) return validation
@@ -2356,6 +2397,7 @@ async function handleToolCall(name, args) {
               format: 'lottie_json',
               activeAnimationId: null,
               archiveEntries: null,
+              lottieDocument: validation.document,
               summary: validation.summary
             }
           }
@@ -2407,12 +2449,26 @@ async function handleToolCall(name, args) {
               messageZh: `模板文件体积 ${stat.size} 字节超出 10 MiB 安全上限。`
             }
           }
+          const safeRelativePath = path
+            .relative(allowedProjectRoot, resolvedFile)
+            .split(path.sep)
+            .join('/')
           const lower = resolvedFile.toLowerCase()
           if (lower.endsWith('.lottie') || lower.endsWith('.zip')) {
             const archiveBuf = fs.readFileSync(resolvedFile)
-            return parseDotLottieArchiveSafe(archiveBuf, {
+            const parsedArchive = parseDotLottieArchiveSafe(archiveBuf, {
               animationId: args?.animationId
             })
+            if (!parsedArchive.ok) return parsedArchive
+            return {
+              ...parsedArchive,
+              sourceRef: {
+                kind: 'workspace_relative_path',
+                relativePath: safeRelativePath,
+                format: 'dotlottie_zip',
+                sha256: crypto.createHash('sha256').update(archiveBuf).digest('hex')
+              }
+            }
           }
           if (!lower.endsWith('.json')) {
             return {
@@ -2423,25 +2479,27 @@ async function handleToolCall(name, args) {
               messageZh: 'templatePath 仅支持 .json 或 .lottie 模板文件。'
             }
           }
-          let parsedJson
-          try {
-            parsedJson = JSON.parse(fs.readFileSync(resolvedFile, 'utf8'))
-          } catch {
-            return {
-              ok: false,
-              committed: false,
-              statusCode: 400,
-              code: 'INVALID_LOTTIE_JSON',
-              messageZh: `模板文件 "${args.templatePath}" 不是合法 JSON。`
-            }
-          }
-          const validation = validateLottieDocumentStrict(parsedJson)
+          const rawFileBuf = fs.readFileSync(resolvedFile)
+          const parsedJsonRes = parseJsonRejectingReservedKeys(
+            rawFileBuf.toString('utf8'),
+            'INVALID_LOTTIE_JSON',
+            `模板文件 "${args.templatePath}"`
+          )
+          if (!parsedJsonRes.ok) return parsedJsonRes
+          const validation = validateLottieDocumentStrict(parsedJsonRes.value)
           if (!validation.ok) return validation
           return {
             ok: true,
             format: 'lottie_json',
             activeAnimationId: null,
             archiveEntries: null,
+            lottieDocument: validation.document,
+            sourceRef: {
+              kind: 'workspace_relative_path',
+              relativePath: safeRelativePath,
+              format: 'lottie_json',
+              sha256: crypto.createHash('sha256').update(rawFileBuf).digest('hex')
+            },
             summary: validation.summary
           }
         }

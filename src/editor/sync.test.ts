@@ -713,9 +713,9 @@ test('OVS-18 <-> OVS-19 desktop interop: full ProjectDocument .ovs.json opens, m
   }
 })
 
-test('OVS-22 / Item #795 / Item #809 real @ovs/workbench-ui vendor bundle: pinned 6ab74572 provenance, WorkbenchStore sync, and AgentHostAdapter wiring', async () => {
+test('OVS-22 / Item #795 / Item #809 real @ovs/workbench-ui vendor bundle: pinned 8a637f23 provenance, WorkbenchStore sync, and AgentHostAdapter wiring', async () => {
   assert.equal(VENDOR_PROVENANCE.coreRepo, 'IcestoneTech/video-studio-core')
-  assert.equal(VENDOR_PROVENANCE.coreCommit, '6ab745725c22bd2b112c0a763a18570152c29560')
+  assert.equal(VENDOR_PROVENANCE.coreCommit, '8a637f23408fb2835ff134ffcc2b028fd93ed80c')
   assert.equal(VENDOR_PROVENANCE.packageName, '@ovs/workbench-ui')
 
   const worker = await mountWorker(workerMain)
@@ -1440,4 +1440,233 @@ test('Hotfix #654 customEditor sync.ts round-trip: decodes, projects to CoreProj
   assert.equal(reparsed.parseError, undefined)
   assert.equal(reparsed.state.projectId, 'proj_hotfix_654_rt')
   assert.equal(reparsed.state.projectName, 'Hotfix 654 Launch Spot')
+})
+
+test('Item #809 R1 P1-P2: bidirectional Core <-> Bridge projection preserves track locked/lockedBy/lockState and clip transitionIn/transitionOut/commercialMotion/aeTemplate, keeping 423 TRACK_LOCKED enforced after sync', async () => {
+  const { applyTransitionState } = await import('../motion-transitions-core.mjs')
+
+  const baseCore = createInitialProject({
+    id: 'proj_item809_p1p2',
+    name: 'P1-P2 Roundtrip Spot',
+    fps: 24
+  })
+  const v1Core = baseCore.tracks.find((t) => t.kind === 'video')!
+  const firstClip = v1Core.clips[0]!
+
+  const transitionIn = {
+    id: 'tr_in_crosszoom',
+    presetId: 'crosszoom',
+    durationSec: 0.55,
+    durationFrames: 13,
+    easing: 'easeInOut'
+  }
+  const transitionOut = {
+    id: 'tr_out_fadeblack',
+    presetId: 'fadeblack',
+    durationSec: 0.75,
+    durationFrames: 18,
+    easing: 'easeOut'
+  }
+  const commercialMotion = {
+    engine: 'animejs-v4',
+    templateId: 'kpi_counter_bar',
+    params: { title: '转化率', kpiValue: 320, accentColor: '#FBBF24' }
+  }
+  const aeTemplate = {
+    templateId: 'ae_brand_badge',
+    format: 'lottie_json',
+    activeAnimationId: null,
+    summary: { name: 'Brand Badge', width: 1920, height: 1080, fps: 24, durationSec: 3, layerCount: 1, assetCount: 0 },
+    lottiePayload: { v: '5.12.2', nm: 'Brand Badge', fr: 24, ip: 0, op: 72, w: 1920, h: 1080, assets: [], layers: [{ ty: 4, nm: 'Bar' }] },
+    sourceRef: { kind: 'workspace_relative_path', relativePath: 'templates/brand.json', format: 'lottie_json' },
+    textOverrides: { headline: 'ORCA' },
+    paramOverrides: { speed: 1.2 },
+    alphaMode: 'straight'
+  }
+
+  const enrichedCore: CoreProjectDocument = {
+    ...baseCore,
+    tracks: baseCore.tracks.map((tr) =>
+      tr.id !== v1Core.id
+        ? tr
+        : {
+            ...tr,
+            locked: true,
+            metadata: { lockedBy: 'director-bot', lockState: 'human_locked' },
+            clips: tr.clips.map((c) =>
+              c.id !== firstClip.id
+                ? c
+                : {
+                    ...c,
+                    transitionIn,
+                    transitionOut,
+                    metadata: { commercialMotion, aeTemplate }
+                  }
+            )
+          }
+    )
+  }
+
+  // 1. Core -> Bridge (via decodeEditorContent of Core project)
+  const decodedCore = decodeEditorContent({ kind: 'text', text: JSON.stringify(enrichedCore) })
+  assert.equal(decodedCore.format, 'core-project')
+  const bridgeV1 = decodedCore.state.tracks.find((t) => t.kind === 'Video')!
+  assert.equal(bridgeV1.locked, true, 'Core -> Bridge must preserve track.locked')
+  assert.equal((bridgeV1 as Record<string, unknown>).lockedBy, 'director-bot')
+  assert.equal((bridgeV1 as Record<string, unknown>).lockState, 'human_locked')
+  const bridgeClip = bridgeV1.clips[0] as Record<string, unknown>
+  assert.deepEqual(bridgeClip.transitionIn, transitionIn)
+  assert.deepEqual(bridgeClip.transitionOut, transitionOut)
+  assert.deepEqual((bridgeClip.metadata as Record<string, unknown>)?.commercialMotion, commercialMotion)
+  assert.deepEqual((bridgeClip.metadata as Record<string, unknown>)?.aeTemplate, aeTemplate)
+
+  // 2. Verify 423 TRACK_LOCKED remains enforced on synced Bridge state!
+  const lockedAttempt = applyTransitionState(decodedCore.state, {
+    clipId: bridgeV1.clips[0].clipId,
+    edge: 'in',
+    presetId: 'fade',
+    expectedRevision: decodedCore.state.revision,
+    botId: 'visual-grade-bot'
+  })
+  assert.equal(lockedAttempt.ok, false)
+  assert.equal(lockedAttempt.statusCode, 423)
+  assert.equal(lockedAttempt.code, 'TRACK_LOCKED')
+
+  // 3. Bridge (`ovs` format) -> Core -> Bridge round-trip via editorDocumentToCoreProject & applyCoreProjectToEditorDocument
+  const ovsDoc = decodeEditorContent({ kind: 'text', text: JSON.stringify(decodedCore.state) })
+  assert.equal(ovsDoc.format, 'ovs')
+  const projectedCore = editorDocumentToCoreProject(ovsDoc)
+  const projectedV1 = projectedCore.tracks.find((t) => t.kind === 'video')!
+  assert.equal(projectedV1.locked, true, 'Bridge -> Core must preserve track.locked')
+  assert.equal((projectedV1.metadata as Record<string, unknown>)?.lockedBy, 'director-bot')
+  const projectedClip = projectedV1.clips[0] as Record<string, unknown>
+  assert.equal((projectedClip.transitionIn as Record<string, unknown>)?.presetId, 'crosszoom')
+  assert.equal((projectedClip.transitionOut as Record<string, unknown>)?.presetId, 'fadeblack')
+  assert.deepEqual((projectedClip.metadata as Record<string, unknown>)?.commercialMotion, commercialMotion)
+  assert.deepEqual((projectedClip.metadata as Record<string, unknown>)?.aeTemplate, aeTemplate)
+
+  // 4. applyCoreProjectToEditorDocument back onto `ovs` document must preserve all of them
+  const appliedBack = applyCoreProjectToEditorDocument(ovsDoc, projectedCore, 'finishing')
+  const backV1 = appliedBack.state.tracks.find((t) => t.trackId === 'V1')!
+  assert.equal(backV1.locked, true, 'applyCoreProjectToEditorDocument must preserve track.locked')
+  assert.equal((backV1 as Record<string, unknown>).lockedBy, 'director-bot')
+  const backClip = backV1.clips[0] as Record<string, unknown>
+  assert.equal((backClip.transitionIn as Record<string, unknown>)?.presetId, 'crosszoom')
+  assert.equal((backClip.transitionOut as Record<string, unknown>)?.presetId, 'fadeblack')
+  assert.deepEqual((backClip.metadata as Record<string, unknown>)?.commercialMotion, commercialMotion)
+  assert.deepEqual((backClip.metadata as Record<string, unknown>)?.aeTemplate, aeTemplate)
+})
+
+test('Item #809 R1 P1-P3: 3-way merge deletion semantics never resurrect cleared transitions or motion metadata when concurrent edit renames clip', () => {
+  const baseCore = createInitialProject({
+    id: 'proj_item809_p1p3',
+    name: 'P1-P3 Merge Deletion Spot',
+    fps: 24
+  })
+  const v1 = baseCore.tracks.find((t) => t.kind === 'video')!
+  const clipId = v1.clips[0]!.id
+
+  const fadeTransition = {
+    id: 'tr_in_fade',
+    presetId: 'fade',
+    durationSec: 0.6,
+    durationFrames: 14,
+    easing: 'easeInOut'
+  }
+  const outTransition = {
+    id: 'tr_out_wipe',
+    presetId: 'wipeleft',
+    durationSec: 0.5,
+    durationFrames: 12,
+    easing: 'easeOut'
+  }
+  const motionMeta = {
+    commercialMotion: {
+      engine: 'animejs-v4',
+      templateId: 'kinetic_title',
+      params: { title: 'Intro' }
+    }
+  }
+
+  const baseWithMeta: CoreProjectDocument = {
+    ...baseCore,
+    revision: 2,
+    tracks: baseCore.tracks.map((tr) =>
+      tr.id !== v1.id
+        ? tr
+        : {
+            ...tr,
+            clips: tr.clips.map((c) =>
+              c.id !== clipId
+                ? c
+                : { ...c, transitionIn: fadeTransition, transitionOut: outTransition, metadata: motionMeta }
+            )
+          }
+    )
+  }
+
+  // Local edit (`mine`) clears `transitionIn` and `metadata.commercialMotion`
+  const mineCore: CoreProjectDocument = {
+    ...baseWithMeta,
+    revision: 3,
+    tracks: baseWithMeta.tracks.map((tr) =>
+      tr.id !== v1.id
+        ? tr
+        : {
+            ...tr,
+            clips: tr.clips.map((c) => {
+              if (c.id !== clipId) return c
+              const nextClip = { ...c }
+              delete (nextClip as Record<string, unknown>).transitionIn
+              delete (nextClip as Record<string, unknown>).metadata
+              return nextClip
+            })
+          }
+    )
+  }
+
+  // External edit (`outside`) renames the clip and clears `transitionOut`, leaving `transitionIn` unchanged from base
+  const outsideCore: CoreProjectDocument = {
+    ...baseWithMeta,
+    revision: 3,
+    tracks: baseWithMeta.tracks.map((tr) =>
+      tr.id !== v1.id
+        ? tr
+        : {
+            ...tr,
+            clips: tr.clips.map((c) => {
+              if (c.id !== clipId) return c
+              const nextClip = { ...c, name: 'Externally Renamed Hero Clip' }
+              delete (nextClip as Record<string, unknown>).transitionOut
+              return nextClip
+            })
+          }
+    )
+  }
+
+  const baseDoc = decodeEditorContent({ kind: 'text', text: JSON.stringify(baseWithMeta) })
+  const mineDoc = decodeEditorContent({ kind: 'text', text: JSON.stringify(mineCore) })
+  const outsideDoc = decodeEditorContent({ kind: 'text', text: JSON.stringify(outsideCore) })
+
+  const merged = mergeEditorDocuments(baseDoc, outsideDoc, mineDoc)
+  const mergedClip = merged.coreProject!.tracks.find((t) => t.id === v1.id)!.clips.find((c) => c.id === clipId)! as Record<string, unknown>
+
+  assert.equal(mergedClip.name, 'Externally Renamed Hero Clip', 'External rename must be preserved')
+  assert.equal(mergedClip.transitionIn, undefined, 'Local transitionIn deletion MUST NOT be resurrected')
+  assert.equal(mergedClip.transitionOut, undefined, 'External transitionOut deletion MUST NOT be resurrected')
+  assert.equal(
+    (mergedClip.metadata as Record<string, unknown> | undefined)?.commercialMotion,
+    undefined,
+    'Local metadata.commercialMotion deletion MUST NOT be resurrected'
+  )
+
+  // Also test Bridge `ovs` format 3-way merge deletion semantics
+  const baseOvs = decodeEditorContent({ kind: 'text', text: JSON.stringify(baseDoc.state) })
+  const mineOvs = decodeEditorContent({ kind: 'text', text: JSON.stringify(mineDoc.state) })
+  const outsideOvs = decodeEditorContent({ kind: 'text', text: JSON.stringify(outsideDoc.state) })
+  const mergedOvs = mergeEditorDocuments(baseOvs, outsideOvs, mineOvs)
+  const mergedBridgeClip = mergedOvs.state.tracks.find((t) => t.kind === 'Video')!.clips[0] as Record<string, unknown>
+  assert.equal(mergedBridgeClip.name, 'Externally Renamed Hero Clip')
+  assert.equal(mergedBridgeClip.transitionIn, undefined, 'Bridge 3-way merge MUST NOT resurrect cleared transitionIn')
+  assert.equal(mergedBridgeClip.transitionOut, undefined, 'Bridge 3-way merge MUST NOT resurrect cleared transitionOut')
 })
