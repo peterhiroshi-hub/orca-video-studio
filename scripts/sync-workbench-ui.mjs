@@ -3,7 +3,7 @@
  * Reproducible offline bundler for `@ovs/workbench-ui` (`IcestoneTech/video-studio-core`).
  *
  * Reads `video-studio-core` strictly read-only at pinned commit
- * `31881ddd37237b5f14423121ccd0c5c4f3a49dc5`, bundles `@ovs/workbench-ui` and its
+ * `9c98864a1f4e934e8644192dacfddc24d6d5630d`, bundles `@ovs/workbench-ui` and its
  * pure browser dependencies into chunked production ESM files under `src/editor/vendor/`
  * with every single file strictly < 512 KiB (comfortably below Orca's 1 MiB hard limit),
  * zero `node:*` imports, zero `eval(` / `new Function(`, zero `orca.` globals, and
@@ -19,7 +19,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
-const PINNED_CORE_SHA = '31881ddd37237b5f14423121ccd0c5c4f3a49dc5'
+const PINNED_CORE_SHA = '9c98864a1f4e934e8644192dacfddc24d6d5630d'
 const DEFAULT_CORE_DIR = '/Users/mahao/orca/workspaces/video-studio-core/item-795-core-resizable-zoom'
 const MAX_CHUNK_BYTES = 512 * 1024 // 512 KiB strict budget (< 1 MiB Orca hard limit)
 

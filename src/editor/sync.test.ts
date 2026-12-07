@@ -713,9 +713,9 @@ test('OVS-18 <-> OVS-19 desktop interop: full ProjectDocument .ovs.json opens, m
   }
 })
 
-test('OVS-22 / Item #795 real @ovs/workbench-ui vendor bundle: pinned 31881ddd provenance, WorkbenchStore sync, and AgentHostAdapter wiring', async () => {
+test('OVS-22 / Item #795 real @ovs/workbench-ui vendor bundle: pinned 9c98864a provenance, WorkbenchStore sync, and AgentHostAdapter wiring', async () => {
   assert.equal(VENDOR_PROVENANCE.coreRepo, 'IcestoneTech/video-studio-core')
-  assert.equal(VENDOR_PROVENANCE.coreCommit, '31881ddd37237b5f14423121ccd0c5c4f3a49dc5')
+  assert.equal(VENDOR_PROVENANCE.coreCommit, '9c98864a1f4e934e8644192dacfddc24d6d5630d')
   assert.equal(VENDOR_PROVENANCE.packageName, '@ovs/workbench-ui')
 
   const worker = await mountWorker(workerMain)
@@ -789,6 +789,20 @@ test('OVS-22 / Item #795 real @ovs/workbench-ui vendor bundle: pinned 31881ddd p
     unsubSync()
     session.dispose()
     assert.deepEqual(worker.refusals, [])
+
+    // 5. Defensive discoveredBots guard when studio.list_studio_bots omits discoveredBots
+    const partialProbeAdapter = createWorkbenchUiHostAdapter({
+      frameApi: {
+        ...host.orca,
+        plugin: {
+          ...host.orca.plugin,
+          request: async () => ({ status: 'ready', runtimeReachable: true })
+        }
+      } as typeof host.orca,
+      subscribeExternalCoreProject: () => () => {}
+    })
+    const guardedProbe = await partialProbeAdapter.discoverStudioBots?.({ forceRefresh: false })
+    assert.deepEqual(guardedProbe?.discoveredBots, [])
   } finally {
     host.dispose()
     await worker.deactivate()

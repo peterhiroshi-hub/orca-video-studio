@@ -1,7 +1,7 @@
 // Item #795 Stage 2 (Plugin — AC-7) automated regression suite:
-// 1. Verifies 8/8 offline vendor bundle provenance (`31881ddd37237b5f14423121ccd0c5c4f3a49dc5`),
+// 1. Verifies 8/8 offline vendor bundle provenance (`9c98864a1f4e934e8644192dacfddc24d6d5630d`),
 //    byte-for-byte SHA-256 integrity, < 1 MiB (< 512 KiB budget) per file, zero stray `.d.ts` files,
-//    and CSS removal of artificial `.aio-viewport-frame` max-width caps.
+//    CSS removal of artificial `.aio-viewport-frame` max-width caps, and narrow-viewport toolbar wrapping (`P1-P2`).
 // 2. Mounts the real vendored `@ovs/workbench-ui` custom editor bundle (`carrierMode="orca-plugin"`,
 //    `embedBotChat=false`) via `mountWorkbenchUi(...)` in a zero-dependency DOM harness and exercises:
 //    - `splitter-left-hub` ABSENT (`embedBotChat=false`);
@@ -23,7 +23,38 @@ import { WORKBENCH_UI_CSS } from './editor/vendor/workbench-ui-styles.js'
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(__dirname, '..')
 const VENDOR_DIR = path.join(REPO_ROOT, 'src', 'editor', 'vendor')
-const EXPECTED_CORE_SHA = '31881ddd37237b5f14423121ccd0c5c4f3a49dc5'
+const EXPECTED_CORE_SHA = '9c98864a1f4e934e8644192dacfddc24d6d5630d'
+
+/**
+ * Deterministic bounded polling helper (P1-P1): replaces fixed short sleeps so React 18
+ * concurrent commits & pointer/resize handlers never flake under parallel test contention.
+ */
+async function waitForCondition(
+  predicate,
+  { timeoutMs = 2500, intervalMs = 10, description = 'condition', diagnose } = {}
+) {
+  const deadline = Date.now() + timeoutMs
+  let lastError = null
+  while (true) {
+    try {
+      const result = predicate()
+      if (result) return result
+      lastError = null
+    } catch (err) {
+      lastError = err
+    }
+    if (Date.now() >= deadline) {
+      const diag = typeof diagnose === 'function' ? ` | actual: ${diagnose()}` : ''
+      const errMsg = lastError
+        ? ` | lastError: ${lastError instanceof Error ? lastError.message : String(lastError)}`
+        : ''
+      throw new assert.AssertionError({
+        message: `Timed out after ${timeoutMs}ms waiting for ${description}${diag}${errMsg}`
+      })
+    }
+    await new Promise((resolve) => setTimeout(resolve, intervalMs))
+  }
+}
 
 function createMinimalDomHarness({ innerWidth = 1280, innerHeight = 800 } = {}) {
   const storageMap = new Map()
@@ -518,7 +549,14 @@ function createMinimalDomHarness({ innerWidth = 1280, innerHeight = 800 } = {}) 
       }
     }
     matches(selector) {
-      const s = String(selector).trim()
+      const parts = String(selector)
+        .split(',')
+        .map((part) => part.trim())
+        .filter(Boolean)
+      if (parts.length > 1) {
+        return parts.some((part) => this.matches(part))
+      }
+      const s = parts[0] ?? ''
       const testIdMatch = s.match(/^\[data-testid=["']?([^"'\]]+)["']?\]$/)
       if (testIdMatch) return this.getAttribute('data-testid') === testIdMatch[1]
       const attrMatch = s.match(/^\[([a-zA-Z0-9_-]+)(?:=["']?([^"'\]]+)["']?)?\]$/)
@@ -729,8 +767,19 @@ function createMinimalDomHarness({ innerWidth = 1280, innerHeight = 800 } = {}) 
     queryByTestId(id) {
       return document.querySelector(`[data-testid="${id}"]`)
     },
-    async flush() {
-      await new Promise((r) => setTimeout(r, 25))
+    async waitForTestId(id, options = {}) {
+      return waitForCondition(() => document.querySelector(`[data-testid="${id}"]`), {
+        description: `element [data-testid="${id}"] to mount`,
+        diagnose: () => `present=${Boolean(document.querySelector(`[data-testid="${id}"]`))}`,
+        ...options
+      })
+    },
+    async waitForTestIdAbsent(id, options = {}) {
+      await waitForCondition(() => document.querySelector(`[data-testid="${id}"]`) === null, {
+        description: `element [data-testid="${id}"] to unmount`,
+        diagnose: () => `present=${Boolean(document.querySelector(`[data-testid="${id}"]`))}`,
+        ...options
+      })
     },
     cleanup() {
       for (const [key, desc] of prevGlobals.entries()) {
@@ -741,7 +790,7 @@ function createMinimalDomHarness({ innerWidth = 1280, innerHeight = 800 } = {}) 
   }
 }
 
-test('Item #795 AC-7 Vendor Provenance: 8/8 chunks match pinned 31881ddd SHA-256, < 1 MiB budget, 0 stray .d.ts, and max-width caps removed', async () => {
+test('Item #795 AC-7 Vendor Provenance: 8/8 chunks match pinned 9c98864a SHA-256, < 1 MiB budget, 0 stray .d.ts, max-width caps removed, and narrow-viewport toolbar wrap (P1-P2)', async () => {
   const dom = createMinimalDomHarness({ innerWidth: 1280, innerHeight: 800 })
   try {
     const { VENDOR_PROVENANCE } = await import('./editor/vendor/workbench-ui.js')
@@ -779,12 +828,29 @@ test('Item #795 AC-7 Vendor Provenance: 8/8 chunks match pinned 31881ddd SHA-256
     assert.equal(portraitBlock.includes('max-width: 240px'), false)
     const squareBlock = WORKBENCH_UI_CSS.match(/\.aio-viewport-frame\.aio-aspect-1-1\s*\{[^}]*\}/)?.[0] ?? ''
     assert.equal(squareBlock.includes('max-width: 380px'), false)
+
+    // P1-P2: Confirm narrow-viewport timeline toolbar & transport bar wrapping rules are present
+    const toolbarBlock = WORKBENCH_UI_CSS.match(/\.aio-timeline-toolbar\s*\{[^}]*\}/)?.[0] ?? ''
+    assert.ok(toolbarBlock.length > 0, 'Expected .aio-timeline-toolbar CSS rule')
+    assert.equal(toolbarBlock.includes('flex-wrap: wrap'), true, '.aio-timeline-toolbar must wrap on narrow viewports')
+    assert.equal(toolbarBlock.includes('flex-wrap: nowrap'), false, '.aio-timeline-toolbar must not force nowrap')
+    assert.equal(toolbarBlock.includes('overflow: visible'), true, '.aio-timeline-toolbar must not clip controls')
+
+    const toolbarSidesBlock =
+      WORKBENCH_UI_CSS.match(/\.aio-timeline-toolbar-left,\s*\.aio-timeline-toolbar-right\s*\{[^}]*\}/)?.[0] ?? ''
+    assert.ok(toolbarSidesBlock.length > 0, 'Expected .aio-timeline-toolbar-left/.aio-timeline-toolbar-right CSS rule')
+    assert.equal(toolbarSidesBlock.includes('flex-wrap: wrap'), true, 'Timeline toolbar groups must wrap cleanly')
+
+    const transportBlock = WORKBENCH_UI_CSS.match(/\.aio-transport-bar\s*\{[^}]*\}/)?.[0] ?? ''
+    assert.ok(transportBlock.length > 0, 'Expected .aio-transport-bar CSS rule')
+    assert.equal(transportBlock.includes('flex-wrap: wrap'), true, '.aio-transport-bar must wrap cleanly')
+    assert.equal(transportBlock.includes('flex-shrink: 0'), true, '.aio-transport-bar must stay unclipped')
   } finally {
     dom.cleanup()
   }
 })
 
-test('Item #795 AC-7 Custom Editor (embedBotChat=false): mounts vendored WorkbenchApp with 0 left splitter, functional timeline & right splitters, preview/timeline zoom & expand, Escape restore, and track density', async () => {
+test('Item #795 AC-7 Custom Editor (embedBotChat=false): mounts vendored WorkbenchApp with 0 left splitter, functional timeline & right splitters, preview/timeline zoom & expand, Escape menu/defaultPrevented guard, and track density', async () => {
   const dom = createMinimalDomHarness({ innerWidth: 1280, innerHeight: 800 })
   let mounted = null
 
@@ -815,11 +881,19 @@ test('Item #795 AC-7 Custom Editor (embedBotChat=false): mounts vendored Workben
       initialProInspectorOpen: false,
       initialTheme: 'dark'
     })
-    await dom.flush()
 
-    const root = dom.getByTestId('workbench-app-root')
-    assert.equal(root.getAttribute('data-resizing'), 'false')
-    assert.equal(root.getAttribute('data-expanded-zone'), 'none')
+    const root = await dom.waitForTestId('workbench-app-root')
+    await waitForCondition(
+      () =>
+        root.getAttribute('data-resizing') === 'false' &&
+        root.getAttribute('data-expanded-zone') === 'none' &&
+        root.style.getPropertyValue('--aio-timeline-height') === '260px',
+      {
+        description: 'initial WorkbenchApp layout state',
+        diagnose: () =>
+          `resizing=${root.getAttribute('data-resizing')}, expanded=${root.getAttribute('data-expanded-zone')}, timelineHeight=${root.style.getPropertyValue('--aio-timeline-height')}`
+      }
+    )
 
     // Default visible view contains ZERO banned engineering jargon tokens
     const defaultVisibleLower = (container.textContent ?? '').toLowerCase()
@@ -835,7 +909,7 @@ test('Item #795 AC-7 Custom Editor (embedBotChat=false): mounts vendored Workben
     assert.equal(dom.queryByTestId('splitter-left-hub'), null, 'splitter-left-hub must be absent when embedBotChat=false')
 
     // 2. splitter-timeline-height PRESENT & functional (pointer drag up increases height, dblclick resets)
-    const timelineSplitter = dom.getByTestId('splitter-timeline-height')
+    const timelineSplitter = await dom.waitForTestId('splitter-timeline-height')
     assert.equal(timelineSplitter.getAttribute('role'), 'separator')
     assert.equal(timelineSplitter.getAttribute('aria-orientation'), 'horizontal')
     assert.equal(root.style.getPropertyValue('--aio-timeline-height'), '260px')
@@ -843,43 +917,61 @@ test('Item #795 AC-7 Custom Editor (embedBotChat=false): mounts vendored Workben
     timelineSplitter.dispatchEvent(
       new dom.MiniEvent('pointerdown', { bubbles: true, cancelable: true, button: 0, clientY: 540, pointerId: 1 })
     )
-    await dom.flush()
-    assert.equal(root.getAttribute('data-resizing'), 'true')
+    await waitForCondition(() => root.getAttribute('data-resizing') === 'true', {
+      description: 'data-resizing="true" after timeline splitter pointerdown',
+      diagnose: () => `data-resizing=${root.getAttribute('data-resizing')}`
+    })
 
     dom.window.dispatchEvent(new dom.MiniEvent('pointermove', { bubbles: true, clientY: 450, pointerId: 1 }))
-    await dom.flush()
-    assert.equal(root.style.getPropertyValue('--aio-timeline-height'), '350px')
+    await waitForCondition(() => root.style.getPropertyValue('--aio-timeline-height') === '350px', {
+      description: '--aio-timeline-height === "350px" after dragging timeline splitter up by 90px',
+      diagnose: () => `--aio-timeline-height=${root.style.getPropertyValue('--aio-timeline-height')} (expected 350px)`
+    })
 
     dom.window.dispatchEvent(new dom.MiniEvent('pointerup', { bubbles: true, pointerId: 1 }))
-    await dom.flush()
-    assert.equal(root.getAttribute('data-resizing'), 'false')
+    await waitForCondition(() => root.getAttribute('data-resizing') === 'false', {
+      description: 'data-resizing="false" after timeline splitter pointerup',
+      diagnose: () => `data-resizing=${root.getAttribute('data-resizing')}`
+    })
 
     timelineSplitter.dispatchEvent(new dom.MiniEvent('dblclick', { bubbles: true, cancelable: true }))
-    await dom.flush()
-    assert.equal(root.style.getPropertyValue('--aio-timeline-height'), '260px')
+    await waitForCondition(() => root.style.getPropertyValue('--aio-timeline-height') === '260px', {
+      description: '--aio-timeline-height reset to "260px" on dblclick',
+      diagnose: () => `--aio-timeline-height=${root.style.getPropertyValue('--aio-timeline-height')} (expected 260px)`
+    })
 
     // 3. splitter-right-drawer ABSENT when Pro Inspector closed, PRESENT & functional when opened
     assert.equal(dom.queryByTestId('splitter-right-drawer'), null)
     const proToggle = dom.getByTestId('pro-inspector-toggle')
     proToggle.click()
-    await dom.flush()
 
-    const rightSplitter = dom.getByTestId('splitter-right-drawer')
+    const rightSplitter = await dom.waitForTestId('splitter-right-drawer')
     assert.equal(rightSplitter.getAttribute('role'), 'separator')
     assert.equal(rightSplitter.getAttribute('aria-orientation'), 'vertical')
-    assert.equal(root.style.getPropertyValue('--aio-right-drawer-width'), '312px')
+    await waitForCondition(() => root.style.getPropertyValue('--aio-right-drawer-width') === '312px', {
+      description: 'initial --aio-right-drawer-width === "312px"',
+      diagnose: () => `--aio-right-drawer-width=${root.style.getPropertyValue('--aio-right-drawer-width')}`
+    })
 
     rightSplitter.dispatchEvent(
       new dom.MiniEvent('pointerdown', { bubbles: true, cancelable: true, button: 0, clientX: 968, pointerId: 2 })
     )
-    await dom.flush()
+    await waitForCondition(() => root.getAttribute('data-resizing') === 'true', {
+      description: 'data-resizing="true" after right splitter pointerdown',
+      diagnose: () => `data-resizing=${root.getAttribute('data-resizing')}`
+    })
     dom.window.dispatchEvent(new dom.MiniEvent('pointermove', { bubbles: true, clientX: 888, pointerId: 2 }))
-    await dom.flush()
-    assert.equal(root.style.getPropertyValue('--aio-right-drawer-width'), '392px')
+    await waitForCondition(() => root.style.getPropertyValue('--aio-right-drawer-width') === '392px', {
+      description: '--aio-right-drawer-width === "392px" after dragging right splitter left by 80px',
+      diagnose: () => `--aio-right-drawer-width=${root.style.getPropertyValue('--aio-right-drawer-width')} (expected 392px)`
+    })
     dom.window.dispatchEvent(new dom.MiniEvent('pointerup', { bubbles: true, pointerId: 2 }))
-    await dom.flush()
+    await waitForCondition(() => root.getAttribute('data-resizing') === 'false', {
+      description: 'data-resizing="false" after right splitter pointerup',
+      diagnose: () => `data-resizing=${root.getAttribute('data-resizing')}`
+    })
 
-    // 4. Preview controls: expand toggle, zoom in/out/select/fit, and Escape restore
+    // 4. Preview controls: expand toggle, zoom in/out/select/fit, and P1-C4 Escape guard + restore
     const previewExpand = dom.getByTestId('preview-expand-toggle')
     const previewZoomIn = dom.getByTestId('preview-zoom-in-btn')
     const previewZoomOut = dom.getByTestId('preview-zoom-out-btn')
@@ -891,38 +983,93 @@ test('Item #795 AC-7 Custom Editor (embedBotChat=false): mounts vendored Workben
 
     // Zoom in & out via buttons + select 200% + Fit reset
     previewZoomIn.click()
-    await dom.flush()
-    assert.equal(previewFrame.getAttribute('data-preview-zoom-mode'), 'custom')
+    await waitForCondition(
+      () =>
+        previewFrame.getAttribute('data-preview-zoom-mode') === 'custom' &&
+        Number(previewFrame.getAttribute('data-preview-zoom-scale')) > 1,
+      {
+        description: 'preview zoom-in mode="custom" and scale > 1',
+        diagnose: () =>
+          `mode=${previewFrame.getAttribute('data-preview-zoom-mode')}, scale=${previewFrame.getAttribute('data-preview-zoom-scale')}`
+      }
+    )
     const afterZoomIn = Number(previewFrame.getAttribute('data-preview-zoom-scale'))
-    assert.ok(afterZoomIn > 1, `Expected zoom scale > 1 after zoom-in, got ${afterZoomIn}`)
 
     previewZoomOut.click()
-    await dom.flush()
-    const afterZoomOut = Number(previewFrame.getAttribute('data-preview-zoom-scale'))
-    assert.ok(afterZoomOut < afterZoomIn, `Expected zoom scale < ${afterZoomIn} after zoom-out, got ${afterZoomOut}`)
+    await waitForCondition(() => Number(previewFrame.getAttribute('data-preview-zoom-scale')) < afterZoomIn, {
+      description: `preview zoom-out scale < ${afterZoomIn}`,
+      diagnose: () => `scale=${previewFrame.getAttribute('data-preview-zoom-scale')}`
+    })
 
     previewZoomSelect.value = '2'
     previewZoomSelect.dispatchEvent(new dom.MiniEvent('change', { bubbles: true }))
-    await dom.flush()
-    assert.equal(previewFrame.getAttribute('data-preview-zoom-scale'), '2.00')
+    await waitForCondition(() => previewFrame.getAttribute('data-preview-zoom-scale') === '2.00', {
+      description: 'preview zoom select === "2.00"',
+      diagnose: () => `scale=${previewFrame.getAttribute('data-preview-zoom-scale')}`
+    })
 
     previewZoomFit.click()
-    await dom.flush()
-    assert.equal(previewFrame.getAttribute('data-preview-zoom-mode'), 'fit')
+    await waitForCondition(() => previewFrame.getAttribute('data-preview-zoom-mode') === 'fit', {
+      description: 'preview zoom fit reset',
+      diagnose: () => `mode=${previewFrame.getAttribute('data-preview-zoom-mode')}`
+    })
 
-    // Expand Preview & restore with Escape
+    // Expand Preview & verify P1-C4 Escape inside role="menu" / defaultPrevented stays expanded
     previewExpand.click()
-    await dom.flush()
-    assert.equal(root.getAttribute('data-expanded-zone'), 'preview')
-    assert.equal(dom.queryByTestId('splitter-timeline-height'), null)
-    assert.equal(dom.queryByTestId('splitter-right-drawer'), null)
+    await waitForCondition(
+      () =>
+        root.getAttribute('data-expanded-zone') === 'preview' &&
+        dom.queryByTestId('splitter-timeline-height') === null &&
+        dom.queryByTestId('splitter-right-drawer') === null,
+      {
+        description: 'preview expand hides splitters and sets data-expanded-zone="preview"',
+        diagnose: () => `expanded=${root.getAttribute('data-expanded-zone')}`
+      }
+    )
 
-    dom.window.dispatchEvent(new dom.MiniEvent('keydown', { bubbles: true, key: 'Escape' }))
-    await dom.flush()
-    assert.equal(root.getAttribute('data-expanded-zone'), 'none')
-    assert.ok(dom.queryByTestId('splitter-timeline-height'))
+    // P1-C4: defaultPrevented Escape must NOT collapse expanded preview
+    const preventedEsc = new dom.MiniEvent('keydown', { bubbles: true, cancelable: true, key: 'Escape' })
+    preventedEsc.preventDefault()
+    dom.window.dispatchEvent(preventedEsc)
 
-    // 5. Timeline controls: zoom slider (0.25-8.0), zoom in/out/fit, track density (38/52/74px), expand toggle
+    // P1-C4: Escape dispatched from inside role="menu" must NOT collapse expanded preview
+    const mockMenu = dom.document.createElement('div')
+    mockMenu.setAttribute('role', 'menu')
+    const mockMenuItem = dom.document.createElement('button')
+    mockMenuItem.setAttribute('role', 'menuitem')
+    mockMenu.appendChild(mockMenuItem)
+    root.appendChild(mockMenu)
+    mockMenuItem.dispatchEvent(new dom.MiniEvent('keydown', { bubbles: true, cancelable: true, key: 'Escape' }))
+
+    // Drive a verifiable React commit (zoom-in) so we prove React processed a full commit cycle while still expanded
+    previewZoomIn.click()
+    await waitForCondition(() => previewFrame.getAttribute('data-preview-zoom-mode') === 'custom', {
+      description: 'commit cycle after guarded Escape events',
+      diagnose: () => `mode=${previewFrame.getAttribute('data-preview-zoom-mode')}`
+    })
+    assert.equal(
+      root.getAttribute('data-expanded-zone'),
+      'preview',
+      'Guarded Escape (defaultPrevented / role="menu") must keep expanded preview active'
+    )
+    mockMenu.remove()
+
+    // Plain Escape (outside menu/dialog, not defaultPrevented) restores expanded zone
+    dom.window.dispatchEvent(new dom.MiniEvent('keydown', { bubbles: true, cancelable: true, key: 'Escape' }))
+    await waitForCondition(
+      () =>
+        root.getAttribute('data-expanded-zone') === 'none' &&
+        Boolean(dom.queryByTestId('splitter-timeline-height')),
+      {
+        description: 'plain Escape restores data-expanded-zone="none" and timeline splitter',
+        diagnose: () =>
+          `expanded=${root.getAttribute('data-expanded-zone')}, timelineSplitter=${Boolean(dom.queryByTestId('splitter-timeline-height'))}`
+      }
+    )
+
+    // 5. Timeline controls: all 6 core toolbar controls present, zoom slider (0.25-8.0), zoom in/out/fit, track density (38/52/74px), expand toggle
+    const timelineToolbar = dom.document.querySelector('.aio-timeline-toolbar')
+    assert.ok(timelineToolbar, 'Expected .aio-timeline-toolbar element')
     const timelineExpand = dom.getByTestId('timeline-expand-toggle')
     const timelineSlider = dom.getByTestId('timeline-zoom-slider')
     const timelineZoomIn = dom.getByTestId('timeline-zoom-in-btn')
@@ -930,51 +1077,196 @@ test('Item #795 AC-7 Custom Editor (embedBotChat=false): mounts vendored Workben
     const timelineZoomFit = dom.getByTestId('timeline-zoom-fit-btn')
     const densityControl = dom.getByTestId('timeline-track-height-control')
 
+    for (const ctrl of [
+      densityControl,
+      timelineZoomOut,
+      timelineSlider,
+      timelineZoomIn,
+      timelineZoomFit,
+      timelineExpand
+    ]) {
+      assert.equal(
+        timelineToolbar.contains(ctrl),
+        true,
+        `Expected ${ctrl.getAttribute('data-testid')} inside .aio-timeline-toolbar`
+      )
+    }
+
     assert.equal(timelineSlider.getAttribute('min'), '0.25')
     assert.equal(timelineSlider.getAttribute('max'), '8')
-    assert.ok(densityControl)
 
     timelineZoomIn.click()
-    await dom.flush()
-    assert.ok(Number(timelineSlider.value) > 1, `Expected timeline zoom > 1, got ${timelineSlider.value}`)
+    await waitForCondition(() => Number(timelineSlider.value) > 1, {
+      description: 'timeline zoom > 1 after zoom-in click',
+      diagnose: () => `timelineSlider.value=${timelineSlider.value}`
+    })
 
-    // Drive timeline-zoom-slider directly up to 8.0 (800%) and down via zoom-out / fit
+    // Drive timeline-zoom-slider directly up to 6.0 and then 8.0 (800%) via zoom-in, then down via zoom-out / fit
     const protoValueSetter = Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, 'value').set
     protoValueSetter.call(timelineSlider, '6')
     timelineSlider.dispatchEvent(new dom.MiniEvent('input', { bubbles: true }))
     timelineSlider.dispatchEvent(new dom.MiniEvent('change', { bubbles: true }))
-    await dom.flush()
-    assert.equal(Number(timelineSlider.value), 6)
+    await waitForCondition(() => Number(timelineSlider.value) === 6, {
+      description: 'timeline zoom slider === 6',
+      diagnose: () => `timelineSlider.value=${timelineSlider.value}`
+    })
+
     timelineZoomIn.click()
-    await dom.flush()
-    assert.equal(Number(timelineSlider.value), 8)
+    await waitForCondition(() => Number(timelineSlider.value) === 8, {
+      description: 'timeline zoom slider === 8 after zoom-in',
+      diagnose: () => `timelineSlider.value=${timelineSlider.value}`
+    })
 
     timelineZoomOut.click()
-    await dom.flush()
-    assert.ok(Number(timelineSlider.value) < 8)
+    await waitForCondition(() => Number(timelineSlider.value) < 8, {
+      description: 'timeline zoom slider < 8 after zoom-out',
+      diagnose: () => `timelineSlider.value=${timelineSlider.value}`
+    })
+
     timelineZoomFit.click()
-    await dom.flush()
-    assert.equal(Number(timelineSlider.value), 1)
+    await waitForCondition(() => Number(timelineSlider.value) === 1, {
+      description: 'timeline zoom slider === 1 after fit',
+      diagnose: () => `timelineSlider.value=${timelineSlider.value}`
+    })
 
     // Track density: standard 52px -> compact 38px -> wide 74px
     assert.equal(root.style.getPropertyValue('--aio-track-row-height'), '52px')
     dom.getByTestId('timeline-track-density-compact').click()
-    await dom.flush()
-    assert.equal(root.style.getPropertyValue('--aio-track-row-height'), '38px')
+    await waitForCondition(() => root.style.getPropertyValue('--aio-track-row-height') === '38px', {
+      description: '--aio-track-row-height === "38px" (compact)',
+      diagnose: () => `--aio-track-row-height=${root.style.getPropertyValue('--aio-track-row-height')}`
+    })
+
     dom.getByTestId('timeline-track-density-wide').click()
-    await dom.flush()
-    assert.equal(root.style.getPropertyValue('--aio-track-row-height'), '74px')
+    await waitForCondition(() => root.style.getPropertyValue('--aio-track-row-height') === '74px', {
+      description: '--aio-track-row-height === "74px" (wide)',
+      diagnose: () => `--aio-track-row-height=${root.style.getPropertyValue('--aio-track-row-height')}`
+    })
 
     // Expand Timeline & restore with Escape
     timelineExpand.click()
-    await dom.flush()
-    assert.equal(root.getAttribute('data-expanded-zone'), 'timeline')
-    assert.equal(dom.queryByTestId('splitter-timeline-height'), null)
+    await waitForCondition(
+      () =>
+        root.getAttribute('data-expanded-zone') === 'timeline' &&
+        dom.queryByTestId('splitter-timeline-height') === null,
+      {
+        description: 'timeline expand sets data-expanded-zone="timeline" and hides timeline splitter',
+        diagnose: () => `expanded=${root.getAttribute('data-expanded-zone')}`
+      }
+    )
 
-    dom.window.dispatchEvent(new dom.MiniEvent('keydown', { bubbles: true, key: 'Escape' }))
-    await dom.flush()
-    assert.equal(root.getAttribute('data-expanded-zone'), 'none')
-    assert.ok(dom.queryByTestId('splitter-timeline-height'))
+    dom.window.dispatchEvent(new dom.MiniEvent('keydown', { bubbles: true, cancelable: true, key: 'Escape' }))
+    await waitForCondition(
+      () =>
+        root.getAttribute('data-expanded-zone') === 'none' &&
+        Boolean(dom.queryByTestId('splitter-timeline-height')),
+      {
+        description: 'Escape restores timeline expand back to "none"',
+        diagnose: () => `expanded=${root.getAttribute('data-expanded-zone')}`
+      }
+    )
+  } finally {
+    if (mounted) mounted.unmount()
+    dom.cleanup()
+  }
+})
+
+test('Item #795 AC-7 Narrow Viewport (760x720, P1-C1/P1-P2): extreme splitter drag preserves usable center preview budget', async () => {
+  const dom = createMinimalDomHarness({ innerWidth: 760, innerHeight: 720 })
+  let mounted = null
+
+  try {
+    const { createInitialProject, mountWorkbenchUi, WorkbenchStore } = await import(
+      './editor/vendor/workbench-ui.js'
+    )
+    const container = dom.document.createElement('div')
+    container.id = 'ovs-workbench-root'
+    container.clientWidth = 760
+    container.clientHeight = 720
+    dom.document.body.appendChild(container)
+
+    const store = new WorkbenchStore(
+      createInitialProject({ id: 'proj_item795_narrow', name: 'Narrow Viewport Budget', fps: 24 })
+    )
+    mounted = mountWorkbenchUi(container, {
+      store,
+      carrierMode: 'orca-plugin',
+      initialLocale: 'zh-CN',
+      initialProInspectorOpen: true,
+      initialTheme: 'dark'
+    })
+
+    const root = await dom.waitForTestId('workbench-app-root')
+    const timelineSplitter = await dom.waitForTestId('splitter-timeline-height')
+    const rightSplitter = await dom.waitForTestId('splitter-right-drawer')
+    assert.equal(dom.queryByTestId('splitter-left-hub'), null)
+
+    // Attempt extreme timeline drag up (-500px) and extreme right drawer drag left (-500px)
+    timelineSplitter.dispatchEvent(
+      new dom.MiniEvent('pointerdown', { bubbles: true, cancelable: true, button: 0, clientY: 500, pointerId: 10 })
+    )
+    await waitForCondition(() => root.getAttribute('data-resizing') === 'true', {
+      description: 'resizing=true for narrow timeline drag'
+    })
+    dom.window.dispatchEvent(new dom.MiniEvent('pointermove', { bubbles: true, clientY: 0, pointerId: 10 }))
+    await waitForCondition(
+      () => {
+        const h = Number.parseInt(root.style.getPropertyValue('--aio-timeline-height'), 10)
+        return Number.isFinite(h) && h > 260 && h <= 360
+      },
+      {
+        description: 'narrow timeline height clamped <= 360px (720 - 52 - 8 - 300)',
+        diagnose: () => `--aio-timeline-height=${root.style.getPropertyValue('--aio-timeline-height')}`
+      }
+    )
+    dom.window.dispatchEvent(new dom.MiniEvent('pointerup', { bubbles: true, pointerId: 10 }))
+    await waitForCondition(() => root.getAttribute('data-resizing') === 'false', {
+      description: 'resizing=false after narrow timeline drag'
+    })
+
+    const clampedTimelineH = Number.parseInt(root.style.getPropertyValue('--aio-timeline-height'), 10)
+    assert.ok(720 - 52 - 8 - clampedTimelineH >= 300, `Preview stage vertical budget must stay >= 300px, got ${720 - 52 - 8 - clampedTimelineH}`)
+
+    // Shrink right drawer first (clientX +50 -> 254px), then attempt extreme expand left (clientX -500 -> clamped <= 304px)
+    rightSplitter.dispatchEvent(
+      new dom.MiniEvent('pointerdown', { bubbles: true, cancelable: true, button: 0, clientX: 500, pointerId: 11 })
+    )
+    await waitForCondition(() => root.getAttribute('data-resizing') === 'true', {
+      description: 'resizing=true for narrow right drawer drag'
+    })
+    dom.window.dispatchEvent(new dom.MiniEvent('pointermove', { bubbles: true, clientX: 550, pointerId: 11 }))
+    await waitForCondition(
+      () => {
+        const w = Number.parseInt(root.style.getPropertyValue('--aio-right-drawer-width'), 10)
+        return Number.isFinite(w) && w <= 260
+      },
+      {
+        description: 'narrow right drawer shrinks <= 260px when dragged right',
+        diagnose: () => `--aio-right-drawer-width=${root.style.getPropertyValue('--aio-right-drawer-width')}`
+      }
+    )
+    dom.window.dispatchEvent(new dom.MiniEvent('pointermove', { bubbles: true, clientX: 0, pointerId: 11 }))
+    await waitForCondition(
+      () => {
+        const w = Number.parseInt(root.style.getPropertyValue('--aio-right-drawer-width'), 10)
+        return Number.isFinite(w) && w >= 290 && w <= 304
+      },
+      {
+        description: 'narrow right drawer clamped at <= 304px on extreme left drag at 760px viewport',
+        diagnose: () => `--aio-right-drawer-width=${root.style.getPropertyValue('--aio-right-drawer-width')}`
+      }
+    )
+    dom.window.dispatchEvent(new dom.MiniEvent('pointerup', { bubbles: true, pointerId: 11 }))
+    await waitForCondition(() => root.getAttribute('data-resizing') === 'false', {
+      description: 'resizing=false after narrow right drawer drag'
+    })
+
+    const clampedRightW = Number.parseInt(root.style.getPropertyValue('--aio-right-drawer-width'), 10)
+    const remainingCenterW = 760 - clampedRightW - 8
+    assert.ok(
+      remainingCenterW >= 360,
+      `Center preview horizontal budget at 760px must stay >= 360px (got ${remainingCenterW}px with rightDrawer=${clampedRightW}px)`
+    )
   } finally {
     if (mounted) mounted.unmount()
     dom.cleanup()

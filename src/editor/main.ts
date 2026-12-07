@@ -1,6 +1,6 @@
 // Orca Video Studio Custom Editor (`contributes.customEditors`, `frame: "isolated"`).
 // Mounts the offline-bundled De-Nested `@ovs/workbench-ui` `<WorkbenchApp carrierMode="orca-plugin" />`
-// (`IcestoneTech/video-studio-core@31881ddd37237b5f14423121ccd0c5c4f3a49dc5`, `embedBotChat: false`)
+// (`IcestoneTech/video-studio-core@9c98864a1f4e934e8644192dacfddc24d6d5630d`, `embedBotChat: false`)
 // strictly through the platform-agnostic `AgentHostAdapter` / `StudioHostBridge` seam.
 //
 // Zero direct host runtime globals (Orca host bindings live exclusively in `src/adapters/orca-host-adapter.ts`),

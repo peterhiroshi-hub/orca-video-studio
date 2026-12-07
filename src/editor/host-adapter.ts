@@ -345,14 +345,18 @@ export function createWorkbenchUiHostAdapter(options: {
     },
 
     async discoverStudioBots(input): Promise<OrcaHostProbeResultV2> {
-      return hostBridge.panelMessaging.request<Record<string, unknown>, OrcaHostProbeResultV2>(
-        'studio.list_studio_bots',
-        {
-          forceRefresh: Boolean(input?.forceRefresh),
-          activeProjectPath: input?.activeProjectPath ?? options.projectPath ?? null,
-          actor: LOCKED_HOST_ACTOR
-        }
-      )
+      const res = await hostBridge.panelMessaging.request<
+        Record<string, unknown>,
+        OrcaHostProbeResultV2
+      >('studio.list_studio_bots', {
+        forceRefresh: Boolean(input?.forceRefresh),
+        activeProjectPath: input?.activeProjectPath ?? options.projectPath ?? null,
+        actor: LOCKED_HOST_ACTOR
+      })
+      return {
+        ...res,
+        discoveredBots: Array.isArray(res?.discoveredBots) ? res.discoveredBots : []
+      }
     },
 
     async authorizeStudioBot(input) {
