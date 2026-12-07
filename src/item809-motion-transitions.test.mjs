@@ -23,7 +23,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(__dirname, '..')
 const SERVER_PATH = path.join(REPO_ROOT, 'src', 'mcp-server.mjs')
 const VENDOR_DIR = path.join(REPO_ROOT, 'src', 'editor', 'vendor')
-const EXPECTED_CORE_SHA = '8a637f23408fb2835ff134ffcc2b028fd93ed80c'
+const EXPECTED_CORE_SHA = '1ebeed1fea84ec7204ab5632e9cb8d242d063b9b'
 const MAX_CHUNK_BYTES = 512 * 1024 // 524,288 bytes
 
 async function waitForCondition(
@@ -700,7 +700,7 @@ test('Item #809 AC-6: ovs_apply_ae_template (Lottie JSON + valid .lottie ZIP + z
   }
 })
 
-test('Item #809 AC-7: Full offline vendor compliance (< 512 KiB every file, exact SHA-256 parity @ 8a637f23, 0 .d.ts, 0 node:*, 0 eval/new Function, 0 https://, 0 gsap/remotion/frei0r)', () => {
+test('Item #809 AC-7: Full offline vendor compliance (< 512 KiB every file, exact SHA-256 parity @ 1ebeed1f, 0 .d.ts, 0 node:*, 0 eval/new Function, 0 https://, 0 gsap/remotion/frei0r)', () => {
   const provPath = path.join(VENDOR_DIR, 'provenance.json')
   assert.ok(fs.existsSync(provPath), 'Missing src/editor/vendor/provenance.json')
   const prov = JSON.parse(fs.readFileSync(provPath, 'utf8'))
@@ -1187,6 +1187,187 @@ test('Item #809 R1 P2-1, P2-2 & P2-3: strict 400 optional/clear validation, desc
     assert.equal(badCrcRes.isError, true)
     assert.equal(badCrcRes.structuredContent.statusCode, 400)
     assert.equal(badCrcRes.structuredContent.code, 'INVALID_ARCHIVE')
+  } finally {
+    await client.close()
+    fs.rmSync(tmpDir, { recursive: true, force: true })
+  }
+})
+
+test('Item #809 R2-P1-P4: reject oversized inline Lottie (> 2 MiB) with deterministic 400 PAYLOAD_TOO_LARGE and preserve reconstructable PNG-bearing .lottie assets with exact SHA-256', async () => {
+  const coreMod = await import('./motion-transitions-core.mjs')
+  const guardMod = await import('./dotlottie-guard.mjs')
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ovs-item809-r2-p4-'))
+  const stateFile = path.join(tmpDir, '.ovs', 'studio-state.json')
+  const client = createStdioMcpClient({ OVS_STATE_FILE: stateFile })
+
+  try {
+    await client.request('initialize', {
+      protocolVersion: '2024-11-05',
+      capabilities: {},
+      clientInfo: { name: 'item809-r2-p4', version: '1.0.0' }
+    })
+
+    const initState = (await client.callTool('ovs_get_state', {})).structuredContent
+    const v1Clip = initState.tracks.find((t) => t.trackId === 'V1').clips[0]
+
+    // 1. Oversized inline Lottie (> 2 MiB = > 2,097,152 bytes) MUST be rejected with 400 PAYLOAD_TOO_LARGE (NEVER silently dropped!)
+    const hugePadding = 'A'.repeat(2 * 1024 * 1024 + 4096)
+    const oversizedDoc = makeSampleLottieJson({
+      nm: 'Oversized Inline Hero',
+      layers: [
+        {
+          ty: 4,
+          nm: 'Oversized Shape',
+          ip: 0,
+          op: 72,
+          shapes: [{ ty: 'gr', nm: hugePadding }]
+        }
+      ]
+    })
+
+    // 1a. Pure validator rejects oversized inline doc directly
+    const directValidation = coreMod.validateLottieDocumentStrict(oversizedDoc)
+    assert.equal(directValidation.ok, false)
+    assert.equal(directValidation.statusCode, 400)
+    assert.equal(directValidation.code, 'PAYLOAD_TOO_LARGE')
+
+    // 1b. MCP rejects oversized inline lottieJson object with 400 PAYLOAD_TOO_LARGE
+    const oversizedObjRes = await client.callTool('ovs_apply_ae_template', {
+      clipId: v1Clip.clipId,
+      lottieJson: oversizedDoc,
+      expectedRevision: initState.revision,
+      actor: 'orca-plugin'
+    })
+    assert.equal(oversizedObjRes.isError, true)
+    assert.equal(oversizedObjRes.structuredContent.statusCode, 400)
+    assert.equal(oversizedObjRes.structuredContent.code, 'PAYLOAD_TOO_LARGE')
+    assert.match(String(oversizedObjRes.structuredContent.messageZh || ''), /templatePath|sourceRef/i)
+
+    // 1c. MCP rejects oversized inline lottieJson string with 400 PAYLOAD_TOO_LARGE
+    const oversizedStrRes = await client.callTool('ovs_apply_ae_template', {
+      clipId: v1Clip.clipId,
+      lottieJson: JSON.stringify(oversizedDoc),
+      expectedRevision: initState.revision,
+      actor: 'orca-plugin'
+    })
+    assert.equal(oversizedStrRes.isError, true)
+    assert.equal(oversizedStrRes.structuredContent.statusCode, 400)
+    assert.equal(oversizedStrRes.structuredContent.code, 'PAYLOAD_TOO_LARGE')
+
+    // 2. Small .lottie ZIP containing an embedded valid PNG image -> MCP proposal -> Approve -> exact PNG SHA-256 reconstruction!
+    const validPngBytes = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+      'base64'
+    )
+    const expectedPngSha256 = crypto.createHash('sha256').update(validPngBytes).digest('hex')
+
+    const pngLottieDoc = makeSampleLottieJson({
+      nm: 'PNG Badge Animation',
+      assets: [
+        {
+          id: 'img_logo',
+          w: 1,
+          h: 1,
+          u: 'images/',
+          p: 'logo.png',
+          e: 0
+        }
+      ]
+    })
+
+    const pngDotLottieZip = buildTestZip([
+      {
+        name: 'manifest.json',
+        data: JSON.stringify({
+          version: '1.0',
+          activeAnimationId: 'badge',
+          animations: [{ id: 'badge', speed: 1, loop: false }]
+        }),
+        deflate: true
+      },
+      {
+        name: 'animations/badge.json',
+        data: JSON.stringify(pngLottieDoc),
+        deflate: true
+      },
+      {
+        name: 'images/logo.png',
+        data: validPngBytes,
+        deflate: false
+      }
+    ])
+
+    // 2a. Guard extracts validated embeddedAssets with mimeType, base64, byteLength, sha256
+    const parsedZip = guardMod.parseDotLottieArchiveSafe(pngDotLottieZip)
+    assert.equal(parsedZip.ok, true)
+    assert.ok(parsedZip.embeddedAssets && parsedZip.embeddedAssets['images/logo.png'])
+    assert.equal(parsedZip.embeddedAssets['images/logo.png'].mimeType, 'image/png')
+    assert.equal(parsedZip.embeddedAssets['images/logo.png'].byteLength, validPngBytes.byteLength)
+    assert.equal(parsedZip.embeddedAssets['images/logo.png'].sha256, expectedPngSha256)
+
+    // 2b. MCP proposal retains BOTH full lottiePayload AND embeddedAssets
+    const pngPropRes = await client.callTool('ovs_apply_ae_template', {
+      clipId: v1Clip.clipId,
+      dotLottieBase64: pngDotLottieZip.toString('base64'),
+      templateId: 'ae_png_badge_r2',
+      textOverrides: { title: 'PNG EMBEDDED' },
+      expectedRevision: initState.revision,
+      actor: 'orca-plugin'
+    })
+    assert.equal(pngPropRes.isError, false, JSON.stringify(pngPropRes.structuredContent))
+    const proposalId = pngPropRes.structuredContent.proposalId
+    assert.ok(pngPropRes.structuredContent.embeddedAssets?.['images/logo.png'])
+    assert.equal(
+      pngPropRes.structuredContent.embeddedAssets['images/logo.png'].sha256,
+      expectedPngSha256
+    )
+
+    // 2c. Approve via resolveMotionProposalState -> applied clip preserves animation JSON AND exact PNG bytes/SHA-256!
+    const stateWithProposal = (await client.callTool('ovs_get_state', {})).structuredContent
+    const approved = coreMod.resolveMotionProposalState(stateWithProposal, {
+      proposalId,
+      decision: 'approve'
+    })
+    assert.equal(approved.ok, true)
+    assert.equal(approved.committed, true)
+    const appliedAe = approved.state.tracks.find((t) => t.trackId === 'V1').clips[0].metadata.aeTemplate
+    assert.equal(appliedAe.templateId, 'ae_png_badge_r2')
+    assert.equal(appliedAe.lottiePayload.nm, 'PNG Badge Animation')
+    assert.deepEqual(appliedAe.lottiePayload.assets, pngLottieDoc.assets)
+    const preservedPng = appliedAe.embeddedAssets?.['images/logo.png']
+    assert.ok(preservedPng, 'Applied clip MUST preserve embeddedAssets["images/logo.png"]')
+    assert.equal(preservedPng.mimeType, 'image/png')
+    assert.equal(preservedPng.byteLength, validPngBytes.byteLength)
+    assert.equal(preservedPng.sha256, expectedPngSha256)
+    const reconstructedBytes = Buffer.from(preservedPng.base64, 'base64')
+    assert.equal(
+      crypto.createHash('sha256').update(reconstructedBytes).digest('hex'),
+      expectedPngSha256
+    )
+    assert.deepEqual(reconstructedBytes, validPngBytes)
+
+    // 3. Reject forged/unsafe binary image asset (corrupt PNG signature or SVG in images/)
+    const badPngZip = buildTestZip([
+      {
+        name: 'manifest.json',
+        data: JSON.stringify({ version: '1.0', animations: [{ id: 'badge' }] }),
+        deflate: true
+      },
+      {
+        name: 'animations/badge.json',
+        data: JSON.stringify(pngLottieDoc),
+        deflate: true
+      },
+      {
+        name: 'images/logo.png',
+        data: Buffer.from('<svg><script>alert(1)</script></svg>', 'utf8'),
+        deflate: false
+      }
+    ])
+    const badPngRes = guardMod.parseDotLottieArchiveSafe(badPngZip)
+    assert.equal(badPngRes.ok, false)
+    assert.equal(badPngRes.statusCode, 400)
+    assert.equal(badPngRes.code, 'UNSAFE_LOTTIE_ASSET')
   } finally {
     await client.close()
     fs.rmSync(tmpDir, { recursive: true, force: true })

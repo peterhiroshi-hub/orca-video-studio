@@ -479,7 +479,110 @@ const LOTTIE_PATH_OR_URL_KEYS = new Set([
   'videopath',
   'ref'
 ])
-const MAX_INLINE_LOTTIE_PAYLOAD_CHARS = 2 * 1024 * 1024 // 2 MiB bounded inline JSON payload
+export const MAX_INLINE_LOTTIE_PAYLOAD_BYTES = 2 * 1024 * 1024 // 2 MiB (2,097,152 bytes) bounded inline JSON payload
+const MAX_INLINE_LOTTIE_PAYLOAD_CHARS = MAX_INLINE_LOTTIE_PAYLOAD_BYTES
+const ALLOWED_EMBEDDED_IMAGE_MIMES = Object.freeze(
+  new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif'])
+)
+const SHA256_HEX_RE = /^[0-9a-f]{64}$/i
+const BASE64_PAYLOAD_RE = /^[A-Za-z0-9+/]*={0,2}$/
+
+function utf8ByteLength(text) {
+  if (typeof text !== 'string') return 0
+  if (typeof TextEncoder !== 'undefined') {
+    return new TextEncoder().encode(text).byteLength
+  }
+  return text.length
+}
+
+function validateEmbeddedAssetsMap(rawAssets, options = {}) {
+  if (rawAssets === undefined || rawAssets === null) {
+    return { ok: true, embeddedAssets: null, totalBytes: 0 }
+  }
+  if (!isPlainObjectStrict(rawAssets)) {
+    return makeFailure(400, 'INVALID_SCHEMA', 'embeddedAssets 必须为对象映射。')
+  }
+  const reservedErr = assertNoReservedKeysRecursive(rawAssets, 'embeddedAssets', 'INVALID_SCHEMA')
+  if (reservedErr) return reservedErr
+
+  const entries = Object.entries(rawAssets)
+  if (entries.length === 0) {
+    return { ok: true, embeddedAssets: null, totalBytes: 0 }
+  }
+  if (entries.length > 64) {
+    return makeFailure(400, 'UNSAFE_LOTTIE_ASSET', 'embeddedAssets 条目数超出安全上限（最多 64 个内嵌资源）。')
+  }
+
+  const sanitized = {}
+  let totalBytes = 0
+  for (const [assetPath, meta] of entries) {
+    if (
+      typeof assetPath !== 'string' ||
+      assetPath.length === 0 ||
+      assetPath.length > 240 ||
+      assetPath.startsWith('/') ||
+      assetPath.includes('\\') ||
+      assetPath.includes('\0') ||
+      /(?:^|\/)\.\.(?:\/|$)/.test(assetPath) ||
+      !/^(?:images|i)\//i.test(assetPath)
+    ) {
+      return makeFailure(400, 'UNSAFE_LOTTIE_ASSET', `embeddedAssets 包含非法资源路径 "${String(assetPath)}"。`)
+    }
+    if (!isPlainObjectStrict(meta)) {
+      return makeFailure(400, 'INVALID_SCHEMA', `embeddedAssets["${assetPath}"] 必须为对象。`)
+    }
+    if (typeof meta.mimeType !== 'string' || !ALLOWED_EMBEDDED_IMAGE_MIMES.has(meta.mimeType)) {
+      return makeFailure(
+        400,
+        'UNSAFE_LOTTIE_ASSET',
+        `embeddedAssets["${assetPath}"] 使用了不允许的媒体类型 "${String(meta.mimeType)}"。`
+      )
+    }
+    if (
+      typeof meta.base64 !== 'string' ||
+      meta.base64.length === 0 ||
+      meta.base64.length % 4 !== 0 ||
+      !BASE64_PAYLOAD_RE.test(meta.base64)
+    ) {
+      return makeFailure(400, 'UNSAFE_LOTTIE_ASSET', `embeddedAssets["${assetPath}"] 的 base64 编码无效。`)
+    }
+    if (
+      typeof meta.byteLength !== 'number' ||
+      !Number.isSafeInteger(meta.byteLength) ||
+      meta.byteLength <= 0
+    ) {
+      return makeFailure(400, 'UNSAFE_LOTTIE_ASSET', `embeddedAssets["${assetPath}"] 的 byteLength 无效。`)
+    }
+    if (typeof meta.sha256 !== 'string' || !SHA256_HEX_RE.test(meta.sha256)) {
+      return makeFailure(400, 'UNSAFE_LOTTIE_ASSET', `embeddedAssets["${assetPath}"] 的 sha256 校验值无效。`)
+    }
+    totalBytes += meta.byteLength
+    if (totalBytes > MAX_INLINE_LOTTIE_PAYLOAD_BYTES && !options.allowExternalSourceRef) {
+      return makeFailure(
+        400,
+        'PAYLOAD_TOO_LARGE',
+        '内嵌 .lottie 资源总体积超出 2 MiB（2,097,152 字节）上限，请将模板保存至工作区内并通过 templatePath（workspace-relative sourceRef）传入。',
+        {
+          totalBytes,
+          maxInlineBytes: MAX_INLINE_LOTTIE_PAYLOAD_BYTES,
+          recommendedField: 'templatePath'
+        }
+      )
+    }
+    sanitized[assetPath] = {
+      mimeType: meta.mimeType,
+      base64: meta.base64,
+      byteLength: meta.byteLength,
+      sha256: meta.sha256.toLowerCase()
+    }
+  }
+
+  return {
+    ok: true,
+    embeddedAssets: totalBytes <= MAX_INLINE_LOTTIE_PAYLOAD_BYTES ? sanitized : null,
+    totalBytes
+  }
+}
 
 export const RESERVED_OBJECT_KEYS = Object.freeze(new Set(['__proto__', 'constructor', 'prototype']))
 
@@ -1585,7 +1688,7 @@ export function applyMotionGraphicState(state, rawInput) {
  * Validates a Bodymovin Lottie JSON object strictly (structure + recursive reserved keys +
  * complete offline URL/protocol/path-traversal blocking + script/HTML blocking).
  */
-export function validateLottieDocumentStrict(rawDoc) {
+export function validateLottieDocumentStrict(rawDoc, options = {}) {
   if (!isPlainObjectStrict(rawDoc)) {
     return makeFailure(400, 'INVALID_LOTTIE_JSON', 'Lottie JSON 必须为有效对象。')
   }
@@ -1625,6 +1728,20 @@ export function validateLottieDocumentStrict(rawDoc) {
     )
   }
 
+  const serializedBytes = utf8ByteLength(serialized)
+  if (serializedBytes > MAX_INLINE_LOTTIE_PAYLOAD_BYTES && !options.allowExternalSourceRef) {
+    return makeFailure(
+      400,
+      'PAYLOAD_TOO_LARGE',
+      `内联 Lottie JSON 体积 ${serializedBytes} 字节超出 2 MiB（${MAX_INLINE_LOTTIE_PAYLOAD_BYTES} 字节）上限，请将模板保存至工作区内并通过 templatePath（workspace-relative sourceRef）传入。`,
+      {
+        bytes: serializedBytes,
+        maxInlineBytes: MAX_INLINE_LOTTIE_PAYLOAD_BYTES,
+        recommendedField: 'templatePath'
+      }
+    )
+  }
+
   return {
     ok: true,
     summary: {
@@ -1639,7 +1756,8 @@ export function validateLottieDocumentStrict(rawDoc) {
       layerCount: rawDoc.layers.length,
       assetCount: Array.isArray(rawDoc.assets) ? rawDoc.assets.length : 0
     },
-    document: serialized.length <= MAX_INLINE_LOTTIE_PAYLOAD_CHARS ? JSON.parse(serialized) : null
+    serializedBytes,
+    document: serializedBytes <= MAX_INLINE_LOTTIE_PAYLOAD_CHARS ? JSON.parse(serialized) : null
   }
 }
 
@@ -1808,14 +1926,7 @@ export function applyAeTemplateState(state, rawInput, parsedTemplate) {
     }
   }
 
-  // Validate reconstructable animation payload / safe sourceRef (P1-P4)
-  let lottiePayload = null
-  if (resolvedTemplate.lottieDocument && isPlainObjectStrict(resolvedTemplate.lottieDocument)) {
-    const serializedPayload = JSON.stringify(resolvedTemplate.lottieDocument)
-    if (serializedPayload.length <= MAX_INLINE_LOTTIE_PAYLOAD_CHARS) {
-      lottiePayload = JSON.parse(serializedPayload)
-    }
-  }
+  // Validate reconstructable animation payload, embeddedAssets & safe sourceRef (R2-P1-P4)
   let sourceRef = null
   if (resolvedTemplate.sourceRef && isPlainObjectStrict(resolvedTemplate.sourceRef)) {
     const rel = resolvedTemplate.sourceRef.relativePath
@@ -1836,6 +1947,64 @@ export function applyAeTemplateState(state, rawInput, parsedTemplate) {
       }
     }
   }
+
+  let lottiePayload = null
+  let lottiePayloadBytes = 0
+  if (resolvedTemplate.lottieDocument && isPlainObjectStrict(resolvedTemplate.lottieDocument)) {
+    const serializedPayload = JSON.stringify(resolvedTemplate.lottieDocument)
+    lottiePayloadBytes = utf8ByteLength(serializedPayload)
+    if (lottiePayloadBytes > MAX_INLINE_LOTTIE_PAYLOAD_BYTES) {
+      if (!sourceRef) {
+        return makeFailure(
+          400,
+          'PAYLOAD_TOO_LARGE',
+          `内联 Lottie JSON 体积 ${lottiePayloadBytes} 字节超出 2 MiB（${MAX_INLINE_LOTTIE_PAYLOAD_BYTES} 字节）上限，请改用工作区内安全路径 templatePath（workspace-relative sourceRef）传入模板。`,
+          {
+            bytes: lottiePayloadBytes,
+            maxInlineBytes: MAX_INLINE_LOTTIE_PAYLOAD_BYTES,
+            recommendedField: 'templatePath'
+          }
+        )
+      }
+    } else {
+      lottiePayload = JSON.parse(serializedPayload)
+    }
+  }
+
+  const assetsCheck = validateEmbeddedAssetsMap(resolvedTemplate.embeddedAssets, {
+    allowExternalSourceRef: Boolean(sourceRef)
+  })
+  if (!assetsCheck.ok) return assetsCheck
+
+  let embeddedAssets = assetsCheck.embeddedAssets
+  if (lottiePayloadBytes + assetsCheck.totalBytes > MAX_INLINE_LOTTIE_PAYLOAD_BYTES) {
+    if (!sourceRef) {
+      return makeFailure(
+        400,
+        'PAYLOAD_TOO_LARGE',
+        `内联 Lottie 动画与内嵌资源总体积 ${lottiePayloadBytes + assetsCheck.totalBytes} 字节超出 2 MiB（${MAX_INLINE_LOTTIE_PAYLOAD_BYTES} 字节）上限，请改用工作区内安全路径 templatePath（workspace-relative sourceRef）传入模板。`,
+        {
+          bytes: lottiePayloadBytes + assetsCheck.totalBytes,
+          maxInlineBytes: MAX_INLINE_LOTTIE_PAYLOAD_BYTES,
+          recommendedField: 'templatePath'
+        }
+      )
+    }
+    embeddedAssets = null
+  }
+
+  if (!lottiePayload && !sourceRef) {
+    return makeFailure(
+      400,
+      'PAYLOAD_TOO_LARGE',
+      '模板缺少可重建的内联 lottiePayload 或工作区安全路径 sourceRef，已拒绝静默丢弃；请改用 templatePath（workspace-relative sourceRef）。',
+      {
+        maxInlineBytes: MAX_INLINE_LOTTIE_PAYLOAD_BYTES,
+        recommendedField: 'templatePath'
+      }
+    )
+  }
+
   const manifest =
     resolvedTemplate.manifest && isPlainObjectStrict(resolvedTemplate.manifest)
       ? deepClone(resolvedTemplate.manifest)
@@ -1852,6 +2021,7 @@ export function applyAeTemplateState(state, rawInput, parsedTemplate) {
     activeAnimationId: resolvedTemplate.activeAnimationId ?? null,
     summary: resolvedTemplate.summary,
     ...(lottiePayload ? { lottiePayload } : {}),
+    ...(embeddedAssets ? { embeddedAssets } : {}),
     ...(sourceRef ? { sourceRef } : {}),
     ...(manifest ? { manifest } : {}),
     textOverrides: cleanTextOverrides,
@@ -1884,6 +2054,7 @@ export function applyAeTemplateState(state, rawInput, parsedTemplate) {
     activeAnimationId: resolvedTemplate.activeAnimationId ?? null,
     summary: resolvedTemplate.summary,
     ...(lottiePayload ? { lottiePayload } : {}),
+    ...(embeddedAssets ? { embeddedAssets } : {}),
     ...(sourceRef ? { sourceRef } : {}),
     ...(manifest ? { manifest } : {}),
     textOverrides: cleanTextOverrides,
@@ -1914,6 +2085,7 @@ export function applyAeTemplateState(state, rawInput, parsedTemplate) {
     archiveEntries: resolvedTemplate.archiveEntries ?? null,
     templateSummary: resolvedTemplate.summary,
     ...(lottiePayload ? { lottiePayload } : {}),
+    ...(embeddedAssets ? { embeddedAssets } : {}),
     ...(sourceRef ? { sourceRef } : {}),
     textOverrides: cleanTextOverrides,
     paramOverrides: cleanParamOverrides,
@@ -2112,6 +2284,7 @@ export function resolveMotionProposalState(state, rawInput) {
       activeAnimationId: proposal.activeAnimationId ?? null,
       summary: deepClone(proposal.summary || {}),
       ...(proposal.lottiePayload ? { lottiePayload: deepClone(proposal.lottiePayload) } : {}),
+      ...(proposal.embeddedAssets ? { embeddedAssets: deepClone(proposal.embeddedAssets) } : {}),
       ...(proposal.sourceRef ? { sourceRef: deepClone(proposal.sourceRef) } : {}),
       ...(proposal.manifest ? { manifest: deepClone(proposal.manifest) } : {}),
       textOverrides: deepClone(proposal.textOverrides || {}),

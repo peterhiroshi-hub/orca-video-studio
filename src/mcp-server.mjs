@@ -72,6 +72,7 @@ import {
   COMMERCIAL_MOTION_TEMPLATE_IDS,
   DOTLOTTIE_SECURITY_LIMITS,
   listMotionAndTransitionsState,
+  MAX_INLINE_LOTTIE_PAYLOAD_BYTES,
   parseJsonRejectingReservedKeys,
   validateLottieDocumentStrict
 } from './motion-transitions-core.mjs'
@@ -122,9 +123,14 @@ function sleep(ms) {
 }
 
 function resolveStateFilePath() {
-  return path.resolve(
-    process.env.OVS_STATE_FILE || path.join(process.cwd(), '.ovs', 'studio-state.json')
-  )
+  const rawEnv = typeof process.env.OVS_STATE_FILE === 'string' ? process.env.OVS_STATE_FILE.trim() : ''
+  const rawWorkspace =
+    typeof process.env.OVS_WORKSPACE_ROOT === 'string' ? process.env.OVS_WORKSPACE_ROOT.trim() : ''
+  const baseDir = rawWorkspace ? path.resolve(rawWorkspace) : process.cwd()
+  if (rawEnv) {
+    return path.isAbsolute(rawEnv) ? path.resolve(rawEnv) : path.resolve(baseDir, rawEnv)
+  }
+  return path.resolve(path.join(baseDir, '.ovs', 'studio-state.json'))
 }
 
 function resolveLiveBridgeConfig() {
@@ -2366,20 +2372,27 @@ async function handleToolCall(name, args) {
             }
             const archiveBuf = Buffer.from(rawB64, 'base64')
             return parseDotLottieArchiveSafe(archiveBuf, {
-              animationId: args?.animationId
+              animationId: args?.animationId,
+              allowExternalSourceRef: false
             })
           }
 
           if (args?.lottieJson !== undefined) {
             let parsedObj = args.lottieJson
             if (typeof parsedObj === 'string') {
-              if (Buffer.byteLength(parsedObj, 'utf8') > DOTLOTTIE_SECURITY_LIMITS.maxEntryBytes) {
+              const rawBytes = Buffer.byteLength(parsedObj, 'utf8')
+              if (rawBytes > MAX_INLINE_LOTTIE_PAYLOAD_BYTES) {
                 return {
                   ok: false,
                   committed: false,
                   statusCode: 400,
-                  code: 'ARCHIVE_SIZE_EXCEEDED',
-                  messageZh: 'lottieJson 字符串超出 10 MiB 安全上限。'
+                  code: 'PAYLOAD_TOO_LARGE',
+                  messageZh: `内联 lottieJson 体积 ${rawBytes} 字节超出 2 MiB（${MAX_INLINE_LOTTIE_PAYLOAD_BYTES} 字节）上限，请将模板保存至工作区内并通过 templatePath（workspace-relative sourceRef）传入。`,
+                  details: {
+                    bytes: rawBytes,
+                    maxInlineBytes: MAX_INLINE_LOTTIE_PAYLOAD_BYTES,
+                    recommendedField: 'templatePath'
+                  }
                 }
               }
               const safeParsed = parseJsonRejectingReservedKeys(
@@ -2390,7 +2403,9 @@ async function handleToolCall(name, args) {
               if (!safeParsed.ok) return safeParsed
               parsedObj = safeParsed.value
             }
-            const validation = validateLottieDocumentStrict(parsedObj)
+            const validation = validateLottieDocumentStrict(parsedObj, {
+              allowExternalSourceRef: false
+            })
             if (!validation.ok) return validation
             return {
               ok: true,
@@ -2457,7 +2472,8 @@ async function handleToolCall(name, args) {
           if (lower.endsWith('.lottie') || lower.endsWith('.zip')) {
             const archiveBuf = fs.readFileSync(resolvedFile)
             const parsedArchive = parseDotLottieArchiveSafe(archiveBuf, {
-              animationId: args?.animationId
+              animationId: args?.animationId,
+              allowExternalSourceRef: true
             })
             if (!parsedArchive.ok) return parsedArchive
             return {
@@ -2486,7 +2502,9 @@ async function handleToolCall(name, args) {
             `模板文件 "${args.templatePath}"`
           )
           if (!parsedJsonRes.ok) return parsedJsonRes
-          const validation = validateLottieDocumentStrict(parsedJsonRes.value)
+          const validation = validateLottieDocumentStrict(parsedJsonRes.value, {
+            allowExternalSourceRef: true
+          })
           if (!validation.ok) return validation
           return {
             ok: true,

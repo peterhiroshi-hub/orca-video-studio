@@ -1,15 +1,17 @@
 // Hardened zero-dependency Node `.lottie` ZIP archive parser for `src/mcp-server.mjs`.
-// Mirrors `packages/ae-bridge/src/node/dotLottieParser.ts` from `video-studio-core@8a637f23`:
+// Mirrors `packages/ae-bridge/src/node/dotLottieParser.ts` from `video-studio-core@1ebeed1f`:
 // - Archive size <= 10 MiB
 // - Entry count <= 128
 // - Pre-decompression path traversal / backslash / null-byte / absolute-path / symlink / duplicate-entry rejection
 // - Declared AND actual per-entry (<= 10 MiB), total uncompressed (<= 32 MiB), compression ratio (<= 100:1), and CRC-32 checksum guards
 // - Bounded `zlib.inflateRawSync(..., { maxOutputLength })` preventing memory blowups even on forged headers.
 
+import crypto from 'node:crypto'
 import zlib from 'node:zlib'
 import {
   assertOfflineSafeLottieTree,
   DOTLOTTIE_SECURITY_LIMITS,
+  MAX_INLINE_LOTTIE_PAYLOAD_BYTES,
   parseJsonRejectingReservedKeys,
   validateLottieDocumentStrict
 } from './motion-transitions-core.mjs'
@@ -451,8 +453,108 @@ export function parseDotLottieArchiveSafe(archiveBuffer, options = {}) {
   )
   if (!animParsed.ok) return animParsed
 
-  const validation = validateLottieDocumentStrict(animParsed.value)
+  const validation = validateLottieDocumentStrict(animParsed.value, {
+    allowExternalSourceRef: Boolean(options.allowExternalSourceRef)
+  })
   if (!validation.ok) return validation
+
+  // R2-P1-P4: Extract & validate embedded raster image assets (images/*.png, i/*.png, jpeg, webp, gif)
+  const embeddedAssets = {}
+  let totalEmbeddedAssetBytes = 0
+  const sortedEntries = Array.from(extracted.entries()).sort(([a], [b]) => a.localeCompare(b))
+  for (const [entryName, entryBuf] of sortedEntries) {
+    if (!/^(?:images|i)\//i.test(entryName)) continue
+    const lowerName = entryName.toLowerCase()
+    let mimeType = null
+    if (lowerName.endsWith('.png')) {
+      const isPng =
+        entryBuf.byteLength >= 8 &&
+        entryBuf[0] === 0x89 &&
+        entryBuf[1] === 0x50 &&
+        entryBuf[2] === 0x4e &&
+        entryBuf[3] === 0x47 &&
+        entryBuf[4] === 0x0d &&
+        entryBuf[5] === 0x0a &&
+        entryBuf[6] === 0x1a &&
+        entryBuf[7] === 0x0a
+      if (!isPng) {
+        return makeArchiveFailure(
+          'UNSAFE_LOTTIE_ASSET',
+          `DotLottie 内嵌图片条目 "${entryName}" PNG 文件头校验失败，已安全拦截。`,
+          { entryName }
+        )
+      }
+      mimeType = 'image/png'
+    } else if (lowerName.endsWith('.jpg') || lowerName.endsWith('.jpeg')) {
+      const isJpeg =
+        entryBuf.byteLength >= 3 &&
+        entryBuf[0] === 0xff &&
+        entryBuf[1] === 0xd8 &&
+        entryBuf[2] === 0xff
+      if (!isJpeg) {
+        return makeArchiveFailure(
+          'UNSAFE_LOTTIE_ASSET',
+          `DotLottie 内嵌图片条目 "${entryName}" JPEG 文件头校验失败，已安全拦截。`,
+          { entryName }
+        )
+      }
+      mimeType = 'image/jpeg'
+    } else if (lowerName.endsWith('.webp')) {
+      const isWebp =
+        entryBuf.byteLength >= 12 &&
+        entryBuf.subarray(0, 4).toString('ascii') === 'RIFF' &&
+        entryBuf.subarray(8, 12).toString('ascii') === 'WEBP'
+      if (!isWebp) {
+        return makeArchiveFailure(
+          'UNSAFE_LOTTIE_ASSET',
+          `DotLottie 内嵌图片条目 "${entryName}" WebP 文件头校验失败，已安全拦截。`,
+          { entryName }
+        )
+      }
+      mimeType = 'image/webp'
+    } else if (lowerName.endsWith('.gif')) {
+      const header = entryBuf.byteLength >= 6 ? entryBuf.subarray(0, 6).toString('ascii') : ''
+      if (header !== 'GIF87a' && header !== 'GIF89a') {
+        return makeArchiveFailure(
+          'UNSAFE_LOTTIE_ASSET',
+          `DotLottie 内嵌图片条目 "${entryName}" GIF 文件头校验失败，已安全拦截。`,
+          { entryName }
+        )
+      }
+      mimeType = 'image/gif'
+    } else {
+      return makeArchiveFailure(
+        'UNSAFE_LOTTIE_ASSET',
+        `DotLottie 内嵌资源条目 "${entryName}" 使用了不被允许的文件格式（仅支持 PNG/JPEG/WebP/GIF 光栅图像）。`,
+        { entryName }
+      )
+    }
+
+    totalEmbeddedAssetBytes += entryBuf.byteLength
+    embeddedAssets[entryName] = {
+      mimeType,
+      base64: entryBuf.toString('base64'),
+      byteLength: entryBuf.byteLength,
+      sha256: crypto.createHash('sha256').update(entryBuf).digest('hex')
+    }
+  }
+
+  const totalInlineBytes = (validation.serializedBytes ?? animBuf.byteLength) + totalEmbeddedAssetBytes
+  if (totalInlineBytes > MAX_INLINE_LOTTIE_PAYLOAD_BYTES && !options.allowExternalSourceRef) {
+    return makeArchiveFailure(
+      'PAYLOAD_TOO_LARGE',
+      `.lottie 内联动画与内嵌资源总体积 ${totalInlineBytes} 字节超出 2 MiB（${MAX_INLINE_LOTTIE_PAYLOAD_BYTES} 字节）上限，请将文件保存至工作区内并通过 templatePath（workspace-relative sourceRef）传入。`,
+      {
+        bytes: totalInlineBytes,
+        maxInlineBytes: MAX_INLINE_LOTTIE_PAYLOAD_BYTES,
+        recommendedField: 'templatePath'
+      }
+    )
+  }
+
+  const hasEmbeddedAssets = Object.keys(embeddedAssets).length > 0
+  const includeEmbeddedAssets =
+    hasEmbeddedAssets && totalInlineBytes <= MAX_INLINE_LOTTIE_PAYLOAD_BYTES
 
   const sanitizedManifest = {
     version: typeof manifest.version === 'string' ? manifest.version : '1.0',
@@ -471,6 +573,7 @@ export function parseDotLottieArchiveSafe(archiveBuffer, options = {}) {
     archiveEntries: Array.from(extracted.keys()).sort(),
     manifest: sanitizedManifest,
     lottieDocument: validation.document,
+    ...(includeEmbeddedAssets ? { embeddedAssets } : {}),
     summary: validation.summary
   }
 }

@@ -5,6 +5,7 @@
 // 3. In-frame `CommandHistory` Undo/Redo (`Cmd/Ctrl+Z`, `Cmd/Ctrl+Shift+Z`) & external merge retention;
 // 4. `WorkbenchHostAdapter` round-trip over `orca.plugin.request` <-> `orca.panels.handle` + theme events.
 import { assert, mockEditorHost, mountWorker, test } from 'orca/testing'
+import type { AgentHostAdapter } from '../adapters/host-bridge'
 import {
   buildOtioSummary,
   createDefaultTrialProject,
@@ -713,9 +714,9 @@ test('OVS-18 <-> OVS-19 desktop interop: full ProjectDocument .ovs.json opens, m
   }
 })
 
-test('OVS-22 / Item #795 / Item #809 real @ovs/workbench-ui vendor bundle: pinned 8a637f23 provenance, WorkbenchStore sync, and AgentHostAdapter wiring', async () => {
+test('OVS-22 / Item #795 / Item #809 real @ovs/workbench-ui vendor bundle: pinned 1ebeed1f provenance, WorkbenchStore sync, and AgentHostAdapter wiring', async () => {
   assert.equal(VENDOR_PROVENANCE.coreRepo, 'IcestoneTech/video-studio-core')
-  assert.equal(VENDOR_PROVENANCE.coreCommit, '8a637f23408fb2835ff134ffcc2b028fd93ed80c')
+  assert.equal(VENDOR_PROVENANCE.coreCommit, '1ebeed1fea84ec7204ab5632e9cb8d242d063b9b')
   assert.equal(VENDOR_PROVENANCE.packageName, '@ovs/workbench-ui')
 
   const worker = await mountWorker(workerMain)
@@ -1669,4 +1670,169 @@ test('Item #809 R1 P1-P3: 3-way merge deletion semantics never resurrect cleared
   assert.equal(mergedBridgeClip.name, 'Externally Renamed Hero Clip')
   assert.equal(mergedBridgeClip.transitionIn, undefined, 'Bridge 3-way merge MUST NOT resurrect cleared transitionIn')
   assert.equal(mergedBridgeClip.transitionOut, undefined, 'Bridge 3-way merge MUST NOT resurrect cleared transitionOut')
+})
+
+test('Item #809 R2-P1-P1b: custom editor main.ts handles motion.proposal_approved live sync into WorkbenchStore and triggers controlled save preserving Core fields', async () => {
+  const mainMod = (await import('./main')) as Record<string, unknown>
+  assert.equal(
+    typeof mainMod.bindMotionProposalApprovedSync,
+    'function',
+    'Expected src/editor/main.ts to export bindMotionProposalApprovedSync'
+  )
+
+  const baseCore = createInitialProject({
+    id: 'proj_editor_live_sync_p1b',
+    name: 'Editor Live Sync Spot',
+    fps: 24
+  })
+  const v1 = baseCore.tracks.find((t) => t.kind === 'video')!
+  const clipId = v1.clips[0]!.id
+  const richCoreRaw: Record<string, unknown> = {
+    ...baseCore,
+    assets: [{ id: 'asset_keep', uri: 'media/keep.mp4' }],
+    nodeGraph: { nodes: [{ id: 'ng_1', type: 'lut' }] },
+    botCursors: [{ botId: 'visual-grade-bot', x: 0.5, y: 0.5 }],
+    customMetadata: { keepMe: '100%' }
+  }
+
+  let savedTexts: string[] = []
+  let savedRevision = baseCore.revision
+  const eventListeners = new Map<string, Set<(payload: unknown) => void>>()
+
+  const hostBridge: AgentHostAdapter = {
+    hostId: 'orca',
+    sessionStorage: {
+      async loadProject() {
+        return { text: JSON.stringify(richCoreRaw), path: '/workspace/projects/live.ovs.json' }
+      },
+      async saveProject(text: string) {
+        savedTexts.push(text)
+        savedRevision += 1
+        return { ok: true, revision: savedRevision }
+      },
+      subscribeExternalChanges() {
+        return () => {}
+      }
+    },
+    panelMessaging: {
+      async request() {
+        return {} as never
+      },
+      handle() {
+        return () => {}
+      },
+      subscribeEvent<TPayload = unknown>(event: string, cb: (payload: TPayload) => void) {
+        let set = eventListeners.get(event)
+        if (!set) {
+          set = new Set()
+          eventListeners.set(event, set)
+        }
+        const wrapped = (p: unknown) => cb(p as TPayload)
+        set.add(wrapped)
+        return () => {
+          set?.delete(wrapped)
+        }
+      }
+    } as AgentHostAdapter['panelMessaging'],
+    botDirectory: { async listAvailableBots() { return [] } },
+    commandInvocation: { async invokeHostCommand() { return null } },
+    fileOpenSave: {
+      async openFileDialog() { return null },
+      async saveAsDialog() { return { cancelled: true } }
+    },
+    presenceTransport: {
+      async publishBotPresence() {},
+      subscribeBotPresence() { return () => {} }
+    }
+  }
+
+  const session = await startEditorSession({ hostAdapter: hostBridge, debounceMs: 5 })
+  const initialCore = editorDocumentToCoreProject(session.value)
+  const store = new WorkbenchStore(initialCore)
+  let currentDoc = session.value
+  let lastCommittedJson = JSON.stringify(initialCore)
+
+  const bindFn = mainMod.bindMotionProposalApprovedSync as (opts: {
+    hostBridge: AgentHostAdapter
+    store: WorkbenchStore
+    session: typeof session
+    projectPath?: string
+    getCurrentDoc: () => OvsEditorDocument
+    setCurrentDoc: (doc: OvsEditorDocument) => void
+    setLastCommittedJson: (json: string) => void
+    setApplyingExternal: (flag: boolean) => void
+    notifyExternalListeners: (doc: CoreProjectDocument) => void
+    pushActiveSession: (doc: CoreProjectDocument) => void
+  }) => () => void
+
+  const notified: CoreProjectDocument[] = []
+  const unsub = bindFn({
+    hostBridge,
+    store,
+    session,
+    projectPath: '/workspace/projects/live.ovs.json',
+    getCurrentDoc: () => currentDoc,
+    setCurrentDoc: (d) => {
+      currentDoc = d
+    },
+    setLastCommittedJson: (j) => {
+      lastCommittedJson = j
+    },
+    setApplyingExternal: () => {},
+    notifyExternalListeners: (d) => notified.push(d),
+    pushActiveSession: () => {}
+  })
+
+  try {
+    const handlers = eventListeners.get('motion.proposal_approved')
+    assert.ok(handlers && handlers.size === 1, 'Expected motion.proposal_approved subscription')
+
+    for (const fn of handlers) {
+      fn({
+        proposalId: 'trprop_live_01',
+        operation: 'apply_transition',
+        trackId: v1.id,
+        clipId,
+        revision: baseCore.revision + 1,
+        activeProjectPath: '/workspace/projects/live.ovs.json',
+        proposal: {
+          proposalId: 'trprop_live_01',
+          kind: 'transition',
+          operation: 'apply_transition',
+          edge: 'in',
+          trackId: v1.id,
+          clipId,
+          transition: {
+            id: 'tr_live_crosszoom',
+            presetId: 'crosszoom',
+            durationSec: 0.6,
+            durationFrames: 14,
+            easing: 'easeInOut'
+          }
+        }
+      })
+    }
+
+    await session.flush()
+
+    const updatedClip = store
+      .getSnapshot()
+      .project.tracks.find((t) => t.id === v1.id)!
+      .clips.find((c) => c.id === clipId) as Record<string, unknown>
+    assert.equal((updatedClip.transitionIn as Record<string, unknown>)?.presetId, 'crosszoom')
+    assert.ok(lastCommittedJson.includes('crosszoom'))
+    assert.ok(savedTexts.length >= 1, 'Expected controlled save to persist updated .ovs.json')
+
+    const savedObj = JSON.parse(savedTexts[savedTexts.length - 1]) as Record<string, unknown>
+    assert.deepEqual(savedObj.assets, richCoreRaw.assets)
+    assert.deepEqual(savedObj.nodeGraph, richCoreRaw.nodeGraph)
+    assert.deepEqual(savedObj.botCursors, richCoreRaw.botCursors)
+    assert.deepEqual(savedObj.customMetadata, richCoreRaw.customMetadata)
+    const savedTracks = savedObj.tracks as Array<{ id: string; clips: Array<Record<string, unknown>> }>
+    const savedClip = savedTracks.find((t) => t.id === v1.id)!.clips.find((c) => c.id === clipId)!
+    assert.equal((savedClip.transitionIn as Record<string, unknown>)?.presetId, 'crosszoom')
+  } finally {
+    unsub()
+    session.dispose()
+  }
 })

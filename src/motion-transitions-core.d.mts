@@ -12,6 +12,7 @@ export declare const DOTLOTTIE_SECURITY_LIMITS: Readonly<{
   maxEntryBytes: number
   maxCompressionRatio: number
 }>
+export declare const MAX_INLINE_LOTTIE_PAYLOAD_BYTES: number
 export declare const RESERVED_OBJECT_KEYS: ReadonlySet<string>
 
 export declare function assertNoReservedKeysRecursive(
@@ -48,7 +49,8 @@ export declare function applyMotionGraphicState(
 ): Record<string, unknown>
 
 export declare function validateLottieDocumentStrict(
-  rawDoc: unknown
+  rawDoc: unknown,
+  options?: { allowExternalSourceRef?: boolean }
 ): Record<string, unknown>
 
 export declare function applyAeTemplateState(

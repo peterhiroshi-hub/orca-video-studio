@@ -1,5 +1,5 @@
-/* Bundled offline from IcestoneTech/video-studio-core@8a637f23408fb2835ff134ffcc2b028fd93ed80c (@ovs/workbench-ui) */
-import { r as y, j as H, c as ds, R as Vt } from "./react-vendor.js";
+/* Bundled offline from IcestoneTech/video-studio-core@1ebeed1fea84ec7204ab5632e9cb8d242d063b9b (@ovs/workbench-ui) */
+import { r as k, j as H, c as ds, R as Vt } from "./react-vendor.js";
 import { aj as us, ak as ps, l as Fe, v as zt, i as hs, j as ms, al as gs, am as fs, f as F, e as Re, an as vs, ao as bs, ap as ys, _ as X, a7 as ks, aq as Is, ar as Ps, as as Ss, at as xs, a as Cs, au as Rs, av as _s, aw as Ts, ax as Ms, ah as Bs, a6 as As, ay as Es, ac as Wt, az as Ns, aA as ws, a2 as $s, aB as Ds, aC as Kt, aD as Os, a3 as Ls, aE as rt, aF as js, aG as Fs, aH as Gs, aI as Hs, aJ as ht, a4 as we, aK as lt, aL as Us, aM as qt, aN as Zs, a9 as Vs, a5 as zs, aO as Ws, aP as Ks, aQ as qs, aR as Qs, aS as Xs, aT as Qt, aU as Ge, O as Ys } from "./core-schema.js";
 import { aV as Ca, aW as Ra, aX as _a, aY as Ta, aZ as Ma, K as Ba, a_ as Aa, a$ as Ea, ae as Na, b0 as wa, M as $a, b1 as Da, b2 as Oa, b3 as La, b4 as ja, ai as Fa, b5 as Ga, b6 as Ha, b7 as Ua, b8 as Za, b9 as Va, ba as za, bb as Wa, bc as Ka, aa as qa, bd as Qa, be as Xa, x as Ya, bf as Ja, bg as en, U as tn } from "./core-schema.js";
 import { D as Js, j as ei, k as ti, v as oi, l as si, m as ii, s as ai, n as ni, o as ri, A as li, B as ci, q as di, t as ui, u as pi, w as uo, x as hi, y as Xt, z as Yt, E as mi, F as Ue, G as Jt, H as eo, I as to, J as oo, K as gi, L as fi, M as vi, O as bi, P as yi, Q as ki, R as Ii, T as Ne, S as ct, U as Pi, V as so, X as Si, Y as xi, Z as Ci, _ as Ri, $ as _i, a0 as Ti, a1 as Mi, C as Bi, b as Ai, d as Ei } from "./ovs-engines.js";
@@ -3225,54 +3225,54 @@ function co({
   initialTheme: V = "dark",
   botClockNowMs: A
 } = {}) {
-  const L = y.useMemo(
+  const L = k.useMemo(
     () => Zs(o),
     [o]
-  ), u = y.useMemo(
+  ), u = k.useMemo(
     () => M ?? new ga(),
     [M]
-  ), E = y.useRef(null), [N, K] = y.useState(
+  ), E = k.useRef(null), [N, K] = k.useState(
     () => u.getSnapshot()
-  ), [w, q] = y.useState(t), [Y, le] = y.useState(V), [ce, he] = y.useState(
+  ), [w, q] = k.useState(t), [Y, le] = k.useState(V), [ce, he] = k.useState(
     n
   ), _ = ji(E, {
     leftHubActive: L.embedBotChat,
     rightDrawerOpen: ce
-  }), [ae, T] = y.useState(
+  }), [ae, T] = k.useState(
     l
-  ), [v, $] = y.useState(
+  ), [v, $] = k.useState(
     c
-  ), [me, de] = y.useState(!1), [$e, _e] = y.useState(
+  ), [me, de] = k.useState(!1), [$e, _e] = k.useState(
     C
-  ), [Ve, ft] = y.useState(
+  ), [Ve, ft] = k.useState(
     h
-  ), [mo, J] = y.useState(null), [go, ne] = y.useState("info"), [fo, ge] = y.useState(null), [ze, vt] = y.useState(
+  ), [mo, J] = k.useState(null), [go, ne] = k.useState("info"), [fo, ge] = k.useState(null), [ze, vt] = k.useState(
     m
-  ), [vo, bo] = y.useState(p), [ue, We] = y.useState(S), [bt, yt] = y.useState(() => P ?? []), [yo, kt] = y.useState(!1), [ko, Ie] = y.useState(!1), [Io, De] = y.useState(null), [Po, ee] = y.useState(null), [So, re] = y.useState("info"), [xo, Ke] = y.useState(!1), [Co, qe] = y.useState(!1), [Ro, te] = y.useState(null), [It, Qe] = y.useState(() => u.getSnapshot().project.linkedGroupLabel ?? null), [_o, Pt] = y.useState(null), [To, Mo] = y.useState([]), [z, Oe] = y.useState(
+  ), [vo, bo] = k.useState(p), [ue, We] = k.useState(S), [bt, yt] = k.useState(() => P ?? []), [yo, kt] = k.useState(!1), [ko, Ie] = k.useState(!1), [Io, De] = k.useState(null), [Po, ee] = k.useState(null), [So, re] = k.useState("info"), [xo, Ke] = k.useState(!1), [Co, qe] = k.useState(!1), [Ro, te] = k.useState(null), [It, Qe] = k.useState(() => u.getSnapshot().project.linkedGroupLabel ?? null), [_o, Pt] = k.useState(null), [To, Mo] = k.useState([]), [z, Oe] = k.useState(
     () => O && O.length > 0 ? O : we(
       u.getSnapshot().project.defaultResponderBotId
     )
-  ), [Bo, St] = y.useState(
+  ), [Bo, St] = k.useState(
     void 0
-  ), [Xe, xt] = y.useState(
+  ), [Xe, xt] = k.useState(
     a
-  ), [Ye, Je] = y.useState(
+  ), [Ye, Je] = k.useState(
     i
-  ), [Ao, Eo] = y.useState(null), [No, wo] = y.useState("otio"), [Ct, $o] = y.useState(!1), [oe, se] = y.useState(
+  ), [Ao, Eo] = k.useState(null), [No, wo] = k.useState("otio"), [Ct, $o] = k.useState(!1), [oe, se] = k.useState(
     d
-  ), [Do, Oo] = y.useState(50), [fe, ie] = y.useState(null), [Te, ve] = y.useState(null), [et, Lo] = y.useState(!1), [jo, Rt] = y.useState(!1), [Fo, D] = y.useState(null), [Go, U] = y.useState(null), [Pe, be] = y.useState(
+  ), [Do, Oo] = k.useState(50), [fe, ie] = k.useState(null), [Te, ve] = k.useState(null), [et, Lo] = k.useState(!1), [jo, Rt] = k.useState(!1), [Fo, D] = k.useState(null), [Go, U] = k.useState(null), [Pe, be] = k.useState(
     B
-  ), [_t, pe] = y.useState(!1), [Z, Se] = y.useState(
+  ), [_t, pe] = k.useState(!1), [Z, Se] = k.useState(
     () => u.getSnapshot().project.orcaConnection?.boundProjectPath ?? null
-  ), [Ho, Uo] = y.useState(null), [Zo, Le] = y.useState(null), [Vo, je] = y.useState(!1), [zo, ye] = y.useState(
+  ), [Ho, Uo] = k.useState(null), [Zo, Le] = k.useState(null), [Vo, je] = k.useState(!1), [zo, ye] = k.useState(
     null
   );
-  y.useEffect(() => (K(u.getSnapshot()), u.subscribe(() => {
+  k.useEffect(() => (K(u.getSnapshot()), u.subscribe(() => {
     const s = u.getSnapshot();
     K(s);
     const r = s.project.orcaConnection?.boundProjectPath ?? null;
     r && Se((g) => g === r ? g : r);
-  })), [u]), y.useEffect(() => {
+  })), [u]), k.useEffect(() => {
     if (!e) return;
     let s = !0;
     const r = e.subscribeProjectSync((f) => {
@@ -3287,12 +3287,12 @@ function co({
     });
     return e.discoverStudioBots && !O ? (pe(!0), e.discoverStudioBots({ activeProjectPath: Z }).then((f) => {
       if (!s) return;
-      const k = Array.isArray(f?.discoveredBots) ? f.discoveredBots : [];
-      be(f), Oe(k), St(f?.probeDurationMs), u.setOrcaConnection({
+      const y = Array.isArray(f?.discoveredBots) ? f.discoveredBots : [];
+      be(f), Oe(y), St(f?.probeDurationMs), u.setOrcaConnection({
         hostMode: e.hostKind,
         orcaRuntimeDetected: !!f?.runtimeReachable,
-        connectedBotNames: k.filter((R) => R.origin === "orca_real_bot" && R.linkState === "linked_ready").map((R) => R.botId)
-      }), u.syncDiscoveredStudioBots(k);
+        connectedBotNames: y.filter((R) => R.origin === "orca_real_bot" && R.linkState === "linked_ready").map((R) => R.botId)
+      }), u.syncDiscoveredStudioBots(y);
     }).catch(() => {
       s && be(pt);
     }).finally(() => {
@@ -3312,14 +3312,14 @@ function co({
     }), () => {
       s = !1, r(), g?.(), b();
     };
-  }, [e, u, B]), y.useEffect(() => {
+  }, [e, u, B]), k.useEffect(() => {
     if (typeof window > "u") return;
     const s = (r) => {
       const g = r.target;
       g && (g.tagName === "INPUT" || g.tagName === "TEXTAREA" || g.isContentEditable) || ((r.metaKey || r.ctrlKey) && r.key.toLowerCase() === "z" ? (r.preventDefault(), r.shiftKey ? u.redo() : u.undo()) : (r.metaKey || r.ctrlKey) && r.key.toLowerCase() === "y" && (r.preventDefault(), u.redo()));
     };
     return window.addEventListener("keydown", s), () => window.removeEventListener("keydown", s);
-  }, [u]), y.useEffect(() => {
+  }, [u]), k.useEffect(() => {
     if (typeof window > "u" || _.expandedZone === "none") return;
     const s = '[role="dialog"], [role="alertdialog"], [role="menu"], [role="menubar"], [role="menuitem"], [role="listbox"], [role="option"], [role="combobox"], [aria-modal="true"], [data-overlay-open="true"]', r = '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [aria-modal="true"], [data-overlay-open="true"]', g = (R) => {
       if (!R || typeof HTMLElement > "u" || !(R instanceof HTMLElement)) return !1;
@@ -3348,10 +3348,10 @@ function co({
         }
       }
       return !1;
-    }, k = (R) => {
+    }, y = (R) => {
       R.key === "Escape" && (R.defaultPrevented || Xe || Ye || Ve || ze || ae || v || me || $e || g(R.target) || b(R.target) || typeof document < "u" && (g(document.activeElement) || b(document.activeElement)) || f() || (R.preventDefault(), _.restoreExpandedZone()));
     };
-    return window.addEventListener("keydown", k, !1), () => window.removeEventListener("keydown", k, !1);
+    return window.addEventListener("keydown", y, !1), () => window.removeEventListener("keydown", y, !1);
   }, [
     _.expandedZone,
     _.restoreExpandedZone,
@@ -3363,7 +3363,7 @@ function co({
     v,
     me,
     $e
-  ]), y.useEffect(() => {
+  ]), k.useEffect(() => {
     if (!et) return;
     const s = N.project.settings.fps, r = Fi(N.project, 15), g = setInterval(() => {
       const b = u.getSnapshot().project.playhead.value, f = b + 2 >= r ? 0 : b + 2;
@@ -3371,10 +3371,10 @@ function co({
     }, Math.max(40, Math.round(2e3 / Math.max(1, s))));
     return () => clearInterval(g);
   }, [et, N.project.settings.fps, u]);
-  const { project: x } = N, tt = ho(x), Tt = x.nodeGraphs.find((s) => s.id === tt?.nodeGraphId) ?? x.nodeGraphs[0] ?? null, Me = x.pendingBotPatches ?? [], ke = x.pendingNeedsMeCards ?? [], Mt = x.conflictSessions ?? [], Bt = x.conflictAuditLog ?? [], xe = x.botPresence ?? [], Wo = x.botActions ?? [], [Ko, At] = y.useState(
+  const { project: x } = N, tt = ho(x), Tt = x.nodeGraphs.find((s) => s.id === tt?.nodeGraphId) ?? x.nodeGraphs[0] ?? null, Me = x.pendingBotPatches ?? [], ke = x.pendingNeedsMeCards ?? [], Mt = x.conflictSessions ?? [], Bt = x.conflictAuditLog ?? [], xe = x.botPresence ?? [], Wo = x.botActions ?? [], [Ko, At] = k.useState(
     () => A ?? Date.now()
   ), ot = A ?? Ko;
-  y.useEffect(() => {
+  k.useEffect(() => {
     if (A !== void 0 || xe.length === 0) return;
     At(Date.now());
     const s = setInterval(() => {
@@ -3385,12 +3385,12 @@ function co({
   const qo = xe.filter(
     (s) => Gi(s, ot)
   ).length, st = Te?.patch ?? (fe ? Me.find((s) => s.patchId === fe) : Me.find((s) => !!s.gradeParams)) ?? null;
-  y.useEffect(() => {
+  k.useEffect(() => {
     if (e?.syncNeedsMeDecision)
       for (const s of ke)
         s.orcaNativeNeedsYouSync && e.syncNeedsMeDecision(s);
   }, [e, ke]);
-  const Et = y.useMemo(() => {
+  const Et = k.useMemo(() => {
     const s = x.collaborationRoom ?? ht(
       z,
       W ?? [],
@@ -3402,12 +3402,12 @@ function co({
     x.defaultResponderBotId,
     z,
     W
-  ]), Be = Et.defaultResponderBotId ?? x.defaultResponderBotId ?? z.find((s) => s.isDefaultLead)?.botId ?? z[0]?.botId ?? null, Qo = z.find((s) => s.botId === Be) ?? null, Q = y.useMemo(
+  ]), Be = Et.defaultResponderBotId ?? x.defaultResponderBotId ?? z.find((s) => s.isDefaultLead)?.botId ?? z[0]?.botId ?? null, Qo = z.find((s) => s.botId === Be) ?? null, Q = k.useMemo(
     () => z.filter(
       (s) => s.origin === "orca_real_bot" && s.linkState === "linked_ready"
     ),
     [z]
-  ), Xo = y.useMemo(
+  ), Xo = k.useMemo(
     () => zs({
       roomMode: Q.length > 0 ? "orca_linked_group" : "local_builtin_studio",
       orcaConnected: !!Pe?.runtimeReachable,
@@ -3415,7 +3415,7 @@ function co({
     }),
     [Q.length, Pe?.runtimeReachable]
   );
-  y.useEffect(() => {
+  k.useEffect(() => {
     e?.syncActiveSession && e.syncActiveSession({
       schemaVersion: 1,
       activeProjectPath: Z,
@@ -3455,7 +3455,7 @@ function co({
     }
     it();
   }, Yo = (s, r, g) => {
-    const f = z.find((k) => k.botId === s)?.displayName ?? s;
+    const f = z.find((y) => y.botId === s)?.displayName ?? s;
     if (e?.authorizeStudioBot) {
       e.authorizeStudioBot({
         botId: s,
@@ -3463,13 +3463,13 @@ function co({
         projectPath: Z,
         action: r,
         attachVideoStudioMcp: g
-      }).then((k) => {
-        ge(null), ne(k.ok ? "success" : "error"), J(k.messageZh), k.ok && Ce();
+      }).then((y) => {
+        ge(null), ne(y.ok ? "success" : "error"), J(y.messageZh), y.ok && Ce();
       });
       return;
     }
     Oe(
-      (k) => k.map((R) => {
+      (y) => y.map((R) => {
         if (R.botId !== s) return R;
         const G = r === "bind", I = G && (R.signals.hasVideoStudioMcp || !!g);
         return {
@@ -3487,22 +3487,22 @@ function co({
     );
   }, Nt = () => {
     const s = z.filter(
-      (k) => k.origin === "orca_real_bot"
+      (y) => y.origin === "orca_real_bot"
     );
     if (s.length === 0) return [];
-    const r = s.filter((k) => k.linkState !== "unrelated_hidden"), g = s.filter((k) => k.linkState === "unrelated_hidden"), b = (k) => ({
-      botId: k.botId,
-      displayName: k.displayName,
-      agent: k.agent,
-      specialtySummary: k.specialtySummary,
-      hasVideoStudioMcp: k.signals.hasVideoStudioMcp,
-      installedOvsSkills: [...k.signals.installedOvsSkills],
-      soulCapabilityTag: k.signals.soulCapabilityTag,
-      paused: k.paused,
-      linkState: k.linkState,
-      ...k.hostLabel !== void 0 ? { hostLabel: k.hostLabel } : {},
-      ...k.isRemoteHost !== void 0 ? { isRemoteHost: k.isRemoteHost } : {},
-      ...k.server !== void 0 ? { server: k.server } : {}
+    const r = s.filter((y) => y.linkState !== "unrelated_hidden"), g = s.filter((y) => y.linkState === "unrelated_hidden"), b = (y) => ({
+      botId: y.botId,
+      displayName: y.displayName,
+      agent: y.agent,
+      specialtySummary: y.specialtySummary,
+      hasVideoStudioMcp: y.signals.hasVideoStudioMcp,
+      installedOvsSkills: [...y.signals.installedOvsSkills],
+      soulCapabilityTag: y.signals.soulCapabilityTag,
+      paused: y.paused,
+      linkState: y.linkState,
+      ...y.hostLabel !== void 0 ? { hostLabel: y.hostLabel } : {},
+      ...y.isRemoteHost !== void 0 ? { isRemoteHost: y.isRemoteHost } : {},
+      ...y.server !== void 0 ? { server: y.server } : {}
     }), f = [];
     return r.length > 0 && f.push({
       groupId: "orca-studio-capable-bundle",
@@ -3584,8 +3584,8 @@ function co({
       te("请至少勾选一位 Bot 成员后再接入本工程。");
       return;
     }
-    const k = f.find((I) => I.botId === s.defaultResponderBotId) ?? f[0], R = s.groupName ?? r?.name ?? "Orca 协作群", G = f.map((I) => I.displayName);
-    Qe(R), k && u.setDefaultResponderBotId(k.botId, {
+    const y = f.find((I) => I.botId === s.defaultResponderBotId) ?? f[0], R = s.groupName ?? r?.name ?? "Orca 协作群", G = f.map((I) => I.displayName);
+    Qe(R), y && u.setDefaultResponderBotId(y.botId, {
       roomMode: "orca_linked_group",
       linkedBotIds: f.map((I) => I.botId)
     }), De({
@@ -3595,14 +3595,14 @@ function co({
       modeUsed: ue,
       groupName: R,
       linkedBotIds: f.map((I) => I.botId),
-      defaultResponderBotId: k?.botId ?? null,
+      defaultResponderBotId: y?.botId ?? null,
       memberStatuses: f.map((I, j) => ({
         roleKey: `group-member-${j + 1}`,
         requestedName: I.displayName,
         displayName: I.displayName,
         botId: I.botId,
         state: I.hasVideoStudioMcp || s.attachMissingMcp ? "ready_linked" : "created_missing_mcp",
-        isDefaultLead: I.botId === k?.botId,
+        isDefaultLead: I.botId === y?.botId,
         hasVideoStudioMcp: I.hasVideoStudioMcp || !!s.attachMissingMcp
       })),
       ...ue === "safe_bridge_guided" ? {
@@ -3612,14 +3612,14 @@ function co({
           Z
         )
       } : {},
-      messageZh: `已接入团队「${R}」（共 ${f.length} 位成员：${G.join("、")}），默认负责人已设为「${k?.displayName ?? "默认负责人"}」。`
+      messageZh: `已接入团队「${R}」（共 ${f.length} 位成员：${G.join("、")}），默认负责人已设为「${y?.displayName ?? "默认负责人"}」。`
     }), re("success"), ee(
-      `已接入团队「${R}」（共 ${f.length} 位成员：${G.join("、")}），默认负责人已设为「${k?.displayName ?? "默认负责人"}」。`
+      `已接入团队「${R}」（共 ${f.length} 位成员：${G.join("、")}），默认负责人已设为「${y?.displayName ?? "默认负责人"}」。`
     );
   }, Dt = async (s) => {
     De(s), We(s.modeUsed), Qe(s.groupName);
     const r = s.memberStatuses.filter(
-      (k) => k.state === "ready_linked"
+      (y) => y.state === "ready_linked"
     ).length, g = s.memberStatuses.length > 0 && r === s.memberStatuses.length;
     if (s.cardPoppedInOrca === !0 || g) {
       Ke(!1), re("success"), ee(
@@ -3663,15 +3663,15 @@ function co({
         isDefaultLead: s.defaultLeadRoleKey ? j.roleKey === s.defaultLeadRoleKey : nt === 0,
         hasVideoStudioMcp: !1
       };
-    }), k = g.map((j, nt) => ({
+    }), y = g.map((j, nt) => ({
       name: s.memberNameOverrides?.[j.roleKey]?.trim() || j.defaultName,
       purpose: j.purposeOneLine,
       isDefaultLead: s.defaultLeadRoleKey ? j.roleKey === s.defaultLeadRoleKey : nt === 0
     })), R = Qs({
       groupName: b,
-      members: k,
+      members: y,
       ...s.worktreeSelector ? { worktreeSelector: s.worktreeSelector } : {}
-    }), G = k.map(
+    }), G = y.map(
       (j) => Xs({
         name: j.name,
         purpose: j.purpose,
@@ -3948,28 +3948,28 @@ function co({
         if (r.actionType === "cancel")
           u.rejectTimelineEditProposal(b), D("已取消本次时间线提案，原镜头保持不变。");
         else if (r.actionType === "approve_plan") {
-          const k = u.applyTimelineEditProposal(b, {
+          const y = u.applyTimelineEditProposal(b, {
             actor: "human-workbench",
             needsMeApproved: !0,
             approvedDecisionId: s.decisionId
           });
-          k.ok ? D("已应用时间线提案，可随时按 Cmd+Z 撤销。") : U(k.messageZh);
+          y.ok ? D("已应用时间线提案，可随时按 Cmd+Z 撤销。") : U(y.messageZh);
         } else {
-          const k = u.applyTimelineEditProposal(b, {
+          const y = u.applyTimelineEditProposal(b, {
             actor: "human-workbench",
             needsMeApproved: !1
           });
-          k.ok ? D("已应用时间线提案，可随时按 Cmd+Z 撤销。") : U(k.messageZh);
+          y.ok ? D("已应用时间线提案，可随时按 Cmd+Z 撤销。") : U(y.messageZh);
         }
         return;
       }
       const f = u.getSnapshot().activeExecutionPlan;
       if (f && (!s.planId || f.planId === s.planId)) {
-        const k = typeof r.payload?.runCostCapUsd == "number" ? r.payload.runCostCapUsd : void 0, R = u.approveExecutionPlan({
+        const y = typeof r.payload?.runCostCapUsd == "number" ? r.payload.runCostCapUsd : void 0, R = u.approveExecutionPlan({
           plan: f,
           action: r.actionType,
           ...g ? { stepOverrides: g } : {},
-          ...k !== void 0 ? { raisedRunCostCapUsd: k } : {}
+          ...y !== void 0 ? { raisedRunCostCapUsd: y } : {}
         });
         if (!R.ok) {
           U(R.messageZh);
@@ -3994,14 +3994,14 @@ function co({
     const g = r.trim();
     if (!g) return;
     if (g.includes("本地") || g.includes("免费") || g.includes("0")) {
-      const f = s.options.find((k) => k.actionType === "downgrade_local");
+      const f = s.options.find((y) => y.actionType === "downgrade_local");
       if (f) {
         Ae(s, f);
         return;
       }
     }
     if (g.includes("取消") || g.includes("停止") || g.includes("保留")) {
-      const f = s.options.find((k) => k.actionType === "cancel");
+      const f = s.options.find((y) => y.actionType === "cancel");
       if (f) {
         Ae(s, f);
         return;
@@ -4023,6 +4023,25 @@ function co({
       `已一键撤销合并（耗时 ${r.elapsedMs}ms），原有时间线与 ${r.restoredProposalIds.length} 条 Bot 提案已完整恢复。`
     );
   }, cs = (s) => {
+    if (s === "local-render" && e?.captureOverlayAssets) {
+      const g = u.getSnapshot().project, b = u.exportProvider.createDefaultLocalRenderSpec(g);
+      e.captureOverlayAssets(g, b, { outputDir: ".work/renders" }).catch(() => ({})).then((f) => {
+        u.planExport(s, {
+          overlayAssets: f,
+          captureOverlayAssets: e.captureOverlayAssets
+        });
+        const y = u.getSnapshot().lastExportPreview;
+        if (y) {
+          const R = typeof TextEncoder < "u" ? new TextEncoder() : null;
+          e.saveExportArtifact({
+            suggestedName: y.fileName,
+            mimeType: y.mimeType,
+            ...R ? { bytes: R.encode(y.content) } : {}
+          });
+        }
+      });
+      return;
+    }
     u.planExport(s);
     const r = u.getSnapshot().lastExportPreview;
     if (e && r) {
@@ -4506,6 +4525,7 @@ function co({
             open: Xe,
             initialFormat: No,
             manifests: x.exportManifests,
+            captureOverlayAssets: e?.captureOverlayAssets,
             provider: u.exportProvider,
             onClose: () => xt(!1),
             onPlanExport: cs
@@ -4591,7 +4611,7 @@ function co({
 }
 const Ia = Object.freeze({
   coreRepo: "IcestoneTech/video-studio-core",
-  coreCommit: "8a637f23408fb2835ff134ffcc2b028fd93ed80c",
+  coreCommit: "1ebeed1fea84ec7204ab5632e9cb8d242d063b9b",
   packageName: "@ovs/workbench-ui",
   coreSchemaVersion: Ys
 });

@@ -488,12 +488,63 @@ export declare function launchProjectInNativeEditor(options: {
   messageZh: string
 }>
 
-export declare function resolveConfiguredMcpStateFilePath(): string | null
-export declare function readSharedMcpStateFileSafe(): {
+export declare function resolveActiveWorkspaceRoot(workspaceBridge?: {
+  readContext(): Promise<{ workspaceId?: string } | null>
+  listWorkspaces(): Promise<{
+    workspaces: Array<{
+      id: string
+      path: string
+      hostId?: string | null
+    }>
+  }>
+} | null): Promise<string | null>
+export declare function resolveConfiguredMcpStateFilePath(options?: {
+  workspaceRoot?: string | null
+  allowStateDirFallback?: boolean
+  stateDir?: string
+  homeDir?: string
+  platform?: string
+}): string | null
+export declare function readSharedMcpStateFileSafe(options?: {
+  workspaceRoot?: string | null
+  allowStateDirFallback?: boolean
+  stateDir?: string
+  homeDir?: string
+  platform?: string
+}): {
   filePath: string
   mtimeMs: number
+  sha256: string
   rawState: unknown
 } | null
 export declare function writeSharedMcpStateFileAtomicSafe(
-  state: unknown
-): { filePath: string; mtimeMs: number } | null
+  state: unknown,
+  options?: {
+    workspaceRoot?: string | null
+    allowStateDirFallback?: boolean
+    stateDir?: string
+    homeDir?: string
+    platform?: string
+  }
+): { filePath: string; mtimeMs: number; sha256: string } | null
+export declare function applyApprovedMotionProposalToProjectFileAtomic(
+  projectFilePath: string | null | undefined,
+  proposal: unknown,
+  options?: {
+    workspaceRoot?: string | null
+    extraWorkspaceRoots?: string[]
+    stateDir?: string
+    homeDir?: string
+    platform?: string
+    nextRevision?: number
+  }
+): {
+  ok: boolean
+  updated: boolean
+  blocked?: boolean
+  code?: string
+  filePath?: string
+  clipId?: string
+  revision?: number
+  reason?: string
+}

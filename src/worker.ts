@@ -7,7 +7,10 @@
 // protocol/guardrail rejections (400/403/409/422) directly without silent fallback.
 import type { OrcaWorkerApi } from 'orca/worker'
 import { createOrcaWorkerHostAdapter } from './adapters/orca-host-adapter'
-import { createOrcaWorkerWorkspaceBridge } from './adapters/orca-worker-workspace-bridge'
+import {
+  createOrcaWorkerWorkspaceBridge,
+  type OrcaWorkerWorkspaceBridge
+} from './adapters/orca-worker-workspace-bridge'
 import {
   applyBotPatchState,
   assertLockedHostActor,
@@ -74,6 +77,7 @@ import {
   type GitHubSyncActionResult
 } from './github-sync.mjs'
 import {
+  applyApprovedMotionProposalToProjectFileAtomic,
   authorizeStudioBot,
   createTeamProvisioningAdapter,
   discoverStudioCapableBots,
@@ -84,6 +88,7 @@ import {
   readActiveStudioSessionPointer,
   readSharedMcpStateFileSafe,
   readStudioBotsRegistrySafe,
+  resolveActiveWorkspaceRoot,
   syncActiveSessionFromState,
   TeamProvisioningError,
   writeActiveStudioSessionPointer,
@@ -217,8 +222,20 @@ async function resolveBridgeStatus(
   return probe.bridge
 }
 
-let lastWrittenMcpStateFilePath: string | null = null
-let lastWrittenMcpStateMtimeMs = -1
+type WorkerSharedStateContext = {
+  workspaceBridge: OrcaWorkerWorkspaceBridge
+  lastWrittenFilePath: string | null
+  lastWrittenMtimeMs: number
+  lastWrittenSha256: string | null
+}
+
+const workerSharedStateContexts = new WeakMap<OrcaWorkerApi, WorkerSharedStateContext>()
+
+async function resolveWorkerWorkspaceRoot(orca: OrcaWorkerApi): Promise<string | null> {
+  const ctx = workerSharedStateContexts.get(orca)
+  if (!ctx) return null
+  return resolveActiveWorkspaceRoot(ctx.workspaceBridge)
+}
 
 async function loadLocalProjectState(
   orca: OrcaWorkerApi,
@@ -232,18 +249,28 @@ async function loadLocalProjectState(
   })
   let needsInitPersist = stored === null || stored !== state
 
-  // Sync pendingMotionProposals & shared state from OVS_STATE_FILE when explicitly configured
-  const sharedDisk = readSharedMcpStateFileSafe()
+  // R2-P1-P1a: Resolve shared MCP state via explicit OVS_STATE_FILE or active workspace:read
+  // `<workspaceRoot>/.ovs/studio-state.json` (never depending on Worker process.cwd()).
+  const workerCtx = workerSharedStateContexts.get(orca)
+  const workspaceRoot = await resolveWorkerWorkspaceRoot(orca)
+  const sharedDisk = readSharedMcpStateFileSafe({ workspaceRoot })
   if (sharedDisk) {
     const normalizedDisk = normalizeStudioState(sharedDisk.rawState, {
       fps: settings.defaultFps,
       workbenchUrl: settings.workbenchUrl
     })
     const fileChangedExternally =
-      sharedDisk.filePath !== lastWrittenMcpStateFilePath ||
-      sharedDisk.mtimeMs !== lastWrittenMcpStateMtimeMs
+      !workerCtx ||
+      sharedDisk.filePath !== workerCtx.lastWrittenFilePath ||
+      sharedDisk.sha256 !== workerCtx.lastWrittenSha256 ||
+      sharedDisk.mtimeMs !== workerCtx.lastWrittenMtimeMs
     if (stored === null) {
-      state = normalizedDisk
+      state = {
+        ...normalizedDisk,
+        ...(state.activeProjectPath && !normalizedDisk.activeProjectPath
+          ? { activeProjectPath: state.activeProjectPath }
+          : {})
+      }
       needsInitPersist = true
     } else if (fileChangedExternally) {
       const diskProposals = Array.isArray(normalizedDisk.pendingMotionProposals)
@@ -264,6 +291,11 @@ async function loadLocalProjectState(
           : {})
       }
       needsInitPersist = true
+    }
+    if (workerCtx && fileChangedExternally) {
+      workerCtx.lastWrittenFilePath = sharedDisk.filePath
+      workerCtx.lastWrittenMtimeMs = sharedDisk.mtimeMs
+      workerCtx.lastWrittenSha256 = sharedDisk.sha256
     }
   }
 
@@ -328,10 +360,13 @@ async function persistAndBroadcast(
   reason: string
 ): Promise<void> {
   await orca.storage.set(OVS_STORAGE_KEY, state)
-  const written = writeSharedMcpStateFileAtomicSafe(state)
-  if (written) {
-    lastWrittenMcpStateFilePath = written.filePath
-    lastWrittenMcpStateMtimeMs = written.mtimeMs
+  const workerCtx = workerSharedStateContexts.get(orca)
+  const workspaceRoot = await resolveWorkerWorkspaceRoot(orca)
+  const written = writeSharedMcpStateFileAtomicSafe(state, { workspaceRoot })
+  if (written && workerCtx) {
+    workerCtx.lastWrittenFilePath = written.filePath
+    workerCtx.lastWrittenMtimeMs = written.mtimeMs
+    workerCtx.lastWrittenSha256 = written.sha256
   }
   orca.panels.post('studio.stateChanged', { state, reason })
 }
@@ -378,6 +413,12 @@ export default function activate(orca: OrcaWorkerApi): void {
   const withStateLock = createAsyncMutex()
   const hostAdapter = createOrcaWorkerHostAdapter(orca)
   const workspaceBridge = createOrcaWorkerWorkspaceBridge(orca)
+  workerSharedStateContexts.set(orca, {
+    workspaceBridge,
+    lastWrittenFilePath: null,
+    lastWrittenMtimeMs: -1,
+    lastWrittenSha256: null
+  })
 
   orca.panels.handle('studio.get_state', (input) =>
     withStateLock(async () => {
@@ -2209,19 +2250,19 @@ export default function activate(orca: OrcaWorkerApi): void {
     })
   )
 
-  hostAdapter.panelMessaging.handle<
-    {
+  const handleMotionProposalResolution = (
+    input: {
       schemaVersion?: string
       proposalId: string
       decision: 'approve' | 'reject'
       expectedRevision?: number
       actor?: unknown
     },
-    Record<string, unknown>
-  >('studio.review_motion_proposal', (input) =>
-    withStateLock(async () => {
+    fieldName: string
+  ) =>
+    withStateLock(async (): Promise<Record<string, unknown>> => {
       const validated = assertStrictObjectKeys(input, REVIEW_MOTION_PROPOSAL_ALLOWED_KEYS, {
-        fieldName: 'studio.review_motion_proposal'
+        fieldName
       })
       assertProtocolVersion(validated)
       resolveActorAndApplyMode(validated, { surface: 'Plugin RPC' })
@@ -2256,16 +2297,94 @@ export default function activate(orca: OrcaWorkerApi): void {
         }
       )
       if (outcome.ok === true && outcome.state) {
+        const nextState = outcome.state as unknown as StudioProjectState
         await persistAndBroadcast(
           orca,
-          outcome.state as unknown as StudioProjectState,
+          nextState,
           validated.decision === 'approve'
             ? 'motion.proposal_approved'
             : 'motion.proposal_rejected'
         )
+
+        if (validated.decision === 'approve' && outcome.proposal) {
+          const workspaceRoot = await resolveActiveWorkspaceRoot(workspaceBridge)
+          const pointer = readActiveStudioSessionPointer()
+          const activeProjectPath =
+            (typeof nextState.activeProjectPath === 'string' && nextState.activeProjectPath.trim()
+              ? nextState.activeProjectPath.trim()
+              : null) ||
+            (typeof pointer?.activeProjectPath === 'string' && pointer.activeProjectPath.trim()
+              ? pointer.activeProjectPath.trim()
+              : null)
+
+          let projectFileUpdated = false
+          if (activeProjectPath) {
+            const diskWrite = applyApprovedMotionProposalToProjectFileAtomic(
+              activeProjectPath,
+              outcome.proposal,
+              {
+                workspaceRoot,
+                nextRevision: typeof outcome.revision === 'number' ? outcome.revision : nextState.revision
+              }
+            )
+            projectFileUpdated = diskWrite.ok && diskWrite.updated
+          }
+
+          const baseBroadcastPayload = {
+            proposalId: String(outcome.proposalId ?? validated.proposalId.trim()),
+            operation: String(outcome.operation ?? ''),
+            trackId: String(outcome.trackId ?? ''),
+            clipId: String(outcome.clipId ?? ''),
+            revision: typeof outcome.revision === 'number' ? outcome.revision : nextState.revision,
+            proposal: outcome.proposal as Record<string, unknown>,
+            ...(outcome.appliedClip
+              ? { appliedClip: outcome.appliedClip as Record<string, unknown> }
+              : {}),
+            activeProjectPath,
+            projectFileUpdated
+          }
+          // Keep panel broadcast safely below Orca's 256 KiB post budget
+          const withState = { ...baseBroadcastPayload, state: nextState }
+          const serializedSize = JSON.stringify(withState).length
+          orca.panels.post(
+            'motion.proposal_approved',
+            serializedSize <= 220 * 1024 ? withState : baseBroadcastPayload
+          )
+
+          return {
+            ...outcome,
+            activeProjectPath,
+            projectFileUpdated
+          }
+        }
       }
       return outcome
     })
+
+  hostAdapter.panelMessaging.handle<
+    {
+      schemaVersion?: string
+      proposalId: string
+      decision: 'approve' | 'reject'
+      expectedRevision?: number
+      actor?: unknown
+    },
+    Record<string, unknown>
+  >('studio.review_motion_proposal', (input) =>
+    handleMotionProposalResolution(input, 'studio.review_motion_proposal')
+  )
+
+  hostAdapter.panelMessaging.handle<
+    {
+      schemaVersion?: string
+      proposalId: string
+      decision: 'approve' | 'reject'
+      expectedRevision?: number
+      actor?: unknown
+    },
+    Record<string, unknown>
+  >('studio.motion.resolveProposal', (input) =>
+    handleMotionProposalResolution(input, 'studio.motion.resolveProposal')
   )
 
   orca.panels.handle('studio.resetTrialProject', (input) =>
