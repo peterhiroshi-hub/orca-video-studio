@@ -23,7 +23,7 @@ import { WORKBENCH_UI_CSS } from './editor/vendor/workbench-ui-styles.js'
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(__dirname, '..')
 const VENDOR_DIR = path.join(REPO_ROOT, 'src', 'editor', 'vendor')
-const EXPECTED_CORE_SHA = '1ebeed1fea84ec7204ab5632e9cb8d242d063b9b'
+const EXPECTED_CORE_SHA = '7b33f008d177f33fba2f215423d2f6c47690a8b9'
 
 /**
  * Deterministic bounded polling helper (P1-P1): replaces fixed short sleeps so React 18
@@ -790,7 +790,7 @@ function createMinimalDomHarness({ innerWidth = 1280, innerHeight = 800 } = {}) 
   }
 }
 
-test('Item #795 AC-7 Vendor Provenance: 9/9 chunks match pinned 1ebeed1f SHA-256, < 512 KiB budget, 0 stray .d.ts, max-width caps removed, and narrow-viewport toolbar wrap (P1-P2)', async () => {
+test('Item #795 AC-7 Vendor Provenance: 9/9 chunks match pinned 7b33f008 SHA-256, < 512 KiB budget, 0 stray .d.ts, max-width caps removed, and narrow-viewport toolbar wrap (P1-P2)', async () => {
   const dom = createMinimalDomHarness({ innerWidth: 1280, innerHeight: 800 })
   try {
     const { VENDOR_PROVENANCE } = await import('./editor/vendor/workbench-ui.js')

@@ -1093,6 +1093,12 @@ export function normalizeStudioState(raw, fallbackOptions = {}) {
         ...(rawClip.transitionOut && typeof rawClip.transitionOut === 'object'
           ? { transitionOut: rawClip.transitionOut }
           : {}),
+        ...(rawClip.motion3D && typeof rawClip.motion3D === 'object'
+          ? { motion3D: rawClip.motion3D }
+          : {}),
+        ...(rawClip.postprocessing && typeof rawClip.postprocessing === 'object'
+          ? { postprocessing: rawClip.postprocessing }
+          : {}),
         ...(rawClip.metadata && typeof rawClip.metadata === 'object'
           ? { metadata: rawClip.metadata }
           : {})

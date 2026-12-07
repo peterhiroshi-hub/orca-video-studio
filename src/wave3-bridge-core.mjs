@@ -2296,7 +2296,18 @@ const INFOGRAPHIC_MOTION_PATTERNS = [
   /动态遮罩/,
   /转场包装/,
   /包装动效/,
-  /图表动画/
+  /图表动画/,
+  /three\.?js/i,
+  /\btroika\b/i,
+  /motion\s*canvas/i,
+  /postprocessing/i,
+  /3d\s*(?:title|typography|motion|bumper|text|logo|showcase|metric|overlay)/i,
+  /3d\s*动效/i,
+  /三维(?:标题|文字|动效|包装)/,
+  /编程动效/,
+  /程序化动效/,
+  /workflow\s*(?:step|flow|diagram)/i,
+  /terminal\s*reveal/i
 ]
 
 const TITLE_TYPOGRAPHY_PATTERNS = [

@@ -37,13 +37,17 @@ import {
   createInitialProject,
   createRationalTime,
   createTimeRange,
+  Motion3DSceneSchema,
   OVS_CORE_SCHEMA_VERSION,
+  PostprocessingStackSchema,
   ProjectDocumentSchema,
   validateProjectInvariants,
   type CoreClip,
   type CoreProjectDocument,
   type CoreTakeCandidate,
   type CoreTrack,
+  type Motion3DScene,
+  type PostprocessingStack,
   type WorkbenchStage
 } from './vendor/workbench-ui.js'
 
@@ -320,6 +324,18 @@ function parseOptionalClipTransition(raw: unknown): Record<string, unknown> | un
   return checked.success ? (clonePlainOptional(checked.data) as Record<string, unknown>) : undefined
 }
 
+function parseOptionalMotion3D(raw: unknown): Motion3DScene | undefined {
+  if (!isPlainObject(raw)) return undefined
+  const checked = Motion3DSceneSchema.safeParse(raw)
+  return checked.success ? clonePlainOptional(checked.data) : undefined
+}
+
+function parseOptionalPostprocessing(raw: unknown): PostprocessingStack | undefined {
+  if (!isPlainObject(raw)) return undefined
+  const checked = PostprocessingStackSchema.safeParse(raw)
+  return checked.success ? clonePlainOptional(checked.data) : undefined
+}
+
 function cloneBridgeObject(value: unknown): BridgeJsonObject | undefined {
   if (!isPlainObject(value)) return undefined
   return JSON.parse(JSON.stringify(value)) as BridgeJsonObject
@@ -364,6 +380,8 @@ function projectCoreDocumentToBridgeState(project: CoreProjectDocument): StudioP
         const clipMetadata = cloneBridgeObject(cRec.metadata)
         const trIn = cloneBridgeObject(cRec.transitionIn)
         const trOut = cloneBridgeObject(cRec.transitionOut)
+        const motion3D = cloneBridgeObject(cRec.motion3D)
+        const postprocessing = cloneBridgeObject(cRec.postprocessing)
         return {
           entityKind: 'saved_clip',
           clipId: c.id,
@@ -379,6 +397,8 @@ function projectCoreDocumentToBridgeState(project: CoreProjectDocument): StudioP
           lutIntensity: 0.85,
           ...(trIn ? { transitionIn: trIn } : {}),
           ...(trOut ? { transitionOut: trOut } : {}),
+          ...(motion3D ? { motion3D } : {}),
+          ...(postprocessing ? { postprocessing } : {}),
           ...(clipMetadata ? { metadata: clipMetadata } : {})
         }
       })
@@ -559,6 +579,8 @@ export function editorDocumentToCoreProject(doc: OvsEditorDocument): CoreProject
         }
         const parsedTrIn = parseOptionalClipTransition(c.transitionIn)
         const parsedTrOut = parseOptionalClipTransition(c.transitionOut)
+        const parsedMotion3D = parseOptionalMotion3D(c.motion3D)
+        const parsedPostprocessing = parseOptionalPostprocessing(c.postprocessing)
         const clipMeta = isPlainObject(c.metadata)
           ? (clonePlainOptional(c.metadata) as Record<string, unknown>)
           : undefined
@@ -583,6 +605,8 @@ export function editorDocumentToCoreProject(doc: OvsEditorDocument): CoreProject
           beatMarkers: [],
           ...(parsedTrIn ? { transitionIn: parsedTrIn } : {}),
           ...(parsedTrOut ? { transitionOut: parsedTrOut } : {}),
+          ...(parsedMotion3D ? { motion3D: parsedMotion3D } : {}),
+          ...(parsedPostprocessing ? { postprocessing: parsedPostprocessing } : {}),
           ...(clipMeta ? { metadata: clipMeta } : {}),
           enabled: true
         }
@@ -618,6 +642,8 @@ export function editorDocumentToCoreProject(doc: OvsEditorDocument): CoreProject
         cursorFrames = startFrames + durFrames
         const parsedTrIn = parseOptionalClipTransition(c.transitionIn)
         const parsedTrOut = parseOptionalClipTransition(c.transitionOut)
+        const parsedMotion3D = parseOptionalMotion3D(c.motion3D)
+        const parsedPostprocessing = parseOptionalPostprocessing(c.postprocessing)
         const clipMeta = isPlainObject(c.metadata)
           ? (clonePlainOptional(c.metadata) as Record<string, unknown>)
           : undefined
@@ -642,6 +668,8 @@ export function editorDocumentToCoreProject(doc: OvsEditorDocument): CoreProject
           beatMarkers: [],
           ...(parsedTrIn ? { transitionIn: parsedTrIn } : {}),
           ...(parsedTrOut ? { transitionOut: parsedTrOut } : {}),
+          ...(parsedMotion3D ? { motion3D: parsedMotion3D } : {}),
+          ...(parsedPostprocessing ? { postprocessing: parsedPostprocessing } : {}),
           ...(clipMeta ? { metadata: clipMeta } : {}),
           enabled: true
         }
@@ -790,6 +818,8 @@ export function applyCoreProjectToEditorDocument(
         const existing = tr.clips.find((x) => x.clipId === c.id)
         const trIn = cloneBridgeObject(cRec.transitionIn)
         const trOut = cloneBridgeObject(cRec.transitionOut)
+        const motion3D = cloneBridgeObject(cRec.motion3D)
+        const postprocessing = cloneBridgeObject(cRec.postprocessing)
         const clipMeta = cloneBridgeObject(cRec.metadata)
         const nextClip: SavedClip = {
           entityKind: 'saved_clip',
@@ -806,6 +836,8 @@ export function applyCoreProjectToEditorDocument(
           lutIntensity: existing?.lutIntensity ?? prev.gradeControls.lutIntensity,
           ...(trIn ? { transitionIn: trIn } : {}),
           ...(trOut ? { transitionOut: trOut } : {}),
+          ...(motion3D ? { motion3D } : {}),
+          ...(postprocessing ? { postprocessing } : {}),
           ...(clipMeta ? { metadata: clipMeta } : {})
         }
         return nextClip
@@ -835,6 +867,8 @@ export function applyCoreProjectToEditorDocument(
         const cRec = c as Record<string, unknown>
         const trIn = cloneBridgeObject(cRec.transitionIn)
         const trOut = cloneBridgeObject(cRec.transitionOut)
+        const motion3D = cloneBridgeObject(cRec.motion3D)
+        const postprocessing = cloneBridgeObject(cRec.postprocessing)
         const clipMeta = cloneBridgeObject(cRec.metadata)
         return {
           entityKind: 'saved_clip',
@@ -851,6 +885,8 @@ export function applyCoreProjectToEditorDocument(
           lutIntensity: 1,
           ...(trIn ? { transitionIn: trIn } : {}),
           ...(trOut ? { transitionOut: trOut } : {}),
+          ...(motion3D ? { motion3D } : {}),
+          ...(postprocessing ? { postprocessing } : {}),
           ...(clipMeta ? { metadata: clipMeta } : {})
         }
       })
@@ -1432,6 +1468,12 @@ function mergeCoreClip(base: CoreClip | undefined, outside: CoreClip, mine: Core
 
   const mergedTransitionIn = mergeScalar(bRec.transitionIn, oRec.transitionIn, mRec.transitionIn)
   const mergedTransitionOut = mergeScalar(bRec.transitionOut, oRec.transitionOut, mRec.transitionOut)
+  const mergedMotion3D = mergeScalar(bRec.motion3D, oRec.motion3D, mRec.motion3D)
+  const mergedPostprocessing = mergeScalar(
+    bRec.postprocessing,
+    oRec.postprocessing,
+    mRec.postprocessing
+  )
   const mergedMetadata = mergeOptionalRecord(
     bRec.metadata as Record<string, unknown> | undefined,
     oRec.metadata as Record<string, unknown> | undefined,
@@ -1455,8 +1497,17 @@ function mergeCoreClip(base: CoreClip | undefined, outside: CoreClip, mine: Core
   }
   applyOptionalField(merged, 'transitionIn', mergedTransitionIn)
   applyOptionalField(merged, 'transitionOut', mergedTransitionOut)
+  applyOptionalField(merged, 'motion3D', mergedMotion3D)
+  applyOptionalField(merged, 'postprocessing', mergedPostprocessing)
   applyOptionalField(merged, 'metadata', mergedMetadata)
-  for (const optKey of ['commercialMotion', 'aeTemplate', 'lottiePayload', 'lottieRef', 'motionGraphic']) {
+  for (const optKey of [
+    'commercialMotion',
+    'programmaticMotion',
+    'aeTemplate',
+    'lottiePayload',
+    'lottieRef',
+    'motionGraphic'
+  ]) {
     if (optKey in bRec || optKey in oRec || optKey in mRec) {
       applyOptionalField(merged, optKey, mergeScalar(bRec[optKey], oRec[optKey], mRec[optKey]))
     }
@@ -1798,6 +1849,12 @@ function mergeClip(base: SavedClip | undefined, outside: SavedClip, mine: SavedC
 
   const mergedTransitionIn = mergeScalar(bRec.transitionIn, oRec.transitionIn, mRec.transitionIn)
   const mergedTransitionOut = mergeScalar(bRec.transitionOut, oRec.transitionOut, mRec.transitionOut)
+  const mergedMotion3D = mergeScalar(bRec.motion3D, oRec.motion3D, mRec.motion3D)
+  const mergedPostprocessing = mergeScalar(
+    bRec.postprocessing,
+    oRec.postprocessing,
+    mRec.postprocessing
+  )
   const mergedMetadata = mergeOptionalRecord(
     bRec.metadata as Record<string, unknown> | undefined,
     oRec.metadata as Record<string, unknown> | undefined,
@@ -1827,9 +1884,16 @@ function mergeClip(base: SavedClip | undefined, outside: SavedClip, mine: SavedC
   }
   applyOptionalField(merged as unknown as Record<string, unknown>, 'transitionIn', mergedTransitionIn)
   applyOptionalField(merged as unknown as Record<string, unknown>, 'transitionOut', mergedTransitionOut)
+  applyOptionalField(merged as unknown as Record<string, unknown>, 'motion3D', mergedMotion3D)
+  applyOptionalField(
+    merged as unknown as Record<string, unknown>,
+    'postprocessing',
+    mergedPostprocessing
+  )
   applyOptionalField(merged as unknown as Record<string, unknown>, 'metadata', mergedMetadata)
   for (const optKey of [
     'commercialMotion',
+    'programmaticMotion',
     'aeTemplate',
     'lottiePayload',
     'lottieRef',

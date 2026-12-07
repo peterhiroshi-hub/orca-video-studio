@@ -202,6 +202,8 @@ export type SavedClip = {
   text?: string
   transitionIn?: BridgeJsonObject
   transitionOut?: BridgeJsonObject
+  motion3D?: BridgeJsonObject
+  postprocessing?: BridgeJsonObject
   metadata?: BridgeJsonObject
 }
 

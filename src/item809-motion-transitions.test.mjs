@@ -23,7 +23,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(__dirname, '..')
 const SERVER_PATH = path.join(REPO_ROOT, 'src', 'mcp-server.mjs')
 const VENDOR_DIR = path.join(REPO_ROOT, 'src', 'editor', 'vendor')
-const EXPECTED_CORE_SHA = '1ebeed1fea84ec7204ab5632e9cb8d242d063b9b'
+const EXPECTED_CORE_SHA = '7b33f008d177f33fba2f215423d2f6c47690a8b9'
 const MAX_CHUNK_BYTES = 512 * 1024 // 524,288 bytes
 
 async function waitForCondition(
@@ -700,7 +700,7 @@ test('Item #809 AC-6: ovs_apply_ae_template (Lottie JSON + valid .lottie ZIP + z
   }
 })
 
-test('Item #809 AC-7: Full offline vendor compliance (< 512 KiB every file, exact SHA-256 parity @ 1ebeed1f, 0 .d.ts, 0 node:*, 0 eval/new Function, 0 https://, 0 gsap/remotion/frei0r)', () => {
+test('Item #809 AC-7: Full offline vendor compliance (< 512 KiB every file, exact SHA-256 parity @ 7b33f008, 0 .d.ts, 0 node:*, 0 eval/new Function, 0 https://, 0 gsap/remotion/frei0r)', () => {
   const provPath = path.join(VENDOR_DIR, 'provenance.json')
   assert.ok(fs.existsSync(provPath), 'Missing src/editor/vendor/provenance.json')
   const prov = JSON.parse(fs.readFileSync(provPath, 'utf8'))

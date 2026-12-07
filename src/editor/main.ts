@@ -1,6 +1,6 @@
 // Orca Video Studio Custom Editor (`contributes.customEditors`, `frame: "isolated"`).
 // Mounts the offline-bundled De-Nested `@ovs/workbench-ui` `<WorkbenchApp carrierMode="orca-plugin" />`
-// (`IcestoneTech/video-studio-core@1ebeed1fea84ec7204ab5632e9cb8d242d063b9b`, `embedBotChat: false`)
+// (`IcestoneTech/video-studio-core@7b33f008d177f33fba2f215423d2f6c47690a8b9`, `embedBotChat: false`)
 // strictly through the platform-agnostic `AgentHostAdapter` / `StudioHostBridge` seam.
 //
 // Zero direct host runtime globals (Orca host bindings live exclusively in `src/adapters/orca-host-adapter.ts`),
@@ -19,6 +19,7 @@ import { createWorkbenchUiHostAdapter } from './host-adapter'
 import { ORCA_WORKBENCH_THEME_CSS } from './styles'
 import {
   applyCoreProjectToEditorDocument,
+  decodeEditorContent,
   editorDocumentToCoreProject,
   startEditorSession,
   type EditorSessionCompat,
@@ -109,8 +110,14 @@ export interface MotionProposalApprovedEvent {
   trackId: string
   clipId: string
   revision?: number
+  projectPath?: string | null
   activeProjectPath?: string | null
   projectFileUpdated?: boolean
+  requiresDocumentPull?: boolean
+  payloadBytes?: number
+  writebackBlocked?: boolean
+  writebackReason?: string
+  writebackWarningZh?: string
   proposal?: Record<string, unknown>
   appliedClip?: Record<string, unknown>
 }
@@ -234,6 +241,56 @@ export function applyApprovedMotionProposalToCoreProject(
         }
         nextClip.metadata = existingMeta
         mutated = true
+      } else if (proposal.kind === 'motion_3d') {
+        if (proposal.operation === 'clear_motion_3d') {
+          delete nextClip.motion3D
+          delete nextClip.postprocessing
+          mutated = true
+        } else if (
+          proposal.motion3D &&
+          typeof proposal.motion3D === 'object' &&
+          !Array.isArray(proposal.motion3D)
+        ) {
+          const clonedScene = cloneJsonObjectSafe(proposal.motion3D) as Record<string, unknown>
+          nextClip.motion3D = clonedScene
+          if (
+            proposal.postprocessing &&
+            typeof proposal.postprocessing === 'object' &&
+            !Array.isArray(proposal.postprocessing)
+          ) {
+            nextClip.postprocessing = cloneJsonObjectSafe(proposal.postprocessing)
+          } else if (
+            clonedScene.postprocessing &&
+            typeof clonedScene.postprocessing === 'object' &&
+            !Array.isArray(clonedScene.postprocessing)
+          ) {
+            nextClip.postprocessing = cloneJsonObjectSafe(clonedScene.postprocessing)
+          }
+          mutated = true
+        }
+      } else if (proposal.kind === 'programmatic_motion') {
+        const existingMeta =
+          nextClip.metadata &&
+          typeof nextClip.metadata === 'object' &&
+          !Array.isArray(nextClip.metadata)
+            ? { ...(nextClip.metadata as Record<string, unknown>) }
+            : {}
+        if (proposal.operation === 'clear_programmatic_motion') {
+          delete existingMeta.programmaticMotion
+          nextClip.metadata = existingMeta
+          mutated = true
+        } else if (typeof proposal.templateId === 'string' && proposal.templateId.trim()) {
+          existingMeta.programmaticMotion = {
+            templateId: proposal.templateId,
+            engine: typeof proposal.engine === 'string' ? proposal.engine : 'motion-canvas-core',
+            params: cloneJsonObjectSafe(
+              (proposal.params as Record<string, unknown> | undefined) ?? {}
+            ),
+            updatedAt: new Date().toISOString()
+          }
+          nextClip.metadata = existingMeta
+          mutated = true
+        }
       }
       return nextClip as typeof clip
     })
@@ -285,15 +342,45 @@ export function bindMotionProposalApprovedSync(options: {
   if (!options.hostBridge.panelMessaging.subscribeEvent) {
     return () => {}
   }
+  let pullSequence = 0
   return options.hostBridge.panelMessaging.subscribeEvent<MotionProposalApprovedEvent>(
     'motion.proposal_approved',
     (event) => {
       if (!event || typeof event !== 'object') return
       const localPath = normalizeComparableProjectPath(options.projectPath)
-      const eventPath = normalizeComparableProjectPath(event.activeProjectPath)
+      const eventPath = normalizeComparableProjectPath(event.projectPath ?? event.activeProjectPath)
       if (localPath && eventPath && localPath !== eventPath) {
         return
       }
+
+      // P2-R3-2: When the broadcast exceeded 200 KiB, Worker emits a lightweight revision notice
+      // with `requiresDocumentPull: true`. Pull the authoritative updated document via `document.get()`
+      // (`hostBridge.sessionStorage.loadProject`) and sync the live editor cleanly without dropping Core fields.
+      if (event.requiresDocumentPull === true) {
+        const mySeq = ++pullSequence
+        const pullRef = options.projectPath ?? event.projectPath ?? event.activeProjectPath ?? undefined
+        void options.hostBridge.sessionStorage
+          .loadProject(pullRef ?? undefined)
+          .then((loaded) => {
+            if (mySeq !== pullSequence) return
+            if (!loaded || typeof loaded.text !== 'string' || !loaded.text.trim()) return
+            const pulledDoc = decodeEditorContent({ kind: 'text', text: loaded.text })
+            const pulledCore = editorDocumentToCoreProject(pulledDoc)
+            options.setCurrentDoc(pulledDoc)
+            options.setLastCommittedJson(JSON.stringify(pulledCore))
+            options.setApplyingExternal(true)
+            try {
+              options.store.applyExternalProjectDocument(pulledCore)
+              options.notifyExternalListeners(pulledCore)
+            } finally {
+              options.setApplyingExternal(false)
+            }
+            options.pushActiveSession(pulledCore)
+          })
+          .catch(() => undefined)
+        return
+      }
+
       const snap = options.store.getSnapshot()
       const updatedCore = applyApprovedMotionProposalToCoreProject(snap.project, event)
       if (!updatedCore) return

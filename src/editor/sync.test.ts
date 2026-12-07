@@ -714,9 +714,9 @@ test('OVS-18 <-> OVS-19 desktop interop: full ProjectDocument .ovs.json opens, m
   }
 })
 
-test('OVS-22 / Item #795 / Item #809 real @ovs/workbench-ui vendor bundle: pinned 1ebeed1f provenance, WorkbenchStore sync, and AgentHostAdapter wiring', async () => {
+test('OVS-22 / Item #795 / Item #809 real @ovs/workbench-ui vendor bundle: pinned 7b33f008 provenance, WorkbenchStore sync, and AgentHostAdapter wiring', async () => {
   assert.equal(VENDOR_PROVENANCE.coreRepo, 'IcestoneTech/video-studio-core')
-  assert.equal(VENDOR_PROVENANCE.coreCommit, '1ebeed1fea84ec7204ab5632e9cb8d242d063b9b')
+  assert.equal(VENDOR_PROVENANCE.coreCommit, '7b33f008d177f33fba2f215423d2f6c47690a8b9')
   assert.equal(VENDOR_PROVENANCE.packageName, '@ovs/workbench-ui')
 
   const worker = await mountWorker(workerMain)
@@ -1835,4 +1835,333 @@ test('Item #809 R2-P1-P1b: custom editor main.ts handles motion.proposal_approve
     unsub()
     session.dispose()
   }
+})
+
+test('Item #809 Phase B (AC-3 P2-R3-2): lightweight >200 KiB broadcast with requiresDocumentPull=true triggers document.get() pull and syncs full Lottie + Core fields without loss', async () => {
+  const mainMod = await import('./main')
+  const baseCore = createDesktopBrandEspressoProject()
+  const v1 = baseCore.tracks.find((t) => t.kind === 'video')!
+  const clipId = v1.clips[0].id
+
+  const initialRaw = {
+    ...baseCore,
+    assets: [{ id: 'asset_pull_01', uri: 'file:///workspace/media/pull.mov' }],
+    nodeGraph: { id: 'ng_pull', nodes: [{ id: 'n1', type: 'grade' }], edges: [] },
+    botCursors: [{ botId: 'director-bot', x: 0.3, y: 0.7 }],
+    customMetadata: { brand: 'PhaseB-Pull' }
+  }
+
+  // Authoritative updated document on disk containing a >200 KiB approved Lottie payload + Phase B fields
+  const largeLayers = Array.from({ length: 160 }, (_, idx) => ({
+    ty: 4,
+    nm: `Pulled_Layer_${idx}`,
+    shapes: [{ nm: `Payload_${idx}_${'X'.repeat(1400)}` }]
+  }))
+  const updatedRaw = {
+    ...initialRaw,
+    revision: baseCore.revision + 1,
+    tracks: baseCore.tracks.map((tr) =>
+      tr.id !== v1.id
+        ? tr
+        : {
+            ...tr,
+            clips: tr.clips.map((c) =>
+              c.id !== clipId
+                ? c
+                : {
+                    ...c,
+                    motion3D: {
+                      presetId: 'hero_kinetic_3d_bloom',
+                      headline: 'PULLED 3D',
+                      subtitle: 'REALTIME',
+                      accentColor: '#38BDF8',
+                      cameraOrbitDeg: 22,
+                      fov: 45,
+                      fontScale: 1,
+                      durationSec: 3,
+                      postprocessing: {
+                        bloom: { enabled: true, intensity: 1.5, luminanceThreshold: 0.3, radius: 0.7 },
+                        glitch: { enabled: false, intensity: 0.35, delayMinSec: 0.4, delayMaxSec: 1.2 },
+                        noise: { enabled: false, opacity: 0.18, premultiply: true },
+                        depthOfField: { enabled: false, focusDistance: 0.02, focalLength: 0.045, bokehScale: 2.4 },
+                        vignette: { enabled: true, offset: 0.3, darkness: 0.42 },
+                        godRays: { enabled: false, density: 0.92, decay: 0.9, weight: 0.38, exposure: 0.55 }
+                      }
+                    },
+                    metadata: {
+                      ...(c.metadata ?? {}),
+                      aeTemplate: {
+                        templateId: 'ae_large_pulled',
+                        format: 'lottie_json',
+                        lottiePayload: { v: '5.12.2', nm: 'Pulled 230KiB', fr: 24, ip: 0, op: 72, w: 1920, h: 1080, layers: largeLayers }
+                      },
+                      programmaticMotion: {
+                        templateId: 'workflow_step_flow',
+                        engine: 'motion-canvas-core',
+                        params: { title: 'PULLED WORKFLOW', bpm: 120 }
+                      }
+                    }
+                  }
+            )
+          }
+    )
+  }
+  const updatedText = JSON.stringify(updatedRaw)
+  assert.ok(new TextEncoder().encode(updatedText).byteLength > 200 * 1024)
+
+  let documentGetCalls = 0
+  let activeText = JSON.stringify(initialRaw)
+  const eventListeners = new Map<string, Set<(payload: unknown) => void>>()
+
+  const hostBridge: AgentHostAdapter = {
+    hostId: 'orca',
+    sessionStorage: {
+      async loadProject() {
+        documentGetCalls += 1
+        return { text: activeText, path: '/workspace/projects/pull.ovs.json' }
+      },
+      async saveProject(text: string) {
+        activeText = text
+        return { ok: true, revision: baseCore.revision + 2 }
+      },
+      subscribeExternalChanges() {
+        return () => {}
+      }
+    },
+    panelMessaging: {
+      async request<TReq, TRes>() {
+        return {} as TRes
+      },
+      handle() {
+        return () => {}
+      },
+      subscribeEvent(event, cb) {
+        let set = eventListeners.get(event)
+        if (!set) {
+          set = new Set()
+          eventListeners.set(event, set)
+        }
+        set.add(cb as (payload: unknown) => void)
+        return () => set?.delete(cb as (payload: unknown) => void)
+      }
+    },
+    botDirectory: { async listAvailableBots() { return [] } },
+    commandInvocation: { async invokeHostCommand() { return null } },
+    fileOpenSave: {
+      async openFileDialog() { return null },
+      async saveAsDialog() { return { cancelled: true } }
+    },
+    presenceTransport: {
+      async publishBotPresence() {},
+      subscribeBotPresence() { return () => {} }
+    }
+  }
+
+  const session = await startEditorSession({ hostAdapter: hostBridge, debounceMs: 5 })
+  const initialCore = editorDocumentToCoreProject(session.value)
+  const store = new WorkbenchStore(initialCore)
+  let currentDoc = session.value
+  let lastCommittedJson = JSON.stringify(initialCore)
+  const notified: CoreProjectDocument[] = []
+
+  const unsub = mainMod.bindMotionProposalApprovedSync({
+    hostBridge,
+    store,
+    session,
+    projectPath: '/workspace/projects/pull.ovs.json',
+    getCurrentDoc: () => currentDoc,
+    setCurrentDoc: (d) => {
+      currentDoc = d
+    },
+    setLastCommittedJson: (j) => {
+      lastCommittedJson = j
+    },
+    setApplyingExternal: () => {},
+    notifyExternalListeners: (d) => notified.push(d),
+    pushActiveSession: () => {}
+  })
+
+  try {
+    // Disk/document updated by worker atomic writeback
+    const callsBefore = documentGetCalls
+    activeText = updatedText
+
+    // Worker sends lightweight revision notice (< 200 KiB) with requiresDocumentPull: true
+    const handlers = eventListeners.get('motion.proposal_approved')
+    assert.ok(handlers && handlers.size === 1)
+    for (const fn of handlers) {
+      fn({
+        proposalId: 'aeprop_large_pull_01',
+        operation: 'apply_ae_template',
+        trackId: v1.id,
+        clipId,
+        projectPath: '/workspace/projects/pull.ovs.json',
+        revision: baseCore.revision + 1,
+        requiresDocumentPull: true,
+        payloadBytes: new TextEncoder().encode(updatedText).byteLength
+      })
+    }
+
+    // Deterministic condition polling until async document.get() pull notifies listeners
+    const pullDeadline = Date.now() + 2000
+    while (notified.length < 1) {
+      if (Date.now() >= pullDeadline) {
+        throw new Error('Timed out waiting for requiresDocumentPull document.get() sync')
+      }
+      await Promise.resolve()
+    }
+
+    assert.equal(documentGetCalls, callsBefore + 1, 'Expected requiresDocumentPull=true to invoke document.get() / loadProject')
+    assert.equal(notified.length, 1)
+    assert.ok(lastCommittedJson.includes('ae_large_pulled'))
+
+    const syncedClip = store
+      .getSnapshot()
+      .project.tracks.find((t) => t.id === v1.id)!
+      .clips.find((c) => c.id === clipId) as Record<string, unknown>
+    assert.equal((syncedClip.motion3D as Record<string, unknown>)?.headline, 'PULLED 3D')
+    const syncedMeta = syncedClip.metadata as Record<string, Record<string, unknown>>
+    assert.equal(syncedMeta.aeTemplate?.templateId, 'ae_large_pulled')
+    assert.equal(
+      ((syncedMeta.aeTemplate?.lottiePayload as Record<string, unknown>)?.layers as unknown[])?.length,
+      160
+    )
+    assert.equal(syncedMeta.programmaticMotion?.templateId, 'workflow_step_flow')
+    // Verify Core extras preserved 100%
+    assert.deepEqual(currentDoc.coreExtras?.assets, initialRaw.assets)
+    assert.deepEqual(currentDoc.coreExtras?.nodeGraph, initialRaw.nodeGraph)
+    assert.deepEqual(currentDoc.coreExtras?.botCursors, initialRaw.botCursors)
+    assert.deepEqual(currentDoc.coreExtras?.customMetadata, initialRaw.customMetadata)
+  } finally {
+    unsub()
+    session.dispose()
+  }
+})
+
+test('Item #809 Phase B (AC-5): bidirectional Core <-> Bridge projection and 3-way merge preserve motion3D, postprocessing, and metadata.programmaticMotion AND honor explicit deletion without resurrection', () => {
+  const baseCore = createDesktopBrandEspressoProject()
+  const v1 = baseCore.tracks.find((t) => t.kind === 'video')!
+  const clipId = v1.clips[0].id
+
+  const samplePost = {
+    bloom: { enabled: true, intensity: 1.45, luminanceThreshold: 0.28, radius: 0.72 },
+    glitch: { enabled: false, intensity: 0.35, delayMinSec: 0.4, delayMaxSec: 1.2 },
+    noise: { enabled: false, opacity: 0.18, premultiply: true },
+    depthOfField: { enabled: false, focusDistance: 0.02, focalLength: 0.045, bokehScale: 2.4 },
+    vignette: { enabled: true, offset: 0.3, darkness: 0.42 },
+    godRays: { enabled: true, density: 0.9, decay: 0.9, weight: 0.32, exposure: 0.5 }
+  }
+  const sampleMotion3D = {
+    presetId: 'hero_kinetic_3d_bloom' as const,
+    headline: 'ORCA 3D',
+    subtitle: 'CINEMA',
+    accentColor: '#38BDF8',
+    cameraOrbitDeg: 22,
+    fov: 45,
+    fontScale: 1.05,
+    postprocessing: samplePost,
+    durationSec: 3.0
+  }
+  const sampleProg = {
+    templateId: 'beat_explainer_sequence',
+    engine: 'motion-canvas-core',
+    params: { title: 'BEAT SYNC', bpm: 120 }
+  }
+
+  const withPhaseB: CoreProjectDocument = {
+    ...baseCore,
+    tracks: baseCore.tracks.map((tr) =>
+      tr.id !== v1.id
+        ? tr
+        : {
+            ...tr,
+            clips: tr.clips.map((c) =>
+              c.id !== clipId
+                ? c
+                : {
+                    ...c,
+                    motion3D: sampleMotion3D,
+                    postprocessing: samplePost,
+                    metadata: { ...(c.metadata ?? {}), programmaticMotion: sampleProg }
+                  }
+            )
+          }
+    )
+  }
+
+  // 1. Bidirectional Core -> Bridge -> Core roundtrip
+  const decodedCore = decodeEditorContent({ kind: 'text', text: JSON.stringify(withPhaseB) })
+  const bridgeClip = decodedCore.state.tracks.find((t) => t.trackId === 'V1')!.clips[0]
+  assert.deepEqual(bridgeClip.motion3D, sampleMotion3D)
+  assert.deepEqual(bridgeClip.postprocessing, samplePost)
+  assert.deepEqual((bridgeClip.metadata as Record<string, unknown>)?.programmaticMotion, sampleProg)
+
+  const bridgeOnlyDoc = { ...decodedCore, format: 'ovs' as const, coreProject: undefined }
+  const projectedCore = editorDocumentToCoreProject(bridgeOnlyDoc)
+  const projectedClip = projectedCore.tracks.find((t) => t.kind === 'video')!.clips[0]
+  assert.equal(projectedClip.motion3D?.presetId, 'hero_kinetic_3d_bloom')
+  assert.equal(projectedClip.postprocessing?.godRays.enabled, true)
+  assert.equal(
+    ((projectedClip.metadata as Record<string, Record<string, unknown>>)?.programmaticMotion)?.templateId,
+    'beat_explainer_sequence'
+  )
+
+  // 2. 3-way merge explicit deletion semantics (local deletes motion3D + postprocessing; outside deletes programmaticMotion)
+  const baseDoc = decodeEditorContent({ kind: 'text', text: JSON.stringify(withPhaseB) })
+  const mineCore: CoreProjectDocument = {
+    ...withPhaseB,
+    tracks: withPhaseB.tracks.map((tr) =>
+      tr.id !== v1.id
+        ? tr
+        : {
+            ...tr,
+            clips: tr.clips.map((c) => {
+              if (c.id !== clipId) return c
+              const next = { ...c }
+              delete next.motion3D
+              delete next.postprocessing
+              return next
+            })
+          }
+    )
+  }
+  const outsideCore: CoreProjectDocument = {
+    ...withPhaseB,
+    tracks: withPhaseB.tracks.map((tr) =>
+      tr.id !== v1.id
+        ? tr
+        : {
+            ...tr,
+            clips: tr.clips.map((c) => {
+              if (c.id !== clipId) return c
+              const nextMeta: Record<string, unknown> = { ...(c.metadata as Record<string, unknown> | undefined) }
+              delete nextMeta.programmaticMotion
+              return { ...c, name: 'Renamed Outside', metadata: nextMeta }
+            })
+          }
+    )
+  }
+
+  const mineDoc = decodeEditorContent({ kind: 'text', text: JSON.stringify(mineCore) })
+  const outsideDoc = decodeEditorContent({ kind: 'text', text: JSON.stringify(outsideCore) })
+  const merged = mergeEditorDocuments(baseDoc, outsideDoc, mineDoc)
+
+  const mergedCoreClip = merged.coreProject!.tracks.find((t) => t.id === v1.id)!.clips.find((c) => c.id === clipId)!
+  assert.equal(mergedCoreClip.name, 'Renamed Outside')
+  assert.equal(mergedCoreClip.motion3D, undefined, 'Local deletion of motion3D MUST NOT be resurrected')
+  assert.equal(mergedCoreClip.postprocessing, undefined, 'Local deletion of postprocessing MUST NOT be resurrected')
+  assert.equal(
+    (mergedCoreClip.metadata as Record<string, unknown> | undefined)?.programmaticMotion,
+    undefined,
+    'Outside deletion of programmaticMotion MUST NOT be resurrected'
+  )
+
+  const mergedBridgeClip = merged.state.tracks.find((t) => t.trackId === 'V1')!.clips.find((c) => c.clipId === clipId)!
+  assert.equal(mergedBridgeClip.motion3D, undefined, 'Bridge merge MUST NOT resurrect deleted motion3D')
+  assert.equal(mergedBridgeClip.postprocessing, undefined, 'Bridge merge MUST NOT resurrect deleted postprocessing')
+  assert.equal(
+    (mergedBridgeClip.metadata as Record<string, unknown> | undefined)?.programmaticMotion,
+    undefined,
+    'Bridge merge MUST NOT resurrect deleted programmaticMotion'
+  )
 })

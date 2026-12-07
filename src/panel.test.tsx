@@ -1428,3 +1428,97 @@ test('Item #809 R1 P1-P1: panel.tsx surfaces pending motion/transition/AE propos
   assert.deepEqual(activePanel.warnings, [])
   assert.deepEqual(activePanel.refusals, [])
 })
+
+test('Item #809 Phase B (AC-3 P2-R3-2 + AC-5): panel.tsx renders Phase B 3D/Motion Canvas proposals and surfaces a visible zero-jargon warning banner when symlink writeback is blocked', async () => {
+  let snap: PluginSidebarCockpitSnapshot = {
+    activeProjectPath: '/Users/demo/symlink-launch.ovs.json',
+    projectName: 'Brand Launch Phase B',
+    projectId: 'proj_pb_01',
+    revision: 6,
+    fps: 24,
+    editorOpen: true,
+    mcpServerStatus: 'running',
+    linkedGroupLabel: 'Orca Group (2 位联动就绪)',
+    defaultResponderBotId: 'director-bot',
+    discoveredBots: [],
+    linkedCount: 2,
+    capableUnboundCount: 0,
+    unrelatedHiddenCount: 0,
+    defaultPermissionMode: 'ask_before_generating',
+    defaultCostCapUsd: 2.0,
+    costCaps: { singleStepCapUsd: 2.0, sessionCapUsd: 10.0, cycleCapUsd: 30.0 },
+    recentProposals: [
+      {
+        proposalId: 'm3dprop_phaseb_01',
+        titleZh: '3D 动效与后期提案：应用「3D 霓虹主标题 · 辉光」（$0.00 本地渲染）',
+        authorBotName: '视觉调色 Bot',
+        targetAnchor: '主轨镜头',
+        status: 'pending',
+        kind: 'motion_3d',
+        createdAtIso: '2026-12-07T18:00:00.000Z'
+      },
+      {
+        proposalId: 'mcprop_phaseb_02',
+        titleZh: '程序化动效提案：应用「动态 KPI 柱状 / 折线图」（$0.00 本地渲染）',
+        authorBotName: '视觉调色 Bot',
+        targetAnchor: '主轨镜头',
+        status: 'pending',
+        kind: 'programmatic_motion',
+        createdAtIso: '2026-12-07T18:01:00.000Z'
+      }
+    ]
+  }
+
+  const host = mockHost({
+    requests: {
+      'studio.get_cockpit_state': () => snap,
+      'studio.review_motion_proposal': (input: Record<string, unknown>) => {
+        snap = {
+          ...snap,
+          revision: (snap.revision ?? 6) + 1,
+          recentProposals: snap.recentProposals.filter((p) => p.proposalId !== input.proposalId)
+        }
+        return {
+          ok: true,
+          committed: true,
+          decision: input.decision,
+          proposalId: input.proposalId,
+          revision: snap.revision,
+          projectFileUpdated: false,
+          writebackBlocked: true,
+          writebackReason: 'SYMLINK_BLOCKED',
+          writebackWarningZh:
+            '提案已在当前会话生效，但目标工程文件为符号链接，出于安全原因已跳过自动写入磁盘，请改用工作区内的常规工程文件保存。'
+        }
+      }
+    }
+  })
+
+  activePanel = await mount(panel, { host })
+
+  // Both Phase B proposals render visibly with Approve & Reject buttons
+  assert.ok(activePanel.find({ text: /3D 动效与后期提案/ }))
+  assert.ok(activePanel.find({ text: /程序化动效提案/ }))
+  assert.ok(activePanel.find({ testId: 'btn-approve-proposal-m3dprop_phaseb_01' }))
+  assert.ok(activePanel.find({ testId: 'btn-approve-proposal-mcprop_phaseb_02' }))
+
+  // Approve -> Worker returns writebackBlocked: true (SYMLINK_BLOCKED) -> Panel renders clear warning Callout
+  await activePanel.press({ testId: 'btn-approve-proposal-m3dprop_phaseb_01' })
+
+  const warningCallout = activePanel.find({ text: /提案已应用（工程文件未自动写回）/ })
+  assert.ok(warningCallout, 'Expected visible warning banner title when symlink writeback is blocked')
+  assert.ok(
+    activePanel.find({ text: /目标工程文件为符号链接，出于安全原因已跳过自动写入磁盘/ }),
+    'Expected user-friendly symlink writeback warning text'
+  )
+
+  // Zero internal error codes / raw technical jargon leaked to UI
+  assert.equal(
+    activePanel.find({ text: /SYMLINK_BLOCKED|SANDBOX_VIOLATION|O_NOFOLLOW|m3dprop_|mcprop_/ }),
+    null
+  )
+
+  assert.deepEqual(activePanel.errors, [])
+  assert.deepEqual(activePanel.warnings, [])
+  assert.deepEqual(activePanel.refusals, [])
+})

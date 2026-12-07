@@ -5,6 +5,12 @@ export declare const CLIP_TRANSITION_EDGES: readonly string[]
 export declare const MIT_GL_TRANSITION_MANIFEST: readonly Record<string, unknown>[]
 export declare const COMMERCIAL_MOTION_TEMPLATE_IDS: readonly string[]
 export declare const COMMERCIAL_MOTION_TEMPLATES: readonly Record<string, unknown>[]
+export declare const MOTION_3D_PRESET_IDS: readonly string[]
+export declare const POSTPROCESSING_EFFECT_KEYS: readonly string[]
+export declare const DEFAULT_POSTPROCESSING_STACK: Readonly<Record<string, unknown>>
+export declare const MOTION_3D_PRESETS: readonly Record<string, unknown>[]
+export declare const PROGRAMMATIC_MOTION_TEMPLATE_IDS: readonly string[]
+export declare const PROGRAMMATIC_MOTION_TEMPLATES: readonly Record<string, unknown>[]
 export declare const DOTLOTTIE_SECURITY_LIMITS: Readonly<{
   maxArchiveBytes: number
   maxEntries: number
@@ -62,6 +68,24 @@ export declare function applyAeTemplateState(
 export declare function formatMotionProposalTitleZh(proposal: unknown): string
 
 export declare function resolveMotionProposalState(
+  state: Record<string, unknown>,
+  rawInput: Record<string, unknown>
+): Record<string, unknown>
+
+export declare function listMotion3DState(
+  rawInput?: Record<string, unknown>
+): Record<string, unknown>
+
+export declare function applyMotion3DState(
+  state: Record<string, unknown>,
+  rawInput: Record<string, unknown>
+): Record<string, unknown>
+
+export declare function listProgrammaticMotionState(
+  rawInput?: Record<string, unknown>
+): Record<string, unknown>
+
+export declare function applyProgrammaticMotionState(
   state: Record<string, unknown>,
   rawInput: Record<string, unknown>
 ): Record<string, unknown>

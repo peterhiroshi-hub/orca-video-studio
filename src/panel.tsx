@@ -83,7 +83,15 @@ export type SidebarProposalSummary = {
   authorBotName: string
   targetAnchor?: string
   status: 'pending' | 'applied' | 'rejected' | 'rolled_back'
-  kind?: 'timeline' | 'patch' | 'needs_me' | 'transition' | 'motion_graphic' | 'ae_template'
+  kind?:
+    | 'timeline'
+    | 'patch'
+    | 'needs_me'
+    | 'transition'
+    | 'motion_graphic'
+    | 'ae_template'
+    | 'motion_3d'
+    | 'programmatic_motion'
   createdAtIso: string
 }
 
@@ -1193,6 +1201,10 @@ async function handleReviewMotionProposal(
         code?: string
         statusCode?: number
         messageZh?: string
+        projectFileUpdated?: boolean
+        writebackBlocked?: boolean
+        writebackReason?: 'SYMLINK_BLOCKED' | 'OUTSIDE_WORKSPACE_SANDBOX'
+        writebackWarningZh?: string
       }
     >('studio.review_motion_proposal', {
       proposalId: proposal.proposalId,
@@ -1200,15 +1212,28 @@ async function handleReviewMotionProposal(
       actor: LOCKED_HOST_ACTOR
     })
     if (res?.ok === true) {
-      set(notice, {
-        tone: decision === 'approve' ? 'success' : 'neutral',
-        title: decision === 'approve' ? '提案已采纳并应用' : '提案已拒绝',
-        text:
-          res.messageZh ||
-          (decision === 'approve'
-            ? `已将「${proposal.titleZh}」应用至当前工程时间轴。`
-            : `已拒绝并移除提案「${proposal.titleZh}」。`)
-      })
+      if (decision === 'approve' && res.writebackBlocked === true) {
+        const warningText =
+          (typeof res.writebackWarningZh === 'string' && res.writebackWarningZh.trim()) ||
+          (res.writebackReason === 'SYMLINK_BLOCKED'
+            ? '提案已在当前会话生效，但目标工程文件为符号链接，出于安全原因已跳过自动写入磁盘，请改用工作区内的常规工程文件保存。'
+            : '提案已在当前会话生效，但目标工程文件位于当前工作区之外，出于安全原因已跳过自动写入磁盘，请将工程保存至当前工作区目录内。')
+        set(notice, {
+          tone: 'warning',
+          title: '提案已应用（工程文件未自动写回）',
+          text: warningText
+        })
+      } else {
+        set(notice, {
+          tone: decision === 'approve' ? 'success' : 'neutral',
+          title: decision === 'approve' ? '提案已采纳并应用' : '提案已拒绝',
+          text:
+            res.messageZh ||
+            (decision === 'approve'
+              ? `已将「${proposal.titleZh}」应用至当前工程时间轴。`
+              : `已拒绝并移除提案「${proposal.titleZh}」。`)
+        })
+      }
     } else {
       set(notice, {
         tone: res?.statusCode === 423 || res?.statusCode === 409 ? 'warning' : 'danger',
@@ -2344,7 +2369,9 @@ export default function Panel() {
                 item.status === 'pending' &&
                 (item.kind === 'transition' ||
                   item.kind === 'motion_graphic' ||
-                  item.kind === 'ae_template')
+                  item.kind === 'ae_template' ||
+                  item.kind === 'motion_3d' ||
+                  item.kind === 'programmatic_motion')
               return (
                 <Box
                   key={`proposal-${item.proposalId}`}

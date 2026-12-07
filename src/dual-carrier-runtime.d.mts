@@ -543,6 +543,7 @@ export declare function applyApprovedMotionProposalToProjectFileAtomic(
   updated: boolean
   blocked?: boolean
   code?: string
+  writebackReason?: 'SYMLINK_BLOCKED' | 'OUTSIDE_WORKSPACE_SANDBOX'
   filePath?: string
   clipId?: string
   revision?: number

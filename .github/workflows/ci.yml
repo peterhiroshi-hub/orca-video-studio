@@ -91,6 +91,7 @@ jobs:
           node --check src/item701-clipboard-and-real-groups.test.mjs
           node --check src/item795-plugin-resizable-zoom.test.mjs
           node --check src/item809-motion-transitions.test.mjs
+          node --check src/item809-phase-b.test.mjs
           node --check src/adapters/generic-mcp-node-storage.mjs
           node --check scripts/sync-workbench-ui.mjs
           if [ -f .orca/types/tsconfig.json ]; then
@@ -119,9 +120,9 @@ jobs:
         if: steps.changes.outputs.docs_only != 'true'
         run: node --test src/mcp-server.test.mjs src/wave3-mcp-tools.test.mjs src/github-sync-security.test.mjs
 
-      - name: Run Skills zero-drift, Oracle #20 host boundary, OVS-25 Team Provisioning, Item #682, Item #701, Item #795 & Item #809 test suites
+      - name: Run Skills zero-drift, Oracle #20 host boundary, OVS-25 Team Provisioning, Item #682, Item #701, Item #795 & Item #809 (Phase A + B) test suites
         if: steps.changes.outputs.docs_only != 'true'
-        run: node --test src/skills-contract.test.mjs src/host-boundary.test.mjs src/ovs25-team-provisioning.test.mjs src/item682-honest-handoff-and-panel.test.mjs src/item701-clipboard-and-real-groups.test.mjs src/item795-plugin-resizable-zoom.test.mjs src/item809-motion-transitions.test.mjs
+        run: node --test src/skills-contract.test.mjs src/host-boundary.test.mjs src/ovs25-team-provisioning.test.mjs src/item682-honest-handoff-and-panel.test.mjs src/item701-clipboard-and-real-groups.test.mjs src/item795-plugin-resizable-zoom.test.mjs src/item809-motion-transitions.test.mjs src/item809-phase-b.test.mjs
 
       - name: Verify orca-plugin.json manifest & plugin size budgets
         if: steps.changes.outputs.docs_only != 'true'
@@ -238,7 +239,7 @@ jobs:
               throw new Error("Missing src/editor/vendor/provenance.json");
             }
             const prov = JSON.parse(fs.readFileSync(provPath, "utf8"));
-            const EXPECTED_CORE_SHA = "1ebeed1fea84ec7204ab5632e9cb8d242d063b9b";
+            const EXPECTED_CORE_SHA = "7b33f008d177f33fba2f215423d2f6c47690a8b9";
             if (prov.pinnedCommit !== EXPECTED_CORE_SHA || prov.sourceCommit !== EXPECTED_CORE_SHA) {
               throw new Error(`Unexpected vendor commit: pinned=${prov.pinnedCommit} source=${prov.sourceCommit}`);
             }
@@ -272,10 +273,14 @@ jobs:
                   `Vendor SHA-256 drift for ${vendorFile}: expected ${entry.sha256}, got ${sha256}`
                 );
               }
-              if (typeof prov.maxChunkBudgetBytes === "number" && buf.length > prov.maxChunkBudgetBytes) {
+              if (typeof prov.maxChunkBudgetBytes === "number" && buf.length >= prov.maxChunkBudgetBytes) {
                 throw new Error(
-                  `Vendor file ${vendorFile} (${buf.length} bytes) exceeds maxChunkBudgetBytes (${prov.maxChunkBudgetBytes})`
+                  `Vendor file ${vendorFile} (${buf.length} bytes) reaches/exceeds maxChunkBudgetBytes (${prov.maxChunkBudgetBytes})`
                 );
+              }
+              const vendorText = buf.toString("utf8");
+              if (/\b(?:WebGLRenderer|troika-three-text|EffectComposer|RenderPass|EffectPass|BloomEffect|GlitchEffect|GodRaysEffect)\b/.test(vendorText)) {
+                throw new Error(`Forbidden heavy 3D library runtime symbol found in ${vendorFile}`);
               }
             }
 
