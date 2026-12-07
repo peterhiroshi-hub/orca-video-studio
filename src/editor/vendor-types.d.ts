@@ -1,9 +1,9 @@
 // Standalone TypeScript ambient module declarations for offline-bundled `@ovs/workbench-ui` ESM chunks
-// built from IcestoneTech/video-studio-core@e1739859643e8ddbdc0895930682454496a82c3a.
+// built from IcestoneTech/video-studio-core@9c98864a1f4e934e8644192dacfddc24d6d5630d.
 // Stored outside `src/editor/vendor/` so `src/editor/vendor/` contains ONLY provenance-recorded bundles (P2-1).
 declare module "*/vendor/workbench-ui.js" {
   // Standalone TypeScript declarations for the offline-bundled `@ovs/workbench-ui` ESM chunks
-  // built from IcestoneTech/video-studio-core@e1739859643e8ddbdc0895930682454496a82c3a.
+  // built from IcestoneTech/video-studio-core@9c98864a1f4e934e8644192dacfddc24d6d5630d.
   // Zero external package dependencies so `tsc -p . --noEmit` runs 100% offline.
 
   export type WorkbenchStage = 'one_click' | 'rough_cut' | 'finishing'
