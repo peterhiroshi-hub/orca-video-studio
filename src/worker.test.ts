@@ -3111,6 +3111,111 @@ test('Item #809 Phase B (AC-3 P2-R3-2 + AC-5): >200 KiB approved Lottie broadcas
       assert.equal(outRes.writebackBlocked, true)
       assert.equal(outRes.writebackReason, 'OUTSIDE_WORKSPACE_SANDBOX')
       assert.ok(String(outRes.writebackWarningZh).includes('工作区之外'))
+
+      // 4. P2 Clean Sweep: >200 KiB approved payload + blocked disk writeback (OUTSIDE_WORKSPACE_SANDBOX & SYMLINK_BLOCKED)
+      // MUST NOT emit an invalid `requiresDocumentPull: true` pull-only broadcast; instead skip it and surface an honest structured warning!
+      const largeBlockedMcp = await runMcpToolSequence({
+        cwd: env.workspaceDir,
+        env: { OVS_STATE_FILE: undefined },
+        calls: [
+          {
+            name: 'ovs_apply_ae_template',
+            args: {
+              clipId: 'clip_v1_intro_01',
+              templateId: 'ae_large_blocked_outside',
+              lottieJson: largeLottieDoc,
+              expectedRevision: Number(outRes.revision),
+              actor: 'orca-plugin'
+            }
+          }
+        ]
+      })
+      const largeOutsidePropId = String(largeBlockedMcp[0]?.structuredContent?.proposalId)
+      const postsBeforeOutside = worker.posts.filter((p) => p.event === 'motion.proposal_approved').length
+      const largeOutsideRes = await worker.request('studio.motion.resolveProposal', {
+        proposalId: largeOutsidePropId,
+        decision: 'approve',
+        actor: 'orca-plugin'
+      })
+      assert.equal(largeOutsideRes.ok, true)
+      assert.equal(largeOutsideRes.committed, true)
+      assert.equal(largeOutsideRes.projectFileUpdated, false)
+      assert.equal(largeOutsideRes.writebackBlocked, true)
+      assert.equal(largeOutsideRes.writebackReason, 'OUTSIDE_WORKSPACE_SANDBOX')
+      assert.equal(largeOutsideRes.pullBroadcastSkipped, true)
+      assert.equal(largeOutsideRes.pullBroadcastSkipReason, 'WRITEBACK_BLOCKED_OVERSIZED_PAYLOAD')
+      assert.equal(largeOutsideRes.requiresDocumentPull, false)
+      assert.ok(typeof largeOutsideRes.syncWarningZh === 'string' && largeOutsideRes.syncWarningZh.includes('200 KiB'))
+      assert.ok(String(largeOutsideRes.writebackWarningZh).includes('工作区之外'))
+      const postsAfterOutside = worker.posts.filter((p) => p.event === 'motion.proposal_approved')
+      assert.equal(
+        postsAfterOutside.length,
+        postsBeforeOutside,
+        'Oversized payload with OUTSIDE_WORKSPACE_SANDBOX blocked writeback MUST NOT emit invalid requiresDocumentPull=true broadcast'
+      )
+
+      // Also verify SYMLINK_BLOCKED + >200 KiB payload skips invalid pull-only broadcast
+      const symlinkEscape = env.join(env.workspaceDir, 'projects', 'large-symlink-escape.ovs.json')
+      const outsideSymlinkTarget = env.join(env.outsideDir, 'large-symlink-target.ovs.json')
+      const originalTargetText = `${JSON.stringify(richProject, null, 2)}\n`
+      env.writeText(outsideSymlinkTarget, originalTargetText)
+      env.symlink(outsideSymlinkTarget, symlinkEscape)
+
+      await worker.request('studio.sync_active_session', {
+        pointer: {
+          schemaVersion: 1,
+          activeProjectPath: symlinkEscape,
+          activeProjectRevision: Number(largeOutsideRes.revision),
+          carrier: 'orca_custom_editor',
+          defaultResponderBotId: null,
+          linkedStudioBots: [],
+          permissionMode: 'ask_before_generating',
+          pendingNeedsMeIds: [],
+          updatedAtIso: '2026-12-07T00:00:10.000Z'
+        },
+        editorMounted: true,
+        actor: 'orca-plugin'
+      })
+      const largeSymlinkMcp = await runMcpToolSequence({
+        cwd: env.workspaceDir,
+        env: { OVS_STATE_FILE: undefined },
+        calls: [
+          {
+            name: 'ovs_apply_ae_template',
+            args: {
+              clipId: 'clip_v1_intro_01',
+              templateId: 'ae_large_blocked_symlink',
+              lottieJson: largeLottieDoc,
+              expectedRevision: Number(largeOutsideRes.revision),
+              actor: 'orca-plugin'
+            }
+          }
+        ]
+      })
+      const largeSymlinkPropId = String(largeSymlinkMcp[0]?.structuredContent?.proposalId)
+      const postsBeforeSymlink = worker.posts.filter((p) => p.event === 'motion.proposal_approved').length
+      const largeSymlinkRes = await worker.request('studio.motion.resolveProposal', {
+        proposalId: largeSymlinkPropId,
+        decision: 'approve',
+        actor: 'orca-plugin'
+      })
+      assert.equal(largeSymlinkRes.ok, true)
+      assert.equal(largeSymlinkRes.committed, true)
+      assert.equal(largeSymlinkRes.projectFileUpdated, false)
+      assert.equal(largeSymlinkRes.writebackBlocked, true)
+      assert.equal(largeSymlinkRes.writebackReason, 'SYMLINK_BLOCKED')
+      assert.equal(largeSymlinkRes.pullBroadcastSkipped, true)
+      assert.equal(largeSymlinkRes.pullBroadcastSkipReason, 'WRITEBACK_BLOCKED_OVERSIZED_PAYLOAD')
+      assert.equal(largeSymlinkRes.requiresDocumentPull, false)
+      assert.ok(typeof largeSymlinkRes.syncWarningZh === 'string' && largeSymlinkRes.syncWarningZh.includes('200 KiB'))
+      assert.ok(String(largeSymlinkRes.writebackWarningZh).includes('符号链接'))
+      assert.equal(env.readText(outsideSymlinkTarget), originalTargetText, 'Symlink target MUST remain untouched')
+      const postsAfterSymlink = worker.posts.filter((p) => p.event === 'motion.proposal_approved')
+      assert.equal(
+        postsAfterSymlink.length,
+        postsBeforeSymlink,
+        'Oversized payload with SYMLINK_BLOCKED writeback MUST NOT emit invalid requiresDocumentPull=true broadcast'
+      )
     } finally {
       await worker.deactivate()
     }

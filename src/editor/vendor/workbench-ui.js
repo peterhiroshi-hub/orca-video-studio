@@ -1,4 +1,4 @@
-/* Bundled offline from IcestoneTech/video-studio-core@7b33f008d177f33fba2f215423d2f6c47690a8b9 (@ovs/workbench-ui) */
+/* Bundled offline from IcestoneTech/video-studio-core@a702b9d1bdd79868c32a81abbefc241753e982b8 (@ovs/workbench-ui) */
 import { r as k, j as H, c as ds, R as Vt } from "./react-vendor.js";
 import { an as us, ao as ps, o as Fe, v as zt, l as hs, m as ms, ap as gs, aq as fs, i as F, h as Ce, ar as vs, as as bs, M as ys, e as ks, d as Ps, at as Is, a2 as X, ab as Ss, au as xs, av as Rs, aw as Cs, ax as _s, a as Ts, ay as Ms, az as Bs, aA as As, aB as Es, al as Ns, aa as ws, aC as Ds, ag as Wt, aD as $s, aE as Os, a6 as Ls, aF as js, aG as Kt, aH as Fs, a7 as Gs, aI as rt, aJ as Hs, aK as Us, aL as Zs, aM as Vs, aN as ht, a8 as we, aO as lt, aP as zs, aQ as qt, aR as Ws, ad as Ks, a9 as qs, aS as Qs, aT as Xs, aU as Ys, aV as Js, aW as ei, aX as Qt, aY as Ge, O as ti } from "./core-schema.js";
 import { aZ as Ma, a_ as Ba, a$ as Aa, b0 as Ea, b1 as Na, X as wa, b2 as Da, b3 as $a, ai as Oa, b4 as La, b5 as ja, z as Fa, b6 as Ga, b7 as Ha, b8 as Ua, b9 as Za, ba as Va, bb as za, am as Wa, bc as Ka, bd as qa, c as Qa, be as Xa, bf as Ya, bg as Ja, bh as en, bi as tn, bj as on, bk as sn, bl as an, ae as nn, bm as rn, bn as ln, bo as cn, D as dn, bp as un, bq as pn, _ as hn } from "./core-schema.js";
@@ -4723,7 +4723,7 @@ function co({
 }
 const Ra = Object.freeze({
   coreRepo: "IcestoneTech/video-studio-core",
-  coreCommit: "7b33f008d177f33fba2f215423d2f6c47690a8b9",
+  coreCommit: "a702b9d1bdd79868c32a81abbefc241753e982b8",
   packageName: "@ovs/workbench-ui",
   coreSchemaVersion: ti
 });

@@ -1,6 +1,6 @@
 // Orca Video Studio Custom Editor (`contributes.customEditors`, `frame: "isolated"`).
 // Mounts the offline-bundled De-Nested `@ovs/workbench-ui` `<WorkbenchApp carrierMode="orca-plugin" />`
-// (`IcestoneTech/video-studio-core@7b33f008d177f33fba2f215423d2f6c47690a8b9`, `embedBotChat: false`)
+// (`IcestoneTech/video-studio-core@a702b9d1bdd79868c32a81abbefc241753e982b8`, `embedBotChat: false`)
 // strictly through the platform-agnostic `AgentHostAdapter` / `StudioHostBridge` seam.
 //
 // Zero direct host runtime globals (Orca host bindings live exclusively in `src/adapters/orca-host-adapter.ts`),
@@ -322,10 +322,17 @@ export function applyApprovedMotionProposalToCoreProject(
   } as CoreProjectDocument
 }
 
+function readSafeRevision(value: unknown): number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : 0
+}
+
 /**
- * R2-P1-P1b: Subscribes to Worker `'motion.proposal_approved'` broadcasts via `AgentHostAdapter`
- * so the custom editor immediately syncs approved transitions/motion/AE changes into its in-memory
- * `WorkbenchStore` project document and triggers controlled save.
+ * R2-P1-P1b / PB-P1-P1: Subscribes to Worker `'motion.proposal_approved'` broadcasts via
+ * `AgentHostAdapter` so the custom editor immediately syncs approved transitions/motion/AE/3D/
+ * Motion Canvas changes into its in-memory `WorkbenchStore` project document and triggers
+ * controlled save, while invalidating in-flight `document.get()` pulls across EVERY state-changing
+ * path and enforcing monotonic `lastAppliedRevision` guarding so delayed pulls never resurrect
+ * cleared 3D/motion state.
  */
 export function bindMotionProposalApprovedSync(options: {
   hostBridge: AgentHostAdapter
@@ -338,12 +345,46 @@ export function bindMotionProposalApprovedSync(options: {
   setApplyingExternal: (flag: boolean) => void
   notifyExternalListeners: (doc: CoreProjectDocument) => void
   pushActiveSession: (doc: CoreProjectDocument) => void
+  onRegisterInvalidator?: (invalidate: (revision?: number) => void) => void
 }): () => void {
   if (!options.hostBridge.panelMessaging.subscribeEvent) {
     return () => {}
   }
   let pullSequence = 0
-  return options.hostBridge.panelMessaging.subscribeEvent<MotionProposalApprovedEvent>(
+  let lastAppliedRevision = readSafeRevision(options.store.getSnapshot().project.revision)
+  let lastObservedProjectJson = JSON.stringify(options.store.getSnapshot().project)
+  let isApplyingSync = false
+
+  const invalidatePendingPulls = (nextRevision?: number): number => {
+    pullSequence += 1
+    const rev = readSafeRevision(nextRevision)
+    if (rev > lastAppliedRevision) {
+      lastAppliedRevision = rev
+    }
+    return pullSequence
+  }
+
+  options.onRegisterInvalidator?.(invalidatePendingPulls)
+
+  // Path 3: Any local editor edit / store mutation invalidates all in-flight `document.get()` pulls.
+  const unsubStoreObserver = options.store.subscribe(() => {
+    if (isApplyingSync) return
+    const snap = options.store.getSnapshot()
+    const serialized = JSON.stringify(snap.project)
+    if (serialized === lastObservedProjectJson) return
+    lastObservedProjectJson = serialized
+    invalidatePendingPulls(snap.project.revision)
+  })
+
+  // Path 4: Any external document update / host reload invalidates all in-flight `document.get()` pulls.
+  const unsubSessionReplaceObserver = options.session.onReplace((externalDoc) => {
+    if (isApplyingSync) return
+    const coreDoc = editorDocumentToCoreProject(externalDoc)
+    lastObservedProjectJson = JSON.stringify(coreDoc)
+    invalidatePendingPulls(coreDoc.revision)
+  })
+
+  const unsubApprovedEvent = options.hostBridge.panelMessaging.subscribeEvent<MotionProposalApprovedEvent>(
     'motion.proposal_approved',
     (event) => {
       if (!event || typeof event !== 'object') return
@@ -353,10 +394,15 @@ export function bindMotionProposalApprovedSync(options: {
         return
       }
 
-      // P2-R3-2: When the broadcast exceeded 200 KiB, Worker emits a lightweight revision notice
+      // P2-R3-2 / PB-P1-P1: When the broadcast exceeded 200 KiB, Worker emits a lightweight revision notice
       // with `requiresDocumentPull: true`. Pull the authoritative updated document via `document.get()`
-      // (`hostBridge.sessionStorage.loadProject`) and sync the live editor cleanly without dropping Core fields.
+      // (`hostBridge.sessionStorage.loadProject`) and sync the live editor cleanly without dropping Core fields,
+      // discarding stale responses whenever `pullSequence` advanced or `pulledRevision < lastAppliedRevision`.
       if (event.requiresDocumentPull === true) {
+        if (event.writebackBlocked === true || event.projectFileUpdated === false) {
+          return
+        }
+        // Path 1: Starting a pull-only refresh invalidates any prior in-flight pull.
         const mySeq = ++pullSequence
         const pullRef = options.projectPath ?? event.projectPath ?? event.activeProjectPath ?? undefined
         void options.hostBridge.sessionStorage
@@ -366,14 +412,31 @@ export function bindMotionProposalApprovedSync(options: {
             if (!loaded || typeof loaded.text !== 'string' || !loaded.text.trim()) return
             const pulledDoc = decodeEditorContent({ kind: 'text', text: loaded.text })
             const pulledCore = editorDocumentToCoreProject(pulledDoc)
+            const pulledRevision = readSafeRevision(pulledCore.revision)
+            const floorRevision = Math.max(
+              lastAppliedRevision,
+              readSafeRevision(options.store.getSnapshot().project.revision)
+            )
+            if (mySeq !== pullSequence || pulledRevision < floorRevision) {
+              return
+            }
+            isApplyingSync = true
             options.setCurrentDoc(pulledDoc)
             options.setLastCommittedJson(JSON.stringify(pulledCore))
             options.setApplyingExternal(true)
             try {
               options.store.applyExternalProjectDocument(pulledCore)
+              const appliedProject = options.store.getSnapshot().project
+              lastAppliedRevision = Math.max(
+                lastAppliedRevision,
+                pulledRevision,
+                readSafeRevision(appliedProject.revision)
+              )
+              lastObservedProjectJson = JSON.stringify(appliedProject)
               options.notifyExternalListeners(pulledCore)
             } finally {
               options.setApplyingExternal(false)
+              isApplyingSync = false
             }
             options.pushActiveSession(pulledCore)
           })
@@ -385,19 +448,31 @@ export function bindMotionProposalApprovedSync(options: {
       const updatedCore = applyApprovedMotionProposalToCoreProject(snap.project, event)
       if (!updatedCore) return
 
+      // Path 2: Applying an inline `'motion.proposal_approved'` payload invalidates all in-flight pulls.
+      invalidatePendingPulls(updatedCore.revision)
+
       const nextDoc = applyCoreProjectToEditorDocument(
         options.getCurrentDoc(),
         updatedCore,
         snap.activeStage
       )
+      isApplyingSync = true
       options.setCurrentDoc(nextDoc)
       options.setLastCommittedJson(JSON.stringify(updatedCore))
       options.setApplyingExternal(true)
       try {
         options.store.applyExternalProjectDocument(updatedCore)
+        const appliedProject = options.store.getSnapshot().project
+        lastAppliedRevision = Math.max(
+          lastAppliedRevision,
+          readSafeRevision(updatedCore.revision),
+          readSafeRevision(appliedProject.revision)
+        )
+        lastObservedProjectJson = JSON.stringify(appliedProject)
         options.notifyExternalListeners(updatedCore)
       } finally {
         options.setApplyingExternal(false)
+        isApplyingSync = false
       }
       options.pushActiveSession(updatedCore)
       if (!options.session.readOnly) {
@@ -406,6 +481,13 @@ export function bindMotionProposalApprovedSync(options: {
       }
     }
   )
+
+  return () => {
+    pullSequence += 1
+    unsubApprovedEvent()
+    unsubStoreObserver()
+    unsubSessionReplaceObserver()
+  }
 }
 
 export async function mountCustomEditor(options?: {
@@ -490,9 +572,12 @@ export async function mountCustomEditor(options?: {
     void uiHostAdapter.syncActiveSession(pointer).catch(() => undefined)
   }
 
+  let invalidatePendingPulls: (revision?: number) => void = () => {}
+
   const unsubSessionReplace = session.onReplace((externalDoc) => {
     currentDoc = externalDoc
     const coreDoc = editorDocumentToCoreProject(externalDoc)
+    invalidatePendingPulls(coreDoc.revision)
     lastCommittedJson = JSON.stringify(coreDoc)
     isApplyingExternal = true
     try {
@@ -527,6 +612,7 @@ export async function mountCustomEditor(options?: {
     if (isApplyingExternal || session.readOnly) return
     const serialized = JSON.stringify(snap.project)
     if (serialized === lastCommittedJson) return
+    invalidatePendingPulls(snap.project.revision)
     lastCommittedJson = serialized
     currentDoc = applyCoreProjectToEditorDocument(currentDoc, snap.project, snap.activeStage)
     session.change(currentDoc)
@@ -580,6 +666,9 @@ export async function mountCustomEditor(options?: {
     },
     pushActiveSession: (doc) => {
       pushActiveSession(doc)
+    },
+    onRegisterInvalidator: (fn) => {
+      invalidatePendingPulls = fn
     }
   })
 

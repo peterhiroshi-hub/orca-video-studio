@@ -3057,7 +3057,7 @@ export function applyProgrammaticMotionState(state, rawInput) {
     }
     templateMeta = PROGRAMMATIC_TEMPLATE_BY_ID.get(rawInput.templateId)
 
-    const rawParams = rawInput.params ?? {}
+    const rawParams = rawInput.params === undefined ? {} : rawInput.params
     if (!isPlainObjectStrict(rawParams)) {
       return makeFailure(400, 'INVALID_SCHEMA', 'params 必须为声明式对象。')
     }

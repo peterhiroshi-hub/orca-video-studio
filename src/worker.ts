@@ -2410,6 +2410,16 @@ export default function activate(orca: OrcaWorkerApi): void {
           // P2-R3-2: Orca Host broadcast limit is 256 KiB. Strictly cap broadcasts at 200 KiB (204,800 B);
           // when the payload exceeds 200 KiB, broadcast a lightweight revision notice so the editor pulls
           // the authoritative updated document via `document.get()` without exceeding host IPC limits.
+          // If disk writeback was blocked (SYMLINK_BLOCKED / OUTSIDE_WORKSPACE_SANDBOX) or did not update
+          // disk, skip emitting the invalid `requiresDocumentPull: true` notice and surface an honest warning.
+          let pullBroadcastSkipped = false
+          let pullBroadcastSkipReason:
+            | 'WRITEBACK_BLOCKED_OVERSIZED_PAYLOAD'
+            | 'DISK_NOT_UPDATED_OVERSIZED_PAYLOAD'
+            | undefined
+          let syncWarningZh: string | undefined
+          let oversizedPayloadBytes: number | undefined
+
           const withState = { ...baseBroadcastPayload, state: nextState }
           const withStateBytes = utf8ByteLength(JSON.stringify(withState))
           if (withStateBytes <= MAX_BROADCAST_PAYLOAD_BYTES) {
@@ -2418,6 +2428,15 @@ export default function activate(orca: OrcaWorkerApi): void {
             const baseBytes = utf8ByteLength(JSON.stringify(baseBroadcastPayload))
             if (baseBytes <= MAX_BROADCAST_PAYLOAD_BYTES) {
               orca.panels.post('motion.proposal_approved', baseBroadcastPayload)
+            } else if (writebackBlocked || !projectFileUpdated) {
+              pullBroadcastSkipped = true
+              oversizedPayloadBytes = baseBytes
+              pullBroadcastSkipReason = writebackBlocked
+                ? 'WRITEBACK_BLOCKED_OVERSIZED_PAYLOAD'
+                : 'DISK_NOT_UPDATED_OVERSIZED_PAYLOAD'
+              syncWarningZh = writebackBlocked
+                ? `${writebackWarningZh} 同时因提案体积超过 200 KiB 且磁盘工程文件未更新，已跳过向编辑器广播拉取重载通知，请先将工程迁移至工作区常规文件后再同步。`
+                : '提案已在当前会话生效，但因提案体积超过 200 KiB 且目标工程文件未自动写回磁盘，已跳过向编辑器广播拉取重载通知，请保存工程至工作区内常规文件后再同步。'
             } else {
               orca.panels.post('motion.proposal_approved', {
                 proposalId: resolvedProposalId,
@@ -2435,11 +2454,29 @@ export default function activate(orca: OrcaWorkerApi): void {
             }
           }
 
+          const finalWritebackMeta = writebackBlocked
+            ? {
+                writebackBlocked: true,
+                writebackReason,
+                writebackWarningZh: syncWarningZh ?? writebackWarningZh
+              }
+            : {}
+          const pullSkippedMeta = pullBroadcastSkipped
+            ? {
+                pullBroadcastSkipped: true,
+                pullBroadcastSkipReason,
+                requiresDocumentPull: false,
+                payloadBytes: oversizedPayloadBytes,
+                syncWarningZh
+              }
+            : {}
+
           return {
             ...outcome,
             activeProjectPath,
             projectFileUpdated,
-            ...writebackMeta
+            ...finalWritebackMeta,
+            ...pullSkippedMeta
           }
         }
       }

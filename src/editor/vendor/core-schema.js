@@ -1,4 +1,4 @@
-/* Bundled offline from IcestoneTech/video-studio-core@7b33f008d177f33fba2f215423d2f6c47690a8b9 (@ovs/workbench-ui) */
+/* Bundled offline from IcestoneTech/video-studio-core@a702b9d1bdd79868c32a81abbefc241753e982b8 (@ovs/workbench-ui) */
 import { o as I, n as f, e as k, s as n, b as A, a as b, r as ee, u as he, t as Uo, Z as J, l as $, d as ze, c as Ne } from "./zod-vendor.js";
 const Fo = new Uint32Array([
   1116352408,
@@ -8465,7 +8465,10 @@ const Ur = I({
   /three\.?js/i,
   /\btroika\b/i,
   /motion\s*canvas/i,
-  /postprocessing/i,
+  /pmndrs\/postprocessing/i,
+  /postprocessing\s*(?:bloom|glitch|god\s*rays?|effect\s*composer|stack|pass)/i,
+  /(?:bloom|glitch|god\s*rays?)\s*postprocessing/i,
+  /(?:3d|webgl)\s*(?:bloom|glitch|postprocessing)/i,
   /3d\s*(?:title|typography|motion|bumper|text|logo|showcase|metric|overlay)/i,
   /3d\s*动效/i,
   /三维(?:标题|文字|动效|包装)/,
