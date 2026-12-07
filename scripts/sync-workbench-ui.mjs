@@ -3,11 +3,12 @@
  * Reproducible offline bundler for `@ovs/workbench-ui` (`IcestoneTech/video-studio-core`).
  *
  * Reads `video-studio-core` strictly read-only at pinned commit
- * `9c98864a1f4e934e8644192dacfddc24d6d5630d`, bundles `@ovs/workbench-ui` and its
+ * `6ab745725c22bd2b112c0a763a18570152c29560`, bundles `@ovs/workbench-ui` and its
  * pure browser dependencies into chunked production ESM files under `src/editor/vendor/`
  * with every single file strictly < 512 KiB (comfortably below Orca's 1 MiB hard limit),
- * zero `node:*` imports, zero `eval(` / `new Function(`, zero `orca.` globals, and
- * zero external `https://` URLs.
+ * zero `node:*` imports, zero `eval(` / `new Function(`, zero `orca.` globals,
+ * zero external `https://` URLs, and 100% MIT / Apache-2.0 / Zlib compliance
+ * (zero `gsap`, zero `remotion`, zero `frei0r`).
  *
  * Usage:
  *   node scripts/sync-workbench-ui.mjs [--core-dir /path/to/video-studio-core]
@@ -19,8 +20,8 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
-const PINNED_CORE_SHA = '9c98864a1f4e934e8644192dacfddc24d6d5630d'
-const DEFAULT_CORE_DIR = '/Users/mahao/orca/workspaces/video-studio-core/item-795-core-resizable-zoom'
+const PINNED_CORE_SHA = '6ab745725c22bd2b112c0a763a18570152c29560'
+const DEFAULT_CORE_DIR = '/Users/mahao/orca/workspaces/video-studio-core/item-809-core-phase-a'
 const MAX_CHUNK_BYTES = 512 * 1024 // 512 KiB strict budget (< 1 MiB Orca hard limit)
 
 const __filename = fileURLToPath(import.meta.url)
@@ -115,6 +116,8 @@ import {
   WorkbenchStore,
   MultiBotCursorLayer,
   isBotPresenceActive,
+  resolveActiveClipTransitionAtPlayhead,
+  resolveClipCommercialMotion,
   type WorkbenchAppProps,
   type WorkbenchHostAdapter,
   type WorkbenchStage,
@@ -122,16 +125,32 @@ import {
   type WorkbenchLocale,
 } from "@ovs/workbench-ui";
 import {
+  COMMERCIAL_MOTION_TEMPLATE_IDS,
+  COMMERCIAL_MOTION_TEMPLATES,
+  CommercialMotionBaseParamsSchema,
+  CommercialMotionTemplateIdSchema,
+  listCommercialMotionTemplates,
+  type CommercialMotionParams,
+  type CommercialMotionTemplateId,
+  type CommercialMotionTemplateMeta,
+} from "@ovs/ae-bridge";
+import {
   ALL_IN_ONE_BANNED_JARGON_TOKENS,
   BANNED_TEAM_JARGON_TOKENS,
   BOT_ROLE_DEFAULTS,
   BUILTIN_LOCAL_PERSPECTIVE_BOTS,
+  CLIP_TRANSITION_PRESET_IDS,
+  ClipTransitionPresetIdSchema,
+  ClipTransitionSchema,
   DEFAULT_FAL_MODEL_CATALOG,
   DEFAULT_MODEL_POOL_SELECTION_CONFIG,
+  MIT_GL_TRANSITION_MANIFEST,
   ORCA_PLUGIN_INSTALL_COMMAND,
   OVS_CORE_SCHEMA_VERSION,
   PRESET_VIDEO_TEAM_TEMPLATES,
   TEAM_CREATION_HANDOFF_HINT_ZH,
+  getMitTransitionManifestEntry,
+  listMitTransitionPresets,
   ActiveStudioSessionPointerSchema,
   BotActionEventSchema,
   BotDrivenParameterPatchSchema,
@@ -183,11 +202,14 @@ import {
   type BotDrivenParameterPatch,
   type BotPresenceState,
   type BotRoleId,
+  type ClipTransition,
+  type ClipTransitionPresetId,
   type CollaborationRoomMessage,
   type CollaborationRoomState,
   type GitHubBindingState,
   type GitHubBotActionKind,
   type GitHubBotActionRequestInput,
+  type MitGlTransitionManifestEntry,
   type ModelPoolSelectionConfig,
   type NeedsMeDecisionCard,
   type OrcaBotsConnectionState,
@@ -235,16 +257,29 @@ export {
   WorkbenchStore,
   MultiBotCursorLayer,
   isBotPresenceActive,
+  resolveActiveClipTransitionAtPlayhead,
+  resolveClipCommercialMotion,
   ALL_IN_ONE_BANNED_JARGON_TOKENS,
   BANNED_TEAM_JARGON_TOKENS,
   BOT_ROLE_DEFAULTS,
   BUILTIN_LOCAL_PERSPECTIVE_BOTS,
+  CLIP_TRANSITION_PRESET_IDS,
+  ClipTransitionPresetIdSchema,
+  ClipTransitionSchema,
+  COMMERCIAL_MOTION_TEMPLATE_IDS,
+  COMMERCIAL_MOTION_TEMPLATES,
+  CommercialMotionBaseParamsSchema,
+  CommercialMotionTemplateIdSchema,
   DEFAULT_FAL_MODEL_CATALOG,
   DEFAULT_MODEL_POOL_SELECTION_CONFIG,
+  MIT_GL_TRANSITION_MANIFEST,
   ORCA_PLUGIN_INSTALL_COMMAND,
   OVS_CORE_SCHEMA_VERSION,
   PRESET_VIDEO_TEAM_TEMPLATES,
   TEAM_CREATION_HANDOFF_HINT_ZH,
+  getMitTransitionManifestEntry,
+  listCommercialMotionTemplates,
+  listMitTransitionPresets,
   ActiveStudioSessionPointerSchema,
   BotActionEventSchema,
   BotDrivenParameterPatchSchema,
@@ -303,11 +338,17 @@ export type {
   BotDrivenParameterPatch,
   BotPresenceState,
   BotRoleId,
+  ClipTransition,
+  ClipTransitionPresetId,
   CollaborationRoomMessage,
   CollaborationRoomState,
+  CommercialMotionParams,
+  CommercialMotionTemplateId,
+  CommercialMotionTemplateMeta,
   GitHubBindingState,
   GitHubBotActionKind,
   GitHubBotActionRequestInput,
+  MitGlTransitionManifestEntry,
   ModelPoolSelectionConfig,
   NeedsMeDecisionCard,
   OrcaBotsConnectionState,
@@ -376,6 +417,19 @@ export type {
               'zod',
               'index.js'
             )
+          },
+          {
+            find: /^animejs$/,
+            replacement: path.join(
+              coreDir,
+              'packages',
+              'ae-bridge',
+              'node_modules',
+              'animejs',
+              'dist',
+              'modules',
+              'index.js'
+            )
           }
         ]
       },
@@ -414,6 +468,12 @@ export type {
                 normalized.includes('/zod@')
               ) {
                 return 'zod-vendor'
+              }
+              if (
+                normalized.includes('/node_modules/animejs/') ||
+                normalized.includes('/animejs@')
+              ) {
+                return 'anime-vendor'
               }
               if (normalized.includes('/packages/core-schema/')) {
                 return 'core-schema'
@@ -481,10 +541,13 @@ export type {
     for (const { fileName, destFile } of chunkManifest) {
       const buf = fs.readFileSync(destFile)
       const text = buf.toString('utf8')
-      if (buf.byteLength > MAX_CHUNK_BYTES) {
+      if (buf.byteLength >= MAX_CHUNK_BYTES) {
         throw new Error(
-          `Chunk ${fileName} is ${buf.byteLength} bytes, exceeding ${MAX_CHUNK_BYTES} B budget`
+          `Chunk ${fileName} is ${buf.byteLength} bytes, reaching/exceeding ${MAX_CHUNK_BYTES} B strict budget`
         )
+      }
+      if (fileName.endsWith('.d.ts')) {
+        throw new Error(`Forbidden .d.ts file found in vendor output: ${fileName}`)
       }
       if (/\bfrom\s*["']node:|import\s*\(\s*["']node:|require\s*\(\s*["']node:/.test(text)) {
         throw new Error(`Forbidden node:* import found in ${fileName}`)
@@ -492,8 +555,14 @@ export type {
       if (/\beval\s*\(|\bnew\s+Function\s*\(/.test(text)) {
         throw new Error(`Forbidden eval()/new Function() found in ${fileName}`)
       }
+      if (/\bfetch\s*\(|\bXMLHttpRequest\b|\bWebSocket\b/.test(text)) {
+        throw new Error(`Forbidden runtime network API (fetch/XMLHttpRequest/WebSocket) found in ${fileName}`)
+      }
       if (/\borca\s*\./.test(text)) {
         throw new Error(`Forbidden direct orca.* global reference found in ${fileName}`)
+      }
+      if (/\b(gsap|remotion|frei0r)\b/i.test(text)) {
+        throw new Error(`Forbidden non-MIT/licensed package token (gsap/remotion/frei0r) found in ${fileName}`)
       }
       const urlMatch = text.match(/https?:\/\/(?!127\.0\.0\.1|localhost)[^\s"'`)]+/i)
       if (urlMatch) {

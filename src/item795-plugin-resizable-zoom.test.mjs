@@ -23,7 +23,7 @@ import { WORKBENCH_UI_CSS } from './editor/vendor/workbench-ui-styles.js'
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(__dirname, '..')
 const VENDOR_DIR = path.join(REPO_ROOT, 'src', 'editor', 'vendor')
-const EXPECTED_CORE_SHA = '9c98864a1f4e934e8644192dacfddc24d6d5630d'
+const EXPECTED_CORE_SHA = '6ab745725c22bd2b112c0a763a18570152c29560'
 
 /**
  * Deterministic bounded polling helper (P1-P1): replaces fixed short sleeps so React 18
@@ -790,7 +790,7 @@ function createMinimalDomHarness({ innerWidth = 1280, innerHeight = 800 } = {}) 
   }
 }
 
-test('Item #795 AC-7 Vendor Provenance: 8/8 chunks match pinned 9c98864a SHA-256, < 1 MiB budget, 0 stray .d.ts, max-width caps removed, and narrow-viewport toolbar wrap (P1-P2)', async () => {
+test('Item #795 AC-7 Vendor Provenance: 9/9 chunks match pinned 6ab74572 SHA-256, < 512 KiB budget, 0 stray .d.ts, max-width caps removed, and narrow-viewport toolbar wrap (P1-P2)', async () => {
   const dom = createMinimalDomHarness({ innerWidth: 1280, innerHeight: 800 })
   try {
     const { VENDOR_PROVENANCE } = await import('./editor/vendor/workbench-ui.js')
@@ -801,7 +801,7 @@ test('Item #795 AC-7 Vendor Provenance: 8/8 chunks match pinned 9c98864a SHA-256
     const prov = JSON.parse(fs.readFileSync(path.join(VENDOR_DIR, 'provenance.json'), 'utf8'))
     assert.equal(prov.pinnedCommit, EXPECTED_CORE_SHA)
     assert.equal(prov.sourceCommit, EXPECTED_CORE_SHA)
-    assert.equal(prov.files.length, 8)
+    assert.equal(prov.files.length, 9)
 
     const actualEntries = fs.readdirSync(VENDOR_DIR).sort()
     assert.equal(

@@ -32,6 +32,8 @@ test('Oracle #20 static boundary guard: ZERO direct orca.* global references out
     path.join(REPO_ROOT, 'src', 'panel.tsx'),
     path.join(REPO_ROOT, 'src', 'bridge-core.mjs'),
     path.join(REPO_ROOT, 'src', 'wave3-bridge-core.mjs'),
+    path.join(REPO_ROOT, 'src', 'motion-transitions-core.mjs'),
+    path.join(REPO_ROOT, 'src', 'dotlottie-guard.mjs'),
     path.join(REPO_ROOT, 'src', 'dual-carrier-runtime.mjs'),
     path.join(REPO_ROOT, 'src', 'mcp-server.mjs'),
     path.join(REPO_ROOT, 'src', 'github-sync.mjs'),
@@ -71,6 +73,8 @@ test('Oracle #20 static boundary guard: ZERO direct orca.* global references out
 test('Wave 3 security boundary: ZERO direct writes to ~/.orca/bots/ and zero shell:true across runtime modules', () => {
   const runtimeFiles = [
     path.join(REPO_ROOT, 'src', 'dual-carrier-runtime.mjs'),
+    path.join(REPO_ROOT, 'src', 'motion-transitions-core.mjs'),
+    path.join(REPO_ROOT, 'src', 'dotlottie-guard.mjs'),
     path.join(REPO_ROOT, 'src', 'mcp-server.mjs'),
     path.join(REPO_ROOT, 'src', 'github-sync.mjs'),
     path.join(REPO_ROOT, 'src', 'worker.ts')

@@ -45,3 +45,20 @@ Execute frame-accurate, commercial-grade multi-track editing inside Orca Video S
 ### Step 5 — Conflict & `Needs Me` Handoff
 1. **`409 REVISION_CONFLICT` -> Module 4.6**: If the creator edited the timeline concurrently, re-run `ovs_timeline_inspect` to read the latest `revision` and re-propose cleanly or route to the Module 4.6 Conflict Resolver (never overwrite creator edits).
 2. **Destructive `ripple_delete_clip` -> Module 4.7 `Needs Me` / Orca `Needs you`**: Any proposal containing `ripple_delete_clip` automatically returns `requiresNeedsMe: true` with a `NeedsMeDecisionCard` (`orcaNativeNeedsYouSync: true`). Confirm synchronization via `ovs_sync_needs_me` and wait for explicit creator approval (`Cmd/Ctrl+Z` reversible) before any main-track mutation occurs.
+
+## Motion Graphics, Transitions & AE/Lottie Packaging (Item #809 Phase A)
+
+1. **Discover Curated Catalog First (`ovs_list_transitions`)**:
+   - Query `ovs_list_transitions` to inspect the 14 curated MIT `gl-transitions` presets (`fade`, `fadeblack`, `fadewhite`, `wipeleft`, `wiperight`, `wipeup`, `wipedown`, `slideleft`, `slideright`, `circleopen`, `circleclose`, `pixelize`, `radial`, `crosszoom`), their 1:1 native FFmpeg `xfade` / `acrossfade` export parity, and the 8 commercial `Anime.js v4` (MIT) `$0.00` local Motion Graphic templates.
+   - Strict 100% MIT / Apache-2.0 / Zlib compliance: NEVER request or inject proprietary/GPL engines.
+2. **Apply / Clear MIT Transitions (`ovs_apply_transition`)**:
+   - Pass `clipId`, `edge: "in" | "out"`, `presetId` (or `clear: true`), validated `durationSec` (`0 < durationSec <= min(30, clipDurationSec)`), `easing`, `expectedRevision`, `actor: "orca-plugin"`, and `applyMode: "propose_only"`.
+   - Live WebGPU WGSL / Canvas2D preview matches final native FFmpeg `xfade` + `acrossfade` export 1:1.
+3. **Apply `$0.00` Local Commercial Motion Graphics (`ovs_apply_motion_graphic`)**:
+   - Prioritize `$0.00` local `Anime.js v4` Straight-Alpha templates (`kinetic_title`, `glass_lower_third`, `product_callout_pin`, `kpi_counter_bar`, `social_hook_badge`, `geometric_wipe_card`, `bold_cta_endcard`, `beat_caption_highlight`) for titles, callouts, KPI bars, social hooks, and CTA endcards instead of paid generative video models.
+   - Pass strict declarative `params` only (`title`, `subtitle`, `accentColor`, `kpiValue`, `captionWords`, etc.) — arbitrary JS/HTML is strictly rejected (`400 UNSAFE_MOTION_PARAM`).
+4. **Apply Upgraded AE / Lottie & `.lottie` Templates (`ovs_apply_ae_template`)**:
+   - Supports Bodymovin Lottie JSON (`lottieJson`) and hardened `.lottie` ZIP archives (`dotLottieBase64` or sandboxed `templatePath`) rendered locally via ThorVG local-WASM / Straight-Alpha TS fallback (`$0.00`, zero external CDN URLs).
+   - Enforces strict zip-slip (`..`, `\`, `/`, symlinks) and zip-bomb (`<= 10 MiB` archive, `<= 128` entries, `<= 32 MiB` uncompressed, `<= 100:1` ratio) security guards plus `textOverrides` / `paramOverrides`.
+5. **Track Lock (`423 TRACK_LOCKED`) & Revision Conflict Etiquette**:
+   - All three mutating motion/transition tools enforce `423 TRACK_LOCKED` whenever the target clip's track is locked (`locked: true` or locked by another actor) and `409 REVISION_CONFLICT` when `expectedRevision` is stale. Never bypass locks; re-read state via `ovs_get_state` / `ovs_timeline_inspect` and coordinate unlocked tracks with the creator.

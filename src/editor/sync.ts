@@ -1176,6 +1176,22 @@ function mergeCoreClip(base: CoreClip | undefined, outside: CoreClip, mine: Core
     (x) => x.id
   )
 
+  const mergedTransitionIn = mergeScalar(
+    (b as Record<string, unknown>).transitionIn,
+    (outside as Record<string, unknown>).transitionIn,
+    (mine as Record<string, unknown>).transitionIn
+  )
+  const mergedTransitionOut = mergeScalar(
+    (b as Record<string, unknown>).transitionOut,
+    (outside as Record<string, unknown>).transitionOut,
+    (mine as Record<string, unknown>).transitionOut
+  )
+  const mergedMetadata = mergeOptionalRecord(
+    (b as Record<string, unknown>).metadata as Record<string, unknown> | undefined,
+    (outside as Record<string, unknown>).metadata as Record<string, unknown> | undefined,
+    (mine as Record<string, unknown>).metadata as Record<string, unknown> | undefined
+  )
+
   return {
     ...outside,
     ...mine,
@@ -1186,6 +1202,9 @@ function mergeCoreClip(base: CoreClip | undefined, outside: CoreClip, mine: Core
     activeTakeId: mergeScalar(b.activeTakeId, outside.activeTakeId, mine.activeTakeId),
     nodeGraphId: mergeScalar(b.nodeGraphId, outside.nodeGraphId, mine.nodeGraphId),
     enabled: mergeScalar(b.enabled, outside.enabled, mine.enabled),
+    ...(mergedTransitionIn !== undefined ? { transitionIn: mergedTransitionIn } : {}),
+    ...(mergedTransitionOut !== undefined ? { transitionOut: mergedTransitionOut } : {}),
+    ...(mergedMetadata !== undefined ? { metadata: mergedMetadata } : {}),
     takes,
     markers,
     subtitleCues,

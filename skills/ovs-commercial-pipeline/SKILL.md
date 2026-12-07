@@ -34,7 +34,8 @@ Orchestrate a full commercial spot end-to-end on the single-screen All-in-One Bo
 2. Propose top-scoring candidate takes via `ovs_promote_take` (`expectedRevision`, `targetTrackId: "V1"`, `applyMode: "propose_only"`).
 3. Propose beat-snapped rhythm & lip-sync via `ovs_propose_av_sync` (`expectedRevision`, `beatBpm`, `lipSyncMode`, `applyMode: "propose_only"`).
 4. Submit unified full-parameter patches via `ovs_apply_bot_patch` (`gradeParams`, `audioMixParams`, `timelineEdits`: `replace_clip` / `trim_clip` / `snap_to_beats` / `upsert_subtitle` / `apply_ae_template`, `mode: "propose_only"`, `expectedRevision`) and `ovs_update_grade` for Before/Bot `[分屏对比]`.
-5. Optional progressive enhancement: call `ovs_invoke_external_connector` (`headlessOnly: true`, `forbidMockForProductionOutput: true`, `applyMode: "propose_only"`).
+5. Stage `$0.00` local MIT transitions & commercial Motion Graphics before paid AI renders: inspect presets via `ovs_list_transitions`, apply curated MIT `gl-transitions` (`xfade`/`acrossfade` parity) via `ovs_apply_transition`, apply 8 `Anime.js v4` Straight-Alpha templates via `ovs_apply_motion_graphic`, and apply hardened Bodymovin Lottie JSON / `.lottie` ZIP templates via `ovs_apply_ae_template` — honoring `423 TRACK_LOCKED` and `409 REVISION_CONFLICT` guardrails.
+6. Optional progressive enhancement: call `ovs_invoke_external_connector` (`headlessOnly: true`, `forbidMockForProductionOutput: true`, `applyMode: "propose_only"`).
 
 ### 3. Export Delivery & Bot-Managed GitHub Versioning (`edit-export-bot` `#D97706`, `track:S1`)
 1. Generate final delivery artifacts via `ovs_export_plan` (`format: "mp4"` for frame-locked render plan and `format: "otio"` or `"fcpxml"` for DaVinci Resolve / NLE handoff).
