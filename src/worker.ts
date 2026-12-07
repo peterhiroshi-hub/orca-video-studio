@@ -78,6 +78,7 @@ import {
   createTeamProvisioningAdapter,
   discoverStudioCapableBots,
   launchProjectInNativeEditor,
+  MAX_CLIPBOARD_TEXT_LENGTH,
   PRESET_VIDEO_TEAM_TEMPLATES,
   proposeNewStudioBot,
   readActiveStudioSessionPointer,
@@ -85,7 +86,9 @@ import {
   syncActiveSessionFromState,
   TeamProvisioningError,
   writeActiveStudioSessionPointer,
+  writeClipboardTextSafe,
   type ImportExistingGroupInput,
+  type OrcaGroupMemberSummary,
   type OrcaGroupSummary,
   type ProvisionTeamFromTemplateInput,
   type RefreshTemplateProvisioningInput,
@@ -1755,6 +1758,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     'requestedName',
     'isDefaultLead'
   ])
+  const CLIPBOARD_WRITE_TEXT_ALLOWED_KEYS = new Set(['text'])
 
   const createInvalidParamsError = (messageZh: string): TeamProvisioningError =>
     new TeamProvisioningError({
@@ -1919,8 +1923,24 @@ export default function activate(orca: OrcaWorkerApi): void {
   )
 
   hostAdapter.panelMessaging.handle<
+    { text: string },
+    { ok: boolean; error?: string }
+  >('studio.clipboard.writeText', async (input) => {
+    const validated = assertStrictObjectKeys(input, CLIPBOARD_WRITE_TEXT_ALLOWED_KEYS, {
+      fieldName: 'studio.clipboard.writeText'
+    })
+    const text = validated.text
+    if (typeof text !== 'string' || text.length < 1 || text.length > MAX_CLIPBOARD_TEXT_LENGTH) {
+      throw createInvalidParamsError(
+        `studio.clipboard.writeText.text 必须为 1 至 ${MAX_CLIPBOARD_TEXT_LENGTH} 字符的非空字符串。`
+      )
+    }
+    return writeClipboardTextSafe(text)
+  })
+
+  hostAdapter.panelMessaging.handle<
     { schemaVersion?: string; actor?: unknown } | undefined,
-    { mode: TeamProvisioningMode; groups: OrcaGroupSummary[] }
+    { mode: TeamProvisioningMode; groups: OrcaGroupSummary[]; availableBots: OrcaGroupMemberSummary[] }
   >('studio.team.listGroups', (input) =>
     withStateLock(async () => {
       const validated = assertStrictObjectKeys(input, TEAM_LIST_GROUPS_ALLOWED_KEYS, {
@@ -1937,7 +1957,8 @@ export default function activate(orca: OrcaWorkerApi): void {
         teamProvisioningAdapter.detectProvisioningMode(),
         teamProvisioningAdapter.listExistingGroups()
       ])
-      return { mode, groups }
+      const availableBots = await teamProvisioningAdapter.listAvailableBots()
+      return { mode, groups, availableBots }
     })
   )
 

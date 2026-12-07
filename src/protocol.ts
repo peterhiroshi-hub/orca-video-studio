@@ -27,6 +27,7 @@ import type {
 import type { GitHubSyncActionInput, GitHubSyncActionResult } from './github-sync.mjs'
 import type {
   ImportExistingGroupInput,
+  OrcaGroupMemberSummary,
   OrcaGroupSummary,
   ProvisionTeamFromTemplateInput,
   RefreshTemplateProvisioningInput,
@@ -275,13 +276,19 @@ declare module 'orca' {
         templates: readonly VideoTeamTemplate[]
       }
     }
-    /** v1.5 (OVS-25): Lists existing Orca Groups (Mode A) or discovered real Bot bundles (Mode B, zero SQLite). */
+    /** v1.5 (OVS-25 / Item #701): Lists real Orca Groups (via `orca bot chats --json`) or custom_bots fallback plus availableBots (zero SQLite). */
     'studio.team.listGroups': {
       input: { schemaVersion?: string; actor?: BridgeActor } | undefined
       output: {
         mode: TeamProvisioningMode
         groups: OrcaGroupSummary[]
+        availableBots?: OrcaGroupMemberSummary[]
       }
+    }
+    /** Item #701: Writes UTF-8 text to macOS system clipboard via `/usr/bin/pbcopy` (shell:false, 2000ms timeout, strict `['text']` validation). */
+    'studio.clipboard.writeText': {
+      input: { text: string }
+      output: { ok: boolean; error?: string }
     }
     /** v1.5 (OVS-25): Imports an existing Orca Group/bundle, attaches missing video-studio MCP, and persists studio-bots.json & active-session.json. */
     'studio.team.importGroup': {

@@ -2092,3 +2092,129 @@ process.exit(1)
     env.cleanup()
   }
 })
+
+test('Item #701 Worker RPC: studio.clipboard.writeText enforces P1-P9-1 strict plain-object validation (400 invalid_params) and studio.team.listGroups exposes real Orca Groups + availableBots', async () => {
+  const env = createEditorLaunchTestEnv('item701-worker-')
+  try {
+    env.writeMockOrcaCli(`#!/usr/bin/env node
+const args = process.argv.slice(2)
+if (args[0] === 'bot' && args[1] === 'group' && args[2] === '--help') {
+  process.exit(1)
+}
+if (args[0] === 'bot' && args[1] === 'list') {
+  console.log(JSON.stringify({
+    ok: true,
+    result: {
+      bots: [
+        { id: 'local-vs-1', name: 'VideoStudio 本地导演', agent: 'claude', specialty: 'VideoStudio 分镜', chats: { count: 2, home: true } },
+        { id: 'local-vs-2', name: 'VideoStudio 本地剪辑', agent: 'codex', specialty: 'VideoStudio 剪辑', chats: { count: 2, home: true } }
+      ]
+    }
+  }))
+  process.exit(0)
+}
+if (args[0] === 'bot' && args[1] === 'tools') {
+  console.log(JSON.stringify({ tools: [{ server: 'video-studio', name: 'ovs_timeline_inspect' }] }))
+  process.exit(0)
+}
+if (args[0] === 'bot' && args[1] === 'chats') {
+  const botId = args[args.indexOf('--bot') + 1]
+  console.log(JSON.stringify({
+    ok: true,
+    result: {
+      chats: [
+        { id: 'bot-home-' + botId, title: 'Home', home: true, closed: false },
+        { id: 'bot-group-member-' + botId, title: 'videostudio-group', home: false, closed: false }
+      ]
+    }
+  }))
+  process.exit(0)
+}
+process.exit(1)
+`)
+
+    const host = mockHost({
+      capabilities: ['storage:own', 'settings:own', 'workspace:read', 'workspace:write']
+    })
+    const worker = await mountWorker(main, { host })
+    const callRaw = (method: string, payload?: unknown) =>
+      (worker.request as unknown as (m: string, p?: unknown) => Promise<unknown>)(method, payload)
+
+    try {
+      const assertInvalidParams = async (payload: unknown, label: string) => {
+        await assert.rejects(
+          () => callRaw('studio.clipboard.writeText', payload),
+          (err: unknown) => {
+            const e = err as { statusCode?: number; code?: string }
+            assert.equal(e?.statusCode, 400, `Expected 400 for ${label}`)
+            assert.equal(e?.code, 'invalid_params', `Expected invalid_params for ${label}`)
+            return true
+          }
+        )
+      }
+
+      // 1. Non-plain objects, undefined, primitives, arrays -> 400 invalid_params
+      await assertInvalidParams(undefined, 'undefined')
+      await assertInvalidParams(null, 'null')
+      await assertInvalidParams([], 'array')
+      await assertInvalidParams('hello', 'string')
+      await assertInvalidParams(42, 'number')
+      await assertInvalidParams(new Date(), 'Date')
+      await assertInvalidParams(new Map(), 'Map')
+
+      // 2. Unknown keys (including actor/schemaVersion) & Symbol keys -> 400 invalid_params
+      await assertInvalidParams({ text: 'ok', extra: 1 }, 'unknown extra key')
+      await assertInvalidParams({ text: 'ok', actor: 'orca-plugin' }, 'unknown actor key')
+      await assertInvalidParams({ text: 'ok', [Symbol('x')]: 1 }, 'symbol key')
+
+      // 3. Own-property __proto__ / constructor / prototype -> 400 invalid_params
+      const ownProto = JSON.parse('{"text":"ok","__proto__":{"polluted":true}}')
+      await assertInvalidParams(ownProto, 'own __proto__')
+      await assertInvalidParams({ text: 'ok', constructor: 'evil' }, 'own constructor')
+      await assertInvalidParams({ text: 'ok', prototype: {} }, 'own prototype')
+
+      // 4. Empty string, non-string, and >65536 chars -> 400 invalid_params
+      await assertInvalidParams({}, 'missing text')
+      await assertInvalidParams({ text: '' }, 'empty text')
+      await assertInvalidParams({ text: 123 }, 'numeric text')
+      await assertInvalidParams({ text: 'a'.repeat(65537) }, '>65536 chars')
+
+      // 5. Valid payload returns honest boolean ok (true on darwin via pbcopy, UNSUPPORTED_PLATFORM elsewhere)
+      const clipRes = await worker.request('studio.clipboard.writeText', {
+        text: 'OVS_ITEM701_WORKER_RPC_TEST'
+      })
+      assert.equal(typeof clipRes.ok, 'boolean')
+      const runtimePlatform = (globalThis as { process?: { platform?: string } }).process?.platform
+      if (runtimePlatform === 'darwin') {
+        assert.equal(clipRes.ok, true)
+      } else {
+        assert.equal(clipRes.ok, false)
+        assert.equal(clipRes.error, 'UNSUPPORTED_PLATFORM')
+      }
+
+      // 6. studio.team.listGroups exposes real Orca Group (`videostudio-group`) + availableBots
+      const listRes = await worker.request('studio.team.listGroups', { actor: 'orca-plugin' })
+      assert.equal(listRes.groups.length, 1)
+      assert.equal(listRes.groups[0].name, 'videostudio-group')
+      assert.equal(listRes.groups[0].groupKind, 'orca_group')
+      assert.equal(listRes.groups[0].hostLabel, '本机')
+      assert.equal(listRes.groups[0].members.length, 2)
+      assert.equal(listRes.availableBots?.length, 2)
+
+      // 7. studio.team.importGroup strictly binds ONLY checked memberBotIds
+      const imported = await worker.request('studio.team.importGroup', {
+        groupId: listRes.groups[0].groupId,
+        groupName: listRes.groups[0].name,
+        memberBotIds: ['local-vs-1'],
+        defaultResponderBotId: 'local-vs-1',
+        actor: 'orca-plugin'
+      })
+      assert.deepEqual(imported.linkedBotIds, ['local-vs-1'])
+      assert.equal(imported.defaultResponderBotId, 'local-vs-1')
+    } finally {
+      await worker.deactivate()
+    }
+  } finally {
+    env.cleanup()
+  }
+})
