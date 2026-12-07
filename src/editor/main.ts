@@ -1,6 +1,6 @@
 // Orca Video Studio Custom Editor (`contributes.customEditors`, `frame: "isolated"`).
 // Mounts the offline-bundled De-Nested `@ovs/workbench-ui` `<WorkbenchApp carrierMode="orca-plugin" />`
-// (`IcestoneTech/video-studio-core@9c98864a1f4e934e8644192dacfddc24d6d5630d`, `embedBotChat: false`)
+// (`IcestoneTech/video-studio-core@1ebeed1fea84ec7204ab5632e9cb8d242d063b9b`, `embedBotChat: false`)
 // strictly through the platform-agnostic `AgentHostAdapter` / `StudioHostBridge` seam.
 //
 // Zero direct host runtime globals (Orca host bindings live exclusively in `src/adapters/orca-host-adapter.ts`),
@@ -21,6 +21,7 @@ import {
   applyCoreProjectToEditorDocument,
   editorDocumentToCoreProject,
   startEditorSession,
+  type EditorSessionCompat,
   type OvsEditorDocument
 } from './sync'
 import { WORKBENCH_UI_CSS } from './vendor/workbench-ui-styles.js'
@@ -100,6 +101,224 @@ export function resolvePluginCarrierMode(_requested?: unknown): 'orca-plugin' {
   // P2-2: Hard-clamp carrierMode to "orca-plugin" at runtime so URL/message/caller params
   // can never re-enable embedded Bot chat inside the de-nested Orca plugin customEditor.
   return FORCED_PLUGIN_CARRIER_MODE
+}
+
+export interface MotionProposalApprovedEvent {
+  proposalId: string
+  operation: string
+  trackId: string
+  clipId: string
+  revision?: number
+  activeProjectPath?: string | null
+  projectFileUpdated?: boolean
+  proposal?: Record<string, unknown>
+  appliedClip?: Record<string, unknown>
+}
+
+function cloneJsonObjectSafe<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value)) as T
+}
+
+function normalizeComparableProjectPath(raw: string | null | undefined): string | null {
+  if (typeof raw !== 'string' || !raw.trim()) return null
+  return raw.trim().replace(/\\/g, '/')
+}
+
+/**
+ * R2-P1-P1b: Purely applies an approved motion/transition/AE proposal broadcast onto the
+ * in-memory `CoreProjectDocument`, preserving 100% of unrelated tracks, clips, and metadata.
+ */
+export function applyApprovedMotionProposalToCoreProject(
+  project: CoreProjectDocument,
+  event: MotionProposalApprovedEvent
+): CoreProjectDocument | null {
+  const proposal = event?.proposal
+  if (!proposal || typeof proposal !== 'object' || Array.isArray(proposal)) {
+    return null
+  }
+  const targetClipId =
+    (typeof event.clipId === 'string' && event.clipId.trim()) ||
+    (typeof proposal.clipId === 'string' && proposal.clipId.trim()) ||
+    ''
+  if (!targetClipId) return null
+
+  const targetTrackId =
+    (typeof event.trackId === 'string' && event.trackId.trim()) ||
+    (typeof proposal.trackId === 'string' && proposal.trackId.trim()) ||
+    ''
+
+  let mutated = false
+  const nextTracks = project.tracks.map((track) => {
+    const trackMatchesHint =
+      !targetTrackId ||
+      track.id === targetTrackId ||
+      (track as Record<string, unknown>).trackId === targetTrackId ||
+      (track as Record<string, unknown>).coreTrackId === targetTrackId
+    const hasClip = track.clips.some(
+      (c) => c.id === targetClipId || (c as Record<string, unknown>).clipId === targetClipId
+    )
+    if (!hasClip && !trackMatchesHint) return track
+    if (!hasClip) return track
+
+    const nextClips = track.clips.map((clip) => {
+      if (clip.id !== targetClipId && (clip as Record<string, unknown>).clipId !== targetClipId) {
+        return clip
+      }
+      const nextClip = cloneJsonObjectSafe(clip) as Record<string, unknown>
+      if (proposal.kind === 'transition') {
+        const edge = proposal.edge === 'out' ? 'out' : 'in'
+        if (proposal.operation === 'clear_transition') {
+          if (edge === 'in') delete nextClip.transitionIn
+          else delete nextClip.transitionOut
+          mutated = true
+        } else if (
+          proposal.transition &&
+          typeof proposal.transition === 'object' &&
+          !Array.isArray(proposal.transition)
+        ) {
+          if (edge === 'in') nextClip.transitionIn = cloneJsonObjectSafe(proposal.transition)
+          else nextClip.transitionOut = cloneJsonObjectSafe(proposal.transition)
+          mutated = true
+        }
+      } else if (proposal.kind === 'motion_graphic') {
+        const existingMeta =
+          nextClip.metadata &&
+          typeof nextClip.metadata === 'object' &&
+          !Array.isArray(nextClip.metadata)
+            ? { ...(nextClip.metadata as Record<string, unknown>) }
+            : {}
+        if (proposal.operation === 'clear_motion_graphic') {
+          delete existingMeta.commercialMotion
+          nextClip.metadata = existingMeta
+          mutated = true
+        } else if (typeof proposal.templateId === 'string' && proposal.templateId.trim()) {
+          existingMeta.commercialMotion = {
+            engine: typeof proposal.engine === 'string' ? proposal.engine : 'animejs-v4',
+            templateId: proposal.templateId,
+            params: cloneJsonObjectSafe(
+              (proposal.params as Record<string, unknown> | undefined) ?? {}
+            )
+          }
+          nextClip.metadata = existingMeta
+          mutated = true
+        }
+      } else if (proposal.kind === 'ae_template') {
+        const existingMeta =
+          nextClip.metadata &&
+          typeof nextClip.metadata === 'object' &&
+          !Array.isArray(nextClip.metadata)
+            ? { ...(nextClip.metadata as Record<string, unknown>) }
+            : {}
+        existingMeta.aeTemplate = {
+          templateId: proposal.templateId,
+          format: proposal.format,
+          activeAnimationId: proposal.activeAnimationId ?? null,
+          summary: cloneJsonObjectSafe(
+            (proposal.summary as Record<string, unknown> | undefined) ?? {}
+          ),
+          ...(proposal.lottiePayload
+            ? { lottiePayload: cloneJsonObjectSafe(proposal.lottiePayload) }
+            : {}),
+          ...(proposal.embeddedAssets
+            ? { embeddedAssets: cloneJsonObjectSafe(proposal.embeddedAssets) }
+            : {}),
+          ...(proposal.sourceRef ? { sourceRef: cloneJsonObjectSafe(proposal.sourceRef) } : {}),
+          ...(proposal.manifest ? { manifest: cloneJsonObjectSafe(proposal.manifest) } : {}),
+          textOverrides: cloneJsonObjectSafe(
+            (proposal.textOverrides as Record<string, unknown> | undefined) ?? {}
+          ),
+          paramOverrides: cloneJsonObjectSafe(
+            (proposal.paramOverrides as Record<string, unknown> | undefined) ?? {}
+          ),
+          alphaMode: 'straight'
+        }
+        nextClip.metadata = existingMeta
+        mutated = true
+      }
+      return nextClip as typeof clip
+    })
+
+    return { ...track, clips: nextClips }
+  })
+
+  if (!mutated) return null
+
+  const rawProjectRec = project as unknown as Record<string, unknown>
+  const existingPending = Array.isArray(rawProjectRec.pendingMotionProposals)
+    ? (rawProjectRec.pendingMotionProposals as Array<Record<string, unknown>>)
+    : null
+  const nextPending = existingPending
+    ? existingPending.filter((p) => p?.proposalId !== event.proposalId)
+    : undefined
+
+  return {
+    ...project,
+    revision: Math.max(
+      project.revision + 1,
+      typeof event.revision === 'number' && Number.isSafeInteger(event.revision)
+        ? event.revision
+        : project.revision + 1
+    ),
+    updatedAt: new Date().toISOString(),
+    tracks: nextTracks,
+    ...(nextPending !== undefined ? { pendingMotionProposals: nextPending } : {})
+  } as CoreProjectDocument
+}
+
+/**
+ * R2-P1-P1b: Subscribes to Worker `'motion.proposal_approved'` broadcasts via `AgentHostAdapter`
+ * so the custom editor immediately syncs approved transitions/motion/AE changes into its in-memory
+ * `WorkbenchStore` project document and triggers controlled save.
+ */
+export function bindMotionProposalApprovedSync(options: {
+  hostBridge: AgentHostAdapter
+  store: WorkbenchStore
+  session: EditorSessionCompat<OvsEditorDocument>
+  projectPath?: string
+  getCurrentDoc: () => OvsEditorDocument
+  setCurrentDoc: (doc: OvsEditorDocument) => void
+  setLastCommittedJson: (json: string) => void
+  setApplyingExternal: (flag: boolean) => void
+  notifyExternalListeners: (doc: CoreProjectDocument) => void
+  pushActiveSession: (doc: CoreProjectDocument) => void
+}): () => void {
+  if (!options.hostBridge.panelMessaging.subscribeEvent) {
+    return () => {}
+  }
+  return options.hostBridge.panelMessaging.subscribeEvent<MotionProposalApprovedEvent>(
+    'motion.proposal_approved',
+    (event) => {
+      if (!event || typeof event !== 'object') return
+      const localPath = normalizeComparableProjectPath(options.projectPath)
+      const eventPath = normalizeComparableProjectPath(event.activeProjectPath)
+      if (localPath && eventPath && localPath !== eventPath) {
+        return
+      }
+      const snap = options.store.getSnapshot()
+      const updatedCore = applyApprovedMotionProposalToCoreProject(snap.project, event)
+      if (!updatedCore) return
+
+      const nextDoc = applyCoreProjectToEditorDocument(
+        options.getCurrentDoc(),
+        updatedCore,
+        snap.activeStage
+      )
+      options.setCurrentDoc(nextDoc)
+      options.setLastCommittedJson(JSON.stringify(updatedCore))
+      options.setApplyingExternal(true)
+      try {
+        options.store.applyExternalProjectDocument(updatedCore)
+        options.notifyExternalListeners(updatedCore)
+      } finally {
+        options.setApplyingExternal(false)
+      }
+      options.pushActiveSession(updatedCore)
+      if (!options.session.readOnly) {
+        options.session.change(nextDoc)
+        void options.session.flush().catch(() => undefined)
+      }
+    }
+  )
 }
 
 export async function mountCustomEditor(options?: {
@@ -250,6 +469,33 @@ export async function mountCustomEditor(options?: {
     store.setBotPresence(incomingPresence)
   })
 
+  // R2-P1-P1b: Subscribe to Worker `'motion.proposal_approved'` broadcasts so approved
+  // transition/motion/AE changes immediately sync into the live editor & trigger controlled save.
+  const unsubMotionApproved = bindMotionProposalApprovedSync({
+    hostBridge,
+    store,
+    session,
+    projectPath: options?.projectPath,
+    getCurrentDoc: () => currentDoc,
+    setCurrentDoc: (next) => {
+      currentDoc = next
+    },
+    setLastCommittedJson: (json) => {
+      lastCommittedJson = json
+    },
+    setApplyingExternal: (flag) => {
+      isApplyingExternal = flag
+    },
+    notifyExternalListeners: (doc) => {
+      for (const listener of externalListeners) {
+        listener(doc)
+      }
+    },
+    pushActiveSession: (doc) => {
+      pushActiveSession(doc)
+    }
+  })
+
   // Keep root theme dataset synced alongside `<WorkbenchApp />` internal theme state.
   const initialTheme = options?.initialTheme ?? detectInitialTheme()
   if (typeof document !== 'undefined') {
@@ -311,6 +557,7 @@ export async function mountCustomEditor(options?: {
       }
       unbindShortcuts()
       unsubTheme()
+      unsubMotionApproved()
       unsubPresence()
       unsubStore()
       unsubSessionReplace()

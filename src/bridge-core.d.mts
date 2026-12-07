@@ -194,6 +194,15 @@ export type SavedClip = {
   modelName?: string | null
   gradePreset: GradePresetId
   lutIntensity: number
+  startFrame?: number
+  durationFrames?: number
+  sourceInFrame?: number
+  sourceOutFrame?: number
+  mediaAssetId?: string
+  text?: string
+  transitionIn?: BridgeJsonObject
+  transitionOut?: BridgeJsonObject
+  metadata?: BridgeJsonObject
 }
 
 export type TimelineTrack = {
@@ -205,6 +214,9 @@ export type TimelineTrack = {
   solo?: boolean
   muted?: boolean
   locked?: boolean
+  lockedBy?: string
+  lockState?: string
+  metadata?: BridgeJsonObject
   clipIds: string[]
   clips: SavedClip[]
 }
@@ -311,6 +323,7 @@ export type StudioProjectState = {
   botActions?: BridgeJsonObject[]
   pendingBotPatches?: BridgeJsonObject[]
   pendingTimelineProposals?: BridgeJsonObject[]
+  pendingMotionProposals?: BridgeJsonObject[]
   pendingNeedsMeCards?: BridgeJsonObject[]
   orcaConnection?: BridgeJsonObject
   githubBinding?: BridgeJsonObject

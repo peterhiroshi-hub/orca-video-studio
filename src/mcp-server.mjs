@@ -53,12 +53,29 @@ import {
   TIMELINE_EDIT_OP_TYPES,
   buildActiveSessionPointerFromState,
   inspectTimelineState,
+  normalizeAndValidateSandboxFilePath,
   postRoomMessageState,
   proposeTimelineEditState,
   selectModelForShotState,
   sendRoomMessageState,
   syncNeedsMeState
 } from './bridge-core.mjs'
+import { parseDotLottieArchiveSafe } from './dotlottie-guard.mjs'
+import {
+  applyAeTemplateState,
+  applyMotionGraphicState,
+  applyTransitionState,
+  assertNoReservedKeysRecursive,
+  CLIP_TRANSITION_EASINGS,
+  CLIP_TRANSITION_EDGES,
+  CLIP_TRANSITION_PRESET_IDS,
+  COMMERCIAL_MOTION_TEMPLATE_IDS,
+  DOTLOTTIE_SECURITY_LIMITS,
+  listMotionAndTransitionsState,
+  MAX_INLINE_LOTTIE_PAYLOAD_BYTES,
+  parseJsonRejectingReservedKeys,
+  validateLottieDocumentStrict
+} from './motion-transitions-core.mjs'
 import {
   discoverStudioCapableBots,
   readActiveStudioSessionPointer,
@@ -106,9 +123,14 @@ function sleep(ms) {
 }
 
 function resolveStateFilePath() {
-  return path.resolve(
-    process.env.OVS_STATE_FILE || path.join(process.cwd(), '.ovs', 'studio-state.json')
-  )
+  const rawEnv = typeof process.env.OVS_STATE_FILE === 'string' ? process.env.OVS_STATE_FILE.trim() : ''
+  const rawWorkspace =
+    typeof process.env.OVS_WORKSPACE_ROOT === 'string' ? process.env.OVS_WORKSPACE_ROOT.trim() : ''
+  const baseDir = rawWorkspace ? path.resolve(rawWorkspace) : process.cwd()
+  if (rawEnv) {
+    return path.isAbsolute(rawEnv) ? path.resolve(rawEnv) : path.resolve(baseDir, rawEnv)
+  }
+  return path.resolve(path.join(baseDir, '.ovs', 'studio-state.json'))
 }
 
 function resolveLiveBridgeConfig() {
@@ -1047,6 +1069,177 @@ export const TOOLS = [
       },
       additionalProperties: false
     }
+  },
+  {
+    name: 'ovs_list_transitions',
+    description:
+      'List all 14 curated MIT gl-transitions presets (with 1:1 native FFmpeg xfade/acrossfade parity & attribution), all 8 commercial Anime.js v4 (MIT, $0.00 local) Motion Graphic templates, and AE/Lottie (.json + .lottie) security guard capabilities.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        schemaVersion: { type: 'string' },
+        bridgeProtocolVersion: { type: 'string' },
+        presetId: { type: 'string', enum: CLIP_TRANSITION_PRESET_IDS },
+        actor: {
+          type: 'string',
+          enum: [LOCKED_HOST_ACTOR],
+          description: 'Host actor identity (hard-locked to "orca-plugin").'
+        }
+      },
+      additionalProperties: false
+    }
+  },
+  {
+    name: 'ovs_apply_transition',
+    description:
+      'Propose applying or clearing one of the 14 curated MIT gl-transitions presets (fade, fadeblack, fadewhite, wipeleft, wiperight, wipeup, wipedown, slideleft, slideright, circleopen, circleclose, pixelize, radial, crosszoom) on a clip in/out edge with native FFmpeg xfade parity, validated durationSec bounds, 423 TRACK_LOCKED guard, and strict expectedRevision conflict protection.',
+    inputSchema: {
+      type: 'object',
+      required: ['clipId', 'edge', 'expectedRevision'],
+      properties: {
+        schemaVersion: { type: 'string' },
+        bridgeProtocolVersion: { type: 'string' },
+        expectedRevision: { type: 'integer', minimum: 0, maximum: MAX_SAFE_REVISION_SCHEMA },
+        expectedProjectId: { type: 'string' },
+        trackId: { type: 'string' },
+        clipId: { type: 'string' },
+        edge: { type: 'string', enum: CLIP_TRANSITION_EDGES },
+        presetId: { type: 'string', enum: CLIP_TRANSITION_PRESET_IDS },
+        durationSec: { type: 'number', exclusiveMinimum: 0, maximum: 30 },
+        easing: { type: 'string', enum: CLIP_TRANSITION_EASINGS },
+        params: {
+          type: 'object',
+          properties: {
+            smoothness: { type: 'number', minimum: 0, maximum: 1 },
+            strength: { type: 'number', minimum: 0, maximum: 1 },
+            squaresX: { type: 'integer', minimum: 2, maximum: 64 },
+            squaresY: { type: 'integer', minimum: 2, maximum: 64 },
+            colorHex: { type: 'string', pattern: '^#[0-9a-fA-F]{6}$' }
+          },
+          additionalProperties: false
+        },
+        clear: { type: 'boolean' },
+        botId: { type: 'string' },
+        role: { type: 'string', enum: STUDIO_BOT_ROLES },
+        targetAnchor: { type: 'string' },
+        actionBubbleZh: { type: 'string' },
+        actor: {
+          type: 'string',
+          enum: [LOCKED_HOST_ACTOR],
+          description: 'Host actor identity (hard-locked to "orca-plugin").'
+        },
+        applyMode: { type: 'string', enum: BRIDGE_APPLY_MODES },
+        reason: { type: 'string' }
+      },
+      additionalProperties: false
+    }
+  },
+  {
+    name: 'ovs_apply_motion_graphic',
+    description:
+      'Propose applying or clearing one of the 8 commercial Anime.js v4 (MIT) Straight-Alpha Motion Graphic templates (kinetic_title, glass_lower_third, product_callout_pin, kpi_counter_bar, social_hook_badge, geometric_wipe_card, bold_cta_endcard, beat_caption_highlight) with strict declarative param validation (zero arbitrary JS/HTML), $0.00 local cost routing metadata, 423 TRACK_LOCKED guard, and expectedRevision conflict protection.',
+    inputSchema: {
+      type: 'object',
+      required: ['clipId', 'expectedRevision'],
+      properties: {
+        schemaVersion: { type: 'string' },
+        bridgeProtocolVersion: { type: 'string' },
+        expectedRevision: { type: 'integer', minimum: 0, maximum: MAX_SAFE_REVISION_SCHEMA },
+        expectedProjectId: { type: 'string' },
+        trackId: { type: 'string' },
+        clipId: { type: 'string' },
+        templateId: { type: 'string', enum: COMMERCIAL_MOTION_TEMPLATE_IDS },
+        params: {
+          type: 'object',
+          properties: {
+            title: { type: 'string', minLength: 1, maxLength: 120 },
+            subtitle: { type: 'string', maxLength: 160 },
+            accentColor: { type: 'string', pattern: '^#[0-9a-fA-F]{6}$' },
+            textColor: { type: 'string', pattern: '^#[0-9a-fA-F]{6}$' },
+            backdropColor: { type: 'string', pattern: '^#[0-9a-fA-F]{6}$' },
+            kpiValue: { type: 'number', minimum: 0, maximum: 1000000 },
+            kpiSuffix: { type: 'string', maxLength: 24 },
+            progress: { type: 'number', minimum: 0, maximum: 1 },
+            badgeLabel: { type: 'string', maxLength: 40 },
+            ctaText: { type: 'string', maxLength: 64 },
+            anchorX: { type: 'number', minimum: 0.08, maximum: 0.92 },
+            anchorY: { type: 'number', minimum: 0.12, maximum: 0.88 },
+            captionWords: {
+              type: 'array',
+              minItems: 1,
+              maxItems: 12,
+              items: { type: 'string', minLength: 1, maxLength: 32 }
+            },
+            durationSec: { type: 'number', minimum: 0.5, maximum: 30 },
+            transparentBg: { type: 'boolean' }
+          },
+          additionalProperties: false
+        },
+        clear: { type: 'boolean' },
+        botId: { type: 'string' },
+        role: { type: 'string', enum: STUDIO_BOT_ROLES },
+        targetAnchor: { type: 'string' },
+        actionBubbleZh: { type: 'string' },
+        actor: {
+          type: 'string',
+          enum: [LOCKED_HOST_ACTOR],
+          description: 'Host actor identity (hard-locked to "orca-plugin").'
+        },
+        applyMode: { type: 'string', enum: BRIDGE_APPLY_MODES },
+        reason: { type: 'string' }
+      },
+      additionalProperties: false
+    }
+  },
+  {
+    name: 'ovs_apply_ae_template',
+    description:
+      'Propose applying an upgraded Bodymovin Lottie JSON or hardened .lottie ZIP archive template onto a clip with strict zip-slip/symlink/zip-bomb guards (<=10 MiB archive, <=128 entries, <=32 MiB total, <=100:1 ratio), text/param overrides, $0.00 local ThorVG/Straight-Alpha rendering metadata, 423 TRACK_LOCKED guard, and expectedRevision conflict protection.',
+    inputSchema: {
+      type: 'object',
+      required: ['clipId', 'expectedRevision'],
+      properties: {
+        schemaVersion: { type: 'string' },
+        bridgeProtocolVersion: { type: 'string' },
+        expectedRevision: { type: 'integer', minimum: 0, maximum: MAX_SAFE_REVISION_SCHEMA },
+        expectedProjectId: { type: 'string' },
+        trackId: { type: 'string' },
+        clipId: { type: 'string' },
+        templateId: { type: 'string' },
+        animationId: { type: 'string' },
+        lottieJson: { type: ['object', 'string'] },
+        dotLottieBase64: { type: 'string' },
+        templatePath: { type: 'string' },
+        textOverrides: { type: 'object' },
+        paramOverrides: {
+          type: 'object',
+          properties: {
+            speed: { type: 'number', exclusiveMinimum: 0, maximum: 8 },
+            loop: { type: 'boolean' },
+            opacity: { type: 'number', minimum: 0, maximum: 1 },
+            scale: { type: 'number', exclusiveMinimum: 0, maximum: 4 },
+            offsetX: { type: 'number', minimum: -4096, maximum: 4096 },
+            offsetY: { type: 'number', minimum: -4096, maximum: 4096 },
+            accentColor: { type: 'string', pattern: '^#[0-9a-fA-F]{6}$' },
+            startSec: { type: 'number', minimum: 0, maximum: 3600 },
+            durationSec: { type: 'number', exclusiveMinimum: 0, maximum: 120 }
+          },
+          additionalProperties: false
+        },
+        botId: { type: 'string' },
+        role: { type: 'string', enum: STUDIO_BOT_ROLES },
+        targetAnchor: { type: 'string' },
+        actionBubbleZh: { type: 'string' },
+        actor: {
+          type: 'string',
+          enum: [LOCKED_HOST_ACTOR],
+          description: 'Host actor identity (hard-locked to "orca-plugin").'
+        },
+        applyMode: { type: 'string', enum: BRIDGE_APPLY_MODES },
+        reason: { type: 'string' }
+      },
+      additionalProperties: false
+    }
   }
 ]
 
@@ -1434,6 +1627,73 @@ const WAVE3_STRICT_ALLOWED_KEYS = Object.freeze({
     'estimatedCostUsd',
     'explicitForceExternalAi',
     'actor'
+  ]),
+  ovs_list_transitions: new Set([
+    'schemaVersion',
+    'bridgeProtocolVersion',
+    'presetId',
+    'actor'
+  ]),
+  ovs_apply_transition: new Set([
+    'schemaVersion',
+    'bridgeProtocolVersion',
+    'expectedRevision',
+    'expectedProjectId',
+    'trackId',
+    'clipId',
+    'edge',
+    'presetId',
+    'durationSec',
+    'easing',
+    'params',
+    'clear',
+    'botId',
+    'role',
+    'targetAnchor',
+    'actionBubbleZh',
+    'actor',
+    'applyMode',
+    'reason'
+  ]),
+  ovs_apply_motion_graphic: new Set([
+    'schemaVersion',
+    'bridgeProtocolVersion',
+    'expectedRevision',
+    'expectedProjectId',
+    'trackId',
+    'clipId',
+    'templateId',
+    'params',
+    'clear',
+    'botId',
+    'role',
+    'targetAnchor',
+    'actionBubbleZh',
+    'actor',
+    'applyMode',
+    'reason'
+  ]),
+  ovs_apply_ae_template: new Set([
+    'schemaVersion',
+    'bridgeProtocolVersion',
+    'expectedRevision',
+    'expectedProjectId',
+    'trackId',
+    'clipId',
+    'templateId',
+    'animationId',
+    'lottieJson',
+    'dotLottieBase64',
+    'templatePath',
+    'textOverrides',
+    'paramOverrides',
+    'botId',
+    'role',
+    'targetAnchor',
+    'actionBubbleZh',
+    'actor',
+    'applyMode',
+    'reason'
   ])
 })
 
@@ -1491,7 +1751,10 @@ function validateWave3ToolArgsStrict(toolName, args) {
       messageZh: `工具 ${toolName} 的请求参数必须为 JSON 对象。`
     }
   }
-  const unknownKeys = Object.keys(args).filter((k) => !allowed.has(k))
+  const reservedErr = assertNoReservedKeysRecursive(args, toolName, 'INVALID_SCHEMA')
+  if (reservedErr) return reservedErr
+
+  const unknownKeys = Object.getOwnPropertyNames(args).filter((k) => !allowed.has(k))
   if (unknownKeys.length > 0) {
     return {
       ok: false,
@@ -1984,6 +2247,287 @@ async function handleToolCall(name, args) {
           return { ok: true, isToolError: true, result: decision }
         }
         return { ok: true, result: decision }
+      }
+
+      case 'ovs_list_transitions': {
+        const listing = listMotionAndTransitionsState(args)
+        if (!listing.ok) {
+          return { ok: true, isToolError: true, result: listing }
+        }
+        return { ok: true, result: listing }
+      }
+
+      case 'ovs_apply_transition': {
+        const outcome = applyTransitionState(state, args)
+        if (!outcome.ok) {
+          return { ok: true, isToolError: true, result: outcome }
+        }
+        await writeStateAtomic(filePath, outcome.state, lockContext)
+        return { ok: true, result: outcome }
+      }
+
+      case 'ovs_apply_motion_graphic': {
+        const outcome = applyMotionGraphicState(state, args)
+        if (!outcome.ok) {
+          return { ok: true, isToolError: true, result: outcome }
+        }
+        await writeStateAtomic(filePath, outcome.state, lockContext)
+        return { ok: true, result: outcome }
+      }
+
+      case 'ovs_apply_ae_template': {
+        const activeProjPath =
+          state.activeProjectPath ?? state.orcaConnection?.boundProjectPath ?? null
+        const allowedProjectRoot = activeProjPath
+          ? path.dirname(path.resolve(activeProjPath))
+          : path.dirname(path.dirname(filePath))
+        const validateCanonicalPath = buildCanonicalSandboxPathValidator(allowedProjectRoot)
+
+        const resolveParsedTemplate = () => {
+          if (
+            args?.dotLottieBase64 !== undefined &&
+            (typeof args.dotLottieBase64 !== 'string' || args.dotLottieBase64.trim().length === 0)
+          ) {
+            return {
+              ok: false,
+              committed: false,
+              statusCode: 400,
+              code: 'INVALID_REQUEST',
+              messageZh: 'dotLottieBase64 必须为非空 Base64 字符串。'
+            }
+          }
+          if (
+            args?.templatePath !== undefined &&
+            (typeof args.templatePath !== 'string' || args.templatePath.trim().length === 0)
+          ) {
+            return {
+              ok: false,
+              committed: false,
+              statusCode: 400,
+              code: 'INVALID_REQUEST',
+              messageZh: 'templatePath 必须为非空字符串。'
+            }
+          }
+          if (
+            args?.lottieJson !== undefined &&
+            (args.lottieJson === null ||
+              Array.isArray(args.lottieJson) ||
+              (typeof args.lottieJson !== 'object' &&
+                (typeof args.lottieJson !== 'string' || args.lottieJson.trim().length === 0)))
+          ) {
+            return {
+              ok: false,
+              committed: false,
+              statusCode: 400,
+              code: 'INVALID_LOTTIE_JSON',
+              messageZh: 'lottieJson 必须为非空 JSON 字符串或对象。'
+            }
+          }
+
+          const providedSources = [
+            args?.lottieJson !== undefined,
+            args?.dotLottieBase64 !== undefined,
+            args?.templatePath !== undefined
+          ].filter(Boolean).length
+          if (providedSources === 0) {
+            return {
+              ok: false,
+              committed: false,
+              statusCode: 400,
+              code: 'INVALID_REQUEST',
+              messageZh: '请提供 lottieJson、dotLottieBase64 或 templatePath 之一。'
+            }
+          }
+          if (providedSources > 1) {
+            return {
+              ok: false,
+              committed: false,
+              statusCode: 400,
+              code: 'INVALID_REQUEST',
+              messageZh: 'lottieJson、dotLottieBase64 与 templatePath 仅允许每次提供一种来源。'
+            }
+          }
+
+          if (typeof args?.dotLottieBase64 === 'string' && args.dotLottieBase64.trim().length > 0) {
+            const rawB64 = args.dotLottieBase64.trim().replace(/\s+/g, '')
+            // Pre-decode base64 size cap (~1.34x binary size) before allocating buffer
+            const maxBase64Chars = Math.ceil((DOTLOTTIE_SECURITY_LIMITS.maxArchiveBytes * 4) / 3) + 16
+            if (rawB64.length > maxBase64Chars) {
+              return {
+                ok: false,
+                committed: false,
+                statusCode: 400,
+                code: 'ARCHIVE_SIZE_EXCEEDED',
+                messageZh: '.lottie base64 归档体积超出 10 MiB 安全上限。'
+              }
+            }
+            if (!/^[A-Za-z0-9+/]*={0,2}$/.test(rawB64) || rawB64.length % 4 !== 0) {
+              return {
+                ok: false,
+                committed: false,
+                statusCode: 400,
+                code: 'INVALID_ARCHIVE',
+                messageZh: 'dotLottieBase64 不是合法的 Base64 编码。'
+              }
+            }
+            const archiveBuf = Buffer.from(rawB64, 'base64')
+            return parseDotLottieArchiveSafe(archiveBuf, {
+              animationId: args?.animationId,
+              allowExternalSourceRef: false
+            })
+          }
+
+          if (args?.lottieJson !== undefined) {
+            let parsedObj = args.lottieJson
+            if (typeof parsedObj === 'string') {
+              const rawBytes = Buffer.byteLength(parsedObj, 'utf8')
+              if (rawBytes > MAX_INLINE_LOTTIE_PAYLOAD_BYTES) {
+                return {
+                  ok: false,
+                  committed: false,
+                  statusCode: 400,
+                  code: 'PAYLOAD_TOO_LARGE',
+                  messageZh: `内联 lottieJson 体积 ${rawBytes} 字节超出 2 MiB（${MAX_INLINE_LOTTIE_PAYLOAD_BYTES} 字节）上限，请将模板保存至工作区内并通过 templatePath（workspace-relative sourceRef）传入。`,
+                  details: {
+                    bytes: rawBytes,
+                    maxInlineBytes: MAX_INLINE_LOTTIE_PAYLOAD_BYTES,
+                    recommendedField: 'templatePath'
+                  }
+                }
+              }
+              const safeParsed = parseJsonRejectingReservedKeys(
+                parsedObj,
+                'INVALID_LOTTIE_JSON',
+                'lottieJson'
+              )
+              if (!safeParsed.ok) return safeParsed
+              parsedObj = safeParsed.value
+            }
+            const validation = validateLottieDocumentStrict(parsedObj, {
+              allowExternalSourceRef: false
+            })
+            if (!validation.ok) return validation
+            return {
+              ok: true,
+              format: 'lottie_json',
+              activeAnimationId: null,
+              archiveEntries: null,
+              lottieDocument: validation.document,
+              summary: validation.summary
+            }
+          }
+
+          // templatePath mode (sandboxed local file inside authorized project root)
+          const pathCheck = normalizeAndValidateSandboxFilePath(args.templatePath, {
+            allowedProjectRoot,
+            validateCanonicalPath
+          })
+          if (!pathCheck.ok) {
+            return {
+              ok: false,
+              committed: false,
+              statusCode: pathCheck.statusCode || 403,
+              code: pathCheck.code || 'SANDBOX_VIOLATION',
+              messageZh: pathCheck.messageZh
+            }
+          }
+          const resolvedFile = path.isAbsolute(pathCheck.normalizedPath)
+            ? pathCheck.normalizedPath
+            : path.resolve(allowedProjectRoot, pathCheck.normalizedPath)
+          let stat
+          try {
+            stat = fs.lstatSync(resolvedFile)
+          } catch {
+            return {
+              ok: false,
+              committed: false,
+              statusCode: 404,
+              code: 'TEMPLATE_NOT_FOUND',
+              messageZh: `未找到模板文件 "${args.templatePath}"。`
+            }
+          }
+          if (stat.isSymbolicLink() || !stat.isFile()) {
+            return {
+              ok: false,
+              committed: false,
+              statusCode: 403,
+              code: 'SANDBOX_VIOLATION',
+              messageZh: 'templatePath 必须为普通文件，禁止符号链接。'
+            }
+          }
+          if (stat.size > DOTLOTTIE_SECURITY_LIMITS.maxArchiveBytes) {
+            return {
+              ok: false,
+              committed: false,
+              statusCode: 400,
+              code: 'ARCHIVE_SIZE_EXCEEDED',
+              messageZh: `模板文件体积 ${stat.size} 字节超出 10 MiB 安全上限。`
+            }
+          }
+          const safeRelativePath = path
+            .relative(allowedProjectRoot, resolvedFile)
+            .split(path.sep)
+            .join('/')
+          const lower = resolvedFile.toLowerCase()
+          if (lower.endsWith('.lottie') || lower.endsWith('.zip')) {
+            const archiveBuf = fs.readFileSync(resolvedFile)
+            const parsedArchive = parseDotLottieArchiveSafe(archiveBuf, {
+              animationId: args?.animationId,
+              allowExternalSourceRef: true
+            })
+            if (!parsedArchive.ok) return parsedArchive
+            return {
+              ...parsedArchive,
+              sourceRef: {
+                kind: 'workspace_relative_path',
+                relativePath: safeRelativePath,
+                format: 'dotlottie_zip',
+                sha256: crypto.createHash('sha256').update(archiveBuf).digest('hex')
+              }
+            }
+          }
+          if (!lower.endsWith('.json')) {
+            return {
+              ok: false,
+              committed: false,
+              statusCode: 400,
+              code: 'INVALID_ARCHIVE',
+              messageZh: 'templatePath 仅支持 .json 或 .lottie 模板文件。'
+            }
+          }
+          const rawFileBuf = fs.readFileSync(resolvedFile)
+          const parsedJsonRes = parseJsonRejectingReservedKeys(
+            rawFileBuf.toString('utf8'),
+            'INVALID_LOTTIE_JSON',
+            `模板文件 "${args.templatePath}"`
+          )
+          if (!parsedJsonRes.ok) return parsedJsonRes
+          const validation = validateLottieDocumentStrict(parsedJsonRes.value, {
+            allowExternalSourceRef: true
+          })
+          if (!validation.ok) return validation
+          return {
+            ok: true,
+            format: 'lottie_json',
+            activeAnimationId: null,
+            archiveEntries: null,
+            lottieDocument: validation.document,
+            sourceRef: {
+              kind: 'workspace_relative_path',
+              relativePath: safeRelativePath,
+              format: 'lottie_json',
+              sha256: crypto.createHash('sha256').update(rawFileBuf).digest('hex')
+            },
+            summary: validation.summary
+          }
+        }
+
+        const outcome = applyAeTemplateState(state, args, resolveParsedTemplate)
+        if (!outcome.ok) {
+          return { ok: true, isToolError: true, result: outcome }
+        }
+        await writeStateAtomic(filePath, outcome.state, lockContext)
+        return { ok: true, result: outcome }
       }
 
       default:

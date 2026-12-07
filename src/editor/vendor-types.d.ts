@@ -1,9 +1,9 @@
 // Standalone TypeScript ambient module declarations for offline-bundled `@ovs/workbench-ui` ESM chunks
-// built from IcestoneTech/video-studio-core@9c98864a1f4e934e8644192dacfddc24d6d5630d.
+// built from IcestoneTech/video-studio-core@1ebeed1fea84ec7204ab5632e9cb8d242d063b9b.
 // Stored outside `src/editor/vendor/` so `src/editor/vendor/` contains ONLY provenance-recorded bundles (P2-1).
 declare module "*/vendor/workbench-ui.js" {
   // Standalone TypeScript declarations for the offline-bundled `@ovs/workbench-ui` ESM chunks
-  // built from IcestoneTech/video-studio-core@9c98864a1f4e934e8644192dacfddc24d6d5630d.
+  // built from IcestoneTech/video-studio-core@1ebeed1fea84ec7204ab5632e9cb8d242d063b9b.
   // Zero external package dependencies so `tsc -p . --noEmit` runs 100% offline.
 
   export type WorkbenchStage = 'one_click' | 'rough_cut' | 'finishing'
@@ -53,6 +53,8 @@ declare module "*/vendor/workbench-ui.js" {
     | 'studio.team.importGroup'
     | 'studio.team.provisionTemplate'
     | 'studio.team.refreshProvisioning'
+    | 'studio.list_motion_proposals'
+    | 'studio.review_motion_proposal'
 
   export type BotRoleId =
     | 'director-bot'
@@ -578,6 +580,18 @@ declare module "*/vendor/workbench-ui.js" {
       readonly installPluginCommand: string
       readonly messageZh: string
     }>
+    renderLottieFrame?: (input: {
+      readonly lottieJson: string | Record<string, unknown>
+      readonly timeSec: number
+      readonly width?: number
+      readonly height?: number
+      readonly canvas?: HTMLCanvasElement | null
+      readonly timeoutMs?: number
+    }) => Promise<{
+      readonly engine: string
+      readonly backend: string
+      readonly wasmUrl: string
+    }>
   }
 
   export interface CoreRationalTime {
@@ -694,6 +708,7 @@ declare module "*/vendor/workbench-ui.js" {
     stepFingerprintCache?: Array<{ fingerprint: string; [key: string]: unknown }>
     pendingNeedsMeCards?: NeedsMeDecisionCard[]
     pendingTimelineProposals?: PendingTimelineEditProposal[]
+    pendingMotionProposals?: Array<Record<string, unknown>>
     modelPoolConfig?: ModelPoolSelectionConfig
     cycleSpentUsd?: number
     linkedBotIds?: string[]
@@ -782,6 +797,106 @@ declare module "*/vendor/workbench-ui.js" {
     rerender(nextProps: WorkbenchAppProps): void
     unmount(): void
   }
+
+  export const ClipTransitionSchema: {
+    safeParse(value: unknown): { success: true; data: Record<string, unknown> } | { success: false; error: unknown }
+  }
+  export type ClipTransitionPresetId =
+    | 'fade'
+    | 'fadeblack'
+    | 'fadewhite'
+    | 'wipeleft'
+    | 'wiperight'
+    | 'wipeup'
+    | 'wipedown'
+    | 'slideleft'
+    | 'slideright'
+    | 'circleopen'
+    | 'circleclose'
+    | 'pixelize'
+    | 'radial'
+    | 'crosszoom'
+
+  export interface ClipTransition {
+    id: string
+    presetId: ClipTransitionPresetId
+    durationSec: number
+    durationFrames?: number
+    easing: 'linear' | 'easeIn' | 'easeOut' | 'easeInOut'
+    params?: {
+      smoothness?: number
+      strength?: number
+      squaresX?: number
+      squaresY?: number
+      colorHex?: string
+    }
+  }
+
+  export interface MitGlTransitionManifestEntry {
+    readonly presetId: ClipTransitionPresetId
+    readonly wgslIndex: number
+    readonly displayNameZh: string
+    readonly displayNameEn: string
+    readonly glTransitionsSource: string
+    readonly author: string
+    readonly license: 'MIT'
+    readonly ffmpegXfadeName: string
+    readonly defaultDurationSec: number
+  }
+
+  export type CommercialMotionTemplateId =
+    | 'kinetic_title'
+    | 'glass_lower_third'
+    | 'product_callout_pin'
+    | 'kpi_counter_bar'
+    | 'social_hook_badge'
+    | 'geometric_wipe_card'
+    | 'bold_cta_endcard'
+    | 'beat_caption_highlight'
+
+  export interface CommercialMotionParams {
+    title: string
+    subtitle: string
+    accentColor: string
+    textColor: string
+    backdropColor: string
+    kpiValue: number
+    kpiSuffix: string
+    progress: number
+    badgeLabel: string
+    ctaText: string
+    anchorX: number
+    anchorY: number
+    captionWords: string[]
+    durationSec: number
+    transparentBg: boolean
+  }
+
+  export interface CommercialMotionTemplateMeta {
+    readonly id: CommercialMotionTemplateId
+    readonly nameZh: string
+    readonly nameEn: string
+    readonly category: string
+    readonly descriptionZh: string
+    readonly descriptionEn: string
+    readonly defaultParams: CommercialMotionParams
+  }
+
+  export const CLIP_TRANSITION_PRESET_IDS: readonly ClipTransitionPresetId[]
+  export const MIT_GL_TRANSITION_MANIFEST: readonly MitGlTransitionManifestEntry[]
+  export const COMMERCIAL_MOTION_TEMPLATE_IDS: readonly CommercialMotionTemplateId[]
+  export const COMMERCIAL_MOTION_TEMPLATES: readonly CommercialMotionTemplateMeta[]
+  export function listMitTransitionPresets(): readonly MitGlTransitionManifestEntry[]
+  export function getMitTransitionManifestEntry(presetId: ClipTransitionPresetId): MitGlTransitionManifestEntry
+  export function listCommercialMotionTemplates(): readonly CommercialMotionTemplateMeta[]
+  export function resolveActiveClipTransitionAtPlayhead(
+    project: CoreProjectDocument,
+    clip: CoreClip | null | undefined,
+    playhead: CoreRationalTime
+  ): Record<string, unknown> | null
+  export function resolveClipCommercialMotion(
+    clip: CoreClip | null | undefined
+  ): Record<string, unknown> | null
 
   export const OVS_CORE_SCHEMA_VERSION: '1.0.0'
   export const ORCA_PLUGIN_INSTALL_COMMAND: string

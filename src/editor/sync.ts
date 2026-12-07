@@ -22,6 +22,7 @@ import {
   sanitizeRoomMessageText,
   type AssetConsistencyLock,
   type AvSyncAnchor,
+  type BridgeJsonObject,
   type CandidateTake,
   type GenerationBatch,
   type GradePresetId,
@@ -32,6 +33,7 @@ import {
   type VoiceProfile
 } from '../bridge-contract'
 import {
+  ClipTransitionSchema,
   createInitialProject,
   createRationalTime,
   createTimeRange,
@@ -134,6 +136,7 @@ const KNOWN_CORE_PROJECT_KEYS = new Set([
   'stepFingerprintCache',
   'pendingNeedsMeCards',
   'pendingTimelineProposals',
+  'pendingMotionProposals',
   'modelPoolConfig',
   'cycleSpentUsd',
   'linkedBotIds',
@@ -271,6 +274,57 @@ function rationalToSec(rt: { value: number; rate: number } | undefined, fallback
   return Math.max(0, Math.round((rt.value / rt.rate) * 100) / 100)
 }
 
+function clonePlainOptional<T>(value: T | undefined): T | undefined {
+  if (value === undefined) return undefined
+  return JSON.parse(JSON.stringify(value)) as T
+}
+
+function extractTrackLockMeta(rawTrack: Record<string, unknown>): {
+  lockedBy?: string
+  lockState?: string
+} {
+  const meta = isPlainObject(rawTrack.metadata) ? rawTrack.metadata : undefined
+  const rawLockedBy =
+    typeof rawTrack.lockedBy === 'string' && rawTrack.lockedBy.trim()
+      ? rawTrack.lockedBy.trim()
+      : typeof meta?.lockedBy === 'string' && meta.lockedBy.trim()
+        ? meta.lockedBy.trim()
+        : undefined
+  const rawLockState =
+    typeof rawTrack.lockState === 'string' && rawTrack.lockState.trim()
+      ? rawTrack.lockState.trim()
+      : typeof meta?.lockState === 'string' && meta.lockState.trim()
+        ? meta.lockState.trim()
+        : undefined
+  return {
+    ...(rawLockedBy ? { lockedBy: rawLockedBy } : {}),
+    ...(rawLockState ? { lockState: rawLockState } : {})
+  }
+}
+
+function buildCoreTrackMetadata(track: TimelineTrack): Record<string, unknown> | undefined {
+  const baseMeta = isPlainObject(track.metadata) ? clonePlainOptional(track.metadata) ?? {} : {}
+  const nextMeta: Record<string, unknown> = { ...baseMeta }
+  if (typeof track.lockedBy === 'string' && track.lockedBy.trim()) {
+    nextMeta.lockedBy = track.lockedBy.trim()
+  }
+  if (typeof track.lockState === 'string' && track.lockState.trim()) {
+    nextMeta.lockState = track.lockState.trim()
+  }
+  return Object.keys(nextMeta).length > 0 ? nextMeta : undefined
+}
+
+function parseOptionalClipTransition(raw: unknown): Record<string, unknown> | undefined {
+  if (!isPlainObject(raw)) return undefined
+  const checked = ClipTransitionSchema.safeParse(raw)
+  return checked.success ? (clonePlainOptional(checked.data) as Record<string, unknown>) : undefined
+}
+
+function cloneBridgeObject(value: unknown): BridgeJsonObject | undefined {
+  if (!isPlainObject(value)) return undefined
+  return JSON.parse(JSON.stringify(value)) as BridgeJsonObject
+}
+
 function projectCoreDocumentToBridgeState(project: CoreProjectDocument): StudioProjectState {
   const rawFps =
     isPlainObject(project.settings) && typeof project.settings.fps === 'number'
@@ -303,9 +357,13 @@ function projectCoreDocumentToBridgeState(project: CoreProjectDocument): StudioP
     const clips: SavedClip[] = safeArray(t.clips)
       .filter((c): c is CoreClip => isPlainObject(c) && typeof c.id === 'string' && c.id.trim().length > 0)
       .map((c) => {
+        const cRec = c as Record<string, unknown>
         const sourceDuration = isPlainObject(c.sourceRange)
           ? (c.sourceRange.duration as { value: number; rate: number } | undefined)
           : undefined
+        const clipMetadata = cloneBridgeObject(cRec.metadata)
+        const trIn = cloneBridgeObject(cRec.transitionIn)
+        const trOut = cloneBridgeObject(cRec.transitionOut)
         return {
           entityKind: 'saved_clip',
           clipId: c.id,
@@ -318,15 +376,26 @@ function projectCoreDocumentToBridgeState(project: CoreProjectDocument): StudioP
           model: null,
           modelName: null,
           gradePreset: 'rec709',
-          lutIntensity: 0.85
+          lutIntensity: 0.85,
+          ...(trIn ? { transitionIn: trIn } : {}),
+          ...(trOut ? { transitionOut: trOut } : {}),
+          ...(clipMetadata ? { metadata: clipMetadata } : {})
         }
       })
+    const tRec = t as Record<string, unknown>
+    const lockMeta = extractTrackLockMeta(tRec)
+    const trackMeta = cloneBridgeObject(tRec.metadata)
     return {
       id: trackId,
       trackId,
       coreTrackId: t.id,
       name: typeof t.name === 'string' && t.name.trim() ? t.name : trackId,
       kind: logicalKind,
+      ...(typeof t.solo === 'boolean' ? { solo: t.solo } : {}),
+      ...(typeof t.muted === 'boolean' ? { muted: t.muted } : {}),
+      ...(typeof t.locked === 'boolean' ? { locked: t.locked } : {}),
+      ...lockMeta,
+      ...(trackMeta ? { metadata: trackMeta } : {}),
       clipIds: clips.map((c) => c.clipId),
       clips
     }
@@ -340,6 +409,9 @@ function projectCoreDocumentToBridgeState(project: CoreProjectDocument): StudioP
     revision: safeRevision(project.revision) || base.revision,
     playhead: isPlainObject(project.playhead) ? project.playhead : base.playhead,
     tracks: tracks.length > 0 ? tracks : base.tracks,
+    ...(Array.isArray(project.pendingMotionProposals)
+      ? { pendingMotionProposals: clonePlainOptional(project.pendingMotionProposals) }
+      : {}),
     updatedAt: updatedMs
   })
 }
@@ -435,12 +507,32 @@ export function editorDocumentToCoreProject(doc: OvsEditorDocument): CoreProject
   })
 
   const defaultGraphId = starter.nodeGraphs[0]?.id ?? null
-  const v1Bridge = doc.state.tracks.find((t) => t.kind === 'Video' && t.clips.length > 0)
-  const a1Bridge = doc.state.tracks.find((t) => t.kind === 'Audio' && t.clips.length > 0)
-  const s1Bridge = doc.state.tracks.find((t) => t.kind === 'Subtitle' && t.clips.length > 0)
+  const v1Bridge =
+    doc.state.tracks.find((t) => t.trackId === 'V1') ??
+    doc.state.tracks.find((t) => t.kind === 'Video' && t.clips.length > 0) ??
+    doc.state.tracks.find((t) => t.kind === 'Video')
+  const a1Bridge =
+    doc.state.tracks.find((t) => t.trackId === 'A1') ??
+    doc.state.tracks.find((t) => t.kind === 'Audio' && t.clips.length > 0) ??
+    doc.state.tracks.find((t) => t.kind === 'Audio')
+  const s1Bridge =
+    doc.state.tracks.find((t) => t.trackId === 'S1') ??
+    doc.state.tracks.find((t) => t.kind === 'Subtitle' && t.clips.length > 0) ??
+    doc.state.tracks.find((t) => t.kind === 'Subtitle')
 
   const mappedTracks: CoreTrack[] = starter.tracks.map((track) => {
-    if (track.kind === 'video' && v1Bridge && v1Bridge.clips.length > 0) {
+    if (track.kind === 'video' && v1Bridge) {
+      const trackMeta = buildCoreTrackMetadata(v1Bridge)
+      if (v1Bridge.clips.length === 0) {
+        return {
+          ...track,
+          name: v1Bridge.name,
+          muted: Boolean(v1Bridge.muted),
+          solo: Boolean(v1Bridge.solo),
+          locked: Boolean(v1Bridge.locked),
+          ...(trackMeta ? { metadata: trackMeta } : {})
+        }
+      }
       let cursorFrames = 0
       const sortedClips = [...v1Bridge.clips].sort((a, b) => a.startSec - b.startSec)
       const clips: CoreClip[] = sortedClips.map((c) => {
@@ -465,6 +557,11 @@ export function editorDocumentToCoreProject(doc: OvsEditorDocument): CoreProject
             createdAt: updatedIso
           })
         }
+        const parsedTrIn = parseOptionalClipTransition(c.transitionIn)
+        const parsedTrOut = parseOptionalClipTransition(c.transitionOut)
+        const clipMeta = isPlainObject(c.metadata)
+          ? (clonePlainOptional(c.metadata) as Record<string, unknown>)
+          : undefined
         return {
           id: c.clipId,
           name: c.name,
@@ -484,19 +581,46 @@ export function editorDocumentToCoreProject(doc: OvsEditorDocument): CoreProject
           markers: [],
           subtitleCues: [],
           beatMarkers: [],
+          ...(parsedTrIn ? { transitionIn: parsedTrIn } : {}),
+          ...(parsedTrOut ? { transitionOut: parsedTrOut } : {}),
+          ...(clipMeta ? { metadata: clipMeta } : {}),
           enabled: true
         }
       })
-      return { ...track, name: v1Bridge.name, clips }
+      return {
+        ...track,
+        name: v1Bridge.name,
+        muted: Boolean(v1Bridge.muted),
+        solo: Boolean(v1Bridge.solo),
+        locked: Boolean(v1Bridge.locked),
+        ...(trackMeta ? { metadata: trackMeta } : {}),
+        clips
+      }
     }
 
-    if (track.kind === 'audio' && a1Bridge && a1Bridge.clips.length > 0) {
+    if (track.kind === 'audio' && a1Bridge) {
+      const trackMeta = buildCoreTrackMetadata(a1Bridge)
+      if (a1Bridge.clips.length === 0) {
+        return {
+          ...track,
+          name: a1Bridge.name,
+          muted: Boolean(a1Bridge.muted),
+          solo: Boolean(a1Bridge.solo),
+          locked: Boolean(a1Bridge.locked),
+          ...(trackMeta ? { metadata: trackMeta } : {})
+        }
+      }
       let cursorFrames = 0
       const sortedClips = [...a1Bridge.clips].sort((a, b) => a.startSec - b.startSec)
       const clips: CoreClip[] = sortedClips.map((c) => {
         const startFrames = Math.max(cursorFrames, Math.round(c.startSec * fps))
         const durFrames = Math.max(1, Math.round(Math.max(0.25, c.durationSec) * fps))
         cursorFrames = startFrames + durFrames
+        const parsedTrIn = parseOptionalClipTransition(c.transitionIn)
+        const parsedTrOut = parseOptionalClipTransition(c.transitionOut)
+        const clipMeta = isPlainObject(c.metadata)
+          ? (clonePlainOptional(c.metadata) as Record<string, unknown>)
+          : undefined
         return {
           id: c.clipId,
           name: c.name,
@@ -516,13 +640,35 @@ export function editorDocumentToCoreProject(doc: OvsEditorDocument): CoreProject
           markers: [],
           subtitleCues: [],
           beatMarkers: [],
+          ...(parsedTrIn ? { transitionIn: parsedTrIn } : {}),
+          ...(parsedTrOut ? { transitionOut: parsedTrOut } : {}),
+          ...(clipMeta ? { metadata: clipMeta } : {}),
           enabled: true
         }
       })
-      return { ...track, name: a1Bridge.name, clips }
+      return {
+        ...track,
+        name: a1Bridge.name,
+        muted: Boolean(a1Bridge.muted),
+        solo: Boolean(a1Bridge.solo),
+        locked: Boolean(a1Bridge.locked),
+        ...(trackMeta ? { metadata: trackMeta } : {}),
+        clips
+      }
     }
 
-    if (track.kind === 'subtitle' && s1Bridge && s1Bridge.clips.length > 0) {
+    if (track.kind === 'subtitle' && s1Bridge) {
+      const trackMeta = buildCoreTrackMetadata(s1Bridge)
+      if (s1Bridge.clips.length === 0) {
+        return {
+          ...track,
+          name: s1Bridge.name,
+          muted: Boolean(s1Bridge.muted),
+          solo: Boolean(s1Bridge.solo),
+          locked: Boolean(s1Bridge.locked),
+          ...(trackMeta ? { metadata: trackMeta } : {})
+        }
+      }
       const cues = s1Bridge.clips.map((c, idx) => ({
         id: c.clipId || `cue_${idx + 1}`,
         range: createTimeRange(
@@ -538,6 +684,10 @@ export function editorDocumentToCoreProject(doc: OvsEditorDocument): CoreProject
       return {
         ...track,
         name: s1Bridge.name,
+        muted: Boolean(s1Bridge.muted),
+        solo: Boolean(s1Bridge.solo),
+        locked: Boolean(s1Bridge.locked),
+        ...(trackMeta ? { metadata: trackMeta } : {}),
         clips: [
           {
             id: 'clip_sub_bridge_01',
@@ -633,9 +783,15 @@ export function applyCoreProjectToEditorDocument(
 
   const nextTracks: TimelineTrack[] = prev.state.tracks.map((tr) => {
     if (tr.trackId === 'V1' && coreVideoTrack) {
+      const coreTrRec = coreVideoTrack as Record<string, unknown>
+      const lockMeta = extractTrackLockMeta(coreTrRec)
       const clips: SavedClip[] = coreVideoTrack.clips.map((c) => {
+        const cRec = c as Record<string, unknown>
         const existing = tr.clips.find((x) => x.clipId === c.id)
-        return {
+        const trIn = cloneBridgeObject(cRec.transitionIn)
+        const trOut = cloneBridgeObject(cRec.transitionOut)
+        const clipMeta = cloneBridgeObject(cRec.metadata)
+        const nextClip: SavedClip = {
           entityKind: 'saved_clip',
           clipId: c.id,
           trackId: tr.trackId,
@@ -647,29 +803,79 @@ export function applyCoreProjectToEditorDocument(
           model: existing?.model ?? null,
           modelName: existing?.modelName ?? null,
           gradePreset: existing?.gradePreset ?? prev.state.activeGradePreset,
-          lutIntensity: existing?.lutIntensity ?? prev.gradeControls.lutIntensity
+          lutIntensity: existing?.lutIntensity ?? prev.gradeControls.lutIntensity,
+          ...(trIn ? { transitionIn: trIn } : {}),
+          ...(trOut ? { transitionOut: trOut } : {}),
+          ...(clipMeta ? { metadata: clipMeta } : {})
         }
+        return nextClip
       })
-      return { ...tr, name: coreVideoTrack.name, clipIds: clips.map((c) => c.clipId), clips }
+      const coreTrackMeta = cloneBridgeObject(coreTrRec.metadata)
+      const nextTrack: TimelineTrack = {
+        ...tr,
+        name: coreVideoTrack.name,
+        muted: coreVideoTrack.muted,
+        solo: coreVideoTrack.solo,
+        locked: coreVideoTrack.locked,
+        ...(coreTrackMeta ? { metadata: coreTrackMeta } : {}),
+        clipIds: clips.map((c) => c.clipId),
+        clips
+      }
+      if (lockMeta.lockedBy !== undefined) nextTrack.lockedBy = lockMeta.lockedBy
+      else delete nextTrack.lockedBy
+      if (lockMeta.lockState !== undefined) nextTrack.lockState = lockMeta.lockState
+      else delete nextTrack.lockState
+      if (!coreTrackMeta) delete nextTrack.metadata
+      return nextTrack
     }
     if (tr.trackId === 'A1' && coreAudioTrack) {
-      const clips: SavedClip[] = coreAudioTrack.clips.map((c) => ({
-        entityKind: 'saved_clip',
-        clipId: c.id,
-        trackId: tr.trackId,
-        name: c.name,
-        startSec: rationalToSec(c.timelineStart, fps),
-        durationSec: Math.max(0.1, rationalToSec(c.sourceRange.duration, fps)),
-        sourceBatchId: null,
-        sourceTakeId: null,
-        model: null,
-        modelName: null,
-        gradePreset: 'rec709',
-        lutIntensity: 1
-      }))
-      return { ...tr, name: coreAudioTrack.name, clipIds: clips.map((c) => c.clipId), clips }
+      const coreTrRec = coreAudioTrack as Record<string, unknown>
+      const lockMeta = extractTrackLockMeta(coreTrRec)
+      const clips: SavedClip[] = coreAudioTrack.clips.map((c) => {
+        const cRec = c as Record<string, unknown>
+        const trIn = cloneBridgeObject(cRec.transitionIn)
+        const trOut = cloneBridgeObject(cRec.transitionOut)
+        const clipMeta = cloneBridgeObject(cRec.metadata)
+        return {
+          entityKind: 'saved_clip',
+          clipId: c.id,
+          trackId: tr.trackId,
+          name: c.name,
+          startSec: rationalToSec(c.timelineStart, fps),
+          durationSec: Math.max(0.1, rationalToSec(c.sourceRange.duration, fps)),
+          sourceBatchId: null,
+          sourceTakeId: null,
+          model: null,
+          modelName: null,
+          gradePreset: 'rec709',
+          lutIntensity: 1,
+          ...(trIn ? { transitionIn: trIn } : {}),
+          ...(trOut ? { transitionOut: trOut } : {}),
+          ...(clipMeta ? { metadata: clipMeta } : {})
+        }
+      })
+      const coreTrackMeta = cloneBridgeObject(coreTrRec.metadata)
+      const nextTrack: TimelineTrack = {
+        ...tr,
+        name: coreAudioTrack.name,
+        muted: coreAudioTrack.muted,
+        solo: coreAudioTrack.solo,
+        locked: coreAudioTrack.locked,
+        ...(coreTrackMeta ? { metadata: coreTrackMeta } : {}),
+        clipIds: clips.map((c) => c.clipId),
+        clips
+      }
+      if (lockMeta.lockedBy !== undefined) nextTrack.lockedBy = lockMeta.lockedBy
+      else delete nextTrack.lockedBy
+      if (lockMeta.lockState !== undefined) nextTrack.lockState = lockMeta.lockState
+      else delete nextTrack.lockState
+      if (!coreTrackMeta) delete nextTrack.metadata
+      return nextTrack
     }
     if (tr.trackId === 'S1' && coreSubTrack) {
+      const coreTrRec = coreSubTrack as Record<string, unknown>
+      const lockMeta = extractTrackLockMeta(coreTrRec)
+      const coreTrackMeta = cloneBridgeObject(coreTrRec.metadata)
       const cues = coreSubTrack.clips.flatMap((c) => c.subtitleCues)
       if (cues.length > 0) {
         const clips: SavedClip[] = cues.map((cue, idx) => {
@@ -692,8 +898,37 @@ export function applyCoreProjectToEditorDocument(
             lutIntensity: 1
           }
         })
-        return { ...tr, name: coreSubTrack.name, clipIds: clips.map((c) => c.clipId), clips }
+        const nextTrack: TimelineTrack = {
+          ...tr,
+          name: coreSubTrack.name,
+          muted: coreSubTrack.muted,
+          solo: coreSubTrack.solo,
+          locked: coreSubTrack.locked,
+          ...(coreTrackMeta ? { metadata: coreTrackMeta } : {}),
+          clipIds: clips.map((c) => c.clipId),
+          clips
+        }
+        if (lockMeta.lockedBy !== undefined) nextTrack.lockedBy = lockMeta.lockedBy
+        else delete nextTrack.lockedBy
+        if (lockMeta.lockState !== undefined) nextTrack.lockState = lockMeta.lockState
+        else delete nextTrack.lockState
+        if (!coreTrackMeta) delete nextTrack.metadata
+        return nextTrack
       }
+      const nextTrack: TimelineTrack = {
+        ...tr,
+        name: coreSubTrack.name,
+        muted: coreSubTrack.muted,
+        solo: coreSubTrack.solo,
+        locked: coreSubTrack.locked,
+        ...(coreTrackMeta ? { metadata: coreTrackMeta } : {})
+      }
+      if (lockMeta.lockedBy !== undefined) nextTrack.lockedBy = lockMeta.lockedBy
+      else delete nextTrack.lockedBy
+      if (lockMeta.lockState !== undefined) nextTrack.lockState = lockMeta.lockState
+      else delete nextTrack.lockState
+      if (!coreTrackMeta) delete nextTrack.metadata
+      return nextTrack
     }
     return tr
   })
@@ -1103,6 +1338,18 @@ function mergeOptionalByKey<T>(
   return mergeById(baseList, outsideList, mineList, getKey, mergeItem)
 }
 
+function applyOptionalField<T extends Record<string, unknown>>(
+  target: T,
+  key: string,
+  value: unknown
+): void {
+  if (value !== undefined) {
+    ;(target as Record<string, unknown>)[key] = value
+  } else {
+    delete (target as Record<string, unknown>)[key]
+  }
+}
+
 function mergeOptionalRecord<T extends Record<string, unknown>>(
   baseObj: T | undefined,
   outsideObj: T | undefined,
@@ -1126,6 +1373,9 @@ function mergeOptionalRecord<T extends Record<string, unknown>>(
     if (val !== undefined) {
       merged[key] = val
     }
+  }
+  if (Object.keys(merged).length === 0 && Object.keys(b).length > 0) {
+    return undefined
   }
   return merged as T
 }
@@ -1176,7 +1426,19 @@ function mergeCoreClip(base: CoreClip | undefined, outside: CoreClip, mine: Core
     (x) => x.id
   )
 
-  return {
+  const bRec = b as Record<string, unknown>
+  const oRec = outside as Record<string, unknown>
+  const mRec = mine as Record<string, unknown>
+
+  const mergedTransitionIn = mergeScalar(bRec.transitionIn, oRec.transitionIn, mRec.transitionIn)
+  const mergedTransitionOut = mergeScalar(bRec.transitionOut, oRec.transitionOut, mRec.transitionOut)
+  const mergedMetadata = mergeOptionalRecord(
+    bRec.metadata as Record<string, unknown> | undefined,
+    oRec.metadata as Record<string, unknown> | undefined,
+    mRec.metadata as Record<string, unknown> | undefined
+  )
+
+  const merged: CoreClip = {
     ...outside,
     ...mine,
     name: mergeScalar(b.name, outside.name, mine.name),
@@ -1191,6 +1453,15 @@ function mergeCoreClip(base: CoreClip | undefined, outside: CoreClip, mine: Core
     subtitleCues,
     beatMarkers
   }
+  applyOptionalField(merged, 'transitionIn', mergedTransitionIn)
+  applyOptionalField(merged, 'transitionOut', mergedTransitionOut)
+  applyOptionalField(merged, 'metadata', mergedMetadata)
+  for (const optKey of ['commercialMotion', 'aeTemplate', 'lottiePayload', 'lottieRef', 'motionGraphic']) {
+    if (optKey in bRec || optKey in oRec || optKey in mRec) {
+      applyOptionalField(merged, optKey, mergeScalar(bRec[optKey], oRec[optKey], mRec[optKey]))
+    }
+  }
+  return merged
 }
 
 function mergeCoreProjectDocuments(
@@ -1205,7 +1476,15 @@ function mergeCoreProjectDocuments(
     (t) => t.id,
     (bTrack, oTrack, mTrack) => {
       const b = bTrack ?? oTrack
-      return {
+      const bRec = b as Record<string, unknown>
+      const oRec = oTrack as Record<string, unknown>
+      const mRec = mTrack as Record<string, unknown>
+      const mergedTrackMeta = mergeOptionalRecord(
+        bRec.metadata as Record<string, unknown> | undefined,
+        oRec.metadata as Record<string, unknown> | undefined,
+        mRec.metadata as Record<string, unknown> | undefined
+      )
+      const mergedTrack: CoreTrack = {
         ...oTrack,
         ...mTrack,
         name: mergeScalar(b.name, oTrack.name, mTrack.name),
@@ -1215,6 +1494,10 @@ function mergeCoreProjectDocuments(
         markers: mergeById(b.markers ?? [], oTrack.markers ?? [], mTrack.markers ?? [], (m) => m.id),
         clips: mergeById(b.clips ?? [], oTrack.clips ?? [], mTrack.clips ?? [], (c) => c.id, mergeCoreClip)
       }
+      applyOptionalField(mergedTrack, 'metadata', mergedTrackMeta)
+      applyOptionalField(mergedTrack, 'lockedBy', mergeScalar(bRec.lockedBy, oRec.lockedBy, mRec.lockedBy))
+      applyOptionalField(mergedTrack, 'lockState', mergeScalar(bRec.lockState, oRec.lockState, mRec.lockState))
+      return mergedTrack
     }
   )
 
@@ -1372,6 +1655,12 @@ function mergeCoreProjectDocuments(
     mine.pendingTimelineProposals,
     (item) => (isPlainObject(item) ? item.proposalId : undefined)
   )
+  const pendingMotionProposals = mergeOptionalByKey(
+    base.pendingMotionProposals,
+    outside.pendingMotionProposals,
+    mine.pendingMotionProposals,
+    (item) => (isPlainObject(item) ? item.proposalId : undefined)
+  )
   const modelPoolConfig = mergeOptionalRecord(
     base.modelPoolConfig as Record<string, unknown> | undefined,
     outside.modelPoolConfig as Record<string, unknown> | undefined,
@@ -1468,41 +1757,54 @@ function mergeCoreProjectDocuments(
     exportManifests
   }
 
-  if (assetReferences !== undefined) result.assetReferences = assetReferences
-  if (consistencyLocks !== undefined) result.consistencyLocks = consistencyLocks
-  if (voiceProfiles !== undefined) result.voiceProfiles = voiceProfiles
-  if (audioMixSpec !== undefined) result.audioMixSpec = audioMixSpec
-  if (avSyncAnchors !== undefined) result.avSyncAnchors = avSyncAnchors
-  if (referenceBreakdown !== undefined) result.referenceBreakdown = referenceBreakdown
-  if (brandReplicationBrief !== undefined) result.brandReplicationBrief = brandReplicationBrief
-  if (botPresence !== undefined) result.botPresence = botPresence
-  if (botActions !== undefined) result.botActions = botActions
-  if (pendingBotPatches !== undefined) result.pendingBotPatches = pendingBotPatches
-  if (orcaConnection !== undefined) result.orcaConnection = orcaConnection
-  if (githubBinding !== undefined) result.githubBinding = githubBinding
-  if (autoApprovePolicy !== undefined) result.autoApprovePolicy = autoApprovePolicy
-  if (conflictSessions !== undefined) result.conflictSessions = conflictSessions
-  if (conflictAuditLog !== undefined) result.conflictAuditLog = conflictAuditLog
-  if (conflictSnapshots !== undefined) result.conflictSnapshots = conflictSnapshots
-  if (rolledBackAuditIds !== undefined) result.rolledBackAuditIds = rolledBackAuditIds
-  if (permissionMode !== undefined) result.permissionMode = permissionMode
-  if (budgetGuard !== undefined) result.budgetGuard = budgetGuard
-  if (costLedger !== undefined) result.costLedger = costLedger
-  if (stepFingerprintCache !== undefined) result.stepFingerprintCache = stepFingerprintCache
-  if (pendingNeedsMeCards !== undefined) result.pendingNeedsMeCards = pendingNeedsMeCards
-  if (pendingTimelineProposals !== undefined) result.pendingTimelineProposals = pendingTimelineProposals
-  if (modelPoolConfig !== undefined) result.modelPoolConfig = modelPoolConfig
-  if (cycleSpentUsd !== undefined) result.cycleSpentUsd = cycleSpentUsd
-  if (linkedBotIds !== undefined) result.linkedBotIds = linkedBotIds
-  if (defaultResponderBotId !== undefined) result.defaultResponderBotId = defaultResponderBotId
-  if (collaborationRoom !== undefined) result.collaborationRoom = collaborationRoom
+  applyOptionalField(result as unknown as Record<string, unknown>, 'assetReferences', assetReferences)
+  applyOptionalField(result as unknown as Record<string, unknown>, 'consistencyLocks', consistencyLocks)
+  applyOptionalField(result as unknown as Record<string, unknown>, 'voiceProfiles', voiceProfiles)
+  applyOptionalField(result as unknown as Record<string, unknown>, 'audioMixSpec', audioMixSpec)
+  applyOptionalField(result as unknown as Record<string, unknown>, 'avSyncAnchors', avSyncAnchors)
+  applyOptionalField(result as unknown as Record<string, unknown>, 'referenceBreakdown', referenceBreakdown)
+  applyOptionalField(result as unknown as Record<string, unknown>, 'brandReplicationBrief', brandReplicationBrief)
+  applyOptionalField(result as unknown as Record<string, unknown>, 'botPresence', botPresence)
+  applyOptionalField(result as unknown as Record<string, unknown>, 'botActions', botActions)
+  applyOptionalField(result as unknown as Record<string, unknown>, 'pendingBotPatches', pendingBotPatches)
+  applyOptionalField(result as unknown as Record<string, unknown>, 'orcaConnection', orcaConnection)
+  applyOptionalField(result as unknown as Record<string, unknown>, 'githubBinding', githubBinding)
+  applyOptionalField(result as unknown as Record<string, unknown>, 'autoApprovePolicy', autoApprovePolicy)
+  applyOptionalField(result as unknown as Record<string, unknown>, 'conflictSessions', conflictSessions)
+  applyOptionalField(result as unknown as Record<string, unknown>, 'conflictAuditLog', conflictAuditLog)
+  applyOptionalField(result as unknown as Record<string, unknown>, 'conflictSnapshots', conflictSnapshots)
+  applyOptionalField(result as unknown as Record<string, unknown>, 'rolledBackAuditIds', rolledBackAuditIds)
+  applyOptionalField(result as unknown as Record<string, unknown>, 'permissionMode', permissionMode)
+  applyOptionalField(result as unknown as Record<string, unknown>, 'budgetGuard', budgetGuard)
+  applyOptionalField(result as unknown as Record<string, unknown>, 'costLedger', costLedger)
+  applyOptionalField(result as unknown as Record<string, unknown>, 'stepFingerprintCache', stepFingerprintCache)
+  applyOptionalField(result as unknown as Record<string, unknown>, 'pendingNeedsMeCards', pendingNeedsMeCards)
+  applyOptionalField(result as unknown as Record<string, unknown>, 'pendingTimelineProposals', pendingTimelineProposals)
+  applyOptionalField(result as unknown as Record<string, unknown>, 'pendingMotionProposals', pendingMotionProposals)
+  applyOptionalField(result as unknown as Record<string, unknown>, 'modelPoolConfig', modelPoolConfig)
+  applyOptionalField(result as unknown as Record<string, unknown>, 'cycleSpentUsd', cycleSpentUsd)
+  applyOptionalField(result as unknown as Record<string, unknown>, 'linkedBotIds', linkedBotIds)
+  applyOptionalField(result as unknown as Record<string, unknown>, 'defaultResponderBotId', defaultResponderBotId)
+  applyOptionalField(result as unknown as Record<string, unknown>, 'collaborationRoom', collaborationRoom)
 
   return result
 }
 
 function mergeClip(base: SavedClip | undefined, outside: SavedClip, mine: SavedClip): SavedClip {
   const b = base ?? outside
-  return {
+  const bRec = b as Record<string, unknown>
+  const oRec = outside as Record<string, unknown>
+  const mRec = mine as Record<string, unknown>
+
+  const mergedTransitionIn = mergeScalar(bRec.transitionIn, oRec.transitionIn, mRec.transitionIn)
+  const mergedTransitionOut = mergeScalar(bRec.transitionOut, oRec.transitionOut, mRec.transitionOut)
+  const mergedMetadata = mergeOptionalRecord(
+    bRec.metadata as Record<string, unknown> | undefined,
+    oRec.metadata as Record<string, unknown> | undefined,
+    mRec.metadata as Record<string, unknown> | undefined
+  )
+
+  const merged: SavedClip = {
     ...outside,
     ...mine,
     name: mergeScalar(b.name, outside.name, mine.name),
@@ -1523,6 +1825,31 @@ function mergeClip(base: SavedClip | undefined, outside: SavedClip, mine: SavedC
     gradePreset: mergeScalar(b.gradePreset, outside.gradePreset, mine.gradePreset),
     lutIntensity: mergeScalar(b.lutIntensity, outside.lutIntensity, mine.lutIntensity)
   }
+  applyOptionalField(merged as unknown as Record<string, unknown>, 'transitionIn', mergedTransitionIn)
+  applyOptionalField(merged as unknown as Record<string, unknown>, 'transitionOut', mergedTransitionOut)
+  applyOptionalField(merged as unknown as Record<string, unknown>, 'metadata', mergedMetadata)
+  for (const optKey of [
+    'commercialMotion',
+    'aeTemplate',
+    'lottiePayload',
+    'lottieRef',
+    'motionGraphic',
+    'startFrame',
+    'durationFrames',
+    'sourceInFrame',
+    'sourceOutFrame',
+    'mediaAssetId',
+    'text'
+  ]) {
+    if (optKey in bRec || optKey in oRec || optKey in mRec) {
+      applyOptionalField(
+        merged as unknown as Record<string, unknown>,
+        optKey,
+        mergeScalar(bRec[optKey], oRec[optKey], mRec[optKey])
+      )
+    }
+  }
+  return merged
 }
 
 function mergeTracks(
@@ -1536,6 +1863,10 @@ function mergeTracks(
     mineTracks,
     (t) => t.trackId,
     (bTrack, oTrack, mTrack) => {
+      const b = bTrack ?? oTrack
+      const bRec = b as Record<string, unknown>
+      const oRec = oTrack as Record<string, unknown>
+      const mRec = mTrack as Record<string, unknown>
       const clips = mergeById(
         bTrack?.clips ?? [],
         oTrack.clips,
@@ -1543,13 +1874,25 @@ function mergeTracks(
         (c) => c.clipId,
         mergeClip
       )
-      return {
+      const mergedTrackMeta = mergeOptionalRecord(
+        bRec.metadata as Record<string, unknown> | undefined,
+        oRec.metadata as Record<string, unknown> | undefined,
+        mRec.metadata as Record<string, unknown> | undefined
+      )
+      const mergedTrack: TimelineTrack = {
         ...oTrack,
         ...mTrack,
         name: bTrack && mTrack.name === bTrack.name ? oTrack.name : mTrack.name,
         clips,
         clipIds: clips.map((c) => c.clipId)
       }
+      applyOptionalField(mergedTrack as unknown as Record<string, unknown>, 'locked', mergeScalar(bRec.locked, oRec.locked, mRec.locked))
+      applyOptionalField(mergedTrack as unknown as Record<string, unknown>, 'muted', mergeScalar(bRec.muted, oRec.muted, mRec.muted))
+      applyOptionalField(mergedTrack as unknown as Record<string, unknown>, 'solo', mergeScalar(bRec.solo, oRec.solo, mRec.solo))
+      applyOptionalField(mergedTrack as unknown as Record<string, unknown>, 'lockedBy', mergeScalar(bRec.lockedBy, oRec.lockedBy, mRec.lockedBy))
+      applyOptionalField(mergedTrack as unknown as Record<string, unknown>, 'lockState', mergeScalar(bRec.lockState, oRec.lockState, mRec.lockState))
+      applyOptionalField(mergedTrack as unknown as Record<string, unknown>, 'metadata', mergedTrackMeta)
+      return mergedTrack
     }
   )
 }
@@ -1683,6 +2026,18 @@ export function mergeEditorDocuments(
     syncAnchors,
     activeTakes
   }
+
+  const mergedPendingMotionProposals = mergeOptionalByKey(
+    base.state.pendingMotionProposals,
+    outside.state.pendingMotionProposals,
+    mine.state.pendingMotionProposals,
+    (item) => (isPlainObject(item) ? item.proposalId : undefined)
+  )
+  applyOptionalField(
+    mergedState as unknown as Record<string, unknown>,
+    'pendingMotionProposals',
+    mergedPendingMotionProposals
+  )
 
   const mergedParseError = mergeScalar(base.parseError, outside.parseError, mine.parseError)
 

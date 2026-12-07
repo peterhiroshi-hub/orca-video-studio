@@ -422,7 +422,8 @@ export function resolveVideoStudioStateDir(options = {}) {
   if (envDir) {
     return path.resolve(envDir)
   }
-  const home = options.homeDir || os.homedir()
+  const envHome = typeof process !== 'undefined' && typeof process.env?.HOME === 'string' ? process.env.HOME.trim() : ''
+  const home = options.homeDir || envHome || os.homedir()
   return path.join(home, '.orca', 'video-studio')
 }
 
@@ -4353,6 +4354,435 @@ export function createTeamProvisioningAdapter(options = {}) {
     refreshTemplateProvisioningStatus,
     clearModeCache: () => {
       cachedMode = null
+    }
+  }
+}
+
+export async function resolveActiveWorkspaceRoot(workspaceBridge) {
+  if (!workspaceBridge) return null
+  try {
+    const ctx = await workspaceBridge.readContext()
+    const listed = await workspaceBridge.listWorkspaces()
+    const rows = Array.isArray(listed?.workspaces) ? listed.workspaces : []
+    const localWorkspaces = rows.filter(
+      (ws) =>
+        ws &&
+        typeof ws.id === 'string' &&
+        ws.id.trim().length > 0 &&
+        typeof ws.path === 'string' &&
+        ws.path.trim().length > 0 &&
+        (ws.hostId === 'local' || ws.hostId === null || ws.hostId === undefined)
+    )
+    if (ctx && typeof ctx.workspaceId === 'string' && ctx.workspaceId.trim()) {
+      const focused = localWorkspaces.find((ws) => ws.id === ctx.workspaceId)
+      if (focused) return path.resolve(focused.path)
+    }
+    return null
+  } catch {
+    return null
+  }
+}
+
+export function resolveConfiguredMcpStateFilePath(options = {}) {
+  const raw = typeof process !== 'undefined' ? process.env?.OVS_STATE_FILE : undefined
+  const workspaceRoot =
+    typeof options?.workspaceRoot === 'string' && options.workspaceRoot.trim()
+      ? path.resolve(options.workspaceRoot.trim())
+      : null
+  const platform = options?.platform || process.platform
+
+  if (typeof raw === 'string' && raw.trim()) {
+    const trimmed = raw.trim()
+    if (path.isAbsolute(trimmed)) {
+      return path.resolve(trimmed)
+    }
+    if (workspaceRoot) {
+      const candidate = path.resolve(workspaceRoot, trimmed)
+      if (!isStrictlyInsideDir(candidate, workspaceRoot, platform)) {
+        return null
+      }
+      return candidate
+    }
+    return path.resolve(trimmed)
+  }
+
+  if (workspaceRoot) {
+    return path.join(workspaceRoot, '.ovs', 'studio-state.json')
+  }
+
+  if (options?.allowStateDirFallback === true) {
+    return path.join(resolveVideoStudioStateDir(options), 'studio-state.json')
+  }
+
+  return null
+}
+
+function assertSafePathUnderRootNoSymlinks(targetPath, rootDir, platform = process.platform) {
+  const resolvedRoot = path.resolve(rootDir)
+  const resolvedTarget = path.resolve(targetPath)
+  if (!isStrictlyInsideDir(resolvedTarget, resolvedRoot, platform)) {
+    return { ok: false, code: 'SANDBOX_VIOLATION', reason: 'Target escapes authorized root directory' }
+  }
+  const rootStat = lstatSafeOrNull(resolvedRoot, 'authorizedRoot')
+  if (!rootStat || !rootStat.isDirectory()) {
+    return { ok: false, code: 'SANDBOX_VIOLATION', reason: 'Authorized root directory does not exist' }
+  }
+  const canonicalRoot = fs.realpathSync(resolvedRoot)
+  const rel = path.relative(resolvedRoot, resolvedTarget)
+  if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) {
+    return { ok: false, code: 'SANDBOX_VIOLATION', reason: 'Relative path escapes authorized root' }
+  }
+  const segments = rel.split(path.sep).filter(Boolean)
+  let current = resolvedRoot
+  for (let i = 0; i < segments.length; i += 1) {
+    current = path.join(current, segments[i])
+    const st = lstatSafeOrNull(current, `pathComponent:${segments[i]}`)
+    if (st === null) {
+      return { ok: true, exists: false, canonicalRoot, resolvedTarget }
+    }
+    if (st.isSymbolicLink()) {
+      return { ok: false, code: 'SANDBOX_VIOLATION', reason: `Symlink blocked at "${current}"` }
+    }
+    const isLast = i === segments.length - 1
+    if (isLast && !st.isFile()) {
+      return { ok: false, code: 'SANDBOX_VIOLATION', reason: `Target "${current}" is not a regular file` }
+    }
+    if (!isLast && !st.isDirectory()) {
+      return { ok: false, code: 'SANDBOX_VIOLATION', reason: `Intermediate component "${current}" is not a directory` }
+    }
+  }
+  const canonicalTarget = fs.realpathSync(resolvedTarget)
+  if (!isStrictlyInsideDir(canonicalTarget, canonicalRoot, platform)) {
+    return { ok: false, code: 'SANDBOX_VIOLATION', reason: 'Canonical target escapes canonical root' }
+  }
+  return { ok: true, exists: true, canonicalRoot, canonicalTarget, resolvedTarget }
+}
+
+export function readSharedMcpStateFileSafe(options = {}) {
+  const filePath = resolveConfiguredMcpStateFilePath(options)
+  if (!filePath) return null
+  const workspaceRoot =
+    typeof options?.workspaceRoot === 'string' && options.workspaceRoot.trim()
+      ? path.resolve(options.workspaceRoot.trim())
+      : null
+  const rawEnv = typeof process !== 'undefined' ? process.env?.OVS_STATE_FILE : undefined
+  const isExternalAbsoluteOverride =
+    typeof rawEnv === 'string' && rawEnv.trim().length > 0 && path.isAbsolute(rawEnv.trim())
+
+  try {
+    if (workspaceRoot && !isExternalAbsoluteOverride) {
+      const guard = assertSafePathUnderRootNoSymlinks(filePath, workspaceRoot, options?.platform)
+      if (!guard.ok || !guard.exists) return null
+    } else {
+      const parentStat = lstatSafeOrNull(path.dirname(filePath), 'mcpStateDir')
+      if (!parentStat || parentStat.isSymbolicLink() || !parentStat.isDirectory()) return null
+    }
+    const stat = fs.lstatSync(filePath)
+    if (stat.isSymbolicLink() || !stat.isFile()) return null
+    const rawText = fs.readFileSync(filePath, 'utf8')
+    const sha256 = createHash('sha256').update(rawText, 'utf8').digest('hex')
+    const parsed = JSON.parse(rawText)
+    return { filePath, mtimeMs: stat.mtimeMs, sha256, rawState: parsed }
+  } catch {
+    return null
+  }
+}
+
+export function writeSharedMcpStateFileAtomicSafe(state, options = {}) {
+  const filePath = resolveConfiguredMcpStateFilePath(options)
+  if (!filePath) return null
+  const workspaceRoot =
+    typeof options?.workspaceRoot === 'string' && options.workspaceRoot.trim()
+      ? path.resolve(options.workspaceRoot.trim())
+      : null
+  const rawEnv = typeof process !== 'undefined' ? process.env?.OVS_STATE_FILE : undefined
+  const isExternalAbsoluteOverride =
+    typeof rawEnv === 'string' && rawEnv.trim().length > 0 && path.isAbsolute(rawEnv.trim())
+
+  try {
+    if (workspaceRoot && !isExternalAbsoluteOverride) {
+      const guard = assertSafePathUnderRootNoSymlinks(filePath, workspaceRoot, options?.platform)
+      if (!guard.ok) return null
+    }
+    const dir = path.dirname(filePath)
+    fs.mkdirSync(dir, { recursive: true })
+    const dirStat = fs.lstatSync(dir)
+    if (dirStat.isSymbolicLink() || !dirStat.isDirectory()) return null
+    try {
+      const existingStat = fs.lstatSync(filePath)
+      if (existingStat.isSymbolicLink() || !existingStat.isFile()) return null
+    } catch {
+      // File does not exist yet
+    }
+    const serialized = `${JSON.stringify(state, null, 2)}\n`
+    const sha256 = createHash('sha256').update(serialized, 'utf8').digest('hex')
+    const tmpPath = `${filePath}.worker-${process.pid}-${Date.now()}-${randomBytes(4).toString('hex')}.tmp`
+    fs.writeFileSync(tmpPath, serialized, { encoding: 'utf8', flag: 'wx' })
+    try {
+      fs.renameSync(tmpPath, filePath)
+    } catch (err) {
+      try {
+        fs.unlinkSync(tmpPath)
+      } catch {
+        // Ignore cleanup failure
+      }
+      throw err
+    }
+    const stat = fs.lstatSync(filePath)
+    return { filePath, mtimeMs: stat.mtimeMs, sha256 }
+  } catch {
+    return null
+  }
+}
+
+function deepCloneJsonSafe(value) {
+  return JSON.parse(JSON.stringify(value))
+}
+
+function applyApprovedProposalMutationToRawClip(clip, proposal) {
+  if (!clip || typeof clip !== 'object' || Array.isArray(clip)) return false
+  if (proposal.kind === 'transition') {
+    const edge = proposal.edge === 'out' ? 'out' : 'in'
+    if (proposal.operation === 'clear_transition') {
+      if (edge === 'in') delete clip.transitionIn
+      else delete clip.transitionOut
+      return true
+    }
+    if (proposal.transition && typeof proposal.transition === 'object' && !Array.isArray(proposal.transition)) {
+      if (edge === 'in') clip.transitionIn = deepCloneJsonSafe(proposal.transition)
+      else clip.transitionOut = deepCloneJsonSafe(proposal.transition)
+      return true
+    }
+    return false
+  }
+  if (proposal.kind === 'motion_graphic') {
+    if (!clip.metadata || typeof clip.metadata !== 'object' || Array.isArray(clip.metadata)) {
+      clip.metadata = {}
+    }
+    if (proposal.operation === 'clear_motion_graphic') {
+      delete clip.metadata.commercialMotion
+      return true
+    }
+    clip.metadata.commercialMotion = {
+      engine: proposal.engine || 'animejs-v4',
+      templateId: proposal.templateId,
+      params: deepCloneJsonSafe(proposal.params || {})
+    }
+    return true
+  }
+  if (proposal.kind === 'ae_template') {
+    if (!clip.metadata || typeof clip.metadata !== 'object' || Array.isArray(clip.metadata)) {
+      clip.metadata = {}
+    }
+    clip.metadata.aeTemplate = {
+      templateId: proposal.templateId,
+      format: proposal.format,
+      activeAnimationId: proposal.activeAnimationId ?? null,
+      summary: deepCloneJsonSafe(proposal.summary || {}),
+      ...(proposal.lottiePayload ? { lottiePayload: deepCloneJsonSafe(proposal.lottiePayload) } : {}),
+      ...(proposal.embeddedAssets ? { embeddedAssets: deepCloneJsonSafe(proposal.embeddedAssets) } : {}),
+      ...(proposal.sourceRef ? { sourceRef: deepCloneJsonSafe(proposal.sourceRef) } : {}),
+      ...(proposal.manifest ? { manifest: deepCloneJsonSafe(proposal.manifest) } : {}),
+      textOverrides: deepCloneJsonSafe(proposal.textOverrides || {}),
+      paramOverrides: deepCloneJsonSafe(proposal.paramOverrides || {}),
+      alphaMode: 'straight'
+    }
+    return true
+  }
+  return false
+}
+
+/**
+ * R2-P1-P1b: Atomically read-modify-writes a sandbox-validated active `.ovs.json` project file
+ * on approval, updating ONLY the target clip's transition/motion/AE metadata while preserving
+ * 100% of every existing Core field (`schemaVersion`, `settings`, `assets`, `nodeGraph`, `tracks`,
+ * `clips`, `botCursors`, custom metadata, etc.).
+ */
+export function applyApprovedMotionProposalToProjectFileAtomic(
+  projectFilePath,
+  proposal,
+  options = {}
+) {
+  if (
+    typeof projectFilePath !== 'string' ||
+    !projectFilePath.trim() ||
+    CONTROL_CHAR_PATTERN.test(projectFilePath)
+  ) {
+    return { ok: false, updated: false, blocked: false, reason: 'No active project file path' }
+  }
+  if (!proposal || typeof proposal !== 'object' || Array.isArray(proposal)) {
+    return { ok: false, updated: false, blocked: false, reason: 'Invalid proposal payload' }
+  }
+  const trimmedPath = projectFilePath.trim()
+  const lowerPath = trimmedPath.toLowerCase()
+  if (!lowerPath.endsWith('.ovs.json') && !lowerPath.endsWith('.ovs')) {
+    return { ok: false, updated: false, blocked: false, reason: 'Active project file is not a JSON .ovs.json/.ovs document' }
+  }
+
+  const platform = options.platform || process.platform
+  const authorizedRoots = []
+  if (typeof options.workspaceRoot === 'string' && options.workspaceRoot.trim()) {
+    authorizedRoots.push(path.resolve(options.workspaceRoot.trim()))
+  }
+  if (Array.isArray(options.extraWorkspaceRoots)) {
+    for (const r of options.extraWorkspaceRoots) {
+      if (typeof r === 'string' && r.trim()) {
+        authorizedRoots.push(path.resolve(r.trim()))
+      }
+    }
+  }
+  const fallbackProjectsRoot = path.join(resolveVideoStudioStateDir(options), 'projects')
+  authorizedRoots.push(fallbackProjectsRoot)
+
+  const resolvedTarget = path.resolve(trimmedPath)
+  let matchedGuard = null
+  for (const root of authorizedRoots) {
+    const guard = assertSafePathUnderRootNoSymlinks(resolvedTarget, root, platform)
+    if (guard.ok && guard.exists) {
+      matchedGuard = guard
+      break
+    }
+  }
+  if (!matchedGuard) {
+    return {
+      ok: false,
+      updated: false,
+      blocked: true,
+      code: 'SANDBOX_VIOLATION',
+      reason: `Refused to write outside authorized workspace/projects sandbox or via symlink: "${trimmedPath}"`
+    }
+  }
+
+  let rawText
+  let fd
+  try {
+    const openFlags = fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0)
+    fd = fs.openSync(resolvedTarget, openFlags)
+    rawText = fs.readFileSync(fd, 'utf8')
+  } catch (err) {
+    return {
+      ok: false,
+      updated: false,
+      blocked: err?.code === 'ELOOP',
+      reason: `Failed to read active project file: ${err instanceof Error ? err.message : String(err)}`
+    }
+  } finally {
+    if (fd !== undefined) {
+      try {
+        fs.closeSync(fd)
+      } catch {
+        // Ignore close error
+      }
+    }
+  }
+
+  let doc
+  try {
+    doc = JSON.parse(rawText)
+  } catch {
+    return { ok: false, updated: false, blocked: false, reason: 'Active project file is not valid JSON' }
+  }
+  if (!doc || typeof doc !== 'object' || Array.isArray(doc)) {
+    return { ok: false, updated: false, blocked: false, reason: 'Active project file root is not a JSON object' }
+  }
+
+  const targetClipId = typeof proposal.clipId === 'string' ? proposal.clipId : ''
+  const targetTrackId = typeof proposal.trackId === 'string' ? proposal.trackId : ''
+  let targetClip = null
+
+  if (Array.isArray(doc.tracks)) {
+    // First pass: prefer matching trackId + clipId
+    if (targetTrackId) {
+      for (const tr of doc.tracks) {
+        if (!tr || typeof tr !== 'object') continue
+        const matchesTrack =
+          tr.id === targetTrackId || tr.trackId === targetTrackId || tr.coreTrackId === targetTrackId
+        if (!matchesTrack || !Array.isArray(tr.clips)) continue
+        const found = tr.clips.find(
+          (c) => c && typeof c === 'object' && (c.id === targetClipId || c.clipId === targetClipId)
+        )
+        if (found) {
+          targetClip = found
+          break
+        }
+      }
+    }
+    // Second pass: search across all tracks by clipId
+    if (!targetClip) {
+      for (const tr of doc.tracks) {
+        if (!tr || typeof tr !== 'object' || !Array.isArray(tr.clips)) continue
+        const found = tr.clips.find(
+          (c) => c && typeof c === 'object' && (c.id === targetClipId || c.clipId === targetClipId)
+        )
+        if (found) {
+          targetClip = found
+          break
+        }
+      }
+    }
+  }
+
+  // Fallback: top-level `clips` array if not found inside `tracks`
+  if (!targetClip && Array.isArray(doc.clips)) {
+    const found = doc.clips.find(
+      (c) => c && typeof c === 'object' && (c.id === targetClipId || c.clipId === targetClipId)
+    )
+    if (found) targetClip = found
+  }
+
+  if (!targetClip) {
+    return {
+      ok: false,
+      updated: false,
+      blocked: false,
+      reason: `Clip "${targetClipId}" not found in active project file`
+    }
+  }
+
+  const mutated = applyApprovedProposalMutationToRawClip(targetClip, proposal)
+  if (!mutated) {
+    return { ok: false, updated: false, blocked: false, reason: 'No applicable clip mutation for proposal' }
+  }
+
+  // Cleanly remove approved proposalId if pendingMotionProposals exists on the project document
+  if (Array.isArray(doc.pendingMotionProposals) && typeof proposal.proposalId === 'string') {
+    doc.pendingMotionProposals = doc.pendingMotionProposals.filter(
+      (p) => !p || typeof p !== 'object' || p.proposalId !== proposal.proposalId
+    )
+  }
+
+  if (typeof doc.revision === 'number' && Number.isSafeInteger(doc.revision) && doc.revision >= 0) {
+    doc.revision = doc.revision + 1
+  }
+  if (typeof doc.updatedAt === 'string') {
+    doc.updatedAt = new Date().toISOString()
+  } else if (typeof doc.updatedAt === 'number') {
+    doc.updatedAt = Date.now()
+  }
+
+  const tmpPath = `${resolvedTarget}.ovs-tmp-${process.pid}-${Date.now()}-${randomBytes(4).toString('hex')}`
+  const serialized = `${JSON.stringify(doc, null, 2)}\n`
+  try {
+    fs.writeFileSync(tmpPath, serialized, { encoding: 'utf8', flag: 'wx' })
+    fs.renameSync(tmpPath, resolvedTarget)
+    return {
+      ok: true,
+      updated: true,
+      filePath: resolvedTarget,
+      clipId: targetClipId,
+      revision: typeof doc.revision === 'number' ? doc.revision : undefined
+    }
+  } catch (err) {
+    try {
+      fs.unlinkSync(tmpPath)
+    } catch {
+      // Ignore temp cleanup failure
+    }
+    return {
+      ok: false,
+      updated: false,
+      blocked: false,
+      reason: `Atomic write-back failed: ${err instanceof Error ? err.message : String(err)}`
     }
   }
 }

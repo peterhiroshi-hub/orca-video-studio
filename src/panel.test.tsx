@@ -1336,3 +1336,95 @@ test('Item #701 Real Orca Groups & Per-Member Checkboxes: mode switch, real grou
   assert.deepEqual(activePanel.warnings, [])
   assert.deepEqual(activePanel.refusals, [])
 })
+
+test('Item #809 R1 P1-P1: panel.tsx surfaces pending motion/transition/AE proposals visibly with Approve & Apply and Reject controls (zero raw token leaks)', async () => {
+  const reviewCalls: Array<Record<string, unknown>> = []
+  let snap: PluginSidebarCockpitSnapshot = {
+    activeProjectPath: '/Users/demo/brand-launch.ovs.json',
+    projectName: 'Brand Launch 15s',
+    projectId: 'proj_launch_15s',
+    revision: 4,
+    fps: 24,
+    editorOpen: true,
+    mcpServerStatus: 'running',
+    linkedGroupLabel: 'Orca Group (2 位联动就绪)',
+    defaultResponderBotId: 'director-bot',
+    discoveredBots: [],
+    linkedCount: 2,
+    capableUnboundCount: 0,
+    unrelatedHiddenCount: 0,
+    defaultPermissionMode: 'ask_before_generating',
+    defaultCostCapUsd: 2.0,
+    costCaps: { singleStepCapUsd: 2.0, sessionCapUsd: 10.0, cycleCapUsd: 30.0 },
+    recentProposals: [
+      {
+        proposalId: 'trprop_demo_01',
+        titleZh: '转场提案：应用「缩放穿镜」(0.55s)',
+        authorBotName: 'visual-grade-bot',
+        targetAnchor: 'clip:clip_v1_intro_01',
+        status: 'pending',
+        kind: 'transition',
+        createdAtIso: '2026-12-07T16:00:00.000Z'
+      },
+      {
+        proposalId: 'mgprop_demo_02',
+        titleZh: '商业动效提案：应用「动态 KPI 计数进度条」($0.00 本地渲染)',
+        authorBotName: 'visual-grade-bot',
+        targetAnchor: 'clip:clip_v1_hero_02',
+        status: 'pending',
+        kind: 'motion_graphic',
+        createdAtIso: '2026-12-07T16:01:00.000Z'
+      }
+    ]
+  }
+
+  const host = mockHost({
+    requests: {
+      'studio.get_cockpit_state': () => snap,
+      'studio.review_motion_proposal': (input: Record<string, unknown>) => {
+        reviewCalls.push(input)
+        snap = {
+          ...snap,
+          revision: input.decision === 'approve' ? (snap.revision ?? 4) + 1 : snap.revision,
+          recentProposals: snap.recentProposals.filter((p) => p.proposalId !== input.proposalId)
+        }
+        return {
+          ok: true,
+          committed: input.decision === 'approve',
+          decision: input.decision,
+          proposalId: input.proposalId,
+          revision: snap.revision,
+          messageZh: input.decision === 'approve' ? '已采纳并应用提案至当前时间轴。' : '已拒绝并移除该提案。'
+        }
+      }
+    }
+  })
+
+  activePanel = await mount(panel, { host })
+
+  // Both motion/transition proposals are visible with Approve & Reject controls and zero raw token leaks
+  assert.ok(activePanel.find({ text: /转场提案：应用「缩放穿镜」/ }))
+  assert.ok(activePanel.find({ text: /商业动效提案：应用「动态 KPI 计数进度条」/ }))
+  assert.ok(activePanel.find({ testId: 'btn-approve-proposal-trprop_demo_01' }))
+  assert.ok(activePanel.find({ testId: 'btn-reject-proposal-mgprop_demo_02' }))
+  assert.equal(activePanel.find({ text: /trprop_|mgprop_|clip:|visual-grade-bot/i }), null)
+
+  // Approve transition proposal
+  await activePanel.press({ testId: 'btn-approve-proposal-trprop_demo_01' })
+  assert.equal(reviewCalls.length, 1)
+  assert.equal(reviewCalls[0].proposalId, 'trprop_demo_01')
+  assert.equal(reviewCalls[0].decision, 'approve')
+  assert.equal(reviewCalls[0].actor, 'orca-plugin')
+  assert.equal(activePanel.find({ testId: 'btn-approve-proposal-trprop_demo_01' }), null)
+
+  // Reject motion graphic proposal
+  await activePanel.press({ testId: 'btn-reject-proposal-mgprop_demo_02' })
+  assert.equal(reviewCalls.length, 2)
+  assert.equal(reviewCalls[1].proposalId, 'mgprop_demo_02')
+  assert.equal(reviewCalls[1].decision, 'reject')
+  assert.equal(activePanel.find({ testId: 'btn-reject-proposal-mgprop_demo_02' }), null)
+
+  assert.deepEqual(activePanel.errors, [])
+  assert.deepEqual(activePanel.warnings, [])
+  assert.deepEqual(activePanel.refusals, [])
+})

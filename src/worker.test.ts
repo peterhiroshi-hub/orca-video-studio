@@ -13,7 +13,13 @@ import {
   updateGradeState,
   type StudioProjectState
 } from './bridge-contract'
-import { createEditorLaunchTestEnv, startMockLiveBridgeServer } from './mock-live-bridge.mjs'
+import {
+  buildTestDotLottieZipBase64,
+  createEditorLaunchTestEnv,
+  createTinyValidPngAsset,
+  runMcpToolSequence,
+  startMockLiveBridgeServer
+} from './mock-live-bridge.mjs'
 import { readActiveStudioSessionPointer } from './dual-carrier-runtime.mjs'
 import * as main from './worker'
 
@@ -2215,6 +2221,602 @@ process.exit(1)
       await worker.deactivate()
     }
   } finally {
+    env.cleanup()
+  }
+})
+
+test('Item #809 R1 P1-P1: worker surfaces pendingMotionProposals from shared MCP state file in studio.get_cockpit_state and applies/rejects via strict studio.review_motion_proposal RPC', async () => {
+  const { readSharedMcpStateFileSafe, writeSharedMcpStateFileAtomicSafe } = await import(
+    './dual-carrier-runtime.mjs'
+  )
+  const { applyTransitionState, applyMotionGraphicState, applyAeTemplateState } = await import(
+    './motion-transitions-core.mjs'
+  )
+
+  const env = createEditorLaunchTestEnv('ovs-worker-r1-p1-')
+  const stateFile = env.join(env.stateDir, 'studio-state.json')
+  const nodeEnv = (globalThis as { process?: { env: Record<string, string | undefined> } }).process
+    ?.env
+  const prevStateFileEnv = nodeEnv?.OVS_STATE_FILE
+  if (nodeEnv) nodeEnv.OVS_STATE_FILE = stateFile
+
+  try {
+    // Seed shared MCP state file with 3 pendingMotionProposals (transition + motion_graphic + ae_template)
+    const baseState = createDefaultTrialProject({ fps: 24, projectId: 'proj_worker_r1_p1' })
+    const v1ClipId = baseState.tracks.find((t) => t.trackId === 'V1')!.clips[0].clipId
+
+    const trRes = applyTransitionState(baseState as unknown as Record<string, unknown>, {
+      clipId: v1ClipId,
+      edge: 'in',
+      presetId: 'crosszoom',
+      durationSec: 0.55,
+      expectedRevision: baseState.revision
+    })
+    assert.equal(trRes.ok, true)
+    const trState = trRes.state as Record<string, unknown>
+
+    const mgRes = applyMotionGraphicState(trState, {
+      clipId: v1ClipId,
+      templateId: 'kpi_counter_bar',
+      params: { title: '转化率', kpiValue: 250, accentColor: '#38BDF8' },
+      expectedRevision: trState.revision as number
+    })
+    assert.equal(mgRes.ok, true)
+    const mgState = mgRes.state as Record<string, unknown>
+
+    const aeRes = applyAeTemplateState(
+      mgState,
+      {
+        clipId: v1ClipId,
+        templateId: 'ae_worker_hero',
+        textOverrides: { headline: 'WORKER E2E' },
+        expectedRevision: mgState.revision as number
+      },
+      {
+        ok: true,
+        format: 'lottie_json',
+        activeAnimationId: null,
+        summary: { name: 'Worker Hero', width: 1920, height: 1080, fps: 24, durationSec: 3, layerCount: 1, assetCount: 0 },
+        lottieDocument: {
+          v: '5.12.2',
+          nm: 'Worker Hero',
+          fr: 24,
+          ip: 0,
+          op: 72,
+          w: 1920,
+          h: 1080,
+          assets: [],
+          layers: [{ ty: 4, nm: 'Accent' }]
+        }
+      }
+    )
+    assert.equal(aeRes.ok, true)
+    writeSharedMcpStateFileAtomicSafe(aeRes.state)
+
+    const trProposalId = String(trRes.proposalId)
+    const mgProposalId = String(mgRes.proposalId)
+    const aeProposalId = String(aeRes.proposalId)
+
+    const host = mockHost({
+      capabilities: ['storage:own', 'settings:own', 'workspace:read', 'workspace:write'],
+      settings: { enableLiveBridge: false, defaultFps: 24 }
+    })
+    const worker = await mountWorker(main, { host })
+
+    try {
+      // 1. Cockpit state visibly surfaces all 3 pending motion proposals (zero raw tokens)
+      const cockpit = await worker.request('studio.get_cockpit_state', { actor: 'orca-plugin' })
+      const proposals = cockpit.recentProposals as Array<Record<string, unknown>>
+      assert.equal(proposals.length, 3)
+      assert.ok(proposals.some((p) => p.proposalId === trProposalId && p.kind === 'transition'))
+      assert.ok(proposals.some((p) => p.proposalId === mgProposalId && p.kind === 'motion_graphic'))
+      assert.ok(proposals.some((p) => p.proposalId === aeProposalId && p.kind === 'ae_template'))
+
+      // 2. P1-P9-1 strict RPC validation rejects unknown keys & prototype keys
+      await assert.rejects(
+        () =>
+          worker.request('studio.review_motion_proposal', {
+            proposalId: trProposalId,
+            decision: 'approve',
+            actor: 'orca-plugin',
+            unknownKey: true
+          } as never),
+        /未允许的参数键|invalid_params/i
+      )
+      await assert.rejects(
+        () =>
+          worker.request(
+            'studio.review_motion_proposal',
+            JSON.parse(
+              `{"proposalId":"${trProposalId}","decision":"approve","actor":"orca-plugin","__proto__":{"pwn":true}}`
+            )
+          ),
+        /禁止的原型属性键|invalid_params/i
+      )
+
+      // 3. Approve transition proposal -> mutates real project state, bumps revision, updates disk stateFile
+      const approvedTr = await worker.request('studio.review_motion_proposal', {
+        proposalId: trProposalId,
+        decision: 'approve',
+        actor: 'orca-plugin'
+      })
+      assert.equal(approvedTr.ok, true)
+      assert.equal(approvedTr.committed, true)
+      assert.equal(approvedTr.revision, baseState.revision + 1)
+
+      // 4. Approve AE proposal -> writes reconstructable lottiePayload onto real clip
+      const approvedAe = await worker.request('studio.review_motion_proposal', {
+        proposalId: aeProposalId,
+        decision: 'approve',
+        actor: 'orca-plugin'
+      })
+      assert.equal(approvedAe.ok, true)
+      assert.equal(approvedAe.committed, true)
+
+      // 5. Reject motion graphic proposal -> removes from queue without applying commercialMotion
+      const rejectedMg = await worker.request('studio.review_motion_proposal', {
+        proposalId: mgProposalId,
+        decision: 'reject',
+        actor: 'orca-plugin'
+      })
+      assert.equal(rejectedMg.ok, true)
+      assert.equal(rejectedMg.committed, false)
+
+      // 6. Verify final persisted state in BOTH worker storage and shared OVS_STATE_FILE
+      const finalState = await worker.request('studio.get_state', { actor: 'orca-plugin' })
+      const finalClip = finalState.tracks.find((t) => t.trackId === 'V1')!.clips[0]
+      assert.equal(finalClip.transitionIn?.presetId, 'crosszoom')
+      const finalAe = finalClip.metadata?.aeTemplate as Record<string, unknown> | undefined
+      assert.equal(finalAe?.templateId, 'ae_worker_hero')
+      assert.equal((finalAe?.lottiePayload as Record<string, unknown> | undefined)?.nm, 'Worker Hero')
+      assert.equal(finalClip.metadata?.commercialMotion, undefined)
+      assert.equal((finalState.pendingMotionProposals ?? []).length, 0)
+
+      const diskFinal = readSharedMcpStateFileSafe()?.rawState as Record<string, unknown>
+      assert.equal((diskFinal.pendingMotionProposals as unknown[]).length, 0)
+      const diskTracks = diskFinal.tracks as Array<{ clips: Array<{ transitionIn?: { presetId?: string } }> }>
+      assert.equal(diskTracks[0].clips[0].transitionIn?.presetId, 'crosszoom')
+    } finally {
+      await worker.deactivate()
+    }
+  } finally {
+    if (nodeEnv) {
+      if (prevStateFileEnv === undefined) delete nodeEnv.OVS_STATE_FILE
+      else nodeEnv.OVS_STATE_FILE = prevStateFileEnv
+    }
+    env.cleanup()
+  }
+})
+
+test('Item #809 R2-P1-P1a: default runtime (OVS_STATE_FILE unset & unrelated Worker CWD) resolves <workspaceRoot>/.ovs/studio-state.json via workspace:read so MCP proposals are immediately visible to Worker & Panel', async () => {
+  const env = createEditorLaunchTestEnv('ovs-worker-r2-p1a-')
+  const unrelatedCwd = env.join(env.tempRoot, 'unrelated-worker-cwd')
+  env.mkdir(unrelatedCwd)
+
+  const nodeEnv = (globalThis as { process?: { env: Record<string, string | undefined> } }).process
+    ?.env
+  const prevStateFileEnv = nodeEnv?.OVS_STATE_FILE
+  const prevStateDirEnv = nodeEnv?.OVS_STATE_DIR
+  const originalCwd = env.getCwd()
+
+  try {
+    // Completely unset OVS_STATE_FILE & OVS_STATE_DIR and point Worker process.cwd() to unrelated dir
+    if (nodeEnv) {
+      delete nodeEnv.OVS_STATE_FILE
+      delete nodeEnv.OVS_STATE_DIR
+    }
+    env.chdir(unrelatedCwd)
+
+    const host = mockHost({
+      capabilities: ['storage:own', 'settings:own', 'workspace:read', 'workspace:write'],
+      settings: { enableLiveBridge: false, defaultFps: 24 },
+      results: {
+        'workspace.readContext': () => ({
+          workspaceId: 'ws-r2-p1a',
+          branch: 'main',
+          displayName: 'R2 P1a Workspace',
+          terminals: []
+        }),
+        'workspace.list': () => ({
+          workspaces: [
+            {
+              id: 'ws-r2-p1a',
+              kind: 'worktree',
+              name: 'R2 P1a Workspace',
+              path: env.workspaceDir,
+              branch: 'main',
+              hostId: 'local'
+            }
+          ],
+          truncated: false
+        })
+      }
+    })
+
+    const worker = await mountWorker(main, { host })
+    try {
+      // Prime Worker state first (with OVS_STATE_FILE unset and unrelated CWD)
+      const beforeList = await worker.request('studio.list_motion_proposals', { actor: 'orca-plugin' })
+      assert.equal(beforeList.ok, true)
+      assert.equal(beforeList.proposals.length, 0)
+
+      // Spawn real MCP server in <workspaceRoot> with OVS_STATE_FILE completely unset
+      const mcpResults = await runMcpToolSequence({
+        cwd: env.workspaceDir,
+        env: { OVS_STATE_FILE: undefined, OVS_STATE_DIR: undefined },
+        calls: [
+          { name: 'ovs_get_state', args: {} },
+          {
+            name: 'ovs_apply_transition',
+            args: {
+              clipId: 'clip_v1_intro_01',
+              edge: 'in',
+              presetId: 'crosszoom',
+              durationSec: 0.6,
+              expectedRevision: 1,
+              actor: 'orca-plugin'
+            }
+          }
+        ]
+      })
+
+      const applyRes = mcpResults[1]?.structuredContent as Record<string, unknown> | undefined
+      assert.equal(mcpResults[1]?.isError, false)
+      assert.ok(applyRes?.proposalId, 'Expected MCP to create pending motion proposal')
+      const proposalId = String(applyRes?.proposalId)
+      assert.equal(
+        env.exists(env.join(env.workspaceDir, '.ovs', 'studio-state.json')),
+        true,
+        'MCP should write <workspaceRoot>/.ovs/studio-state.json'
+      )
+
+      // Worker immediately sees the proposal from <workspaceRoot>/.ovs/studio-state.json despite unset OVS_STATE_FILE and unrelated CWD!
+      const listed = await worker.request('studio.list_motion_proposals', { actor: 'orca-plugin' })
+      assert.equal(listed.ok, true)
+      assert.equal(listed.proposals.length, 1)
+      assert.equal(listed.proposals[0].proposalId, proposalId)
+
+      const cockpit = await worker.request('studio.get_cockpit_state', { actor: 'orca-plugin' })
+      const cockpitProposals = cockpit.recentProposals as Array<Record<string, unknown>>
+      assert.ok(
+        cockpitProposals.some((p) => p.proposalId === proposalId && p.kind === 'transition'),
+        'Panel cockpit MUST immediately surface MCP proposal written to <workspaceRoot>/.ovs/studio-state.json'
+      )
+
+      // Bidirectional write-back: approving clears pendingMotionProposals in <workspaceRoot>/.ovs/studio-state.json
+      const approved = await worker.request('studio.motion.resolveProposal', {
+        proposalId,
+        decision: 'approve',
+        actor: 'orca-plugin'
+      })
+      assert.equal(approved.ok, true)
+      assert.equal(approved.committed, true)
+
+      const diskAfter = JSON.parse(
+        env.readText(env.join(env.workspaceDir, '.ovs', 'studio-state.json'))
+      ) as Record<string, unknown>
+      assert.equal((diskAfter.pendingMotionProposals as unknown[]).length, 0)
+    } finally {
+      await worker.deactivate()
+    }
+  } finally {
+    env.chdir(originalCwd)
+    if (nodeEnv) {
+      if (prevStateFileEnv === undefined) delete nodeEnv.OVS_STATE_FILE
+      else nodeEnv.OVS_STATE_FILE = prevStateFileEnv
+      if (prevStateDirEnv === undefined) delete nodeEnv.OVS_STATE_DIR
+      else nodeEnv.OVS_STATE_DIR = prevStateDirEnv
+    }
+    env.cleanup()
+  }
+})
+
+test('Item #809 R2-P1-P1b: studio.motion.resolveProposal (approve) atomically writes back to sandbox-validated active .ovs.json preserving 100% of Core fields and broadcasts motion.proposal_approved', async () => {
+  const env = createEditorLaunchTestEnv('ovs-worker-r2-p1b-')
+  const nodeEnv = (globalThis as { process?: { env: Record<string, string | undefined> } }).process
+    ?.env
+  const prevStateFileEnv = nodeEnv?.OVS_STATE_FILE
+
+  try {
+    if (nodeEnv) delete nodeEnv.OVS_STATE_FILE
+
+    // 1. Write a rich .ovs.json project file on disk with full Core fields + custom metadata
+    const projectFile = env.join(env.workspaceDir, 'projects', 'rich-core.ovs.json')
+    const richProject = {
+      schemaVersion: '1.0.0',
+      id: 'proj_r2_p1b_rich',
+      name: 'Rich Core Launch Spot',
+      revision: 4,
+      settings: {
+        fps: 24,
+        width: 1920,
+        height: 1080,
+        sampleRate: 48000,
+        colorSpace: 'Rec.709'
+      },
+      assets: [
+        { id: 'asset_hero_01', uri: 'media/hero.mp4', kind: 'video', sha256: 'abc123' }
+      ],
+      nodeGraph: {
+        nodes: [{ id: 'n_grade', type: 'color_lut', params: { lut: 'kodak_2383' } }],
+        edges: [{ from: 'n_in', to: 'n_grade' }]
+      },
+      tracks: [
+        {
+          id: 'V1',
+          name: 'Video Main',
+          kind: 'video',
+          muted: false,
+          solo: false,
+          locked: false,
+          clips: [
+            {
+              id: 'clip_v1_intro_01',
+              name: 'Hero Shot 01',
+              assetId: 'asset_hero_01',
+              metadata: {
+                cameraLens: '35mm-anamorphic',
+                customOwner: 'director-bot'
+              }
+            }
+          ]
+        }
+      ],
+      clips: [{ id: 'aux_clip_ref', note: 'preserve top-level clips array' }],
+      botCursors: [{ botId: 'director-bot', x: 0.42, y: 0.58 }],
+      customMetadata: {
+        brandGuideline: 'Icestone-2026',
+        nestedArray: [1, { keep: true }]
+      },
+      updatedAt: '2026-12-07T00:00:00.000Z'
+    }
+    env.writeText(projectFile, `${JSON.stringify(richProject, null, 2)}\n`)
+
+    // 2. MCP submits transition + commercial motion + PNG-bearing .lottie AE proposals into <workspaceRoot>/.ovs/studio-state.json
+    const pngAsset = createTinyValidPngAsset()
+    const pngZipB64 = buildTestDotLottieZipBase64([
+      {
+        name: 'manifest.json',
+        data: JSON.stringify({ version: '1.0', activeAnimationId: 'badge', animations: [{ id: 'badge' }] }),
+        deflate: true
+      },
+      {
+        name: 'animations/badge.json',
+        data: JSON.stringify({
+          v: '5.12.2',
+          nm: 'Rich Core PNG Badge',
+          fr: 24,
+          ip: 0,
+          op: 72,
+          w: 1920,
+          h: 1080,
+          assets: [{ id: 'img_0', w: 1, h: 1, u: 'images/', p: 'logo.png', e: 0 }],
+          layers: [{ ty: 4, nm: 'Badge Layer', ip: 0, op: 72, shapes: [] }]
+        }),
+        deflate: true
+      },
+      {
+        name: 'images/logo.png',
+        base64: pngAsset.base64,
+        deflate: false
+      }
+    ])
+
+    const mcpResults = await runMcpToolSequence({
+      cwd: env.workspaceDir,
+      env: { OVS_STATE_FILE: undefined },
+      calls: [
+        { name: 'ovs_get_state', args: {} },
+        {
+          name: 'ovs_apply_transition',
+          args: {
+            clipId: 'clip_v1_intro_01',
+            edge: 'in',
+            presetId: 'crosszoom',
+            durationSec: 0.55,
+            expectedRevision: 1,
+            actor: 'orca-plugin'
+          }
+        },
+        {
+          name: 'ovs_apply_motion_graphic',
+          args: {
+            clipId: 'clip_v1_intro_01',
+            templateId: 'kpi_counter_bar',
+            params: { title: '转化率', kpiValue: 320, accentColor: '#38BDF8' },
+            expectedRevision: 1,
+            actor: 'orca-plugin'
+          }
+        },
+        {
+          name: 'ovs_apply_ae_template',
+          args: {
+            clipId: 'clip_v1_intro_01',
+            dotLottieBase64: pngZipB64,
+            templateId: 'ae_rich_core_png',
+            textOverrides: { headline: 'CORE DISK WRITE' },
+            expectedRevision: 1,
+            actor: 'orca-plugin'
+          }
+        }
+      ]
+    })
+
+    const trProposalId = String(mcpResults[1]?.structuredContent?.proposalId)
+    const mgProposalId = String(mcpResults[2]?.structuredContent?.proposalId)
+    const aeProposalId = String(mcpResults[3]?.structuredContent?.proposalId)
+    assert.ok(trProposalId && mgProposalId && aeProposalId)
+
+    const host = mockHost({
+      capabilities: ['storage:own', 'settings:own', 'workspace:read', 'workspace:write'],
+      settings: { enableLiveBridge: false, defaultFps: 24 },
+      results: {
+        'workspace.readContext': () => ({
+          workspaceId: 'ws-r2-p1b',
+          branch: 'main',
+          displayName: 'R2 P1b Workspace',
+          terminals: []
+        }),
+        'workspace.list': () => ({
+          workspaces: [
+            {
+              id: 'ws-r2-p1b',
+              kind: 'worktree',
+              name: 'R2 P1b Workspace',
+              path: env.workspaceDir,
+              branch: 'main',
+              hostId: 'local'
+            }
+          ],
+          truncated: false
+        })
+      }
+    })
+
+    const worker = await mountWorker(main, { host })
+    try {
+      // Bind active .ovs.json project path via sync_active_session
+      await worker.request('studio.sync_active_session', {
+        pointer: {
+          schemaVersion: 1,
+          activeProjectPath: projectFile,
+          activeProjectRevision: 4,
+          carrier: 'orca_custom_editor',
+          defaultResponderBotId: null,
+          linkedStudioBots: [],
+          permissionMode: 'ask_before_generating',
+          pendingNeedsMeIds: [],
+          updatedAtIso: '2026-12-07T00:00:00.000Z'
+        },
+        editorMounted: true,
+        actor: 'orca-plugin'
+      })
+
+      // Approve all 3 proposals via studio.motion.resolveProposal
+      const resTr = await worker.request('studio.motion.resolveProposal', {
+        proposalId: trProposalId,
+        decision: 'approve',
+        actor: 'orca-plugin'
+      })
+      assert.equal(resTr.ok, true)
+      assert.equal(resTr.committed, true)
+
+      const resMg = await worker.request('studio.motion.resolveProposal', {
+        proposalId: mgProposalId,
+        decision: 'approve',
+        actor: 'orca-plugin'
+      })
+      assert.equal(resMg.ok, true)
+      assert.equal(resMg.committed, true)
+
+      const resAe = await worker.request('studio.motion.resolveProposal', {
+        proposalId: aeProposalId,
+        decision: 'approve',
+        actor: 'orca-plugin'
+      })
+      assert.equal(resAe.ok, true)
+      assert.equal(resAe.committed, true)
+
+      // Assert Worker broadcast 'motion.proposal_approved' with applied mutation details
+      const approvedPosts = worker.posts.filter((p) => p.event === 'motion.proposal_approved')
+      assert.equal(approvedPosts.length, 3, 'Expected 3 motion.proposal_approved broadcasts')
+      assert.equal(
+        (approvedPosts[0].payload as Record<string, unknown>)?.proposalId,
+        trProposalId
+      )
+      assert.equal(
+        (approvedPosts[0].payload as Record<string, unknown>)?.projectFileUpdated,
+        true
+      )
+
+      // Read active .ovs.json DIRECTLY from disk and verify mutations + 100% Core field retention!
+      const diskDoc = JSON.parse(env.readText(projectFile)) as Record<string, unknown>
+      assert.equal(diskDoc.schemaVersion, '1.0.0')
+      assert.equal(diskDoc.id, 'proj_r2_p1b_rich')
+      assert.equal(diskDoc.name, 'Rich Core Launch Spot')
+      assert.deepEqual(diskDoc.settings, richProject.settings)
+      assert.deepEqual(diskDoc.assets, richProject.assets)
+      assert.deepEqual(diskDoc.nodeGraph, richProject.nodeGraph)
+      assert.deepEqual(diskDoc.clips, richProject.clips)
+      assert.deepEqual(diskDoc.botCursors, richProject.botCursors)
+      assert.deepEqual(diskDoc.customMetadata, richProject.customMetadata)
+
+      const diskTracks = diskDoc.tracks as Array<{ clips: Array<Record<string, unknown>> }>
+      const diskClip = diskTracks[0].clips[0]
+      assert.equal((diskClip.transitionIn as Record<string, unknown>)?.presetId, 'crosszoom')
+      const diskMeta = diskClip.metadata as Record<string, unknown>
+      // Pre-existing clip metadata MUST be preserved 100%
+      assert.equal(diskMeta.cameraLens, '35mm-anamorphic')
+      assert.equal(diskMeta.customOwner, 'director-bot')
+      // Approved commercialMotion persisted
+      const diskMotion = diskMeta.commercialMotion as Record<string, unknown>
+      assert.equal(diskMotion?.templateId, 'kpi_counter_bar')
+      assert.equal((diskMotion?.params as Record<string, unknown>)?.kpiValue, 320)
+      // Approved aeTemplate with reconstructable lottiePayload & embedded PNG persisted
+      const diskAe = diskMeta.aeTemplate as Record<string, unknown>
+      assert.equal(diskAe?.templateId, 'ae_rich_core_png')
+      assert.equal((diskAe?.lottiePayload as Record<string, unknown>)?.nm, 'Rich Core PNG Badge')
+      const diskPng = (diskAe?.embeddedAssets as Record<string, Record<string, unknown>>)?.['images/logo.png']
+      assert.ok(diskPng, 'Expected embedded PNG asset persisted in .ovs.json')
+      assert.equal(diskPng.sha256, pngAsset.sha256)
+      assert.equal(env.sha256Base64(String(diskPng.base64)), pngAsset.sha256)
+
+      // Security check: activeProjectPath outside workspace sandbox (symlink escape) MUST NOT be modified!
+      const outsideProject = env.join(env.outsideDir, 'secret.ovs.json')
+      const outsideOriginalText = `${JSON.stringify(richProject, null, 2)}\n`
+      env.writeText(outsideProject, outsideOriginalText)
+      const escapeLink = env.join(env.workspaceDir, 'projects', 'escape-link.ovs.json')
+      env.symlink(outsideProject, escapeLink)
+
+      await worker.request('studio.sync_active_session', {
+        pointer: {
+          schemaVersion: 1,
+          activeProjectPath: escapeLink,
+          activeProjectRevision: 4,
+          carrier: 'orca_custom_editor',
+          defaultResponderBotId: null,
+          linkedStudioBots: [],
+          permissionMode: 'ask_before_generating',
+          pendingNeedsMeIds: [],
+          updatedAtIso: '2026-12-07T00:00:01.000Z'
+        },
+        editorMounted: true,
+        actor: 'orca-plugin'
+      })
+
+      const secMcp = await runMcpToolSequence({
+        cwd: env.workspaceDir,
+        env: { OVS_STATE_FILE: undefined },
+        calls: [
+          {
+            name: 'ovs_apply_transition',
+            args: {
+              clipId: 'clip_v1_intro_01',
+              edge: 'out',
+              presetId: 'fadeblack',
+              durationSec: 0.5,
+              expectedRevision: Number(resAe.revision),
+              actor: 'orca-plugin'
+            }
+          }
+        ]
+      })
+      const secPropId = String(secMcp[0]?.structuredContent?.proposalId)
+      const secApprove = await worker.request('studio.motion.resolveProposal', {
+        proposalId: secPropId,
+        decision: 'approve',
+        actor: 'orca-plugin'
+      })
+      assert.equal(secApprove.ok, true)
+      assert.equal(env.readText(outsideProject), outsideOriginalText, 'Symlink escape target MUST NOT be modified')
+    } finally {
+      await worker.deactivate()
+    }
+  } finally {
+    if (nodeEnv) {
+      if (prevStateFileEnv === undefined) delete nodeEnv.OVS_STATE_FILE
+      else nodeEnv.OVS_STATE_FILE = prevStateFileEnv
+    }
     env.cleanup()
   }
 })

@@ -110,6 +110,7 @@ export interface AgentHostAdapter {
   readonly panelMessaging: {
     request<TReq, TRes>(method: string, input: TReq, timeoutMs?: number): Promise<TRes>
     handle<TReq, TRes>(method: string, fn: (input: TReq) => Promise<TRes>): () => void
+    subscribeEvent?<TPayload = unknown>(event: string, cb: (payload: TPayload) => void): () => void
   }
   readonly botDirectory: {
     listAvailableBots(): Promise<Array<HostBotDirectoryEntry>>

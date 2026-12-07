@@ -244,6 +244,24 @@ export function createOrcaHostAdapter(options: OrcaHostAdapterOptions = {}): Age
           }
           workerDisposable?.dispose()
         }
+      },
+
+      subscribeEvent<TPayload = unknown>(
+        event: string,
+        cb: (payload: TPayload) => void
+      ): () => void {
+        const api = resolveOrcaFrameApi(options.frameApi)
+        if (!api?.plugin?.on) {
+          return () => {}
+        }
+        const onFn = api.plugin.on as (
+          name: string,
+          handler: (payload: unknown) => void
+        ) => { dispose(): void }
+        const sub = onFn(event, (payload) => {
+          cb(payload as TPayload)
+        })
+        return () => sub.dispose()
       }
     },
 

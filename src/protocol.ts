@@ -305,6 +305,37 @@ declare module 'orca' {
       input: RefreshTemplateProvisioningInput & { schemaVersion?: string; actor?: BridgeActor }
       output: TeamProvisioningResult
     }
+    /** Item #809: Lists pending motion/transition/AE proposals visible to the cockpit & editor. */
+    'studio.list_motion_proposals': {
+      input: { schemaVersion?: string; actor?: BridgeActor } | undefined
+      output: {
+        ok: true
+        revision: number
+        proposals: Array<Record<string, unknown>>
+      }
+    }
+    /** Item #809: Approves & applies (or rejects) a pending motion/transition/AE proposal from `pendingMotionProposals` (strict RPC validation, 423 TRACK_LOCKED, 409 REVISION_CONFLICT). */
+    'studio.review_motion_proposal': {
+      input: {
+        schemaVersion?: string
+        proposalId: string
+        decision: 'approve' | 'reject'
+        expectedRevision?: number
+        actor?: BridgeActor
+      }
+      output: Record<string, unknown>
+    }
+    /** Item #809 R2-P1-P1b: Canonical alias for `studio.review_motion_proposal` completing atomic `.ovs.json` write-back & `motion.proposal_approved` broadcast. */
+    'studio.motion.resolveProposal': {
+      input: {
+        schemaVersion?: string
+        proposalId: string
+        decision: 'approve' | 'reject'
+        expectedRevision?: number
+        actor?: BridgeActor
+      }
+      output: Record<string, unknown>
+    }
     /** Resets the standalone trial project back to the clean demo commercial spot ("AI Product Launch 15s"). Requires explicit confirmStandaloneReset=true and is forbidden in core-linked mode. */
     'studio.resetTrialProject': {
       input:
@@ -319,6 +350,19 @@ declare module 'orca' {
     'studio.stateChanged': {
       state: StudioProjectState
       reason: string
+    }
+    /** R2-P1-P1b: Broadcast to every open Orca Video Studio panel & custom editor after approving a motion/transition/AE proposal. */
+    'motion.proposal_approved': {
+      proposalId: string
+      operation: string
+      trackId: string
+      clipId: string
+      revision: number
+      proposal: Record<string, unknown>
+      appliedClip?: Record<string, unknown>
+      activeProjectPath?: string | null
+      projectFileUpdated?: boolean
+      state?: StudioProjectState
     }
   }
 }

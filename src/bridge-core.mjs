@@ -1086,7 +1086,16 @@ export function normalizeStudioState(raw, fallbackOptions = {}) {
         ...(typeof rawClip.mediaAssetId === 'string' && rawClip.mediaAssetId.trim()
           ? { mediaAssetId: rawClip.mediaAssetId.trim() }
           : {}),
-        ...(typeof rawClip.text === 'string' ? { text: rawClip.text } : {})
+        ...(typeof rawClip.text === 'string' ? { text: rawClip.text } : {}),
+        ...(rawClip.transitionIn && typeof rawClip.transitionIn === 'object'
+          ? { transitionIn: rawClip.transitionIn }
+          : {}),
+        ...(rawClip.transitionOut && typeof rawClip.transitionOut === 'object'
+          ? { transitionOut: rawClip.transitionOut }
+          : {}),
+        ...(rawClip.metadata && typeof rawClip.metadata === 'object'
+          ? { metadata: rawClip.metadata }
+          : {})
       })
     }
     tracks.push({
@@ -1102,6 +1111,15 @@ export function normalizeStudioState(raw, fallbackOptions = {}) {
       ...(typeof rawTrack.solo === 'boolean' ? { solo: rawTrack.solo } : {}),
       ...(typeof rawTrack.muted === 'boolean' ? { muted: rawTrack.muted } : {}),
       ...(typeof rawTrack.locked === 'boolean' ? { locked: rawTrack.locked } : {}),
+      ...(typeof rawTrack.lockedBy === 'string' && rawTrack.lockedBy.trim()
+        ? { lockedBy: rawTrack.lockedBy.trim() }
+        : {}),
+      ...(typeof rawTrack.lockState === 'string' && rawTrack.lockState.trim()
+        ? { lockState: rawTrack.lockState.trim() }
+        : {}),
+      ...(rawTrack.metadata && typeof rawTrack.metadata === 'object' && !Array.isArray(rawTrack.metadata)
+        ? { metadata: rawTrack.metadata }
+        : {}),
       clipIds: clips.map((c) => c.clipId),
       clips
     })
@@ -1230,6 +1248,9 @@ export function normalizeStudioState(raw, fallbackOptions = {}) {
     ...(Array.isArray(raw.pendingBotPatches) ? { pendingBotPatches: raw.pendingBotPatches } : {}),
     ...(Array.isArray(raw.pendingTimelineProposals)
       ? { pendingTimelineProposals: raw.pendingTimelineProposals }
+      : {}),
+    ...(Array.isArray(raw.pendingMotionProposals)
+      ? { pendingMotionProposals: raw.pendingMotionProposals }
       : {}),
     ...(Array.isArray(raw.pendingNeedsMeCards)
       ? { pendingNeedsMeCards: raw.pendingNeedsMeCards }
