@@ -1,4 +1,4 @@
-/* Bundled offline from IcestoneTech/video-studio-core@e1739859643e8ddbdc0895930682454496a82c3a (@ovs/workbench-ui) */
+/* Bundled offline from IcestoneTech/video-studio-core@31881ddd37237b5f14423121ccd0c5c4f3a49dc5 (@ovs/workbench-ui) */
 :root {
   color-scheme: dark;
   --bg-app: #0c0e13;
@@ -1410,12 +1410,83 @@ body,
 .aio-workbench-root {
   position: relative;
   display: grid;
-  grid-template-rows: 52px minmax(0, 1fr) 244px;
+  grid-template-rows: 52px minmax(0, 1fr) 8px var(--aio-timeline-height, 260px);
   height: 100vh;
   width: 100%;
   overflow: hidden;
   background: #090c12;
   color: #eef2ff;
+}
+
+.aio-workbench-root[data-expanded-zone="preview"],
+.aio-workbench-root[data-expanded-zone="timeline"] {
+  grid-template-rows: 52px minmax(0, 1fr);
+}
+
+.aio-workbench-root[data-expanded-zone="preview"] .aio-left-hub,
+.aio-workbench-root[data-expanded-zone="preview"] .aio-pro-drawer,
+.aio-workbench-root[data-expanded-zone="preview"] .aio-timeline-dock {
+  display: none;
+}
+
+.aio-workbench-root[data-expanded-zone="timeline"] .aio-main-stage {
+  display: none;
+}
+
+.aio-workbench-root[data-resizing="true"],
+.aio-workbench-root[data-resizing="true"] * {
+  transition: none !important;
+  user-select: none !important;
+}
+
+/* Native Pointer Capture 3-Way Split Resize Handles (Item #795) */
+.aio-split-resize-handle {
+  position: relative;
+  flex-shrink: 0;
+  background: transparent;
+  touch-action: none;
+  user-select: none;
+  z-index: 12;
+  outline: none;
+}
+
+.aio-split-resize-handle-vertical {
+  width: 8px;
+  cursor: col-resize;
+}
+
+.aio-split-resize-handle-horizontal {
+  height: 8px;
+  width: 100%;
+  cursor: row-resize;
+}
+
+.aio-split-resize-handle::after {
+  content: "";
+  position: absolute;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.24);
+  transition: background 120ms ease, opacity 120ms ease;
+}
+
+.aio-split-resize-handle-vertical::after {
+  top: 0;
+  bottom: 0;
+  left: 3px;
+  width: 2px;
+}
+
+.aio-split-resize-handle-horizontal::after {
+  left: 0;
+  right: 0;
+  top: 3px;
+  height: 2px;
+}
+
+.aio-split-resize-handle:hover::after,
+.aio-split-resize-handle:focus-visible::after,
+.aio-split-resize-handle-active::after {
+  background: #6366f1;
 }
 
 /* Single-Row Top Bar (height <= 56px, <= 6 controls, 0 raw engineering badges) */
@@ -1555,7 +1626,8 @@ body,
 
 /* Left Zone: Bots Team Hub */
 .aio-left-hub {
-  width: 356px;
+  width: var(--aio-left-hub-width, 356px);
+  min-width: 0;
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
@@ -1845,6 +1917,7 @@ body,
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  flex-wrap: wrap;
 }
 
 .aio-preview-clip-name {
@@ -1856,23 +1929,69 @@ body,
 .aio-preview-head-right {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 6px;
+}
+
+.aio-preview-zoom-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.aio-zoom-step-btn {
+  min-width: 24px;
+  padding: 2px 6px !important;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.aio-preview-zoom-select {
+  height: 24px;
+  padding: 0 6px;
+  border-radius: 6px;
+  border: 1px solid #2b354b;
+  background: #141c2d;
+  color: #e2e8f0;
+  font-size: 11px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  cursor: pointer;
 }
 
 .aio-viewport-shell {
   flex: 1;
   min-height: 0;
+  width: 100%;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 8px;
+  overflow: hidden;
+}
+
+.aio-viewport-stage-box {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.aio-viewport-stage-box.aio-viewport-pannable {
+  cursor: grab;
+}
+
+.aio-viewport-stage-box.aio-viewport-panning {
+  cursor: grabbing;
 }
 
 .aio-viewport-frame {
   position: relative;
   width: 100%;
-  max-width: 680px;
   max-height: 100%;
   aspect-ratio: 16 / 9;
   border-radius: 10px;
@@ -1880,15 +1999,15 @@ body,
   border: 1px solid #222d44;
   background: #05070b;
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  transform-origin: center center;
+  will-change: transform;
 }
 
 .aio-viewport-frame.aio-aspect-9-16 {
-  max-width: 240px;
   aspect-ratio: 9 / 16;
 }
 
 .aio-viewport-frame.aio-aspect-1-1 {
-  max-width: 380px;
   aspect-ratio: 1 / 1;
 }
 
@@ -2059,7 +2178,7 @@ body,
 }
 
 .aio-pro-drawer-open {
-  width: 312px;
+  width: var(--aio-right-drawer-width, 312px);
 }
 
 .aio-pro-toggle-btn {
@@ -2501,6 +2620,38 @@ body,
   color: #e2e8f0;
 }
 
+.aio-density-group {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid #243049;
+  border-radius: 6px;
+  overflow: hidden;
+  background: #101727;
+}
+
+.aio-density-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: #94a3b8;
+  font-size: 10.5px;
+  font-weight: 500;
+  padding: 2px 7px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.aio-density-btn:hover {
+  color: #e2e8f0;
+  background: rgba(148, 163, 184, 0.12);
+}
+
+.aio-density-btn.aio-density-active {
+  background: rgba(99, 102, 241, 0.28);
+  color: #ffffff;
+  font-weight: 600;
+}
+
 .aio-zoom-group {
   display: inline-flex;
   align-items: center;
@@ -2536,7 +2687,8 @@ body,
 .aio-track-row {
   display: grid;
   grid-template-columns: 184px 1fr;
-  min-height: 39px;
+  min-height: var(--aio-track-row-height, 52px);
+  height: var(--aio-track-row-height, 52px);
   border-bottom: 1px solid #192133;
 }
 
@@ -5164,7 +5316,8 @@ body,
 
 /* Left Zone: Minimalist Orca-Group-Style Chatbox (Item #682 Addendum) */
 .aio-left-hub.ovs-chat-hub {
-  width: 348px;
+  width: var(--aio-left-hub-width, 356px);
+  min-width: 0;
   height: 100%;
   flex-shrink: 0;
   display: flex;

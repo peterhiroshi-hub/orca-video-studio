@@ -87,6 +87,7 @@ jobs:
           node --check src/ovs25-team-provisioning.test.mjs
           node --check src/item682-honest-handoff-and-panel.test.mjs
           node --check src/item701-clipboard-and-real-groups.test.mjs
+          node --check src/item795-plugin-resizable-zoom.test.mjs
           node --check src/adapters/generic-mcp-node-storage.mjs
           node --check scripts/sync-workbench-ui.mjs
           if [ -f .orca/types/tsconfig.json ]; then
@@ -115,9 +116,9 @@ jobs:
         if: steps.changes.outputs.docs_only != 'true'
         run: node --test src/mcp-server.test.mjs src/wave3-mcp-tools.test.mjs src/github-sync-security.test.mjs
 
-      - name: Run Skills zero-drift, Oracle #20 host boundary, OVS-25 Team Provisioning, Item #682 & Item #701 test suites
+      - name: Run Skills zero-drift, Oracle #20 host boundary, OVS-25 Team Provisioning, Item #682, Item #701 & Item #795 test suites
         if: steps.changes.outputs.docs_only != 'true'
-        run: node --test src/skills-contract.test.mjs src/host-boundary.test.mjs src/ovs25-team-provisioning.test.mjs src/item682-honest-handoff-and-panel.test.mjs src/item701-clipboard-and-real-groups.test.mjs
+        run: node --test src/skills-contract.test.mjs src/host-boundary.test.mjs src/ovs25-team-provisioning.test.mjs src/item682-honest-handoff-and-panel.test.mjs src/item701-clipboard-and-real-groups.test.mjs src/item795-plugin-resizable-zoom.test.mjs
 
       - name: Verify orca-plugin.json manifest & plugin size budgets
         if: steps.changes.outputs.docs_only != 'true'
@@ -234,7 +235,7 @@ jobs:
               throw new Error("Missing src/editor/vendor/provenance.json");
             }
             const prov = JSON.parse(fs.readFileSync(provPath, "utf8"));
-            const EXPECTED_CORE_SHA = "e1739859643e8ddbdc0895930682454496a82c3a";
+            const EXPECTED_CORE_SHA = "31881ddd37237b5f14423121ccd0c5c4f3a49dc5";
             if (prov.pinnedCommit !== EXPECTED_CORE_SHA || prov.sourceCommit !== EXPECTED_CORE_SHA) {
               throw new Error(`Unexpected vendor commit: pinned=${prov.pinnedCommit} source=${prov.sourceCommit}`);
             }
