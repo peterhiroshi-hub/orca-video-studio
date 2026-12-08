@@ -3,11 +3,12 @@
  * Reproducible offline bundler for `@ovs/workbench-ui` (`IcestoneTech/video-studio-core`).
  *
  * Reads `video-studio-core` strictly read-only at pinned commit
- * `1ebeed1fea84ec7204ab5632e9cb8d242d063b9b`, bundles `@ovs/workbench-ui` and its
+ * `a702b9d1bdd79868c32a81abbefc241753e982b8`, bundles `@ovs/workbench-ui` and its
  * pure browser dependencies into chunked production ESM files under `src/editor/vendor/`
  * with every single file strictly < 512 KiB (comfortably below Orca's 1 MiB hard limit),
+ * zero `three` / `troika-three-text` / `postprocessing` library bytes,
  * zero `node:*` imports, zero `eval(` / `new Function(`, zero `orca.` globals,
- * zero external `https://` URLs, and 100% MIT / Apache-2.0 / Zlib compliance
+ * zero external `https://` URLs, and 100% MIT / Apache-2.0 / Zlib / OFL-1.1 compliance
  * (zero `gsap`, zero `remotion`, zero `frei0r`).
  *
  * Usage:
@@ -20,9 +21,10 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
-const PINNED_CORE_SHA = '1ebeed1fea84ec7204ab5632e9cb8d242d063b9b'
-const DEFAULT_CORE_DIR = '/Users/mahao/orca/workspaces/video-studio-core/item-809-core-phase-a'
+const PINNED_CORE_SHA = 'a702b9d1bdd79868c32a81abbefc241753e982b8'
+const DEFAULT_CORE_DIR = '/Users/mahao/orca/workspaces/video-studio-core/item-809-core-phase-b'
 const MAX_CHUNK_BYTES = 512 * 1024 // 512 KiB strict budget (< 1 MiB Orca hard limit)
+const FORBIDDEN_HEAVY_3D_PKG_RE = /\/node_modules\/(?:three|troika-three-text|troika-worker-utils|postprocessing)(?:\/|$)|\/(?:three|troika-three-text|postprocessing)@/i
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
@@ -129,10 +131,18 @@ import {
   COMMERCIAL_MOTION_TEMPLATES,
   CommercialMotionBaseParamsSchema,
   CommercialMotionTemplateIdSchema,
+  MOTION_3D_PRESETS,
+  PROGRAMMATIC_MOTION_TEMPLATES,
+  getMotion3DPreset,
+  getProgrammaticMotionTemplate,
   listCommercialMotionTemplates,
+  listMotion3DPresets,
+  listProgrammaticMotionTemplates,
   type CommercialMotionParams,
   type CommercialMotionTemplateId,
   type CommercialMotionTemplateMeta,
+  type Motion3DPresetMeta,
+  type ProgrammaticMotionTemplateMeta,
 } from "@ovs/ae-bridge";
 import {
   ALL_IN_ONE_BANNED_JARGON_TOKENS,
@@ -144,11 +154,21 @@ import {
   ClipTransitionSchema,
   DEFAULT_FAL_MODEL_CATALOG,
   DEFAULT_MODEL_POOL_SELECTION_CONFIG,
+  DEFAULT_POSTPROCESSING_STACK,
   MIT_GL_TRANSITION_MANIFEST,
+  MOTION_3D_PRESET_IDS,
+  Motion3DPresetIdSchema,
+  Motion3DSceneSchema,
   ORCA_PLUGIN_INSTALL_COMMAND,
   OVS_CORE_SCHEMA_VERSION,
   PRESET_VIDEO_TEAM_TEMPLATES,
+  PROGRAMMATIC_MOTION_TEMPLATE_IDS,
+  PostprocessingStackSchema,
+  ProgrammaticMotionParamsSchema,
+  ProgrammaticMotionSceneSchema,
+  ProgrammaticMotionTemplateIdSchema,
   TEAM_CREATION_HANDOFF_HINT_ZH,
+  createDefaultPostprocessingStack,
   getMitTransitionManifestEntry,
   listMitTransitionPresets,
   ActiveStudioSessionPointerSchema,
@@ -211,12 +231,22 @@ import {
   type GitHubBotActionRequestInput,
   type MitGlTransitionManifestEntry,
   type ModelPoolSelectionConfig,
+  type Motion3DPresetId,
+  type Motion3DScene,
+  type Motion3DSceneInput,
   type NeedsMeDecisionCard,
   type OrcaBotsConnectionState,
   type OrcaHostProbeResult,
   type OrcaHostProbeResultV2,
   type PendingTimelineEditProposal,
   type PluginSidebarCockpitState,
+  type PostprocessingStack,
+  type PostprocessingStackInput,
+  type ProgrammaticMotionParams,
+  type ProgrammaticMotionParamsInput,
+  type ProgrammaticMotionScene,
+  type ProgrammaticMotionSceneInput,
+  type ProgrammaticMotionTemplateId,
   type ProjectDocument,
   type StudioBotCapabilityRecord,
   type StudioCarrierMode,
@@ -272,14 +302,30 @@ export {
   CommercialMotionTemplateIdSchema,
   DEFAULT_FAL_MODEL_CATALOG,
   DEFAULT_MODEL_POOL_SELECTION_CONFIG,
+  DEFAULT_POSTPROCESSING_STACK,
   MIT_GL_TRANSITION_MANIFEST,
+  MOTION_3D_PRESET_IDS,
+  MOTION_3D_PRESETS,
+  Motion3DPresetIdSchema,
+  Motion3DSceneSchema,
   ORCA_PLUGIN_INSTALL_COMMAND,
   OVS_CORE_SCHEMA_VERSION,
   PRESET_VIDEO_TEAM_TEMPLATES,
+  PROGRAMMATIC_MOTION_TEMPLATE_IDS,
+  PROGRAMMATIC_MOTION_TEMPLATES,
+  PostprocessingStackSchema,
+  ProgrammaticMotionParamsSchema,
+  ProgrammaticMotionSceneSchema,
+  ProgrammaticMotionTemplateIdSchema,
   TEAM_CREATION_HANDOFF_HINT_ZH,
+  createDefaultPostprocessingStack,
   getMitTransitionManifestEntry,
+  getMotion3DPreset,
+  getProgrammaticMotionTemplate,
   listCommercialMotionTemplates,
   listMitTransitionPresets,
+  listMotion3DPresets,
+  listProgrammaticMotionTemplates,
   ActiveStudioSessionPointerSchema,
   BotActionEventSchema,
   BotDrivenParameterPatchSchema,
@@ -350,12 +396,24 @@ export type {
   GitHubBotActionRequestInput,
   MitGlTransitionManifestEntry,
   ModelPoolSelectionConfig,
+  Motion3DPresetId,
+  Motion3DPresetMeta,
+  Motion3DScene,
+  Motion3DSceneInput,
   NeedsMeDecisionCard,
   OrcaBotsConnectionState,
   OrcaHostProbeResult,
   OrcaHostProbeResultV2,
   PendingTimelineEditProposal,
   PluginSidebarCockpitState,
+  PostprocessingStack,
+  PostprocessingStackInput,
+  ProgrammaticMotionParams,
+  ProgrammaticMotionParamsInput,
+  ProgrammaticMotionScene,
+  ProgrammaticMotionSceneInput,
+  ProgrammaticMotionTemplateId,
+  ProgrammaticMotionTemplateMeta,
   ProjectDocument,
   StudioBotCapabilityRecord,
   StudioCarrierMode,
@@ -381,6 +439,19 @@ export type {
         reactPlugin(),
         {
           name: 'ovs-offline-purity-sanitize',
+          resolveId(source) {
+            if (/^(?:three|troika-three-text|postprocessing)(?:\/|$)/.test(source)) {
+              throw new Error(`Forbidden heavy 3D package import in plugin vendor bundle: ${source}`)
+            }
+            return null
+          },
+          load(id) {
+            const normalized = id.replace(/\\/g, '/')
+            if (FORBIDDEN_HEAVY_3D_PKG_RE.test(normalized)) {
+              throw new Error(`Forbidden heavy 3D package module loaded into plugin vendor bundle: ${id}`)
+            }
+            return null
+          },
           renderChunk(code) {
             return { code: sanitizeOfflineChunk(code), map: null }
           }
@@ -563,6 +634,9 @@ export type {
       }
       if (/\b(gsap|remotion|frei0r)\b/i.test(text)) {
         throw new Error(`Forbidden non-MIT/licensed package token (gsap/remotion/frei0r) found in ${fileName}`)
+      }
+      if (/\b(?:WebGLRenderer|troika-three-text|EffectComposer|RenderPass|EffectPass|BloomEffect|GlitchEffect|GodRaysEffect)\b/.test(text)) {
+        throw new Error(`Forbidden heavy Three.js / troika-three-text / postprocessing runtime symbol found in ${fileName}`)
       }
       const urlMatch = text.match(/https?:\/\/(?!127\.0\.0\.1|localhost)[^\s"'`)]+/i)
       if (urlMatch) {

@@ -4441,7 +4441,12 @@ function assertSafePathUnderRootNoSymlinks(targetPath, rootDir, platform = proce
       return { ok: true, exists: false, canonicalRoot, resolvedTarget }
     }
     if (st.isSymbolicLink()) {
-      return { ok: false, code: 'SANDBOX_VIOLATION', reason: `Symlink blocked at "${current}"` }
+      return {
+        ok: false,
+        code: 'SANDBOX_VIOLATION',
+        writebackReason: 'SYMLINK_BLOCKED',
+        reason: `Symlink blocked at "${current}"`
+      }
     }
     const isLast = i === segments.length - 1
     if (isLast && !st.isFile()) {
@@ -4589,6 +4594,51 @@ function applyApprovedProposalMutationToRawClip(clip, proposal) {
     }
     return true
   }
+  if (proposal.kind === 'motion_3d') {
+    if (proposal.operation === 'clear_motion_3d') {
+      delete clip.motion3D
+      delete clip.postprocessing
+      return true
+    }
+    if (proposal.motion3D && typeof proposal.motion3D === 'object' && !Array.isArray(proposal.motion3D)) {
+      const clonedScene = deepCloneJsonSafe(proposal.motion3D)
+      clip.motion3D = clonedScene
+      if (
+        proposal.postprocessing &&
+        typeof proposal.postprocessing === 'object' &&
+        !Array.isArray(proposal.postprocessing)
+      ) {
+        clip.postprocessing = deepCloneJsonSafe(proposal.postprocessing)
+      } else if (
+        clonedScene.postprocessing &&
+        typeof clonedScene.postprocessing === 'object' &&
+        !Array.isArray(clonedScene.postprocessing)
+      ) {
+        clip.postprocessing = deepCloneJsonSafe(clonedScene.postprocessing)
+      }
+      return true
+    }
+    return false
+  }
+  if (proposal.kind === 'programmatic_motion') {
+    if (!clip.metadata || typeof clip.metadata !== 'object' || Array.isArray(clip.metadata)) {
+      clip.metadata = {}
+    }
+    if (proposal.operation === 'clear_programmatic_motion') {
+      delete clip.metadata.programmaticMotion
+      return true
+    }
+    if (typeof proposal.templateId === 'string' && proposal.templateId.trim()) {
+      clip.metadata.programmaticMotion = {
+        templateId: proposal.templateId,
+        engine: proposal.engine || 'motion-canvas-core',
+        params: deepCloneJsonSafe(proposal.params || {}),
+        updatedAt: new Date().toISOString()
+      }
+      return true
+    }
+    return false
+  }
   return false
 }
 
@@ -4636,20 +4686,38 @@ export function applyApprovedMotionProposalToProjectFileAtomic(
 
   const resolvedTarget = path.resolve(trimmedPath)
   let matchedGuard = null
+  let symlinkBlocked = false
   for (const root of authorizedRoots) {
     const guard = assertSafePathUnderRootNoSymlinks(resolvedTarget, root, platform)
     if (guard.ok && guard.exists) {
       matchedGuard = guard
       break
     }
+    if (guard.writebackReason === 'SYMLINK_BLOCKED') {
+      symlinkBlocked = true
+    }
   }
   if (!matchedGuard) {
+    // Also check lstat directly on the target path in case it is a symlink outside authorized roots
+    if (!symlinkBlocked) {
+      try {
+        if (fs.lstatSync(resolvedTarget).isSymbolicLink()) {
+          symlinkBlocked = true
+        }
+      } catch {
+        // Path may not exist or cannot be lstat'd
+      }
+    }
+    const writebackReason = symlinkBlocked ? 'SYMLINK_BLOCKED' : 'OUTSIDE_WORKSPACE_SANDBOX'
     return {
       ok: false,
       updated: false,
       blocked: true,
       code: 'SANDBOX_VIOLATION',
-      reason: `Refused to write outside authorized workspace/projects sandbox or via symlink: "${trimmedPath}"`
+      writebackReason,
+      reason: symlinkBlocked
+        ? `Refused to write via symlink target: "${trimmedPath}"`
+        : `Refused to write outside authorized workspace/projects sandbox: "${trimmedPath}"`
     }
   }
 
@@ -4660,10 +4728,12 @@ export function applyApprovedMotionProposalToProjectFileAtomic(
     fd = fs.openSync(resolvedTarget, openFlags)
     rawText = fs.readFileSync(fd, 'utf8')
   } catch (err) {
+    const isSymlinkErr = err?.code === 'ELOOP'
     return {
       ok: false,
       updated: false,
-      blocked: err?.code === 'ELOOP',
+      blocked: isSymlinkErr,
+      ...(isSymlinkErr ? { code: 'SANDBOX_VIOLATION', writebackReason: 'SYMLINK_BLOCKED' } : {}),
       reason: `Failed to read active project file: ${err instanceof Error ? err.message : String(err)}`
     }
   } finally {

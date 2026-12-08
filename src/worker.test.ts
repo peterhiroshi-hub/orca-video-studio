@@ -2808,7 +2808,414 @@ test('Item #809 R2-P1-P1b: studio.motion.resolveProposal (approve) atomically wr
         actor: 'orca-plugin'
       })
       assert.equal(secApprove.ok, true)
+      assert.equal(secApprove.projectFileUpdated, false)
+      assert.equal(secApprove.writebackBlocked, true)
+      assert.equal(secApprove.writebackReason, 'SYMLINK_BLOCKED')
+      assert.equal(typeof secApprove.writebackWarningZh, 'string')
+      assert.ok(String(secApprove.writebackWarningZh).includes('符号链接'))
       assert.equal(env.readText(outsideProject), outsideOriginalText, 'Symlink escape target MUST NOT be modified')
+    } finally {
+      await worker.deactivate()
+    }
+  } finally {
+    if (nodeEnv) {
+      if (prevStateFileEnv === undefined) delete nodeEnv.OVS_STATE_FILE
+      else nodeEnv.OVS_STATE_FILE = prevStateFileEnv
+    }
+    env.cleanup()
+  }
+})
+
+test('Item #809 Phase B (AC-3 P2-R3-2 + AC-5): >200 KiB approved Lottie broadcast degrades to <200 KiB lightweight revision notice with requiresDocumentPull=true, outside-sandbox writeback returns structured warning, and Phase B 3D/Motion Canvas proposals write back atomically preserving 100% Core fields', async () => {
+  const env = createEditorLaunchTestEnv('ovs-item809-pb-worker-')
+  const nodeEnv = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env
+  const prevStateFileEnv = nodeEnv?.OVS_STATE_FILE
+  if (nodeEnv) delete nodeEnv.OVS_STATE_FILE
+
+  try {
+    const projectFile = env.join(env.workspaceDir, 'projects', 'phase-b-large.ovs.json')
+    const richProject = {
+      schemaVersion: '1.0.0',
+      id: 'proj_pb_large_01',
+      name: 'Phase B Large Spot',
+      revision: 1,
+      settings: { width: 1920, height: 1080, fps: 24, sampleRate: 48000, colorSpace: 'rec709' },
+      assets: [{ id: 'asset_hero_pb', uri: 'file:///workspace/media/hero.mov', kind: 'video' }],
+      nodeGraph: { id: 'ng_pb', nodes: [{ id: 'n_color', type: 'lut3d' }], edges: [] },
+      tracks: [
+        {
+          id: 'track-v1',
+          name: 'V1 Primary',
+          kind: 'video',
+          muted: false,
+          solo: false,
+          locked: false,
+          clips: [
+            {
+              id: 'clip_v1_intro_01',
+              name: 'Hero Shot 01',
+              metadata: {
+                cameraLens: '50mm-master-prime'
+              }
+            }
+          ]
+        }
+      ],
+      botCursors: [{ botId: 'director-bot', x: 0.25, y: 0.75 }],
+      customMetadata: { campaign: 'PhaseB-2026' },
+      updatedAt: '2026-12-07T00:00:00.000Z'
+    }
+    env.writeText(projectFile, `${JSON.stringify(richProject, null, 2)}\n`)
+
+    // Construct a valid > 200 KiB (~260 KiB) Bodymovin Lottie JSON payload
+    const largeLayers = Array.from({ length: 180 }, (_, idx) => ({
+      ty: 4,
+      nm: `Kinetic_Vector_Layer_${idx}`,
+      ip: 0,
+      op: 72,
+      shapes: [
+        {
+          ty: 'gr',
+          nm: `Group_${idx}_${'A'.repeat(1300)}`,
+          it: []
+        }
+      ]
+    }))
+    const largeLottieDoc = {
+      v: '5.12.2',
+      nm: 'Large 260KiB Broadcast Test Badge',
+      fr: 24,
+      ip: 0,
+      op: 72,
+      w: 1920,
+      h: 1080,
+      assets: [],
+      layers: largeLayers
+    }
+    const rawLottieBytes = new TextEncoder().encode(JSON.stringify(largeLottieDoc)).byteLength
+    assert.ok(rawLottieBytes > 200 * 1024, `Expected test Lottie payload > 200 KiB, got ${rawLottieBytes} B`)
+
+    // Stage >200 KiB AE proposal + Phase B 3D Motion + Programmatic Motion proposals via MCP
+    const mcpResults = await runMcpToolSequence({
+      cwd: env.workspaceDir,
+      env: { OVS_STATE_FILE: undefined },
+      calls: [
+        { name: 'ovs_get_state', args: {} },
+        {
+          name: 'ovs_apply_ae_template',
+          args: {
+            clipId: 'clip_v1_intro_01',
+            templateId: 'ae_large_260k',
+            lottieJson: largeLottieDoc,
+            expectedRevision: 1,
+            actor: 'orca-plugin'
+          }
+        },
+        {
+          name: 'ovs_apply_3d_motion',
+          args: {
+            clipId: 'clip_v1_intro_01',
+            presetId: 'hero_kinetic_3d_bloom',
+            headline: 'PHASE B 3D',
+            postprocessing: {
+              bloom: { enabled: true, intensity: 1.9, luminanceThreshold: 0.25, radius: 0.8 },
+              godRays: { enabled: true, density: 0.9, decay: 0.92, weight: 0.4, exposure: 0.6 }
+            },
+            expectedRevision: 1,
+            actor: 'orca-plugin'
+          }
+        },
+        {
+          name: 'ovs_apply_programmatic_motion',
+          args: {
+            clipId: 'clip_v1_intro_01',
+            templateId: 'animated_kpi_chart',
+            params: {
+              title: 'Q4 REVENUE',
+              bpm: 124,
+              chartStyle: 'line'
+            },
+            expectedRevision: 1,
+            actor: 'orca-plugin'
+          }
+        }
+      ]
+    })
+
+    const largeAePropId = String(mcpResults[1]?.structuredContent?.proposalId)
+    const m3dPropId = String(mcpResults[2]?.structuredContent?.proposalId)
+    const mcPropId = String(mcpResults[3]?.structuredContent?.proposalId)
+    assert.ok(largeAePropId.startsWith('aeprop_'))
+    assert.ok(m3dPropId.startsWith('m3dprop_'))
+    assert.ok(mcPropId.startsWith('mcprop_'))
+
+    const host = mockHost({
+      capabilities: ['storage:own', 'settings:own', 'workspace:read', 'workspace:write'],
+      settings: { enableLiveBridge: false, defaultFps: 24 },
+      results: {
+        'workspace.readContext': () => ({
+          workspaceId: 'ws-pb-large',
+          branch: 'main',
+          displayName: 'Phase B Large Workspace',
+          terminals: []
+        }),
+        'workspace.list': () => ({
+          workspaces: [
+            {
+              id: 'ws-pb-large',
+              kind: 'worktree',
+              name: 'Phase B Large Workspace',
+              path: env.workspaceDir,
+              branch: 'main',
+              hostId: 'local'
+            }
+          ],
+          truncated: false
+        })
+      }
+    })
+    const worker = await mountWorker(main, { host })
+    try {
+      await worker.request('studio.sync_active_session', {
+        pointer: {
+          schemaVersion: 1,
+          activeProjectPath: projectFile,
+          activeProjectRevision: 1,
+          carrier: 'orca_custom_editor',
+          defaultResponderBotId: null,
+          linkedStudioBots: [],
+          permissionMode: 'ask_before_generating',
+          pendingNeedsMeIds: [],
+          updatedAtIso: '2026-12-07T00:00:00.000Z'
+        },
+        editorMounted: true,
+        actor: 'orca-plugin'
+      })
+
+      // 1. Approve >200 KiB AE Lottie proposal -> lightweight <200 KiB broadcast with requiresDocumentPull=true
+      const resLarge = await worker.request('studio.motion.resolveProposal', {
+        proposalId: largeAePropId,
+        decision: 'approve',
+        actor: 'orca-plugin'
+      })
+      assert.equal(resLarge.ok, true)
+      assert.equal(resLarge.committed, true)
+      assert.equal(resLarge.projectFileUpdated, true)
+
+      const approvedPosts = worker.posts.filter((p) => p.event === 'motion.proposal_approved')
+      assert.equal(approvedPosts.length, 1)
+      const largeBroadcast = approvedPosts[0].payload as Record<string, unknown>
+      const broadcastBytes = new TextEncoder().encode(JSON.stringify(largeBroadcast)).byteLength
+      assert.ok(
+        broadcastBytes < 200 * 1024,
+        `Expected lightweight broadcast strictly < 200 KiB, got ${broadcastBytes} B`
+      )
+      assert.equal(largeBroadcast.requiresDocumentPull, true)
+      assert.equal(largeBroadcast.proposalId, largeAePropId)
+      assert.equal(largeBroadcast.projectPath, projectFile)
+      assert.equal(typeof largeBroadcast.revision, 'number')
+      assert.ok(
+        typeof largeBroadcast.payloadBytes === 'number' && largeBroadcast.payloadBytes > 200 * 1024,
+        'Expected payloadBytes > 204800'
+      )
+      assert.equal(largeBroadcast.proposal, undefined, 'Oversized proposal must NOT be embedded in broadcast')
+      assert.equal(largeBroadcast.state, undefined, 'Oversized state must NOT be embedded in broadcast')
+
+      // Also verify every studio.stateChanged post stayed strictly <= 200 KiB
+      for (const post of worker.posts.filter((p) => p.event === 'studio.stateChanged')) {
+        const postBytes = new TextEncoder().encode(JSON.stringify(post.payload)).byteLength
+        assert.ok(postBytes <= 200 * 1024, `studio.stateChanged post exceeded 200 KiB: ${postBytes} B`)
+      }
+
+      // 2. Approve Phase B 3D Motion & Programmatic Motion proposals -> atomic .ovs.json writeback
+      const res3d = await worker.request('studio.motion.resolveProposal', {
+        proposalId: m3dPropId,
+        decision: 'approve',
+        actor: 'orca-plugin'
+      })
+      assert.equal(res3d.ok, true)
+      assert.equal(res3d.projectFileUpdated, true)
+
+      const resMc = await worker.request('studio.motion.resolveProposal', {
+        proposalId: mcPropId,
+        decision: 'approve',
+        actor: 'orca-plugin'
+      })
+      assert.equal(resMc.ok, true)
+      assert.equal(resMc.projectFileUpdated, true)
+
+      // Verify disk .ovs.json has full >200 KiB Lottie + Phase B motion3D/postprocessing/programmaticMotion + 100% Core fields
+      const diskDoc = JSON.parse(env.readText(projectFile)) as Record<string, unknown>
+      assert.deepEqual(diskDoc.assets, richProject.assets)
+      assert.deepEqual(diskDoc.nodeGraph, richProject.nodeGraph)
+      assert.deepEqual(diskDoc.botCursors, richProject.botCursors)
+      assert.deepEqual(diskDoc.customMetadata, richProject.customMetadata)
+      const diskClip = (diskDoc.tracks as Array<{ clips: Array<Record<string, unknown>> }>)[0].clips[0]
+      assert.equal((diskClip.motion3D as Record<string, unknown>)?.presetId, 'hero_kinetic_3d_bloom')
+      assert.equal((diskClip.motion3D as Record<string, unknown>)?.headline, 'PHASE B 3D')
+      assert.equal(
+        ((diskClip.postprocessing as Record<string, Record<string, unknown>>)?.bloom)?.intensity,
+        1.9
+      )
+      const diskMeta = diskClip.metadata as Record<string, Record<string, unknown>>
+      assert.equal(diskMeta.cameraLens, '50mm-master-prime')
+      assert.equal(diskMeta.aeTemplate?.templateId, 'ae_large_260k')
+      assert.equal(
+        ((diskMeta.aeTemplate?.lottiePayload as Record<string, unknown>)?.layers as unknown[])?.length,
+        180
+      )
+      assert.equal(diskMeta.programmaticMotion?.templateId, 'animated_kpi_chart')
+      assert.equal(diskMeta.programmaticMotion?.engine, 'motion-canvas-core')
+      assert.equal((diskMeta.programmaticMotion?.params as Record<string, unknown>)?.bpm, 124)
+
+      // 3. Outside-workspace regular file writeback blocked -> structured OUTSIDE_WORKSPACE_SANDBOX metadata
+      const outsideProject = env.join(env.outsideDir, 'outside-regular.ovs.json')
+      env.writeText(outsideProject, `${JSON.stringify(richProject, null, 2)}\n`)
+      await worker.request('studio.sync_active_session', {
+        pointer: {
+          schemaVersion: 1,
+          activeProjectPath: outsideProject,
+          activeProjectRevision: Number(resMc.revision),
+          carrier: 'orca_custom_editor',
+          defaultResponderBotId: null,
+          linkedStudioBots: [],
+          permissionMode: 'ask_before_generating',
+          pendingNeedsMeIds: [],
+          updatedAtIso: '2026-12-07T00:00:05.000Z'
+        },
+        editorMounted: true,
+        actor: 'orca-plugin'
+      })
+      const outMcp = await runMcpToolSequence({
+        cwd: env.workspaceDir,
+        env: { OVS_STATE_FILE: undefined },
+        calls: [
+          {
+            name: 'ovs_apply_3d_motion',
+            args: {
+              clipId: 'clip_v1_intro_01',
+              presetId: 'metric_wall_vignette',
+              expectedRevision: Number(resMc.revision),
+              actor: 'orca-plugin'
+            }
+          }
+        ]
+      })
+      const outRes = await worker.request('studio.motion.resolveProposal', {
+        proposalId: String(outMcp[0]?.structuredContent?.proposalId),
+        decision: 'approve',
+        actor: 'orca-plugin'
+      })
+      assert.equal(outRes.ok, true)
+      assert.equal(outRes.projectFileUpdated, false)
+      assert.equal(outRes.writebackBlocked, true)
+      assert.equal(outRes.writebackReason, 'OUTSIDE_WORKSPACE_SANDBOX')
+      assert.ok(String(outRes.writebackWarningZh).includes('工作区之外'))
+
+      // 4. P2 Clean Sweep: >200 KiB approved payload + blocked disk writeback (OUTSIDE_WORKSPACE_SANDBOX & SYMLINK_BLOCKED)
+      // MUST NOT emit an invalid `requiresDocumentPull: true` pull-only broadcast; instead skip it and surface an honest structured warning!
+      const largeBlockedMcp = await runMcpToolSequence({
+        cwd: env.workspaceDir,
+        env: { OVS_STATE_FILE: undefined },
+        calls: [
+          {
+            name: 'ovs_apply_ae_template',
+            args: {
+              clipId: 'clip_v1_intro_01',
+              templateId: 'ae_large_blocked_outside',
+              lottieJson: largeLottieDoc,
+              expectedRevision: Number(outRes.revision),
+              actor: 'orca-plugin'
+            }
+          }
+        ]
+      })
+      const largeOutsidePropId = String(largeBlockedMcp[0]?.structuredContent?.proposalId)
+      const postsBeforeOutside = worker.posts.filter((p) => p.event === 'motion.proposal_approved').length
+      const largeOutsideRes = await worker.request('studio.motion.resolveProposal', {
+        proposalId: largeOutsidePropId,
+        decision: 'approve',
+        actor: 'orca-plugin'
+      })
+      assert.equal(largeOutsideRes.ok, true)
+      assert.equal(largeOutsideRes.committed, true)
+      assert.equal(largeOutsideRes.projectFileUpdated, false)
+      assert.equal(largeOutsideRes.writebackBlocked, true)
+      assert.equal(largeOutsideRes.writebackReason, 'OUTSIDE_WORKSPACE_SANDBOX')
+      assert.equal(largeOutsideRes.pullBroadcastSkipped, true)
+      assert.equal(largeOutsideRes.pullBroadcastSkipReason, 'WRITEBACK_BLOCKED_OVERSIZED_PAYLOAD')
+      assert.equal(largeOutsideRes.requiresDocumentPull, false)
+      assert.ok(typeof largeOutsideRes.syncWarningZh === 'string' && largeOutsideRes.syncWarningZh.includes('200 KiB'))
+      assert.ok(String(largeOutsideRes.writebackWarningZh).includes('工作区之外'))
+      const postsAfterOutside = worker.posts.filter((p) => p.event === 'motion.proposal_approved')
+      assert.equal(
+        postsAfterOutside.length,
+        postsBeforeOutside,
+        'Oversized payload with OUTSIDE_WORKSPACE_SANDBOX blocked writeback MUST NOT emit invalid requiresDocumentPull=true broadcast'
+      )
+
+      // Also verify SYMLINK_BLOCKED + >200 KiB payload skips invalid pull-only broadcast
+      const symlinkEscape = env.join(env.workspaceDir, 'projects', 'large-symlink-escape.ovs.json')
+      const outsideSymlinkTarget = env.join(env.outsideDir, 'large-symlink-target.ovs.json')
+      const originalTargetText = `${JSON.stringify(richProject, null, 2)}\n`
+      env.writeText(outsideSymlinkTarget, originalTargetText)
+      env.symlink(outsideSymlinkTarget, symlinkEscape)
+
+      await worker.request('studio.sync_active_session', {
+        pointer: {
+          schemaVersion: 1,
+          activeProjectPath: symlinkEscape,
+          activeProjectRevision: Number(largeOutsideRes.revision),
+          carrier: 'orca_custom_editor',
+          defaultResponderBotId: null,
+          linkedStudioBots: [],
+          permissionMode: 'ask_before_generating',
+          pendingNeedsMeIds: [],
+          updatedAtIso: '2026-12-07T00:00:10.000Z'
+        },
+        editorMounted: true,
+        actor: 'orca-plugin'
+      })
+      const largeSymlinkMcp = await runMcpToolSequence({
+        cwd: env.workspaceDir,
+        env: { OVS_STATE_FILE: undefined },
+        calls: [
+          {
+            name: 'ovs_apply_ae_template',
+            args: {
+              clipId: 'clip_v1_intro_01',
+              templateId: 'ae_large_blocked_symlink',
+              lottieJson: largeLottieDoc,
+              expectedRevision: Number(largeOutsideRes.revision),
+              actor: 'orca-plugin'
+            }
+          }
+        ]
+      })
+      const largeSymlinkPropId = String(largeSymlinkMcp[0]?.structuredContent?.proposalId)
+      const postsBeforeSymlink = worker.posts.filter((p) => p.event === 'motion.proposal_approved').length
+      const largeSymlinkRes = await worker.request('studio.motion.resolveProposal', {
+        proposalId: largeSymlinkPropId,
+        decision: 'approve',
+        actor: 'orca-plugin'
+      })
+      assert.equal(largeSymlinkRes.ok, true)
+      assert.equal(largeSymlinkRes.committed, true)
+      assert.equal(largeSymlinkRes.projectFileUpdated, false)
+      assert.equal(largeSymlinkRes.writebackBlocked, true)
+      assert.equal(largeSymlinkRes.writebackReason, 'SYMLINK_BLOCKED')
+      assert.equal(largeSymlinkRes.pullBroadcastSkipped, true)
+      assert.equal(largeSymlinkRes.pullBroadcastSkipReason, 'WRITEBACK_BLOCKED_OVERSIZED_PAYLOAD')
+      assert.equal(largeSymlinkRes.requiresDocumentPull, false)
+      assert.ok(typeof largeSymlinkRes.syncWarningZh === 'string' && largeSymlinkRes.syncWarningZh.includes('200 KiB'))
+      assert.ok(String(largeSymlinkRes.writebackWarningZh).includes('符号链接'))
+      assert.equal(env.readText(outsideSymlinkTarget), originalTargetText, 'Symlink target MUST remain untouched')
+      const postsAfterSymlink = worker.posts.filter((p) => p.event === 'motion.proposal_approved')
+      assert.equal(
+        postsAfterSymlink.length,
+        postsBeforeSymlink,
+        'Oversized payload with SYMLINK_BLOCKED writeback MUST NOT emit invalid requiresDocumentPull=true broadcast'
+      )
     } finally {
       await worker.deactivate()
     }

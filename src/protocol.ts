@@ -348,20 +348,31 @@ declare module 'orca' {
   interface PluginPanelEvents {
     /** Broadcast to every open Orca Video Studio panel after any committed state mutation. */
     'studio.stateChanged': {
-      state: StudioProjectState
+      state?: StudioProjectState
       reason: string
+      projectId?: string
+      projectPath?: string | null
+      revision?: number
+      requiresDocumentPull?: boolean
+      payloadBytes?: number
     }
-    /** R2-P1-P1b: Broadcast to every open Orca Video Studio panel & custom editor after approving a motion/transition/AE proposal. */
+    /** R2-P1-P1b / P2-R3-2: Broadcast to every open Orca Video Studio panel & custom editor after approving a motion/transition/AE/3D/Motion Canvas proposal. */
     'motion.proposal_approved': {
       proposalId: string
       operation: string
       trackId: string
       clipId: string
       revision: number
-      proposal: Record<string, unknown>
-      appliedClip?: Record<string, unknown>
+      projectPath?: string | null
       activeProjectPath?: string | null
       projectFileUpdated?: boolean
+      requiresDocumentPull?: boolean
+      payloadBytes?: number
+      writebackBlocked?: boolean
+      writebackReason?: 'SYMLINK_BLOCKED' | 'OUTSIDE_WORKSPACE_SANDBOX'
+      writebackWarningZh?: string
+      proposal?: Record<string, unknown>
+      appliedClip?: Record<string, unknown>
       state?: StudioProjectState
     }
   }

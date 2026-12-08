@@ -61,4 +61,14 @@ Execute frame-accurate, commercial-grade multi-track editing inside Orca Video S
    - Supports Bodymovin Lottie JSON (`lottieJson`) and hardened `.lottie` ZIP archives (`dotLottieBase64` or sandboxed `templatePath`) rendered locally via ThorVG local-WASM / Straight-Alpha TS fallback (`$0.00`, zero external CDN URLs).
    - Enforces strict zip-slip (`..`, `\`, `/`, symlinks) and zip-bomb (`<= 10 MiB` archive, `<= 128` entries, `<= 32 MiB` uncompressed, `<= 100:1` ratio) security guards plus `textOverrides` / `paramOverrides`.
 5. **Track Lock (`423 TRACK_LOCKED`) & Revision Conflict Etiquette**:
-   - All three mutating motion/transition tools enforce `423 TRACK_LOCKED` whenever the target clip's track is locked (`locked: true` or locked by another actor) and `409 REVISION_CONFLICT` when `expectedRevision` is stale. Never bypass locks; re-read state via `ovs_get_state` / `ovs_timeline_inspect` and coordinate unlocked tracks with the creator.
+   - All mutating motion/transition tools enforce `423 TRACK_LOCKED` whenever the target clip's track is locked (`locked: true` or locked by another actor) and `409 REVISION_CONFLICT` when `expectedRevision` is stale. Never bypass locks; re-read state via `ovs_get_state` / `ovs_timeline_inspect` and coordinate unlocked tracks with the creator.
+
+## 3D Motion, Postprocessing & Programmatic Motion Canvas (Item #809 Phase B)
+
+1. **Discover & Apply `$0.00` Local 3D Motion + Postprocessing (`ovs_list_3d_motion`, `ovs_apply_3d_motion`)**:
+   - Query `ovs_list_3d_motion` to inspect the 4 commercial MIT/Zlib/OFL-1.1 3D presets (`hero_kinetic_3d_bloom`, `product_showcase_orbit_dof`, `glitch_tech_bumper_grain`, `metric_wall_vignette`) and the 6 `pmndrs/postprocessing` effects (`bloom`, `glitch`, `noise`, `depthOfField`, `vignette`, `godRays`).
+   - Propose 3D motion & postprocessing overlays via `ovs_apply_3d_motion` (`clipId`, `presetId`, optional declarative `headline`/`subtitle`/`accentColor`/`cameraOrbitDeg`/`fov`/`fontScale`/`durationSec` and `postprocessing`, or `clear: true`), always passing `expectedRevision`, `actor: "orca-plugin"`, and `applyMode: "propose_only"`.
+   - Zero arbitrary GLSL/JS/HTML injection; strictly `$0.00` local priority before paid AI video models.
+2. **Discover & Apply `$0.00` Local Programmatic Generator Motion (`ovs_list_programmatic_motion`, `ovs_apply_programmatic_motion`)**:
+   - Query `ovs_list_programmatic_motion` to inspect the 4 commercial MIT `Motion Canvas` deterministic generator templates (`beat_explainer_sequence`, `animated_kpi_chart`, `workflow_step_flow`, `code_terminal_reveal`).
+   - Propose programmatic motion overlays via `ovs_apply_programmatic_motion` (`clipId`, `templateId`, strict declarative `params` ONLY — zero `eval`, zero `new Function`, or `clear: true`), always honoring `expectedRevision`, `423 TRACK_LOCKED`, `409 REVISION_CONFLICT`, and `$0.00` local cost routing.

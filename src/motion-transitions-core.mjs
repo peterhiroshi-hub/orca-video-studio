@@ -9,7 +9,388 @@ import {
 } from './wave3-bridge-core.mjs'
 
 export const ITEM809_LICENSE_POLICY =
-  '100% MIT / Apache-2.0 / Zlib ONLY (zero gsap, zero remotion, zero frei0r, zero CDN URLs)'
+  '100% MIT / Apache-2.0 / Zlib / OFL-1.1 ONLY (zero gsap, zero remotion, zero frei0r, zero CDN URLs)'
+
+export const MOTION_3D_PRESET_IDS = Object.freeze([
+  'hero_kinetic_3d_bloom',
+  'product_showcase_orbit_dof',
+  'glitch_tech_bumper_grain',
+  'metric_wall_vignette'
+])
+
+export const POSTPROCESSING_EFFECT_KEYS = Object.freeze([
+  'bloom',
+  'glitch',
+  'noise',
+  'depthOfField',
+  'vignette',
+  'godRays'
+])
+
+export const DEFAULT_POSTPROCESSING_STACK = Object.freeze({
+  bloom: Object.freeze({ enabled: false, intensity: 1.2, luminanceThreshold: 0.35, radius: 0.65 }),
+  glitch: Object.freeze({ enabled: false, intensity: 0.35, delayMinSec: 0.4, delayMaxSec: 1.2 }),
+  noise: Object.freeze({ enabled: false, opacity: 0.18, premultiply: true }),
+  depthOfField: Object.freeze({
+    enabled: false,
+    focusDistance: 0.02,
+    focalLength: 0.045,
+    bokehScale: 2.4
+  }),
+  vignette: Object.freeze({ enabled: false, offset: 0.32, darkness: 0.55 }),
+  godRays: Object.freeze({ enabled: false, density: 0.92, decay: 0.9, weight: 0.38, exposure: 0.55 })
+})
+
+export const MOTION_3D_PRESETS = Object.freeze([
+  Object.freeze({
+    id: 'hero_kinetic_3d_bloom',
+    title: '3D 霓虹主标题 · 辉光',
+    titleEn: 'Hero Kinetic 3D + Bloom',
+    description: '空间透视 3D 标题搭配高光 Bloom 辉光与微光射线',
+    descriptionEn: 'Perspective 3D kinetic typography stage with luminous Bloom and subtle GodRays.',
+    engine: 'three-troika-postprocessing',
+    license: 'MIT / Zlib / OFL-1.1',
+    estimatedCostUsd: 0,
+    localOnly: true,
+    defaultPostprocessing: Object.freeze({
+      bloom: Object.freeze({ enabled: true, intensity: 1.45, luminanceThreshold: 0.28, radius: 0.72 }),
+      glitch: Object.freeze({ enabled: false, intensity: 0.35, delayMinSec: 0.4, delayMaxSec: 1.2 }),
+      noise: Object.freeze({ enabled: false, opacity: 0.18, premultiply: true }),
+      depthOfField: Object.freeze({
+        enabled: false,
+        focusDistance: 0.02,
+        focalLength: 0.045,
+        bokehScale: 2.4
+      }),
+      vignette: Object.freeze({ enabled: true, offset: 0.3, darkness: 0.42 }),
+      godRays: Object.freeze({ enabled: true, density: 0.9, decay: 0.9, weight: 0.32, exposure: 0.5 })
+    }),
+    defaultScene: Object.freeze({
+      presetId: 'hero_kinetic_3d_bloom',
+      headline: 'ORCA STUDIO 3D',
+      subtitle: 'REALTIME CINEMA ENGINE',
+      accentColor: '#38BDF8',
+      cameraOrbitDeg: 22,
+      fov: 45,
+      fontScale: 1.05,
+      durationSec: 3.0,
+      postprocessing: Object.freeze({
+        bloom: Object.freeze({ enabled: true, intensity: 1.45, luminanceThreshold: 0.28, radius: 0.72 }),
+        glitch: Object.freeze({ enabled: false, intensity: 0.35, delayMinSec: 0.4, delayMaxSec: 1.2 }),
+        noise: Object.freeze({ enabled: false, opacity: 0.18, premultiply: true }),
+        depthOfField: Object.freeze({
+          enabled: false,
+          focusDistance: 0.02,
+          focalLength: 0.045,
+          bokehScale: 2.4
+        }),
+        vignette: Object.freeze({ enabled: true, offset: 0.3, darkness: 0.42 }),
+        godRays: Object.freeze({ enabled: true, density: 0.9, decay: 0.9, weight: 0.32, exposure: 0.5 })
+      })
+    })
+  }),
+  Object.freeze({
+    id: 'product_showcase_orbit_dof',
+    title: '3D 商品环绕 · 景深',
+    titleEn: 'Product Showcase Orbit + DOF',
+    description: '3D 环绕镜轨道与浅景深虚化，突出产品核心卖点',
+    descriptionEn: 'Orbiting 3D showcase plinth with shallow Depth-of-Field bokeh and clean Bloom.',
+    engine: 'three-troika-postprocessing',
+    license: 'MIT / Zlib / OFL-1.1',
+    estimatedCostUsd: 0,
+    localOnly: true,
+    defaultPostprocessing: Object.freeze({
+      bloom: Object.freeze({ enabled: true, intensity: 0.85, luminanceThreshold: 0.42, radius: 0.55 }),
+      glitch: Object.freeze({ enabled: false, intensity: 0.35, delayMinSec: 0.4, delayMaxSec: 1.2 }),
+      noise: Object.freeze({ enabled: false, opacity: 0.18, premultiply: true }),
+      depthOfField: Object.freeze({
+        enabled: true,
+        focusDistance: 0.02,
+        focalLength: 0.05,
+        bokehScale: 3.0
+      }),
+      vignette: Object.freeze({ enabled: true, offset: 0.35, darkness: 0.38 }),
+      godRays: Object.freeze({ enabled: false, density: 0.92, decay: 0.9, weight: 0.38, exposure: 0.55 })
+    }),
+    defaultScene: Object.freeze({
+      presetId: 'product_showcase_orbit_dof',
+      headline: 'TITANIUM PRO',
+      subtitle: 'PRECISION CRAFTED · 4K 60FPS',
+      accentColor: '#34D399',
+      cameraOrbitDeg: 38,
+      fov: 40,
+      fontScale: 0.95,
+      durationSec: 3.5,
+      postprocessing: Object.freeze({
+        bloom: Object.freeze({ enabled: true, intensity: 0.85, luminanceThreshold: 0.42, radius: 0.55 }),
+        glitch: Object.freeze({ enabled: false, intensity: 0.35, delayMinSec: 0.4, delayMaxSec: 1.2 }),
+        noise: Object.freeze({ enabled: false, opacity: 0.18, premultiply: true }),
+        depthOfField: Object.freeze({
+          enabled: true,
+          focusDistance: 0.02,
+          focalLength: 0.05,
+          bokehScale: 3.0
+        }),
+        vignette: Object.freeze({ enabled: true, offset: 0.35, darkness: 0.38 }),
+        godRays: Object.freeze({ enabled: false, density: 0.92, decay: 0.9, weight: 0.38, exposure: 0.55 })
+      })
+    })
+  }),
+  Object.freeze({
+    id: 'glitch_tech_bumper_grain',
+    title: '故障风片头 · 胶片颗粒',
+    titleEn: 'Glitch Tech Bumper + Film Grain',
+    description: '数字故障色散冲击与细腻胶片颗粒质感，适合科技转场片头',
+    descriptionEn: 'High-energy cyber bumper combining RGB Glitch pulses, Film Grain Noise, and Bloom.',
+    engine: 'three-troika-postprocessing',
+    license: 'MIT / Zlib / OFL-1.1',
+    estimatedCostUsd: 0,
+    localOnly: true,
+    defaultPostprocessing: Object.freeze({
+      bloom: Object.freeze({ enabled: true, intensity: 1.15, luminanceThreshold: 0.35, radius: 0.6 }),
+      glitch: Object.freeze({ enabled: true, intensity: 0.48, delayMinSec: 0.35, delayMaxSec: 0.95 }),
+      noise: Object.freeze({ enabled: true, opacity: 0.24, premultiply: true }),
+      depthOfField: Object.freeze({
+        enabled: false,
+        focusDistance: 0.02,
+        focalLength: 0.045,
+        bokehScale: 2.4
+      }),
+      vignette: Object.freeze({ enabled: false, offset: 0.32, darkness: 0.55 }),
+      godRays: Object.freeze({ enabled: false, density: 0.92, decay: 0.9, weight: 0.38, exposure: 0.55 })
+    }),
+    defaultScene: Object.freeze({
+      presetId: 'glitch_tech_bumper_grain',
+      headline: 'NEXT GEN VFX',
+      subtitle: 'ZERO LATENCY · LOCAL GPU',
+      accentColor: '#A78BFA',
+      cameraOrbitDeg: -26,
+      fov: 50,
+      fontScale: 1.1,
+      durationSec: 2.5,
+      postprocessing: Object.freeze({
+        bloom: Object.freeze({ enabled: true, intensity: 1.15, luminanceThreshold: 0.35, radius: 0.6 }),
+        glitch: Object.freeze({ enabled: true, intensity: 0.48, delayMinSec: 0.35, delayMaxSec: 0.95 }),
+        noise: Object.freeze({ enabled: true, opacity: 0.24, premultiply: true }),
+        depthOfField: Object.freeze({
+          enabled: false,
+          focusDistance: 0.02,
+          focalLength: 0.045,
+          bokehScale: 2.4
+        }),
+        vignette: Object.freeze({ enabled: false, offset: 0.32, darkness: 0.55 }),
+        godRays: Object.freeze({ enabled: false, density: 0.92, decay: 0.9, weight: 0.38, exposure: 0.55 })
+      })
+    })
+  }),
+  Object.freeze({
+    id: 'metric_wall_vignette',
+    title: '3D 数据指标墙 · 暗角',
+    titleEn: '3D Metric Wall + Vignette',
+    description: '立体柱状数据墙 + 电影暗角聚光，适用于商业战报与复盘',
+    descriptionEn: '3D spatial metric wall with volumetric bars, crisp typography, and cinematic Vignette.',
+    engine: 'three-troika-postprocessing',
+    license: 'MIT / Zlib / OFL-1.1',
+    estimatedCostUsd: 0,
+    localOnly: true,
+    defaultPostprocessing: Object.freeze({
+      bloom: Object.freeze({ enabled: true, intensity: 0.95, luminanceThreshold: 0.4, radius: 0.58 }),
+      glitch: Object.freeze({ enabled: false, intensity: 0.35, delayMinSec: 0.4, delayMaxSec: 1.2 }),
+      noise: Object.freeze({ enabled: true, opacity: 0.12, premultiply: true }),
+      depthOfField: Object.freeze({
+        enabled: false,
+        focusDistance: 0.02,
+        focalLength: 0.045,
+        bokehScale: 2.4
+      }),
+      vignette: Object.freeze({ enabled: true, offset: 0.28, darkness: 0.62 }),
+      godRays: Object.freeze({ enabled: false, density: 0.92, decay: 0.9, weight: 0.38, exposure: 0.55 })
+    }),
+    defaultScene: Object.freeze({
+      presetId: 'metric_wall_vignette',
+      headline: '+320% GROWTH',
+      subtitle: 'Q4 CONVERSION VELOCITY',
+      accentColor: '#FBBF24',
+      cameraOrbitDeg: 18,
+      fov: 42,
+      fontScale: 1.0,
+      durationSec: 3.0,
+      postprocessing: Object.freeze({
+        bloom: Object.freeze({ enabled: true, intensity: 0.95, luminanceThreshold: 0.4, radius: 0.58 }),
+        glitch: Object.freeze({ enabled: false, intensity: 0.35, delayMinSec: 0.4, delayMaxSec: 1.2 }),
+        noise: Object.freeze({ enabled: true, opacity: 0.12, premultiply: true }),
+        depthOfField: Object.freeze({
+          enabled: false,
+          focusDistance: 0.02,
+          focalLength: 0.045,
+          bokehScale: 2.4
+        }),
+        vignette: Object.freeze({ enabled: true, offset: 0.28, darkness: 0.62 }),
+        godRays: Object.freeze({ enabled: false, density: 0.92, decay: 0.9, weight: 0.38, exposure: 0.55 })
+      })
+    })
+  })
+])
+
+const MOTION_3D_PRESET_BY_ID = new Map(MOTION_3D_PRESETS.map((p) => [p.id, p]))
+
+export const PROGRAMMATIC_MOTION_TEMPLATE_IDS = Object.freeze([
+  'beat_explainer_sequence',
+  'animated_kpi_chart',
+  'workflow_step_flow',
+  'code_terminal_reveal'
+])
+
+export const PROGRAMMATIC_MOTION_TEMPLATES = Object.freeze([
+  Object.freeze({
+    id: 'beat_explainer_sequence',
+    title: '节拍同步解说序列',
+    titleEn: 'Beat-Synced Explainer Sequence',
+    description: '按 BPM 与音频节拍脉冲依次展开核心解说卡片与高亮进度条',
+    descriptionEn:
+      'Generator-driven beat-synced explainer sequence with reactive BPM pulse and staged callouts.',
+    engine: 'motion-canvas-core',
+    license: 'MIT',
+    estimatedCostUsd: 0,
+    localOnly: true,
+    defaultParams: Object.freeze({
+      title: 'AI 智能分镜卡点',
+      subtitle: '120 BPM · 节拍自动对齐',
+      accentColor: '#38BDF8',
+      secondaryColor: '#A78BFA',
+      textColor: '#F8FAFC',
+      bpm: 120,
+      beatTimesSec: Object.freeze([0, 0.5, 1.0, 1.5, 2.0, 2.5]),
+      steps: Object.freeze(['识别重拍', '切点吸附', '字幕同步', '一键成片']),
+      series: Object.freeze([
+        Object.freeze({ label: 'Q1', value: 42 }),
+        Object.freeze({ label: 'Q2', value: 68 }),
+        Object.freeze({ label: 'Q3', value: 84 }),
+        Object.freeze({ label: 'Q4', value: 98 })
+      ]),
+      codeLines: Object.freeze([
+        '$ ovs render --preset studio-4k',
+        '✔ beat-sync locked @ 120 BPM',
+        '✔ straight-alpha motion ready',
+        '✔ export complete (0.00 USD)'
+      ]),
+      chartStyle: 'bar',
+      durationSec: 3.0,
+      transparentBg: true
+    })
+  }),
+  Object.freeze({
+    id: 'animated_kpi_chart',
+    title: '动态 KPI 柱状 / 折线图',
+    titleEn: 'Animated KPI Bar / Line Chart',
+    description: '程序化数据增长柱状与趋势折线动效，支持实时数值与配色定制',
+    descriptionEn: 'Programmatic animated KPI bar and trend line chart with smooth tweened milestones.',
+    engine: 'motion-canvas-core',
+    license: 'MIT',
+    estimatedCostUsd: 0,
+    localOnly: true,
+    defaultParams: Object.freeze({
+      title: '季度转化率趋势',
+      subtitle: 'Q1 — Q4 商业增长指标',
+      accentColor: '#34D399',
+      secondaryColor: '#38BDF8',
+      textColor: '#F8FAFC',
+      bpm: 120,
+      beatTimesSec: Object.freeze([0, 0.5, 1.0, 1.5, 2.0, 2.5]),
+      steps: Object.freeze(['脚本拆解', '分镜生成', '音画卡点', '成片导出']),
+      series: Object.freeze([
+        Object.freeze({ label: 'Q1', value: 42 }),
+        Object.freeze({ label: 'Q2', value: 68 }),
+        Object.freeze({ label: 'Q3', value: 84 }),
+        Object.freeze({ label: 'Q4', value: 98 })
+      ]),
+      codeLines: Object.freeze([
+        '$ ovs render --preset studio-4k',
+        '✔ beat-sync locked @ 120 BPM',
+        '✔ straight-alpha motion ready',
+        '✔ export complete (0.00 USD)'
+      ]),
+      chartStyle: 'bar',
+      durationSec: 3.0,
+      transparentBg: true
+    })
+  }),
+  Object.freeze({
+    id: 'workflow_step_flow',
+    title: '架构 / 流程步骤图',
+    titleEn: 'Architecture / Workflow Step Flow',
+    description: '分步点亮节点与连线的商业架构流程演示动画',
+    descriptionEn: 'Staged workflow node-and-connector sequence driven by deterministic generator steps.',
+    engine: 'motion-canvas-core',
+    license: 'MIT',
+    estimatedCostUsd: 0,
+    localOnly: true,
+    defaultParams: Object.freeze({
+      title: '多 Bot 协同制片流',
+      subtitle: 'LOCAL GPU · ZERO CLOUD COST',
+      accentColor: '#A78BFA',
+      secondaryColor: '#38BDF8',
+      textColor: '#F8FAFC',
+      bpm: 120,
+      beatTimesSec: Object.freeze([0, 0.5, 1.0, 1.5, 2.0, 2.5]),
+      steps: Object.freeze(['脚本拆解', '分镜初剪', '调色混音', '成片交付']),
+      series: Object.freeze([
+        Object.freeze({ label: 'Q1', value: 42 }),
+        Object.freeze({ label: 'Q2', value: 68 }),
+        Object.freeze({ label: 'Q3', value: 84 }),
+        Object.freeze({ label: 'Q4', value: 98 })
+      ]),
+      codeLines: Object.freeze([
+        '$ ovs render --preset studio-4k',
+        '✔ beat-sync locked @ 120 BPM',
+        '✔ straight-alpha motion ready',
+        '✔ export complete (0.00 USD)'
+      ]),
+      chartStyle: 'bar',
+      durationSec: 3.5,
+      transparentBg: true
+    })
+  }),
+  Object.freeze({
+    id: 'code_terminal_reveal',
+    title: '代码 / 终端功能演示',
+    titleEn: 'Code / Terminal Feature Reveal',
+    description: '打字机逐行揭示 CLI 与代码亮点的开发者产品动效卡',
+    descriptionEn:
+      'Crisp terminal feature reveal with deterministic line-by-line generator typing and cursor pulse.',
+    engine: 'motion-canvas-core',
+    license: 'MIT',
+    estimatedCostUsd: 0,
+    localOnly: true,
+    defaultParams: Object.freeze({
+      title: 'ORCA CLI PIPELINE',
+      subtitle: 'DETERMINISTIC OFFLINE RENDER',
+      accentColor: '#FBBF24',
+      secondaryColor: '#34D399',
+      textColor: '#F8FAFC',
+      bpm: 120,
+      beatTimesSec: Object.freeze([0, 0.5, 1.0, 1.5, 2.0, 2.5]),
+      steps: Object.freeze(['脚本拆解', '分镜生成', '音画卡点', '成片导出']),
+      series: Object.freeze([
+        Object.freeze({ label: 'Q1', value: 42 }),
+        Object.freeze({ label: 'Q2', value: 68 }),
+        Object.freeze({ label: 'Q3', value: 84 }),
+        Object.freeze({ label: 'Q4', value: 98 })
+      ]),
+      codeLines: Object.freeze([
+        '$ ovs render --preset studio-4k',
+        '✔ beat-sync locked @ 120 BPM',
+        '✔ straight-alpha overlay ready',
+        '✔ export complete ($0.00 local)'
+      ]),
+      chartStyle: 'bar',
+      durationSec: 3.0,
+      transparentBg: true
+    })
+  })
+])
+
+const PROGRAMMATIC_TEMPLATE_BY_ID = new Map(PROGRAMMATIC_MOTION_TEMPLATES.map((t) => [t.id, t]))
 
 export const CLIP_TRANSITION_PRESET_IDS = Object.freeze([
   'fade',
@@ -2140,7 +2521,764 @@ export function formatMotionProposalTitleZh(proposal) {
         : '自定义动效模板'
     return `AE/Lottie 模板提案：应用「${name}」（Straight-Alpha）`
   }
+  if (proposal.kind === 'motion_3d') {
+    if (proposal.operation === 'clear_motion_3d') {
+      return '3D 动效与后期提案：清除镜头 3D 场景与后期特效'
+    }
+    const preset = MOTION_3D_PRESET_BY_ID.get(proposal.motion3D?.presetId ?? proposal.presetId)
+    const presetName = preset ? preset.title : '3D 空间动效预设'
+    return `3D 动效与后期提案：应用「${presetName}」（$0.00 本地渲染）`
+  }
+  if (proposal.kind === 'programmatic_motion') {
+    if (proposal.operation === 'clear_programmatic_motion') {
+      return '程序化动效提案：清除镜头程序化动效模板'
+    }
+    const tpl = PROGRAMMATIC_TEMPLATE_BY_ID.get(proposal.templateId)
+    const tplName = tpl ? tpl.title : '程序化动效模板'
+    return `程序化动效提案：应用「${tplName}」（$0.00 本地渲染）`
+  }
   return '动效与转场提案'
+}
+
+const POSTPROCESSING_EFFECT_FIELD_RULES = Object.freeze({
+  bloom: Object.freeze({
+    enabled: 'boolean',
+    intensity: [0, 5],
+    luminanceThreshold: [0, 1],
+    radius: [0, 2]
+  }),
+  glitch: Object.freeze({
+    enabled: 'boolean',
+    intensity: [0, 1],
+    delayMinSec: [0, 10],
+    delayMaxSec: [0, 10]
+  }),
+  noise: Object.freeze({
+    enabled: 'boolean',
+    opacity: [0, 1],
+    premultiply: 'boolean'
+  }),
+  depthOfField: Object.freeze({
+    enabled: 'boolean',
+    focusDistance: [0, 1],
+    focalLength: [0.001, 1],
+    bokehScale: [0, 12]
+  }),
+  vignette: Object.freeze({
+    enabled: 'boolean',
+    offset: [0, 1],
+    darkness: [0, 1]
+  }),
+  godRays: Object.freeze({
+    enabled: 'boolean',
+    density: [0, 1],
+    decay: [0, 1],
+    weight: [0, 1],
+    exposure: [0, 2]
+  })
+})
+
+const MOTION_3D_SCENE_ALLOWED_KEYS = new Set([
+  'presetId',
+  'headline',
+  'subtitle',
+  'accentColor',
+  'cameraOrbitDeg',
+  'fov',
+  'fontScale',
+  'durationSec',
+  'postprocessing'
+])
+
+const PROGRAMMATIC_PARAMS_ALLOWED_KEYS = new Set([
+  'title',
+  'subtitle',
+  'accentColor',
+  'secondaryColor',
+  'textColor',
+  'bpm',
+  'beatTimesSec',
+  'steps',
+  'series',
+  'codeLines',
+  'chartStyle',
+  'durationSec',
+  'transparentBg'
+])
+
+const SERIES_POINT_ALLOWED_KEYS = new Set(['label', 'value'])
+
+function validatePostprocessingStackStrict(rawStack, baseStack = DEFAULT_POSTPROCESSING_STACK) {
+  const result = deepClone(baseStack)
+  if (rawStack === undefined) {
+    return { ok: true, postprocessing: result }
+  }
+  if (!isPlainObjectStrict(rawStack)) {
+    return makeFailure(400, 'INVALID_SCHEMA', 'postprocessing 必须为对象。')
+  }
+  const reservedErr = assertNoReservedKeysRecursive(rawStack, 'postprocessing', 'INVALID_SCHEMA')
+  if (reservedErr) return reservedErr
+
+  const badEffectKeys = Object.keys(rawStack).filter((k) => !(k in POSTPROCESSING_EFFECT_FIELD_RULES))
+  if (badEffectKeys.length > 0) {
+    return makeFailure(
+      400,
+      'INVALID_SCHEMA',
+      `postprocessing 包含未声明特效字段：${badEffectKeys.join(', ')}。仅允许：${POSTPROCESSING_EFFECT_KEYS.join(', ')}。`,
+      { unknownKeys: badEffectKeys }
+    )
+  }
+
+  for (const [effectName, rawEffect] of Object.entries(rawStack)) {
+    if (rawEffect === undefined) continue
+    if (!isPlainObjectStrict(rawEffect)) {
+      return makeFailure(400, 'INVALID_SCHEMA', `postprocessing.${effectName} 必须为对象。`)
+    }
+    const rules = POSTPROCESSING_EFFECT_FIELD_RULES[effectName]
+    const badFields = Object.keys(rawEffect).filter((k) => !(k in rules))
+    if (badFields.length > 0) {
+      return makeFailure(
+        400,
+        'INVALID_SCHEMA',
+        `postprocessing.${effectName} 包含未声明字段：${badFields.join(', ')}。`,
+        { unknownKeys: badFields }
+      )
+    }
+    for (const [field, val] of Object.entries(rawEffect)) {
+      if (val === undefined) continue
+      const rule = rules[field]
+      if (rule === 'boolean') {
+        if (typeof val !== 'boolean') {
+          return makeFailure(400, 'INVALID_SCHEMA', `postprocessing.${effectName}.${field} 必须为布尔值。`)
+        }
+        result[effectName][field] = val
+      } else if (Array.isArray(rule)) {
+        const [minVal, maxVal] = rule
+        if (typeof val !== 'number' || !Number.isFinite(val) || val < minVal || val > maxVal) {
+          return makeFailure(
+            400,
+            'INVALID_SCHEMA',
+            `postprocessing.${effectName}.${field} 必须在 [${minVal}, ${maxVal}] 范围内。`
+          )
+        }
+        result[effectName][field] = val
+      }
+    }
+  }
+  return { ok: true, postprocessing: result }
+}
+
+/**
+ * Pure discovery handler for `ovs_list_3d_motion`.
+ */
+export function listMotion3DState(rawInput = {}) {
+  if (rawInput !== undefined && !isPlainObjectStrict(rawInput)) {
+    return makeFailure(400, 'INVALID_REQUEST', '请求参数必须为对象。')
+  }
+  if (rawInput) {
+    const reservedErr = assertNoReservedKeysRecursive(rawInput, 'list3dMotionInput', 'INVALID_SCHEMA')
+    if (reservedErr) return reservedErr
+  }
+  let presetFilter = null
+  if (rawInput?.presetId !== undefined) {
+    if (typeof rawInput.presetId !== 'string' || rawInput.presetId.trim().length === 0) {
+      return makeFailure(400, 'INVALID_REQUEST', 'presetId 必须为非空字符串。')
+    }
+    presetFilter = rawInput.presetId.trim()
+    if (!MOTION_3D_PRESET_BY_ID.has(presetFilter)) {
+      return makeFailure(
+        400,
+        'INVALID_3D_MOTION_PRESET',
+        `未知 3D 动效预设 "${presetFilter}"。仅支持 4 个商业预设：${MOTION_3D_PRESET_IDS.join(', ')}。`
+      )
+    }
+  }
+  const presets = presetFilter ? [MOTION_3D_PRESET_BY_ID.get(presetFilter)] : MOTION_3D_PRESETS
+  return {
+    ok: true,
+    licensePolicy: ITEM809_LICENSE_POLICY,
+    presetCount: presets.length,
+    presets,
+    postprocessingEffects: POSTPROCESSING_EFFECT_KEYS,
+    defaultPostprocessing: DEFAULT_POSTPROCESSING_STACK,
+    costRouting: {
+      chosenChannel: 'local_motion_graphic_ae',
+      engine: 'three-troika-postprocessing',
+      license: 'MIT / Zlib / OFL-1.1',
+      estimatedCostUsd: 0,
+      localOnly: true
+    }
+  }
+}
+
+/**
+ * Pure validator & non-destructive proposal reducer for `ovs_apply_3d_motion`.
+ */
+export function applyMotion3DState(state, rawInput) {
+  if (!isPlainObjectStrict(rawInput)) {
+    return makeFailure(400, 'INVALID_REQUEST', '请求参数必须为对象。')
+  }
+  const reservedErr = assertNoReservedKeysRecursive(rawInput, 'apply3dMotionInput', 'INVALID_SCHEMA')
+  if (reservedErr) return reservedErr
+
+  const meta = validateActorAndBotMetadata(
+    rawInput,
+    'visual-grade-bot',
+    'visual-grade-bot',
+    rawInput.clear ? '已提议清除 3D 动效与后期特效' : '已提议应用 3D 动效与后期特效（$0.00 本地）'
+  )
+  if (meta.error) return meta.error
+
+  const revErr = checkRevisionAndProject(state, rawInput)
+  if (revErr) return revErr
+
+  const tracks = Array.isArray(state?.tracks) ? state.tracks : []
+  const located = findClipAndTrack(tracks, rawInput.clipId, rawInput.trackId)
+  if (located.error) return located.error
+
+  const { track, clip } = located
+  const trackId = getTrackIdKey(track)
+  const clipId = getClipIdKey(clip)
+
+  const lockErr = checkTrackLock(track, meta.botId, clipId, '应用/清除 3D 动效')
+  if (lockErr) return lockErr
+
+  if (rawInput.clear !== undefined && typeof rawInput.clear !== 'boolean') {
+    return makeFailure(400, 'INVALID_REQUEST', 'clear 必须为布尔值。')
+  }
+  const isClear = rawInput.clear === true
+  if (
+    isClear &&
+    (rawInput.presetId !== undefined ||
+      rawInput.scene !== undefined ||
+      rawInput.postprocessing !== undefined ||
+      rawInput.headline !== undefined ||
+      rawInput.subtitle !== undefined ||
+      rawInput.accentColor !== undefined ||
+      rawInput.cameraOrbitDeg !== undefined ||
+      rawInput.fov !== undefined ||
+      rawInput.fontScale !== undefined ||
+      rawInput.durationSec !== undefined)
+  ) {
+    return makeFailure(400, 'INVALID_REQUEST', 'clear=true 时禁止同时传入 presetId、scene 或 postprocessing 参数。')
+  }
+
+  let validatedScene = null
+  let validatedPost = null
+  let presetMeta = null
+
+  if (!isClear) {
+    if (rawInput.scene !== undefined) {
+      if (!isPlainObjectStrict(rawInput.scene)) {
+        return makeFailure(400, 'INVALID_SCHEMA', 'scene 必须为对象。')
+      }
+      const badSceneKeys = Object.keys(rawInput.scene).filter((k) => !MOTION_3D_SCENE_ALLOWED_KEYS.has(k))
+      if (badSceneKeys.length > 0) {
+        return makeFailure(400, 'INVALID_SCHEMA', `scene 包含未声明字段：${badSceneKeys.join(', ')}。`, {
+          unknownKeys: badSceneKeys
+        })
+      }
+    }
+
+    const rawPresetId = rawInput.presetId ?? rawInput.scene?.presetId
+    if (typeof rawPresetId !== 'string' || !MOTION_3D_PRESET_BY_ID.has(rawPresetId)) {
+      return makeFailure(
+        400,
+        'INVALID_3D_MOTION_PRESET',
+        `不支持的 3D 动效预设 "${String(rawPresetId)}"。仅允许 4 个商业预设：${MOTION_3D_PRESET_IDS.join(', ')}。`
+      )
+    }
+    presetMeta = MOTION_3D_PRESET_BY_ID.get(rawPresetId)
+
+    const mergedSceneInput = {
+      ...deepClone(presetMeta.defaultScene),
+      ...(rawInput.scene ? deepClone(rawInput.scene) : {}),
+      ...(rawInput.headline !== undefined ? { headline: rawInput.headline } : {}),
+      ...(rawInput.subtitle !== undefined ? { subtitle: rawInput.subtitle } : {}),
+      ...(rawInput.accentColor !== undefined ? { accentColor: rawInput.accentColor } : {}),
+      ...(rawInput.cameraOrbitDeg !== undefined ? { cameraOrbitDeg: rawInput.cameraOrbitDeg } : {}),
+      ...(rawInput.fov !== undefined ? { fov: rawInput.fov } : {}),
+      ...(rawInput.fontScale !== undefined ? { fontScale: rawInput.fontScale } : {}),
+      ...(rawInput.durationSec !== undefined ? { durationSec: rawInput.durationSec } : {}),
+      presetId: rawPresetId
+    }
+
+    // Validate scene fields strictly matching Core Motion3DSceneSchema
+    if (typeof mergedSceneInput.headline !== 'string') {
+      return makeFailure(400, 'INVALID_SCHEMA', 'headline 必须为字符串。')
+    }
+    const headline = mergedSceneInput.headline.trim()
+    if (headline.length < 1 || headline.length > 120) {
+      return makeFailure(400, 'INVALID_SCHEMA', 'headline 长度必须在 1 至 120 字符之间。')
+    }
+    if (UNSAFE_HTML_OR_SCRIPT_RE.test(headline)) {
+      return makeFailure(400, 'UNSAFE_MOTION_PARAM', 'headline 包含不允许的脚本或 HTML 注入内容。')
+    }
+
+    if (typeof mergedSceneInput.subtitle !== 'string') {
+      return makeFailure(400, 'INVALID_SCHEMA', 'subtitle 必须为字符串。')
+    }
+    const subtitle = mergedSceneInput.subtitle.trim()
+    if (subtitle.length > 160) {
+      return makeFailure(400, 'INVALID_SCHEMA', 'subtitle 长度不能超过 160 字符。')
+    }
+    if (UNSAFE_HTML_OR_SCRIPT_RE.test(subtitle)) {
+      return makeFailure(400, 'UNSAFE_MOTION_PARAM', 'subtitle 包含不允许的脚本或 HTML 注入内容。')
+    }
+
+    if (typeof mergedSceneInput.accentColor !== 'string' || !HEX_COLOR_RE.test(mergedSceneInput.accentColor.trim())) {
+      return makeFailure(400, 'INVALID_SCHEMA', 'accentColor 必须为 6 位十六进制颜色（如 #38BDF8）。')
+    }
+    const accentColor = mergedSceneInput.accentColor.trim()
+
+    if (
+      typeof mergedSceneInput.cameraOrbitDeg !== 'number' ||
+      !Number.isFinite(mergedSceneInput.cameraOrbitDeg) ||
+      mergedSceneInput.cameraOrbitDeg < -180 ||
+      mergedSceneInput.cameraOrbitDeg > 180
+    ) {
+      return makeFailure(400, 'INVALID_SCHEMA', 'cameraOrbitDeg 必须在 [-180, 180] 范围内。')
+    }
+    if (
+      typeof mergedSceneInput.fov !== 'number' ||
+      !Number.isFinite(mergedSceneInput.fov) ||
+      mergedSceneInput.fov < 20 ||
+      mergedSceneInput.fov > 110
+    ) {
+      return makeFailure(400, 'INVALID_SCHEMA', 'fov 必须在 [20, 110] 范围内。')
+    }
+    if (
+      typeof mergedSceneInput.fontScale !== 'number' ||
+      !Number.isFinite(mergedSceneInput.fontScale) ||
+      mergedSceneInput.fontScale < 0.4 ||
+      mergedSceneInput.fontScale > 3.0
+    ) {
+      return makeFailure(400, 'INVALID_SCHEMA', 'fontScale 必须在 [0.4, 3.0] 范围内。')
+    }
+    if (
+      typeof mergedSceneInput.durationSec !== 'number' ||
+      !Number.isFinite(mergedSceneInput.durationSec) ||
+      mergedSceneInput.durationSec < 0.5 ||
+      mergedSceneInput.durationSec > 30
+    ) {
+      return makeFailure(400, 'INVALID_SCHEMA', 'durationSec 必须在 [0.5, 30] 范围内。')
+    }
+
+    // Merge postprocessing overrides (preset defaults -> scene.postprocessing -> top-level postprocessing)
+    const step1Post = validatePostprocessingStackStrict(
+      rawInput.scene?.postprocessing,
+      presetMeta.defaultPostprocessing
+    )
+    if (!step1Post.ok) return step1Post
+    const step2Post = validatePostprocessingStackStrict(rawInput.postprocessing, step1Post.postprocessing)
+    if (!step2Post.ok) return step2Post
+    validatedPost = step2Post.postprocessing
+
+    validatedScene = {
+      presetId: rawPresetId,
+      headline,
+      subtitle,
+      accentColor,
+      cameraOrbitDeg: mergedSceneInput.cameraOrbitDeg,
+      fov: mergedSceneInput.fov,
+      fontScale: mergedSceneInput.fontScale,
+      postprocessing: deepClone(validatedPost),
+      durationSec: mergedSceneInput.durationSec
+    }
+  }
+
+  const simulatedClip = deepClone(clip)
+  if (isClear) {
+    delete simulatedClip.motion3D
+    delete simulatedClip.postprocessing
+  } else {
+    simulatedClip.motion3D = deepClone(validatedScene)
+    simulatedClip.postprocessing = deepClone(validatedPost)
+  }
+
+  const operation = isClear ? 'clear_motion_3d' : 'apply_motion_3d'
+  const proposalId = `m3dprop_${stableShortHash(
+    `${state.projectId}:${state.revision}:${clipId}:${validatedScene?.presetId || 'clear'}:${Date.now()}`
+  )}`
+  const proposal = {
+    proposalId,
+    kind: 'motion_3d',
+    operation,
+    status: 'pending',
+    applyMode: 'propose_only',
+    expectedRevision: state.revision,
+    botId: meta.botId,
+    role: meta.role,
+    trackId,
+    clipId,
+    presetId: validatedScene ? validatedScene.presetId : null,
+    motion3D: validatedScene,
+    postprocessing: validatedPost,
+    createdAtIso: new Date().toISOString()
+  }
+
+  const { nextState, presenceEntry } = appendPresenceAndProposal(state, {
+    botId: meta.botId,
+    role: meta.role,
+    targetAnchor: rawInput.targetAnchor || `clip:${clipId}`,
+    actionBubbleZh: meta.actionBubbleZh,
+    proposal
+  })
+
+  return {
+    ok: true,
+    committed: false,
+    applyMode: 'propose_only',
+    revision: state.revision,
+    proposalId,
+    operation,
+    trackId,
+    clipId,
+    presetId: validatedScene ? validatedScene.presetId : null,
+    motion3D: validatedScene,
+    postprocessing: validatedPost,
+    costRouting: {
+      chosenChannel: 'local_motion_graphic_ae',
+      engine: 'three-troika-postprocessing',
+      license: 'MIT / Zlib / OFL-1.1',
+      estimatedCostUsd: 0,
+      externalAiBypassed: true,
+      alphaMode: 'straight'
+    },
+    simulatedClip,
+    botPresence: presenceEntry,
+    proposal,
+    state: nextState
+  }
+}
+
+/**
+ * Pure discovery handler for `ovs_list_programmatic_motion`.
+ */
+export function listProgrammaticMotionState(rawInput = {}) {
+  if (rawInput !== undefined && !isPlainObjectStrict(rawInput)) {
+    return makeFailure(400, 'INVALID_REQUEST', '请求参数必须为对象。')
+  }
+  if (rawInput) {
+    const reservedErr = assertNoReservedKeysRecursive(
+      rawInput,
+      'listProgrammaticMotionInput',
+      'INVALID_SCHEMA'
+    )
+    if (reservedErr) return reservedErr
+  }
+  let templateFilter = null
+  if (rawInput?.templateId !== undefined) {
+    if (typeof rawInput.templateId !== 'string' || rawInput.templateId.trim().length === 0) {
+      return makeFailure(400, 'INVALID_REQUEST', 'templateId 必须为非空字符串。')
+    }
+    templateFilter = rawInput.templateId.trim()
+    if (!PROGRAMMATIC_TEMPLATE_BY_ID.has(templateFilter)) {
+      return makeFailure(
+        400,
+        'INVALID_PROGRAMMATIC_TEMPLATE',
+        `未知程序化动效模板 "${templateFilter}"。仅支持 4 个 Motion Canvas 商业模板：${PROGRAMMATIC_MOTION_TEMPLATE_IDS.join(', ')}。`
+      )
+    }
+  }
+  const templates = templateFilter
+    ? [PROGRAMMATIC_TEMPLATE_BY_ID.get(templateFilter)]
+    : PROGRAMMATIC_MOTION_TEMPLATES
+  return {
+    ok: true,
+    licensePolicy: ITEM809_LICENSE_POLICY,
+    templateCount: templates.length,
+    templates,
+    declarativeParamsOnly: true,
+    costRouting: {
+      chosenChannel: 'local_motion_graphic_ae',
+      engine: 'motion-canvas-core',
+      license: 'MIT',
+      estimatedCostUsd: 0,
+      localOnly: true
+    }
+  }
+}
+
+/**
+ * Pure validator & non-destructive proposal reducer for `ovs_apply_programmatic_motion`.
+ */
+export function applyProgrammaticMotionState(state, rawInput) {
+  if (!isPlainObjectStrict(rawInput)) {
+    return makeFailure(400, 'INVALID_REQUEST', '请求参数必须为对象。')
+  }
+  const reservedErr = assertNoReservedKeysRecursive(
+    rawInput,
+    'applyProgrammaticMotionInput',
+    'INVALID_SCHEMA'
+  )
+  if (reservedErr) return reservedErr
+
+  const meta = validateActorAndBotMetadata(
+    rawInput,
+    'visual-grade-bot',
+    'visual-grade-bot',
+    rawInput.clear ? '已提议清除程序化动效模板' : '已提议应用 Motion Canvas 程序化动效（$0.00 本地）'
+  )
+  if (meta.error) return meta.error
+
+  const revErr = checkRevisionAndProject(state, rawInput)
+  if (revErr) return revErr
+
+  const tracks = Array.isArray(state?.tracks) ? state.tracks : []
+  const located = findClipAndTrack(tracks, rawInput.clipId, rawInput.trackId)
+  if (located.error) return located.error
+
+  const { track, clip } = located
+  const trackId = getTrackIdKey(track)
+  const clipId = getClipIdKey(clip)
+
+  const lockErr = checkTrackLock(track, meta.botId, clipId, '应用/清除程序化动效')
+  if (lockErr) return lockErr
+
+  if (rawInput.clear !== undefined && typeof rawInput.clear !== 'boolean') {
+    return makeFailure(400, 'INVALID_REQUEST', 'clear 必须为布尔值。')
+  }
+  const isClear = rawInput.clear === true
+  if (isClear && (rawInput.templateId !== undefined || rawInput.params !== undefined)) {
+    return makeFailure(400, 'INVALID_REQUEST', 'clear=true 时禁止同时传入 templateId 或 params。')
+  }
+
+  let templateMeta = null
+  let validatedParams = null
+
+  if (!isClear) {
+    if (typeof rawInput.templateId !== 'string' || !PROGRAMMATIC_TEMPLATE_BY_ID.has(rawInput.templateId)) {
+      return makeFailure(
+        400,
+        'INVALID_PROGRAMMATIC_TEMPLATE',
+        `不支持的程序化动效模板 "${String(rawInput.templateId)}"。仅允许 4 个商业模板：${PROGRAMMATIC_MOTION_TEMPLATE_IDS.join(', ')}。`
+      )
+    }
+    templateMeta = PROGRAMMATIC_TEMPLATE_BY_ID.get(rawInput.templateId)
+
+    const rawParams = rawInput.params === undefined ? {} : rawInput.params
+    if (!isPlainObjectStrict(rawParams)) {
+      return makeFailure(400, 'INVALID_SCHEMA', 'params 必须为声明式对象。')
+    }
+    const badParamKeys = Object.keys(rawParams).filter((k) => !PROGRAMMATIC_PARAMS_ALLOWED_KEYS.has(k))
+    if (badParamKeys.length > 0) {
+      return makeFailure(400, 'INVALID_SCHEMA', `params 包含未声明字段：${badParamKeys.join(', ')}。`, {
+        unknownKeys: badParamKeys
+      })
+    }
+
+    const merged = {
+      ...deepClone(templateMeta.defaultParams),
+      ...deepClone(rawParams)
+    }
+
+    if (typeof merged.title !== 'string') {
+      return makeFailure(400, 'INVALID_SCHEMA', 'params.title 必须为字符串。')
+    }
+    const title = merged.title.trim()
+    if (title.length < 1 || title.length > 120) {
+      return makeFailure(400, 'INVALID_SCHEMA', 'params.title 长度必须在 1 至 120 字符之间。')
+    }
+    if (UNSAFE_HTML_OR_SCRIPT_RE.test(title)) {
+      return makeFailure(400, 'UNSAFE_MOTION_PARAM', 'params.title 包含不允许的脚本或 HTML 内容。')
+    }
+
+    if (typeof merged.subtitle !== 'string') {
+      return makeFailure(400, 'INVALID_SCHEMA', 'params.subtitle 必须为字符串。')
+    }
+    const subtitle = merged.subtitle.trim()
+    if (subtitle.length > 160) {
+      return makeFailure(400, 'INVALID_SCHEMA', 'params.subtitle 长度不能超过 160 字符。')
+    }
+    if (UNSAFE_HTML_OR_SCRIPT_RE.test(subtitle)) {
+      return makeFailure(400, 'UNSAFE_MOTION_PARAM', 'params.subtitle 包含不允许的脚本或 HTML 内容。')
+    }
+
+    for (const colorKey of ['accentColor', 'secondaryColor', 'textColor']) {
+      if (typeof merged[colorKey] !== 'string' || !HEX_COLOR_RE.test(merged[colorKey].trim())) {
+        return makeFailure(400, 'INVALID_SCHEMA', `params.${colorKey} 必须为 6 位十六进制颜色。`)
+      }
+      merged[colorKey] = merged[colorKey].trim()
+    }
+
+    if (typeof merged.bpm !== 'number' || !Number.isFinite(merged.bpm) || merged.bpm < 40 || merged.bpm > 240) {
+      return makeFailure(400, 'INVALID_SCHEMA', 'params.bpm 必须在 [40, 240] 范围内。')
+    }
+
+    if (!Array.isArray(merged.beatTimesSec) || merged.beatTimesSec.length > 64) {
+      return makeFailure(400, 'INVALID_SCHEMA', 'params.beatTimesSec 必须为长度 <= 64 的数字数组。')
+    }
+    for (let i = 0; i < merged.beatTimesSec.length; i += 1) {
+      const bt = merged.beatTimesSec[i]
+      if (typeof bt !== 'number' || !Number.isFinite(bt) || bt < 0 || bt > 60) {
+        return makeFailure(400, 'INVALID_SCHEMA', `params.beatTimesSec[${i}] 必须在 [0, 60] 范围内。`)
+      }
+    }
+
+    if (!Array.isArray(merged.steps) || merged.steps.length < 1 || merged.steps.length > 6) {
+      return makeFailure(400, 'INVALID_SCHEMA', 'params.steps 必须为 1 至 6 项的字符串数组。')
+    }
+    const cleanSteps = []
+    for (let i = 0; i < merged.steps.length; i += 1) {
+      const stepVal = merged.steps[i]
+      if (typeof stepVal !== 'string') {
+        return makeFailure(400, 'INVALID_SCHEMA', `params.steps[${i}] 必须为字符串。`)
+      }
+      const trimmed = stepVal.trim()
+      if (trimmed.length < 1 || trimmed.length > 48) {
+        return makeFailure(400, 'INVALID_SCHEMA', `params.steps[${i}] 长度必须在 1 至 48 字符之间。`)
+      }
+      if (UNSAFE_HTML_OR_SCRIPT_RE.test(trimmed)) {
+        return makeFailure(400, 'UNSAFE_MOTION_PARAM', `params.steps[${i}] 包含不允许的脚本或 HTML 内容。`)
+      }
+      cleanSteps.push(trimmed)
+    }
+
+    if (!Array.isArray(merged.series) || merged.series.length < 1 || merged.series.length > 8) {
+      return makeFailure(400, 'INVALID_SCHEMA', 'params.series 必须为 1 至 8 项的数据点数组。')
+    }
+    const cleanSeries = []
+    for (let i = 0; i < merged.series.length; i += 1) {
+      const pt = merged.series[i]
+      if (!isPlainObjectStrict(pt)) {
+        return makeFailure(400, 'INVALID_SCHEMA', `params.series[${i}] 必须为对象。`)
+      }
+      const badPtKeys = Object.keys(pt).filter((k) => !SERIES_POINT_ALLOWED_KEYS.has(k))
+      if (badPtKeys.length > 0) {
+        return makeFailure(400, 'INVALID_SCHEMA', `params.series[${i}] 包含未声明字段：${badPtKeys.join(', ')}。`)
+      }
+      if (typeof pt.label !== 'string') {
+        return makeFailure(400, 'INVALID_SCHEMA', `params.series[${i}].label 必须为字符串。`)
+      }
+      const label = pt.label.trim()
+      if (label.length < 1 || label.length > 24) {
+        return makeFailure(400, 'INVALID_SCHEMA', `params.series[${i}].label 长度必须在 1 至 24 字符之间。`)
+      }
+      if (UNSAFE_HTML_OR_SCRIPT_RE.test(label)) {
+        return makeFailure(400, 'UNSAFE_MOTION_PARAM', `params.series[${i}].label 包含不允许的脚本或 HTML 内容。`)
+      }
+      if (typeof pt.value !== 'number' || !Number.isFinite(pt.value) || pt.value < 0 || pt.value > 1_000_000) {
+        return makeFailure(400, 'INVALID_SCHEMA', `params.series[${i}].value 必须在 [0, 1000000] 范围内。`)
+      }
+      cleanSeries.push({ label, value: pt.value })
+    }
+
+    if (!Array.isArray(merged.codeLines) || merged.codeLines.length < 1 || merged.codeLines.length > 8) {
+      return makeFailure(400, 'INVALID_SCHEMA', 'params.codeLines 必须为 1 至 8 项的字符串数组。')
+    }
+    const cleanCodeLines = []
+    for (let i = 0; i < merged.codeLines.length; i += 1) {
+      const line = merged.codeLines[i]
+      if (typeof line !== 'string' || line.length > 96) {
+        return makeFailure(400, 'INVALID_SCHEMA', `params.codeLines[${i}] 必须为长度 <= 96 的字符串。`)
+      }
+      if (UNSAFE_HTML_OR_SCRIPT_RE.test(line)) {
+        return makeFailure(400, 'UNSAFE_MOTION_PARAM', `params.codeLines[${i}] 包含不允许的脚本或 HTML 执行语句。`)
+      }
+      cleanCodeLines.push(line)
+    }
+
+    if (merged.chartStyle !== 'bar' && merged.chartStyle !== 'line') {
+      return makeFailure(400, 'INVALID_SCHEMA', 'params.chartStyle 必须为 "bar" 或 "line"。')
+    }
+    if (
+      typeof merged.durationSec !== 'number' ||
+      !Number.isFinite(merged.durationSec) ||
+      merged.durationSec < 0.5 ||
+      merged.durationSec > 30
+    ) {
+      return makeFailure(400, 'INVALID_SCHEMA', 'params.durationSec 必须在 [0.5, 30] 范围内。')
+    }
+    if (typeof merged.transparentBg !== 'boolean') {
+      return makeFailure(400, 'INVALID_SCHEMA', 'params.transparentBg 必须为布尔值。')
+    }
+
+    validatedParams = {
+      title,
+      subtitle,
+      accentColor: merged.accentColor,
+      secondaryColor: merged.secondaryColor,
+      textColor: merged.textColor,
+      bpm: merged.bpm,
+      beatTimesSec: [...merged.beatTimesSec],
+      steps: cleanSteps,
+      series: cleanSeries,
+      codeLines: cleanCodeLines,
+      chartStyle: merged.chartStyle,
+      durationSec: merged.durationSec,
+      transparentBg: merged.transparentBg
+    }
+  }
+
+  const simulatedClip = deepClone(clip)
+  if (!simulatedClip.metadata || typeof simulatedClip.metadata !== 'object' || Array.isArray(simulatedClip.metadata)) {
+    simulatedClip.metadata = {}
+  }
+  if (isClear) {
+    delete simulatedClip.metadata.programmaticMotion
+  } else {
+    simulatedClip.metadata.programmaticMotion = {
+      templateId: templateMeta.id,
+      engine: 'motion-canvas-core',
+      params: deepClone(validatedParams),
+      updatedAt: new Date().toISOString()
+    }
+  }
+
+  const operation = isClear ? 'clear_programmatic_motion' : 'apply_programmatic_motion'
+  const proposalId = `mcprop_${stableShortHash(
+    `${state.projectId}:${state.revision}:${clipId}:${templateMeta?.id || 'clear'}:${Date.now()}`
+  )}`
+  const proposal = {
+    proposalId,
+    kind: 'programmatic_motion',
+    operation,
+    status: 'pending',
+    applyMode: 'propose_only',
+    expectedRevision: state.revision,
+    botId: meta.botId,
+    role: meta.role,
+    trackId,
+    clipId,
+    engine: 'motion-canvas-core',
+    templateId: templateMeta ? templateMeta.id : null,
+    params: validatedParams,
+    createdAtIso: new Date().toISOString()
+  }
+
+  const { nextState, presenceEntry } = appendPresenceAndProposal(state, {
+    botId: meta.botId,
+    role: meta.role,
+    targetAnchor: rawInput.targetAnchor || `clip:${clipId}`,
+    actionBubbleZh: meta.actionBubbleZh,
+    proposal
+  })
+
+  return {
+    ok: true,
+    committed: false,
+    applyMode: 'propose_only',
+    revision: state.revision,
+    proposalId,
+    operation,
+    trackId,
+    clipId,
+    templateId: templateMeta ? templateMeta.id : null,
+    params: validatedParams,
+    costRouting: {
+      chosenChannel: 'local_motion_graphic_ae',
+      engine: 'motion-canvas-core',
+      license: 'MIT',
+      estimatedCostUsd: 0,
+      externalAiBypassed: true,
+      alphaMode: 'straight'
+    },
+    simulatedClip,
+    botPresence: presenceEntry,
+    proposal,
+    state: nextState
+  }
 }
 
 /**
@@ -2290,6 +3428,34 @@ export function resolveMotionProposalState(state, rawInput) {
       textOverrides: deepClone(proposal.textOverrides || {}),
       paramOverrides: deepClone(proposal.paramOverrides || {}),
       alphaMode: 'straight'
+    }
+  } else if (proposal.kind === 'motion_3d') {
+    if (proposal.operation === 'clear_motion_3d') {
+      delete clip.motion3D
+      delete clip.postprocessing
+    } else {
+      if (!proposal.motion3D || !isPlainObjectStrict(proposal.motion3D)) {
+        return makeFailure(400, 'INVALID_SCHEMA', '3D 动效提案缺少有效的 motion3D 场景数据。')
+      }
+      clip.motion3D = deepClone(proposal.motion3D)
+      clip.postprocessing = deepClone(proposal.postprocessing || proposal.motion3D.postprocessing || DEFAULT_POSTPROCESSING_STACK)
+    }
+  } else if (proposal.kind === 'programmatic_motion') {
+    if (!clip.metadata || typeof clip.metadata !== 'object' || Array.isArray(clip.metadata)) {
+      clip.metadata = {}
+    }
+    if (proposal.operation === 'clear_programmatic_motion') {
+      delete clip.metadata.programmaticMotion
+    } else {
+      if (typeof proposal.templateId !== 'string' || !PROGRAMMATIC_TEMPLATE_BY_ID.has(proposal.templateId)) {
+        return makeFailure(400, 'INVALID_PROGRAMMATIC_TEMPLATE', '程序化动效提案包含无效的模板 ID。')
+      }
+      clip.metadata.programmaticMotion = {
+        templateId: proposal.templateId,
+        engine: proposal.engine || 'motion-canvas-core',
+        params: deepClone(proposal.params || {}),
+        updatedAt: nowIso
+      }
     }
   } else {
     return makeFailure(400, 'INVALID_REQUEST', `不支持的提案类型 "${String(proposal.kind)}"。`)

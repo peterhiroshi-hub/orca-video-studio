@@ -63,7 +63,9 @@ import {
 import { parseDotLottieArchiveSafe } from './dotlottie-guard.mjs'
 import {
   applyAeTemplateState,
+  applyMotion3DState,
   applyMotionGraphicState,
+  applyProgrammaticMotionState,
   applyTransitionState,
   assertNoReservedKeysRecursive,
   CLIP_TRANSITION_EASINGS,
@@ -71,9 +73,13 @@ import {
   CLIP_TRANSITION_PRESET_IDS,
   COMMERCIAL_MOTION_TEMPLATE_IDS,
   DOTLOTTIE_SECURITY_LIMITS,
+  listMotion3DState,
   listMotionAndTransitionsState,
+  listProgrammaticMotionState,
   MAX_INLINE_LOTTIE_PAYLOAD_BYTES,
+  MOTION_3D_PRESET_IDS,
   parseJsonRejectingReservedKeys,
+  PROGRAMMATIC_MOTION_TEMPLATE_IDS,
   validateLottieDocumentStrict
 } from './motion-transitions-core.mjs'
 import {
@@ -1240,6 +1246,239 @@ export const TOOLS = [
       },
       additionalProperties: false
     }
+  },
+  {
+    name: 'ovs_list_3d_motion',
+    description:
+      'List all 4 commercial MIT/Zlib/OFL-1.1 3D motion & postprocessing presets (hero_kinetic_3d_bloom, product_showcase_orbit_dof, glitch_tech_bumper_grain, metric_wall_vignette) and the 6 pmndrs/postprocessing effects (bloom, glitch, noise, depthOfField, vignette, godRays) with $0.00 local rendering metadata.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        schemaVersion: { type: 'string' },
+        bridgeProtocolVersion: { type: 'string' },
+        presetId: { type: 'string', enum: MOTION_3D_PRESET_IDS },
+        actor: {
+          type: 'string',
+          enum: [LOCKED_HOST_ACTOR],
+          description: 'Host actor identity (hard-locked to "orca-plugin").'
+        }
+      },
+      additionalProperties: false
+    }
+  },
+  {
+    name: 'ovs_apply_3d_motion',
+    description:
+      'Propose applying or clearing a commercial 3D Motion + pmndrs/postprocessing stack (bloom, glitch, noise, depthOfField, vignette, godRays) on a clip with strict declarative validation (zero arbitrary GLSL/JS/HTML), $0.00 local cost routing, 423 TRACK_LOCKED guard, and expectedRevision conflict protection.',
+    inputSchema: {
+      type: 'object',
+      required: ['clipId', 'expectedRevision'],
+      properties: {
+        schemaVersion: { type: 'string' },
+        bridgeProtocolVersion: { type: 'string' },
+        expectedRevision: { type: 'integer', minimum: 0, maximum: MAX_SAFE_REVISION_SCHEMA },
+        expectedProjectId: { type: 'string' },
+        trackId: { type: 'string' },
+        clipId: { type: 'string' },
+        presetId: { type: 'string', enum: MOTION_3D_PRESET_IDS },
+        headline: { type: 'string', minLength: 1, maxLength: 120 },
+        subtitle: { type: 'string', maxLength: 160 },
+        accentColor: { type: 'string', pattern: '^#[0-9a-fA-F]{6}$' },
+        cameraOrbitDeg: { type: 'number', minimum: -180, maximum: 180 },
+        fov: { type: 'number', minimum: 20, maximum: 110 },
+        fontScale: { type: 'number', minimum: 0.4, maximum: 3.0 },
+        durationSec: { type: 'number', minimum: 0.5, maximum: 30 },
+        scene: {
+          type: 'object',
+          properties: {
+            presetId: { type: 'string', enum: MOTION_3D_PRESET_IDS },
+            headline: { type: 'string', minLength: 1, maxLength: 120 },
+            subtitle: { type: 'string', maxLength: 160 },
+            accentColor: { type: 'string', pattern: '^#[0-9a-fA-F]{6}$' },
+            cameraOrbitDeg: { type: 'number', minimum: -180, maximum: 180 },
+            fov: { type: 'number', minimum: 20, maximum: 110 },
+            fontScale: { type: 'number', minimum: 0.4, maximum: 3.0 },
+            durationSec: { type: 'number', minimum: 0.5, maximum: 30 },
+            postprocessing: { type: 'object' }
+          },
+          additionalProperties: false
+        },
+        postprocessing: {
+          type: 'object',
+          properties: {
+            bloom: {
+              type: 'object',
+              properties: {
+                enabled: { type: 'boolean' },
+                intensity: { type: 'number', minimum: 0, maximum: 5 },
+                luminanceThreshold: { type: 'number', minimum: 0, maximum: 1 },
+                radius: { type: 'number', minimum: 0, maximum: 2 }
+              },
+              additionalProperties: false
+            },
+            glitch: {
+              type: 'object',
+              properties: {
+                enabled: { type: 'boolean' },
+                intensity: { type: 'number', minimum: 0, maximum: 1 },
+                delayMinSec: { type: 'number', minimum: 0, maximum: 10 },
+                delayMaxSec: { type: 'number', minimum: 0, maximum: 10 }
+              },
+              additionalProperties: false
+            },
+            noise: {
+              type: 'object',
+              properties: {
+                enabled: { type: 'boolean' },
+                opacity: { type: 'number', minimum: 0, maximum: 1 },
+                premultiply: { type: 'boolean' }
+              },
+              additionalProperties: false
+            },
+            depthOfField: {
+              type: 'object',
+              properties: {
+                enabled: { type: 'boolean' },
+                focusDistance: { type: 'number', minimum: 0, maximum: 1 },
+                focalLength: { type: 'number', minimum: 0.001, maximum: 1 },
+                bokehScale: { type: 'number', minimum: 0, maximum: 12 }
+              },
+              additionalProperties: false
+            },
+            vignette: {
+              type: 'object',
+              properties: {
+                enabled: { type: 'boolean' },
+                offset: { type: 'number', minimum: 0, maximum: 1 },
+                darkness: { type: 'number', minimum: 0, maximum: 1 }
+              },
+              additionalProperties: false
+            },
+            godRays: {
+              type: 'object',
+              properties: {
+                enabled: { type: 'boolean' },
+                density: { type: 'number', minimum: 0, maximum: 1 },
+                decay: { type: 'number', minimum: 0, maximum: 1 },
+                weight: { type: 'number', minimum: 0, maximum: 1 },
+                exposure: { type: 'number', minimum: 0, maximum: 2 }
+              },
+              additionalProperties: false
+            }
+          },
+          additionalProperties: false
+        },
+        clear: { type: 'boolean' },
+        botId: { type: 'string' },
+        role: { type: 'string', enum: STUDIO_BOT_ROLES },
+        targetAnchor: { type: 'string' },
+        actionBubbleZh: { type: 'string' },
+        actor: {
+          type: 'string',
+          enum: [LOCKED_HOST_ACTOR],
+          description: 'Host actor identity (hard-locked to "orca-plugin").'
+        },
+        applyMode: { type: 'string', enum: BRIDGE_APPLY_MODES },
+        reason: { type: 'string' }
+      },
+      additionalProperties: false
+    }
+  },
+  {
+    name: 'ovs_list_programmatic_motion',
+    description:
+      'List all 4 commercial MIT Motion Canvas programmatic generator motion templates (beat_explainer_sequence, animated_kpi_chart, workflow_step_flow, code_terminal_reveal) with validated declarative params only (zero eval / new Function) and $0.00 local rendering metadata.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        schemaVersion: { type: 'string' },
+        bridgeProtocolVersion: { type: 'string' },
+        templateId: { type: 'string', enum: PROGRAMMATIC_MOTION_TEMPLATE_IDS },
+        actor: {
+          type: 'string',
+          enum: [LOCKED_HOST_ACTOR],
+          description: 'Host actor identity (hard-locked to "orca-plugin").'
+        }
+      },
+      additionalProperties: false
+    }
+  },
+  {
+    name: 'ovs_apply_programmatic_motion',
+    description:
+      'Propose applying or clearing one of the 4 commercial MIT Motion Canvas programmatic generator templates (beat_explainer_sequence, animated_kpi_chart, workflow_step_flow, code_terminal_reveal) with strict declarative params ONLY (zero eval / new Function / arbitrary JS/HTML), $0.00 local priority, 423 TRACK_LOCKED guard, and expectedRevision conflict protection.',
+    inputSchema: {
+      type: 'object',
+      required: ['clipId', 'expectedRevision'],
+      properties: {
+        schemaVersion: { type: 'string' },
+        bridgeProtocolVersion: { type: 'string' },
+        expectedRevision: { type: 'integer', minimum: 0, maximum: MAX_SAFE_REVISION_SCHEMA },
+        expectedProjectId: { type: 'string' },
+        trackId: { type: 'string' },
+        clipId: { type: 'string' },
+        templateId: { type: 'string', enum: PROGRAMMATIC_MOTION_TEMPLATE_IDS },
+        params: {
+          type: 'object',
+          properties: {
+            title: { type: 'string', minLength: 1, maxLength: 120 },
+            subtitle: { type: 'string', maxLength: 160 },
+            accentColor: { type: 'string', pattern: '^#[0-9a-fA-F]{6}$' },
+            secondaryColor: { type: 'string', pattern: '^#[0-9a-fA-F]{6}$' },
+            textColor: { type: 'string', pattern: '^#[0-9a-fA-F]{6}$' },
+            bpm: { type: 'number', minimum: 40, maximum: 240 },
+            beatTimesSec: {
+              type: 'array',
+              maxItems: 64,
+              items: { type: 'number', minimum: 0, maximum: 60 }
+            },
+            steps: {
+              type: 'array',
+              minItems: 1,
+              maxItems: 6,
+              items: { type: 'string', minLength: 1, maxLength: 48 }
+            },
+            series: {
+              type: 'array',
+              minItems: 1,
+              maxItems: 8,
+              items: {
+                type: 'object',
+                required: ['label', 'value'],
+                properties: {
+                  label: { type: 'string', minLength: 1, maxLength: 24 },
+                  value: { type: 'number', minimum: 0, maximum: 1000000 }
+                },
+                additionalProperties: false
+              }
+            },
+            codeLines: {
+              type: 'array',
+              minItems: 1,
+              maxItems: 8,
+              items: { type: 'string', maxLength: 96 }
+            },
+            chartStyle: { type: 'string', enum: ['bar', 'line'] },
+            durationSec: { type: 'number', minimum: 0.5, maximum: 30 },
+            transparentBg: { type: 'boolean' }
+          },
+          additionalProperties: false
+        },
+        clear: { type: 'boolean' },
+        botId: { type: 'string' },
+        role: { type: 'string', enum: STUDIO_BOT_ROLES },
+        targetAnchor: { type: 'string' },
+        actionBubbleZh: { type: 'string' },
+        actor: {
+          type: 'string',
+          enum: [LOCKED_HOST_ACTOR],
+          description: 'Host actor identity (hard-locked to "orca-plugin").'
+        },
+        applyMode: { type: 'string', enum: BRIDGE_APPLY_MODES },
+        reason: { type: 'string' }
+      },
+      additionalProperties: false
+    }
   }
 ]
 
@@ -1687,6 +1926,62 @@ const WAVE3_STRICT_ALLOWED_KEYS = Object.freeze({
     'templatePath',
     'textOverrides',
     'paramOverrides',
+    'botId',
+    'role',
+    'targetAnchor',
+    'actionBubbleZh',
+    'actor',
+    'applyMode',
+    'reason'
+  ]),
+  ovs_list_3d_motion: new Set([
+    'schemaVersion',
+    'bridgeProtocolVersion',
+    'presetId',
+    'actor'
+  ]),
+  ovs_apply_3d_motion: new Set([
+    'schemaVersion',
+    'bridgeProtocolVersion',
+    'expectedRevision',
+    'expectedProjectId',
+    'trackId',
+    'clipId',
+    'presetId',
+    'headline',
+    'subtitle',
+    'accentColor',
+    'cameraOrbitDeg',
+    'fov',
+    'fontScale',
+    'durationSec',
+    'scene',
+    'postprocessing',
+    'clear',
+    'botId',
+    'role',
+    'targetAnchor',
+    'actionBubbleZh',
+    'actor',
+    'applyMode',
+    'reason'
+  ]),
+  ovs_list_programmatic_motion: new Set([
+    'schemaVersion',
+    'bridgeProtocolVersion',
+    'templateId',
+    'actor'
+  ]),
+  ovs_apply_programmatic_motion: new Set([
+    'schemaVersion',
+    'bridgeProtocolVersion',
+    'expectedRevision',
+    'expectedProjectId',
+    'trackId',
+    'clipId',
+    'templateId',
+    'params',
+    'clear',
     'botId',
     'role',
     'targetAnchor',
@@ -2523,6 +2818,40 @@ async function handleToolCall(name, args) {
         }
 
         const outcome = applyAeTemplateState(state, args, resolveParsedTemplate)
+        if (!outcome.ok) {
+          return { ok: true, isToolError: true, result: outcome }
+        }
+        await writeStateAtomic(filePath, outcome.state, lockContext)
+        return { ok: true, result: outcome }
+      }
+
+      case 'ovs_list_3d_motion': {
+        const listing = listMotion3DState(args)
+        if (!listing.ok) {
+          return { ok: true, isToolError: true, result: listing }
+        }
+        return { ok: true, result: listing }
+      }
+
+      case 'ovs_apply_3d_motion': {
+        const outcome = applyMotion3DState(state, args)
+        if (!outcome.ok) {
+          return { ok: true, isToolError: true, result: outcome }
+        }
+        await writeStateAtomic(filePath, outcome.state, lockContext)
+        return { ok: true, result: outcome }
+      }
+
+      case 'ovs_list_programmatic_motion': {
+        const listing = listProgrammaticMotionState(args)
+        if (!listing.ok) {
+          return { ok: true, isToolError: true, result: listing }
+        }
+        return { ok: true, result: listing }
+      }
+
+      case 'ovs_apply_programmatic_motion': {
+        const outcome = applyProgrammaticMotionState(state, args)
         if (!outcome.ok) {
           return { ok: true, isToolError: true, result: outcome }
         }

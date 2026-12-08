@@ -1,9 +1,9 @@
 // Standalone TypeScript ambient module declarations for offline-bundled `@ovs/workbench-ui` ESM chunks
-// built from IcestoneTech/video-studio-core@1ebeed1fea84ec7204ab5632e9cb8d242d063b9b.
+// built from IcestoneTech/video-studio-core@a702b9d1bdd79868c32a81abbefc241753e982b8.
 // Stored outside `src/editor/vendor/` so `src/editor/vendor/` contains ONLY provenance-recorded bundles (P2-1).
 declare module "*/vendor/workbench-ui.js" {
   // Standalone TypeScript declarations for the offline-bundled `@ovs/workbench-ui` ESM chunks
-  // built from IcestoneTech/video-studio-core@1ebeed1fea84ec7204ab5632e9cb8d242d063b9b.
+  // built from IcestoneTech/video-studio-core@a702b9d1bdd79868c32a81abbefc241753e982b8.
   // Zero external package dependencies so `tsc -p . --noEmit` runs 100% offline.
 
   export type WorkbenchStage = 'one_click' | 'rough_cut' | 'finishing'
@@ -650,6 +650,8 @@ declare module "*/vendor/workbench-ui.js" {
     markers: Array<{ id: string; [key: string]: unknown }>
     subtitleCues: Array<{ id: string; [key: string]: unknown }>
     beatMarkers: Array<{ id: string; [key: string]: unknown }>
+    motion3D?: Motion3DScene
+    postprocessing?: PostprocessingStack
     enabled: boolean
     [key: string]: unknown
   }
@@ -768,6 +770,14 @@ declare module "*/vendor/workbench-ui.js" {
       readonly proposal?: unknown
     }
     acceptBotPatch(patchId: string): { readonly ok: boolean; readonly error?: string }
+    applyMotion3DScene(clipId: string, sceneInput: Motion3DSceneInput): boolean
+    clearMotion3DScene(clipId: string): boolean
+    applyProgrammaticMotionTemplate(
+      clipId: string,
+      templateId: ProgrammaticMotionTemplateId,
+      params?: ProgrammaticMotionParamsInput
+    ): boolean
+    clearProgrammaticMotionTemplate(clipId: string): boolean
     undo(): boolean
     redo(): boolean
   }
@@ -801,6 +811,109 @@ declare module "*/vendor/workbench-ui.js" {
   export const ClipTransitionSchema: {
     safeParse(value: unknown): { success: true; data: Record<string, unknown> } | { success: false; error: unknown }
   }
+  export type Motion3DPresetId =
+    | 'hero_kinetic_3d_bloom'
+    | 'product_showcase_orbit_dof'
+    | 'glitch_tech_bumper_grain'
+    | 'metric_wall_vignette'
+
+  export interface PostprocessingStack {
+    bloom: { enabled: boolean; intensity: number; luminanceThreshold: number; radius: number }
+    glitch: { enabled: boolean; intensity: number; delayMinSec: number; delayMaxSec: number }
+    noise: { enabled: boolean; opacity: number; premultiply: boolean }
+    depthOfField: { enabled: boolean; focusDistance: number; focalLength: number; bokehScale: number }
+    vignette: { enabled: boolean; offset: number; darkness: number }
+    godRays: { enabled: boolean; density: number; decay: number; weight: number; exposure: number }
+  }
+
+  export type PostprocessingStackInput = {
+    [K in keyof PostprocessingStack]?: Partial<PostprocessingStack[K]>
+  }
+
+  export interface Motion3DScene {
+    presetId: Motion3DPresetId
+    headline: string
+    subtitle: string
+    accentColor: string
+    cameraOrbitDeg: number
+    fov: number
+    fontScale: number
+    postprocessing: PostprocessingStack
+    durationSec: number
+  }
+
+  export interface Motion3DSceneInput {
+    presetId: Motion3DPresetId
+    headline?: string
+    subtitle?: string
+    accentColor?: string
+    cameraOrbitDeg?: number
+    fov?: number
+    fontScale?: number
+    postprocessing?: PostprocessingStackInput
+    durationSec?: number
+  }
+
+  export type ProgrammaticMotionTemplateId =
+    | 'beat_explainer_sequence'
+    | 'animated_kpi_chart'
+    | 'workflow_step_flow'
+    | 'code_terminal_reveal'
+
+  export interface ProgrammaticMotionParams {
+    title: string
+    subtitle: string
+    accentColor: string
+    secondaryColor: string
+    textColor: string
+    bpm: number
+    beatTimesSec: number[]
+    steps: string[]
+    series: Array<{ label: string; value: number }>
+    codeLines: string[]
+    chartStyle: 'bar' | 'line'
+    durationSec: number
+    transparentBg: boolean
+  }
+
+  export type ProgrammaticMotionParamsInput = Partial<ProgrammaticMotionParams>
+
+  export interface ProgrammaticMotionScene {
+    templateId: ProgrammaticMotionTemplateId
+    params: ProgrammaticMotionParams
+  }
+
+  export interface ProgrammaticMotionSceneInput {
+    templateId: ProgrammaticMotionTemplateId
+    params?: ProgrammaticMotionParamsInput
+  }
+
+  export const MOTION_3D_PRESET_IDS: readonly Motion3DPresetId[]
+  export const MOTION_3D_PRESETS: readonly Record<string, unknown>[]
+  export const DEFAULT_POSTPROCESSING_STACK: PostprocessingStack
+  export const PROGRAMMATIC_MOTION_TEMPLATE_IDS: readonly ProgrammaticMotionTemplateId[]
+  export const PROGRAMMATIC_MOTION_TEMPLATES: readonly Record<string, unknown>[]
+  export const Motion3DSceneSchema: {
+    parse(value: unknown): Motion3DScene
+    safeParse(value: unknown): { success: true; data: Motion3DScene } | { success: false; error: unknown }
+  }
+  export const PostprocessingStackSchema: {
+    parse(value: unknown): PostprocessingStack
+    safeParse(value: unknown): { success: true; data: PostprocessingStack } | { success: false; error: unknown }
+  }
+  export const ProgrammaticMotionParamsSchema: {
+    parse(value: unknown): ProgrammaticMotionParams
+    safeParse(value: unknown): { success: true; data: ProgrammaticMotionParams } | { success: false; error: unknown }
+  }
+  export const ProgrammaticMotionSceneSchema: {
+    parse(value: unknown): ProgrammaticMotionScene
+    safeParse(value: unknown): { success: true; data: ProgrammaticMotionScene } | { success: false; error: unknown }
+  }
+  export function createDefaultPostprocessingStack(overrides?: PostprocessingStackInput): PostprocessingStack
+  export function listMotion3DPresets(): readonly Record<string, unknown>[]
+  export function getMotion3DPreset(id: Motion3DPresetId): Record<string, unknown>
+  export function listProgrammaticMotionTemplates(): readonly Record<string, unknown>[]
+  export function getProgrammaticMotionTemplate(id: ProgrammaticMotionTemplateId): Record<string, unknown>
   export type ClipTransitionPresetId =
     | 'fade'
     | 'fadeblack'

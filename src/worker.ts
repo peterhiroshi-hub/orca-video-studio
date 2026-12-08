@@ -354,6 +354,12 @@ async function loadProjectState(
   return loadLocalProjectState(orca, settings, options)
 }
 
+const MAX_BROADCAST_PAYLOAD_BYTES = 200 * 1024 // 204,800 B strict threshold safely below Orca Host's 256 KiB post limit
+
+function utf8ByteLength(text: string): number {
+  return new TextEncoder().encode(text).byteLength
+}
+
 async function persistAndBroadcast(
   orca: OrcaWorkerApi,
   state: StudioProjectState,
@@ -368,7 +374,20 @@ async function persistAndBroadcast(
     workerCtx.lastWrittenMtimeMs = written.mtimeMs
     workerCtx.lastWrittenSha256 = written.sha256
   }
-  orca.panels.post('studio.stateChanged', { state, reason })
+  const fullPayload = { state, reason }
+  const fullBytes = utf8ByteLength(JSON.stringify(fullPayload))
+  if (fullBytes > MAX_BROADCAST_PAYLOAD_BYTES) {
+    orca.panels.post('studio.stateChanged', {
+      reason,
+      projectId: state.projectId,
+      projectPath: state.activeProjectPath ?? null,
+      revision: state.revision,
+      requiresDocumentPull: true,
+      payloadBytes: fullBytes
+    })
+  } else {
+    orca.panels.post('studio.stateChanged', fullPayload)
+  }
 }
 
 async function assertCanResetTrialProject(
@@ -1112,7 +1131,15 @@ export default function activate(orca: OrcaWorkerApi): void {
       authorBotName: string
       targetAnchor: string
       status: 'pending' | 'applied' | 'rejected' | 'rolled_back'
-      kind: 'timeline' | 'patch' | 'needs_me' | 'transition' | 'motion_graphic' | 'ae_template'
+      kind:
+        | 'timeline'
+        | 'patch'
+        | 'needs_me'
+        | 'transition'
+        | 'motion_graphic'
+        | 'ae_template'
+        | 'motion_3d'
+        | 'programmatic_motion'
       createdAtIso: string
     }> = []
 
@@ -1121,8 +1148,17 @@ export default function activate(orca: OrcaWorkerApi): void {
       : []
     for (const p of motionProps) {
       if (!p || typeof p !== 'object') continue
-      const kind: 'transition' | 'motion_graphic' | 'ae_template' =
-        p.kind === 'transition' || p.kind === 'motion_graphic' || p.kind === 'ae_template'
+      const kind:
+        | 'transition'
+        | 'motion_graphic'
+        | 'ae_template'
+        | 'motion_3d'
+        | 'programmatic_motion' =
+        p.kind === 'transition' ||
+        p.kind === 'motion_graphic' ||
+        p.kind === 'ae_template' ||
+        p.kind === 'motion_3d' ||
+        p.kind === 'programmatic_motion'
           ? p.kind
           : 'motion_graphic'
       const rawAnchor =
@@ -2318,6 +2354,9 @@ export default function activate(orca: OrcaWorkerApi): void {
               : null)
 
           let projectFileUpdated = false
+          let writebackBlocked = false
+          let writebackReason: 'SYMLINK_BLOCKED' | 'OUTSIDE_WORKSPACE_SANDBOX' | undefined
+          let writebackWarningZh: string | undefined
           if (activeProjectPath) {
             const diskWrite = applyApprovedMotionProposalToProjectFileAtomic(
               activeProjectPath,
@@ -2328,33 +2367,116 @@ export default function activate(orca: OrcaWorkerApi): void {
               }
             )
             projectFileUpdated = diskWrite.ok && diskWrite.updated
+            if (diskWrite.blocked === true) {
+              writebackBlocked = true
+              writebackReason = diskWrite.writebackReason ?? 'OUTSIDE_WORKSPACE_SANDBOX'
+              writebackWarningZh =
+                writebackReason === 'SYMLINK_BLOCKED'
+                  ? '提案已在当前会话生效，但目标工程文件为符号链接，出于安全原因已跳过自动写入磁盘，请改用工作区内的常规工程文件保存。'
+                  : '提案已在当前会话生效，但目标工程文件位于当前工作区之外，出于安全原因已跳过自动写入磁盘，请将工程保存至当前工作区目录内。'
+            }
           }
 
+          const resolvedProposalId = String(outcome.proposalId ?? validated.proposalId.trim())
+          const resolvedOperation = String(outcome.operation ?? '')
+          const resolvedTrackId = String(outcome.trackId ?? '')
+          const resolvedClipId = String(outcome.clipId ?? '')
+          const resolvedRevision =
+            typeof outcome.revision === 'number' ? outcome.revision : nextState.revision
+
+          const writebackMeta = writebackBlocked
+            ? {
+                writebackBlocked: true,
+                writebackReason,
+                writebackWarningZh
+              }
+            : {}
+
           const baseBroadcastPayload = {
-            proposalId: String(outcome.proposalId ?? validated.proposalId.trim()),
-            operation: String(outcome.operation ?? ''),
-            trackId: String(outcome.trackId ?? ''),
-            clipId: String(outcome.clipId ?? ''),
-            revision: typeof outcome.revision === 'number' ? outcome.revision : nextState.revision,
+            proposalId: resolvedProposalId,
+            operation: resolvedOperation,
+            trackId: resolvedTrackId,
+            clipId: resolvedClipId,
+            revision: resolvedRevision,
+            projectPath: activeProjectPath,
+            activeProjectPath,
+            projectFileUpdated,
+            ...writebackMeta,
             proposal: outcome.proposal as Record<string, unknown>,
             ...(outcome.appliedClip
               ? { appliedClip: outcome.appliedClip as Record<string, unknown> }
-              : {}),
-            activeProjectPath,
-            projectFileUpdated
+              : {})
           }
-          // Keep panel broadcast safely below Orca's 256 KiB post budget
+          // P2-R3-2: Orca Host broadcast limit is 256 KiB. Strictly cap broadcasts at 200 KiB (204,800 B);
+          // when the payload exceeds 200 KiB, broadcast a lightweight revision notice so the editor pulls
+          // the authoritative updated document via `document.get()` without exceeding host IPC limits.
+          // If disk writeback was blocked (SYMLINK_BLOCKED / OUTSIDE_WORKSPACE_SANDBOX) or did not update
+          // disk, skip emitting the invalid `requiresDocumentPull: true` notice and surface an honest warning.
+          let pullBroadcastSkipped = false
+          let pullBroadcastSkipReason:
+            | 'WRITEBACK_BLOCKED_OVERSIZED_PAYLOAD'
+            | 'DISK_NOT_UPDATED_OVERSIZED_PAYLOAD'
+            | undefined
+          let syncWarningZh: string | undefined
+          let oversizedPayloadBytes: number | undefined
+
           const withState = { ...baseBroadcastPayload, state: nextState }
-          const serializedSize = JSON.stringify(withState).length
-          orca.panels.post(
-            'motion.proposal_approved',
-            serializedSize <= 220 * 1024 ? withState : baseBroadcastPayload
-          )
+          const withStateBytes = utf8ByteLength(JSON.stringify(withState))
+          if (withStateBytes <= MAX_BROADCAST_PAYLOAD_BYTES) {
+            orca.panels.post('motion.proposal_approved', withState)
+          } else {
+            const baseBytes = utf8ByteLength(JSON.stringify(baseBroadcastPayload))
+            if (baseBytes <= MAX_BROADCAST_PAYLOAD_BYTES) {
+              orca.panels.post('motion.proposal_approved', baseBroadcastPayload)
+            } else if (writebackBlocked || !projectFileUpdated) {
+              pullBroadcastSkipped = true
+              oversizedPayloadBytes = baseBytes
+              pullBroadcastSkipReason = writebackBlocked
+                ? 'WRITEBACK_BLOCKED_OVERSIZED_PAYLOAD'
+                : 'DISK_NOT_UPDATED_OVERSIZED_PAYLOAD'
+              syncWarningZh = writebackBlocked
+                ? `${writebackWarningZh} 同时因提案体积超过 200 KiB 且磁盘工程文件未更新，已跳过向编辑器广播拉取重载通知，请先将工程迁移至工作区常规文件后再同步。`
+                : '提案已在当前会话生效，但因提案体积超过 200 KiB 且目标工程文件未自动写回磁盘，已跳过向编辑器广播拉取重载通知，请保存工程至工作区内常规文件后再同步。'
+            } else {
+              orca.panels.post('motion.proposal_approved', {
+                proposalId: resolvedProposalId,
+                operation: resolvedOperation,
+                trackId: resolvedTrackId,
+                clipId: resolvedClipId,
+                projectPath: activeProjectPath,
+                activeProjectPath,
+                revision: resolvedRevision,
+                projectFileUpdated,
+                requiresDocumentPull: true,
+                payloadBytes: baseBytes,
+                ...writebackMeta
+              })
+            }
+          }
+
+          const finalWritebackMeta = writebackBlocked
+            ? {
+                writebackBlocked: true,
+                writebackReason,
+                writebackWarningZh: syncWarningZh ?? writebackWarningZh
+              }
+            : {}
+          const pullSkippedMeta = pullBroadcastSkipped
+            ? {
+                pullBroadcastSkipped: true,
+                pullBroadcastSkipReason,
+                requiresDocumentPull: false,
+                payloadBytes: oversizedPayloadBytes,
+                syncWarningZh
+              }
+            : {}
 
           return {
             ...outcome,
             activeProjectPath,
-            projectFileUpdated
+            projectFileUpdated,
+            ...finalWritebackMeta,
+            ...pullSkippedMeta
           }
         }
       }
