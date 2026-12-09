@@ -51,6 +51,24 @@ body,
 .btn-compact {
   white-space: nowrap;
 }
+
+.ovs-media-import-notice {
+  max-width: calc(100% - 48px);
+  box-sizing: border-box;
+  padding: 16px;
+  border: 1px solid var(--orca-border, #283044);
+  border-radius: 8px;
+  background: var(--orca-card, #141821);
+  color: var(--orca-foreground, #eef2ff);
+}
+
+.ovs-media-import-notice::backdrop {
+  background: rgb(0 0 0 / 55%);
+}
+
+.ovs-media-import-notice p {
+  margin: 0 0 12px;
+}
 `
 
 // Retained alias for callers/tests importing `EDITOR_CSS`.

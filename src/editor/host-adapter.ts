@@ -73,6 +73,11 @@ export interface WorkbenchHostAdapter {
   onThemeChange(handler: (theme: HostTheme) => void): () => void
 }
 
+type SandboxedWorkbenchUiHostAdapter = WorkbenchUiHostAdapter & {
+  importMediaFiles(): Promise<readonly never[]>
+  falRunQueue(): Promise<{ ok: false; messageZh: string }>
+}
+
 function toBytes(data: string | Uint8Array | undefined): Uint8Array {
   if (data instanceof Uint8Array) return data
   if (typeof data === 'string' && typeof TextEncoder !== 'undefined') {
@@ -157,7 +162,8 @@ export function createWorkbenchUiHostAdapter(options: {
   frameApi?: OrcaFrameApi
   projectPath?: string
   subscribeExternalCoreProject: (cb: (doc: CoreProjectDocument) => void) => () => void
-}): WorkbenchUiHostAdapter {
+  onMediaImportUnavailable?: (message: string) => void
+}): SandboxedWorkbenchUiHostAdapter {
   const hostBridge: AgentHostAdapter =
     options.hostBridge ??
     createOrcaHostAdapter({
@@ -167,6 +173,16 @@ export function createWorkbenchUiHostAdapter(options: {
 
   return {
     hostKind: hostBridge.hostId === 'orca' ? 'orca-custom-editor' : 'web-standalone',
+
+    // Core uses callback presence to show these controls. Return no media, and
+    // leave the key callback absent so the generation card stays offline.
+    async importMediaFiles() {
+      options.onMediaImportUnavailable?.('本地素材导入仅在 Orca Video Studio 桌面端可用。')
+      return []
+    },
+    async falRunQueue() {
+      return { ok: false, messageZh: '离线演示 · 请使用桌面端生成真实镜头。' }
+    },
 
     async searchFalModels(query) {
       return searchOfflineFalModels(query)
