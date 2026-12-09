@@ -135,6 +135,7 @@ import {
   resolveMotionProposalState
 } from './motion-transitions-core.mjs'
 import './protocol'
+import { probeManimConnector } from './manim-probe.mjs'
 
 export { isLoopbackWorkbenchUrl }
 
@@ -1140,6 +1141,7 @@ export default function activate(orca: OrcaWorkerApi): void {
         | 'ae_template'
         | 'motion_3d'
         | 'programmatic_motion'
+        | 'math_explainer'
       createdAtIso: string
     }> = []
 
@@ -1153,12 +1155,14 @@ export default function activate(orca: OrcaWorkerApi): void {
         | 'motion_graphic'
         | 'ae_template'
         | 'motion_3d'
-        | 'programmatic_motion' =
+        | 'programmatic_motion'
+        | 'math_explainer' =
         p.kind === 'transition' ||
         p.kind === 'motion_graphic' ||
         p.kind === 'ae_template' ||
         p.kind === 'motion_3d' ||
-        p.kind === 'programmatic_motion'
+        p.kind === 'programmatic_motion' ||
+        p.kind === 'math_explainer'
           ? p.kind
           : 'motion_graphic'
       const rawAnchor =
@@ -2285,6 +2289,8 @@ export default function activate(orca: OrcaWorkerApi): void {
       }
     })
   )
+
+  orca.panels.handle('studio.motion.probeManimConnector', () => probeManimConnector())
 
   const handleMotionProposalResolution = (
     input: {

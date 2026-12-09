@@ -458,6 +458,7 @@ process.exit(1)
 
 test('TC-26 & Security: 3-signal discoverStudioCapableBots (concurrency <= 4, 2s cache, <= 1.2s budget, linked/capable/unrelated), corrupt JSON .bak recovery, and --offer ONLY proposeNewStudioBot (0 ~/.orca/bots/ writes)', async () => {
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ovs-wave3-runtime-'))
+  const projectPath = path.join(tempDir, 'spot.ovs.json')
   const stateDir = path.join(tempDir, 'video-studio')
   const botsDir = path.join(tempDir, 'bots')
   clearStudioBotsDiscoveryCache()
@@ -473,7 +474,7 @@ test('TC-26 & Security: 3-signal discoverStudioCapableBots (concurrency <= 4, 2s
 
     // Authorize bot-linked explicitly
     const authRes = authorizeStudioBot(
-      { botId: 'bot-linked', projectPath: '/tmp/spot.ovs.json', action: 'bind', setDefaultLead: true },
+      { botId: 'bot-linked', projectPath, action: 'bind', setDefaultLead: true },
       { stateDir }
     )
     assert.equal(authRes.ok, true)
@@ -513,7 +514,7 @@ test('TC-26 & Security: 3-signal discoverStudioCapableBots (concurrency <= 4, 2s
       stateDir,
       orcaBotsDir: botsDir,
       cliPath: '/mock/orca',
-      activeProjectPath: '/tmp/spot.ovs.json',
+      activeProjectPath: projectPath,
       runCliCommand: mockRunCli
     })
 
@@ -531,7 +532,7 @@ test('TC-26 & Security: 3-signal discoverStudioCapableBots (concurrency <= 4, 2s
       stateDir,
       orcaBotsDir: botsDir,
       cliPath: '/mock/orca',
-      activeProjectPath: '/tmp/spot.ovs.json',
+      activeProjectPath: projectPath,
       runCliCommand: mockRunCli
     })
     assert.equal(cliCallCount, callsBeforeCache)
@@ -548,7 +549,7 @@ test('TC-26 & Security: 3-signal discoverStudioCapableBots (concurrency <= 4, 2s
     const written = writeActiveStudioSessionPointer(
       {
         schemaVersion: 1,
-        activeProjectPath: '/tmp/spot.ovs.json',
+        activeProjectPath: projectPath,
         activeProjectRevision: 4,
         carrier: 'orca_custom_editor',
         defaultResponderBotId: 'bot-linked',
@@ -1031,6 +1032,7 @@ test('P1-P7-A4 & P1-P7-B2: unified 403 UNAUTHORIZED_APPLY for human_confirmed_ap
 
 test('Hotfix #654 Part 2: real orca bot list --json { ok:true, result:{ bots:[19 unrelated + 4 VideoStudio *] } } + ~/.orca/bots/*/bot.json UUID->slug mapping + SOUL.md/skills + priority probing', async () => {
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ovs-hotfix654-bots-'))
+  const projectPath = path.join(tempDir, 'real-spot.ovs.json')
   const stateDir = path.join(tempDir, 'video-studio')
   const botsDir = path.join(tempDir, 'bots')
   const outsideSecretDir = path.join(tempDir, 'outside-secret')
@@ -1140,7 +1142,7 @@ test('Hotfix #654 Part 2: real orca bot list --json { ok:true, result:{ bots:[19
     authorizeStudioBot(
       {
         botId: '9e20a55e-d706-4f90-b04c-bf8ca780feb2',
-        projectPath: '/tmp/real-spot.ovs.json',
+        projectPath,
         action: 'bind',
         setDefaultLead: true
       },
@@ -1193,7 +1195,7 @@ test('Hotfix #654 Part 2: real orca bot list --json { ok:true, result:{ bots:[19
       stateDir,
       orcaBotsDir: botsDir,
       cliPath: '/mock/orca',
-      activeProjectPath: '/tmp/real-spot.ovs.json',
+      activeProjectPath: projectPath,
       totalBudgetMs: 380,
       forceRefresh: true,
       runCliCommand: mockRunCli

@@ -3,6 +3,11 @@
 // Zero `node:*` imports, zero `eval` / `new Function`, zero host runtime globals.
 
 import {
+  MATH_EXPLAINER_TEMPLATE_IDS,
+  MATH_EXPLAINER_TEMPLATES,
+  MathExplainerSceneSchema
+} from './editor/vendor/workbench-ui.js'
+import {
   BOT_ROLE_META,
   isSafeBotId,
   STUDIO_BOT_ROLES
@@ -967,7 +972,7 @@ function validateEmbeddedAssetsMap(rawAssets, options = {}) {
 
 export const RESERVED_OBJECT_KEYS = Object.freeze(new Set(['__proto__', 'constructor', 'prototype']))
 
-function isPlainObjectStrict(value) {
+export function isPlainObjectStrict(value) {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) {
     return false
   }
@@ -1353,7 +1358,7 @@ function checkTrackLock(track, botId, clipId, actionLabelZh) {
   return null
 }
 
-function checkRevisionAndProject(state, rawInput) {
+export function checkRevisionAndProject(state, rawInput) {
   if (
     !Number.isSafeInteger(rawInput.expectedRevision) ||
     rawInput.expectedRevision < 0 ||
@@ -2493,6 +2498,10 @@ export function formatMotionProposalTitleZh(proposal) {
   if (!proposal || typeof proposal !== 'object') {
     return '动效与转场提案'
   }
+  if (proposal.kind === 'math_explainer') {
+    if (proposal.operation === 'clear_math_explainer') return '清除公式与架构动效'
+    return MATH_EXPLAINER_BY_ID.get(proposal.mathExplainer?.templateId)?.title ?? '公式与架构动效'
+  }
   if (proposal.kind === 'transition') {
     const edgeLabel = proposal.edge === 'out' ? '出场' : '入场'
     if (proposal.operation === 'clear_transition') {
@@ -3281,6 +3290,134 @@ export function applyProgrammaticMotionState(state, rawInput) {
   }
 }
 
+const MATH_EXPLAINER_BY_ID = new Map(MATH_EXPLAINER_TEMPLATES.map((template) => [template.id, template]))
+export { MATH_EXPLAINER_TEMPLATE_IDS }
+
+const mathText = (minLength, maxLength) => ({ type: 'string', minLength, maxLength })
+const mathArray = (items, minItems, maxItems) => ({ type: 'array', items, minItems, maxItems })
+const mathNodeId = { type: 'string', pattern: '^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$' }
+const mathObject = (properties, required) => ({ type: 'object', properties, required, additionalProperties: false })
+export const MATH_EXPLAINER_PARAM_SCHEMA = mathObject({
+  title: mathText(1, 120),
+  subtitle: mathText(0, 160),
+  equations: mathArray(mathText(1, 120), 1, 8),
+  steps: mathArray(mathText(1, 80), 1, 8),
+  nodes: mathArray(mathObject({
+    id: mathNodeId, label: mathText(1, 48), layer: { type: 'integer', minimum: 0, maximum: 5 }
+  }, ['id', 'label']), 0, 12),
+  edges: mathArray(mathObject({
+    from: mathNodeId, to: mathNodeId, label: mathText(0, 32)
+  }, ['from', 'to']), 0, 16),
+  matrixValues: mathArray(mathArray({ type: 'number', minimum: -1000000, maximum: 1000000 }, 1, 6), 1, 6),
+  accentColor: { type: 'string', pattern: '^#[0-9a-fA-F]{6}$' },
+  durationSec: { type: 'number', minimum: 0.5, maximum: 30 },
+  preferManim: { type: 'boolean' }
+}, [])
+
+export function mathExplainerCostRouting() {
+  return {
+    chosenChannel: 'local_motion_graphic_ae',
+    connectorId: 'builtin_offline_math_explainer',
+    engine: 'builtin_offline_math_explainer',
+    estimatedCostUsd: 0,
+    externalAiBypassed: true,
+    alphaMode: 'straight',
+    silentBuiltinFallback: true,
+    upgradedFromBuiltin: false
+  }
+}
+
+function invalidMathScene() {
+  return makeFailure(400, 'INVALID_SCHEMA', '公式与架构动效需要有效的 Core 声明式场景；禁止可执行内容和未声明的字段。')
+}
+
+export function listMathExplainerTemplatesState({ templateId }) {
+  const selected = MATH_EXPLAINER_BY_ID.get(templateId)
+  if (templateId !== undefined && !selected) return invalidMathScene()
+  const templates = (selected ? [selected] : MATH_EXPLAINER_TEMPLATES).map(
+    ({ id, title, titleEn, description, descriptionEn, defaultScene }) => ({
+      id, title, titleEn, description, descriptionEn, defaultScene
+    })
+  )
+  return {
+    ok: true,
+    templates,
+    templateCount: templates.length,
+    parameterSpecs: MATH_EXPLAINER_PARAM_SCHEMA,
+    costRouting: mathExplainerCostRouting()
+  }
+}
+
+export function applyMathExplainerState(state, rawInput) {
+  if (!isPlainObjectStrict(rawInput)) return invalidMathScene()
+  const meta = validateActorAndBotMetadata(
+    rawInput, 'visual-grade-bot', 'visual-grade-bot',
+    rawInput.clear === true ? '已提议清除公式与架构动效' : '已提议应用公式与架构动效（$0.00 本地）'
+  )
+  if (meta.error) return meta.error
+  if (rawInput.clear !== undefined && typeof rawInput.clear !== 'boolean') return invalidMathScene()
+  const clear = rawInput.clear === true
+  let mathExplainer
+  if (clear) {
+    if (rawInput.templateId !== undefined || rawInput.params !== undefined) return invalidMathScene()
+  } else {
+    const template = MATH_EXPLAINER_BY_ID.get(rawInput.templateId)
+    const params = rawInput.params === undefined ? {} : rawInput.params
+    if (!template || !isPlainObjectStrict(params) || Object.hasOwn(params, 'templateId')) {
+      return invalidMathScene()
+    }
+    const parsed = MathExplainerSceneSchema.safeParse({ ...template.defaultScene, ...params })
+    if (!parsed.success) return invalidMathScene()
+    mathExplainer = parsed.data
+  }
+
+  const revErr = checkRevisionAndProject(state, rawInput)
+  if (revErr) return revErr
+  const located = findClipAndTrack(state.tracks, rawInput.clipId, rawInput.trackId)
+  if (located.error) return located.error
+  const { track, clip } = located
+  const trackId = getTrackIdKey(track)
+  const clipId = getClipIdKey(clip)
+  const lockErr = checkTrackLock(track, meta.botId, clipId, '应用/清除公式与架构动效')
+  if (lockErr) return lockErr
+
+  const proposal = {
+    proposalId: `mathprop_${globalThis.crypto.randomUUID()}`,
+    kind: 'math_explainer',
+    operation: clear ? 'clear_math_explainer' : 'apply_math_explainer',
+    status: 'pending',
+    applyMode: 'propose_only',
+    expectedRevision: state.revision,
+    botId: meta.botId,
+    role: meta.role,
+    trackId,
+    clipId,
+    ...(mathExplainer ? { mathExplainer } : {}),
+    createdAtIso: new Date().toISOString()
+  }
+  const simulatedClip = deepClone(clip)
+  if (mathExplainer) simulatedClip.mathExplainer = deepClone(mathExplainer)
+  else delete simulatedClip.mathExplainer
+  const { nextState, presenceEntry } = appendPresenceAndProposal(state, {
+    botId: meta.botId, role: meta.role, targetAnchor: rawInput.targetAnchor || `clip:${clipId}`,
+    actionBubbleZh: meta.actionBubbleZh, proposal
+  })
+  return {
+    ok: true,
+    committed: false,
+    applyMode: proposal.applyMode,
+    revision: state.revision,
+    proposalId: proposal.proposalId,
+    operation: proposal.operation,
+    trackId,
+    clipId,
+    simulatedClip,
+    botPresence: presenceEntry,
+    proposal,
+    state: nextState
+  }
+}
+
 /**
  * Pure reducer that consumes a pending proposal from `state.pendingMotionProposals`:
  * - `decision: "approve"`: enforces `409 REVISION_CONFLICT` (when `expectedRevision` supplied) and
@@ -3439,6 +3576,14 @@ export function resolveMotionProposalState(state, rawInput) {
       }
       clip.motion3D = deepClone(proposal.motion3D)
       clip.postprocessing = deepClone(proposal.postprocessing || proposal.motion3D.postprocessing || DEFAULT_POSTPROCESSING_STACK)
+    }
+  } else if (proposal.kind === 'math_explainer') {
+    if (proposal.operation === 'clear_math_explainer') {
+      delete clip.mathExplainer
+    } else {
+      const parsed = MathExplainerSceneSchema.safeParse(proposal.mathExplainer)
+      if (!parsed.success) return invalidMathScene()
+      clip.mathExplainer = parsed.data
     }
   } else if (proposal.kind === 'programmatic_motion') {
     if (!clip.metadata || typeof clip.metadata !== 'object' || Array.isArray(clip.metadata)) {

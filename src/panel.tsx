@@ -92,6 +92,7 @@ export type SidebarProposalSummary = {
     | 'ae_template'
     | 'motion_3d'
     | 'programmatic_motion'
+    | 'math_explainer'
   createdAtIso: string
 }
 
@@ -2371,7 +2372,8 @@ export default function Panel() {
                   item.kind === 'motion_graphic' ||
                   item.kind === 'ae_template' ||
                   item.kind === 'motion_3d' ||
-                  item.kind === 'programmatic_motion')
+                  item.kind === 'programmatic_motion' ||
+                  item.kind === 'math_explainer')
               return (
                 <Box
                   key={`proposal-${item.proposalId}`}

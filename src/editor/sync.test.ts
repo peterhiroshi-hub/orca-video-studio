@@ -32,6 +32,7 @@ import {
 import {
   createInitialProject,
   createStudioHostCapabilities,
+  MathExplainerSceneSchema,
   ProjectDocumentSchema,
   validateProjectInvariants,
   VENDOR_PROVENANCE,
@@ -714,9 +715,9 @@ test('OVS-18 <-> OVS-19 desktop interop: full ProjectDocument .ovs.json opens, m
   }
 })
 
-test('OVS-22 / Item #795 / Item #809 real @ovs/workbench-ui vendor bundle: pinned a702b9d1 provenance, WorkbenchStore sync, and AgentHostAdapter wiring', async () => {
+test('OVS-22 / Item #795 / Item #809 real @ovs/workbench-ui vendor bundle: pinned Core provenance, WorkbenchStore sync, and AgentHostAdapter wiring', async () => {
   assert.equal(VENDOR_PROVENANCE.coreRepo, 'IcestoneTech/video-studio-core')
-  assert.equal(VENDOR_PROVENANCE.coreCommit, 'a702b9d1bdd79868c32a81abbefc241753e982b8')
+  assert.equal(VENDOR_PROVENANCE.coreCommit, 'ff08e96c2deb314442afdaed37b5a057918f505c')
   assert.equal(VENDOR_PROVENANCE.packageName, '@ovs/workbench-ui')
 
   const worker = await mountWorker(workerMain)
@@ -2166,7 +2167,45 @@ test('Item #809 Phase B (AC-5): bidirectional Core <-> Bridge projection and 3-w
   )
 })
 
-test('Item #809 Phase B [PB-P1-P1]: delayed document.get() pull invalidated by newer inline approval, local edit, external reload, and monotonic revision guard (NEVER resurrects cleared motion3D)', async () => {
+test('Phase C math scene roundtrips and explicit removal survives local or external clip edits', () => {
+  const bridge = decodeEditorContent({ kind: 'text', text: JSON.stringify(createDefaultTrialProject()) })
+  const core = editorDocumentToCoreProject(bridge)
+  const track = core.tracks.find((t) => t.kind === 'video')!
+  const clip = track.clips[0]
+  const parsed = MathExplainerSceneSchema.safeParse({
+    templateId: 'vector_coordinate_transform',
+    matrixValues: [[2, 1], [0, 3]],
+    preferManim: false
+  })
+  assert.ok(parsed.success)
+  clip.mathExplainer = parsed.data
+  const readCoreClip = (doc: OvsEditorDocument) =>
+    editorDocumentToCoreProject(doc).tracks.find((t) => t.kind === 'video')!.clips[0]
+
+  for (const source of [
+    bridge,
+    decodeEditorContent({ kind: 'text', text: JSON.stringify(core) })
+  ]) {
+    const base = applyCoreProjectToEditorDocument(source, core, 'finishing')
+    const encoded = decodeEditorContent(encodeEditorDocument(base))
+    assert.deepEqual(readCoreClip(encoded).mathExplainer, parsed.data)
+    assert.deepEqual(base.state.tracks[0].clips[0].mathExplainer, parsed.data)
+
+    const renaming = structuredClone(core)
+    renaming.tracks.find((t) => t.kind === 'video')!.clips[0].name = 'Concurrent rename'
+    const clearing = structuredClone(core)
+    delete clearing.tracks.find((t) => t.kind === 'video')!.clips[0].mathExplainer
+    const renamed = applyCoreProjectToEditorDocument(base, renaming, 'finishing')
+    const cleared = applyCoreProjectToEditorDocument(base, clearing, 'finishing')
+    for (const [external, local] of [[renamed, cleared], [cleared, renamed]]) {
+      const merged = readCoreClip(mergeEditorDocuments(encoded, external, local))
+      assert.equal(merged.name, 'Concurrent rename')
+      assert.equal(Object.hasOwn(merged, 'mathExplainer'), false)
+    }
+  }
+})
+
+test('Item #809 Phase B [PB-P1-P1] and Phase C [P2-PB-2]: monotonic inline approvals and delayed document.get() pulls never resurrect cleared motion3D', async () => {
   const mainMod = await import('./main')
   const baseCore = createDesktopBrandEspressoProject()
   const v1 = baseCore.tracks.find((t) => t.kind === 'video')!
@@ -2333,6 +2372,27 @@ test('Item #809 Phase B [PB-P1-P1]: delayed document.get() pull invalidated by n
         unsubReplace()
         session.dispose()
       }
+    }
+  }
+
+  // P2-PB-2: stale inline approval must not resurrect a scene or lower the revision.
+  {
+    const h = await createHarness(buildDocJson(5))
+    const scene = makeMotion3D('INLINE')
+    const approve = (revision: number) => h.emitApproved({
+      proposalId: `m3d_inline_${revision}`,
+      revision,
+      proposal: { kind: 'motion_3d', operation: 'apply_motion_3d', clipId, motion3D: scene }
+    })
+    try {
+      approve(4)
+      assert.equal(h.readClip().motion3D, undefined, 'P2-PB-2 must reject stale inline approvals')
+      assert.equal(h.store.getSnapshot().project.revision, 5)
+      approve(6)
+      assert.deepEqual(h.readClip().motion3D, scene)
+      assert.equal(h.store.getSnapshot().project.revision, 6)
+    } finally {
+      h.dispose()
     }
   }
 
