@@ -120,9 +120,9 @@ jobs:
         if: steps.changes.outputs.docs_only != 'true'
         run: node --test src/mcp-server.test.mjs src/wave3-mcp-tools.test.mjs src/github-sync-security.test.mjs
 
-      - name: Run Skills zero-drift, Oracle #20 host boundary, OVS-25 Team Provisioning, Item #682, Item #701, Item #795 & Item #809 (Phase A + B) test suites
+      - name: Run skills, host boundary, editor and offline vendor regression tests
         if: steps.changes.outputs.docs_only != 'true'
-        run: node --test src/skills-contract.test.mjs src/host-boundary.test.mjs src/ovs25-team-provisioning.test.mjs src/item682-honest-handoff-and-panel.test.mjs src/item701-clipboard-and-real-groups.test.mjs src/item795-plugin-resizable-zoom.test.mjs src/item809-motion-transitions.test.mjs src/item809-phase-b.test.mjs
+        run: node --test src/skills-contract.test.mjs src/host-boundary.test.mjs src/ovs25-team-provisioning.test.mjs src/item682-honest-handoff-and-panel.test.mjs src/item701-clipboard-and-real-groups.test.mjs src/item795-plugin-resizable-zoom.test.mjs src/item809-motion-transitions.test.mjs src/item809-phase-b.test.mjs src/item882-happy-wan-plugin.test.mjs
 
       - name: Verify orca-plugin.json manifest & plugin size budgets
         if: steps.changes.outputs.docs_only != 'true'
@@ -239,7 +239,7 @@ jobs:
               throw new Error("Missing src/editor/vendor/provenance.json");
             }
             const prov = JSON.parse(fs.readFileSync(provPath, "utf8"));
-            const EXPECTED_CORE_SHA = "a702b9d1bdd79868c32a81abbefc241753e982b8";
+            const EXPECTED_CORE_SHA = "cf2b74b0e3fc644012520bbd9efa15091ede158d";
             if (prov.pinnedCommit !== EXPECTED_CORE_SHA || prov.sourceCommit !== EXPECTED_CORE_SHA) {
               throw new Error(`Unexpected vendor commit: pinned=${prov.pinnedCommit} source=${prov.sourceCommit}`);
             }

@@ -1,11 +1,11 @@
-/* Bundled offline from IcestoneTech/video-studio-core@a702b9d1bdd79868c32a81abbefc241753e982b8 (@ovs/workbench-ui) */
+/* Bundled offline from IcestoneTech/video-studio-core@cf2b74b0e3fc644012520bbd9efa15091ede158d (@ovs/workbench-ui) */
 import { r as k, j as H, c as ds, R as Vt } from "./react-vendor.js";
-import { an as us, ao as ps, o as Fe, v as zt, l as hs, m as ms, ap as gs, aq as fs, i as F, h as Ce, ar as vs, as as bs, M as ys, e as ks, d as Ps, at as Is, a2 as X, ab as Ss, au as xs, av as Rs, aw as Cs, ax as _s, a as Ts, ay as Ms, az as Bs, aA as As, aB as Es, al as Ns, aa as ws, aC as Ds, ag as Wt, aD as $s, aE as Os, a6 as Ls, aF as js, aG as Kt, aH as Fs, a7 as Gs, aI as rt, aJ as Hs, aK as Us, aL as Zs, aM as Vs, aN as ht, a8 as we, aO as lt, aP as zs, aQ as qt, aR as Ws, ad as Ks, a9 as qs, aS as Qs, aT as Xs, aU as Ys, aV as Js, aW as ei, aX as Qt, aY as Ge, O as ti } from "./core-schema.js";
-import { aZ as Ma, a_ as Ba, a$ as Aa, b0 as Ea, b1 as Na, X as wa, b2 as Da, b3 as $a, ai as Oa, b4 as La, b5 as ja, z as Fa, b6 as Ga, b7 as Ha, b8 as Ua, b9 as Za, ba as Va, bb as za, am as Wa, bc as Ka, bd as qa, c as Qa, be as Xa, bf as Ya, bg as Ja, bh as en, bi as tn, bj as on, bk as sn, bl as an, ae as nn, bm as rn, bn as ln, bo as cn, D as dn, bp as un, bq as pn, _ as hn } from "./core-schema.js";
+import { au as us, av as ps, q as Fe, v as zt, m as hs, n as ms, aw as gs, ax as fs, i as F, h as Ce, ay as vs, az as bs, M as ys, e as ks, d as Ps, aA as Is, a5 as X, ae as Ss, aB as xs, aC as Rs, aD as Cs, aE as _s, a as Ts, aF as Ms, aG as Bs, aH as As, aI as Es, as as Ns, ad as ws, aJ as Ds, ao as Wt, aK as $s, aL as Os, a9 as Ls, aM as js, aN as Kt, aO as Fs, aa as Gs, aP as rt, aQ as Hs, aR as Us, aS as Zs, aT as Vs, aU as ht, ab as we, aV as lt, aW as zs, aX as qt, aY as Ws, ag as Ks, ac as qs, aZ as Qs, a_ as Xs, a$ as Ys, b0 as Js, b1 as ei, b2 as Qt, b3 as Ge, O as ti } from "./core-schema.js";
+import { b4 as Ma, b5 as Ba, b6 as Aa, b7 as Ea, b8 as Na, _ as wa, b9 as Da, ba as $a, am as Oa, bb as La, bc as ja, D as Fa, bd as Ga, be as Ha, bf as Ua, bg as Za, bh as Va, bi as za, at as Wa, bj as Ka, bk as qa, c as Qa, bl as Xa, bm as Ya, bn as Ja, bo as en, bp as tn, bq as on, br as sn, bs as an, ah as nn, bt as rn, bu as ln, bv as cn, I as dn, bw as un, bx as pn, al as hn, a1 as mn } from "./core-schema.js";
 import { D as oi, n as si, o as ii, v as ai, q as ni, s as ri, t as li, u as ci, w as di, A as ui, B as pi, x as hi, y as mi, z as gi, E as uo, F as fi, G as Xt, H as Yt, I as vi, J as Ue, K as Jt, L as eo, O as to, Q as oo, R as bi, S as yi, T as ki, U as Pi, V as Ii, X as Si, Y as xi, Z as Ne, _ as ct, $ as Ri, a0 as so, a1 as Ci, a2 as _i, a3 as Ti, a4 as Mi, a5 as Bi, a6 as Ai, a7 as Ei, C as Ni, b as wi, d as Di, l as $i } from "./ovs-engines.js";
-import { m as gn, a8 as fn, M as vn, P as bn, k as yn, a9 as kn, aa as Pn, ab as In } from "./ovs-engines.js";
+import { m as fn, a8 as vn, M as bn, P as yn, k as kn, a9 as Pn, aa as In, ab as Sn } from "./ovs-engines.js";
 import { r as Oi, p as Li, b as mt, I as ji, W as po, B as dt, D as He, s as io, f as ho, c as Fi, a as Gi, e as Hi, u as Ui, d as Zi, i as Vi, A as zi, P as Wi, O as Ki, G as qi, S as Qi, g as Xi, h as ut, j as Yi, k as Ji, l as ea, M as ta, E as oa, m as sa, n as ia, T as aa, o as Ze } from "./workbench-components.js";
-import { q as xn, t as Rn } from "./workbench-components.js";
+import { q as Rn, t as Cn } from "./workbench-components.js";
 const ao = "ovs.webgpu-compositor", no = "ovs.export-interop", ro = oi.id, gt = {
   serializeProjectToOtio: li,
   validateOtioDocument: ri,
@@ -4666,6 +4666,7 @@ function co({
               );
             },
             onListVaultSecrets: e?.listVaultSecrets,
+            onSearchFalModels: e?.searchFalModels,
             onUpsertVaultSecret: e?.upsertVaultSecret,
             onDeleteVaultSecret: e?.deleteVaultSecret,
             onVerifyVaultSecret: e?.verifyVaultSecret
@@ -4723,7 +4724,7 @@ function co({
 }
 const Ra = Object.freeze({
   coreRepo: "IcestoneTech/video-studio-core",
-  coreCommit: "a702b9d1bdd79868c32a81abbefc241753e982b8",
+  coreCommit: "cf2b74b0e3fc644012520bbd9efa15091ede158d",
   packageName: "@ovs/workbench-ui",
   coreSchemaVersion: ti
 });
@@ -4748,8 +4749,8 @@ export {
   Na as BotDrivenParameterPatchSchema,
   xs as BotPresenceStateSchema,
   wa as CLIP_TRANSITION_PRESET_IDS,
-  gn as COMMERCIAL_MOTION_TEMPLATES,
-  fn as COMMERCIAL_MOTION_TEMPLATE_IDS,
+  fn as COMMERCIAL_MOTION_TEMPLATES,
+  vn as COMMERCIAL_MOTION_TEMPLATE_IDS,
   Da as ClipTransitionPresetIdSchema,
   bs as ClipTransitionSchema,
   $a as CollaborationRoomStateSchema,
@@ -4761,7 +4762,7 @@ export {
   _s as GitHubBindingStateSchema,
   ja as GitHubBotActionRequestSchema,
   Fa as MIT_GL_TRANSITION_MANIFEST,
-  vn as MOTION_3D_PRESETS,
+  bn as MOTION_3D_PRESETS,
   Ga as MOTION_3D_PRESET_IDS,
   Ha as Motion3DPresetIdSchema,
   ys as Motion3DSceneSchema,
@@ -4773,7 +4774,7 @@ export {
   Va as OrcaHostProbeResultSchema,
   za as OrcaHostProbeResultV2Schema,
   Wa as PRESET_VIDEO_TEAM_TEMPLATES,
-  bn as PROGRAMMATIC_MOTION_TEMPLATES,
+  yn as PROGRAMMATIC_MOTION_TEMPLATES,
   Ka as PROGRAMMATIC_MOTION_TEMPLATE_IDS,
   qa as PluginSidebarCockpitStateSchema,
   Qa as PostprocessingStackSchema,
@@ -4812,21 +4813,22 @@ export {
   Is as fromBridgeV1ApplyBotPatch,
   cn as fromBridgeV1GitHubSyncAction,
   dn as getMitTransitionManifestEntry,
-  yn as getMotion3DPreset,
+  kn as getMotion3DPreset,
   $i as getProgrammaticMotionTemplate,
   Ms as inspectTimelineForProject,
   Vi as isBotPresenceActive,
-  kn as listCommercialMotionTemplates,
+  Pn as listCommercialMotionTemplates,
   un as listMitTransitionPresets,
-  Pn as listMotion3DPresets,
-  In as listProgrammaticMotionTemplates,
+  In as listMotion3DPresets,
+  Sn as listProgrammaticMotionTemplates,
   Ca as mountWorkbenchUi,
   Bs as proposeTimelineEditInProject,
-  xn as resolveActiveClipTransitionAtPlayhead,
-  Rn as resolveClipCommercialMotion,
+  Rn as resolveActiveClipTransitionAtPlayhead,
+  Cn as resolveClipCommercialMotion,
   zs as routeRoomMessage,
   pn as sanitizeSafeCliBotRef,
+  hn as searchOfflineFalModels,
   $s as selectModelForShot,
-  hn as toBridgeV1Snapshot,
+  mn as toBridgeV1Snapshot,
   zt as validateProjectInvariants
 };

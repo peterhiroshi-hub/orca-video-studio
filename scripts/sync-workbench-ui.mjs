@@ -3,7 +3,7 @@
  * Reproducible offline bundler for `@ovs/workbench-ui` (`IcestoneTech/video-studio-core`).
  *
  * Reads `video-studio-core` strictly read-only at pinned commit
- * `a702b9d1bdd79868c32a81abbefc241753e982b8`, bundles `@ovs/workbench-ui` and its
+ * `cf2b74b0e3fc644012520bbd9efa15091ede158d`, bundles `@ovs/workbench-ui` and its
  * pure browser dependencies into chunked production ESM files under `src/editor/vendor/`
  * with every single file strictly < 512 KiB (comfortably below Orca's 1 MiB hard limit),
  * zero `three` / `troika-three-text` / `postprocessing` library bytes,
@@ -21,8 +21,8 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
-const PINNED_CORE_SHA = 'a702b9d1bdd79868c32a81abbefc241753e982b8'
-const DEFAULT_CORE_DIR = '/Users/mahao/orca/workspaces/video-studio-core/item-809-core-phase-b'
+const PINNED_CORE_SHA = 'cf2b74b0e3fc644012520bbd9efa15091ede158d'
+const DEFAULT_CORE_DIR = '/Users/mahao/orca/workspaces/video-studio-core/item-882-core-happy-wan'
 const MAX_CHUNK_BYTES = 512 * 1024 // 512 KiB strict budget (< 1 MiB Orca hard limit)
 const FORBIDDEN_HEAVY_3D_PKG_RE = /\/node_modules\/(?:three|troika-three-text|troika-worker-utils|postprocessing)(?:\/|$)|\/(?:three|troika-three-text|postprocessing)@/i
 
@@ -213,6 +213,7 @@ import {
   proposeTimelineEditInProject,
   routeRoomMessage,
   sanitizeSafeCliBotRef,
+  searchOfflineFalModels,
   selectModelForShot,
   toBridgeV1Snapshot,
   validateProjectInvariants,
@@ -368,6 +369,7 @@ export {
   proposeTimelineEditInProject,
   routeRoomMessage,
   sanitizeSafeCliBotRef,
+  searchOfflineFalModels,
   selectModelForShot,
   toBridgeV1Snapshot,
   validateProjectInvariants,
@@ -626,7 +628,7 @@ export type {
       if (/\beval\s*\(|\bnew\s+Function\s*\(/.test(text)) {
         throw new Error(`Forbidden eval()/new Function() found in ${fileName}`)
       }
-      if (/\bfetch\s*\(|\bXMLHttpRequest\b|\bWebSocket\b/.test(text)) {
+      if (/\bfetch\s*\(|\.\s*fetch\b|\bXMLHttpRequest\b|\bWebSocket\b/.test(text)) {
         throw new Error(`Forbidden runtime network API (fetch/XMLHttpRequest/WebSocket) found in ${fileName}`)
       }
       if (/\borca\s*\./.test(text)) {

@@ -7,9 +7,9 @@
 // 3. `OVS_STATE_FILE`-unset cross-CWD `<workspaceRoot>/.ovs/studio-state.json` proposal visibility
 // 4. `ovs_select_shot_model` $0.00 local routing for 3D Motion / Motion Canvas without regressing live-action shots
 // 5. Strict offline vendor compliance (< 512 KiB every file, 0 three/troika-three-text/postprocessing bytes,
-//    0 .d.ts, 0 node:*, 0 eval/new Function, 0 https://, 0 gsap/remotion/frei0r, exact SHA-256 @ a702b9d1)
+//    0 .d.ts, 0 node:*, 0 eval/new Function, 0 https://, 0 gsap/remotion/frei0r, pinned SHA-256 parity)
 //
-// ZERO hardcoded `/tmp/...` writes — every temp directory uses `fs.mkdtempSync(path.join(os.tmpdir(), 'ovs-...'))`
+// Every temp directory uses `fs.mkdtempSync(path.join(os.tmpdir(), 'ovs-...'))`
 // and cleans up in `finally`. ZERO fixed short sleeps.
 
 import assert from 'node:assert/strict'
@@ -32,7 +32,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(__dirname, '..')
 const SERVER_PATH = path.join(REPO_ROOT, 'src', 'mcp-server.mjs')
 const VENDOR_DIR = path.join(REPO_ROOT, 'src', 'editor', 'vendor')
-const EXPECTED_CORE_SHA = 'a702b9d1bdd79868c32a81abbefc241753e982b8'
+const EXPECTED_CORE_SHA = 'cf2b74b0e3fc644012520bbd9efa15091ede158d'
 const MAX_CHUNK_BYTES = 512 * 1024 // 524,288 bytes
 
 function createStdioMcpClient(extraEnv = {}, spawnOpts = {}) {
@@ -606,7 +606,7 @@ test('Item #809 Phase B AC-5: OVS_STATE_FILE-unset cross-CWD <workspaceRoot>/.ov
   }
 })
 
-test('Item #809 Phase B AC-7: Strict offline vendor compliance (< 512 KiB, 0 three/troika/postprocessing runtime bytes, 0 .d.ts, 0 node:*, 0 eval/new Function, 0 https://, 0 gsap/remotion/frei0r, exact SHA-256 @ a702b9d1)', () => {
+test('Item #809 Phase B AC-7: Strict offline vendor compliance (< 512 KiB, 0 three/troika/postprocessing runtime bytes, 0 .d.ts, 0 node:*, 0 eval/new Function, 0 https://, 0 gsap/remotion/frei0r, pinned SHA-256 parity)', () => {
   const provPath = path.join(VENDOR_DIR, 'provenance.json')
   assert.ok(fs.existsSync(provPath), 'Missing src/editor/vendor/provenance.json')
   const prov = JSON.parse(fs.readFileSync(provPath, 'utf8'))

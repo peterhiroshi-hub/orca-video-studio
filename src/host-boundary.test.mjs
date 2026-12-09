@@ -24,6 +24,20 @@ function walkFiles(dir) {
   return out
 }
 
+test('Orca panel and editor have no direct browser network transport', () => {
+  const targets = [
+    path.join(REPO_ROOT, 'src', 'panel.tsx'),
+    ...walkFiles(path.join(REPO_ROOT, 'src', 'editor')).filter(
+      (file) => !file.endsWith('.test.ts') && !file.endsWith('.d.ts') && !file.endsWith('.json')
+    )
+  ]
+  for (const file of targets) {
+    assert.doesNotMatch(fs.readFileSync(file, 'utf8'),
+      /\bfetch\s*\(|\.\s*fetch\b|\b(?:XMLHttpRequest|WebSocket)\b|https:\/\/api\.fal\.ai/i,
+      path.relative(REPO_ROOT, file))
+  }
+})
+
 test('Oracle #20 static boundary guard: ZERO direct orca.* global references outside src/adapters/orca-host-adapter.ts (covers panel.tsx, editor/**, vendor/**, bridge/wave3/runtime/mcp, skills/**)', () => {
   const targets = [
     ...walkFiles(path.join(REPO_ROOT, 'src', 'editor')).filter(

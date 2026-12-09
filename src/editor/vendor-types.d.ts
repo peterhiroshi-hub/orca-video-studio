@@ -1,9 +1,9 @@
 // Standalone TypeScript ambient module declarations for offline-bundled `@ovs/workbench-ui` ESM chunks
-// built from IcestoneTech/video-studio-core@a702b9d1bdd79868c32a81abbefc241753e982b8.
+// built from IcestoneTech/video-studio-core@cf2b74b0e3fc644012520bbd9efa15091ede158d.
 // Stored outside `src/editor/vendor/` so `src/editor/vendor/` contains ONLY provenance-recorded bundles (P2-1).
 declare module "*/vendor/workbench-ui.js" {
   // Standalone TypeScript declarations for the offline-bundled `@ovs/workbench-ui` ESM chunks
-  // built from IcestoneTech/video-studio-core@a702b9d1bdd79868c32a81abbefc241753e982b8.
+  // built from IcestoneTech/video-studio-core@cf2b74b0e3fc644012520bbd9efa15091ede158d.
   // Zero external package dependencies so `tsc -p . --noEmit` runs 100% offline.
 
   export type WorkbenchStage = 'one_click' | 'rough_cut' | 'finishing'
@@ -486,8 +486,51 @@ declare module "*/vendor/workbench-ui.js" {
     readonly project: CoreProjectDocument
   }
 
+  type FalModelModality = 'image' | 'video' | 'audio' | '3d'
+  type FalModelCategory =
+    | 'text-to-video' | 'image-to-video' | 'video-to-video' | 'text-to-image'
+    | 'image-to-image' | 'text-to-audio' | 'text-to-speech' | 'audio-to-audio'
+    | 'speech-to-text' | 'image-to-3d' | 'vision' | 'llm'
+  type FalModelSearchSource = 'fal_platform_api' | 'offline_preset_catalog'
+
+  interface FalModelSearchQuery {
+    q?: string
+    modality?: FalModelModality
+    category?: FalModelCategory
+    limit?: number
+    cursor?: string
+    includePricing?: boolean
+  }
+
+  interface FalModelSearchResult {
+    models: {
+      endpointId: string
+      displayName: string
+      category: FalModelCategory
+      modality: FalModelModality
+      description: string
+      status: string
+      tags: string[]
+      thumbnailUrl?: string
+      modelUrl?: string
+      licenseType?: string
+      kind?: string
+      unitPriceUsd?: number
+      pricingUnit?: string
+      source: FalModelSearchSource
+    }[]
+    nextCursor: string | null
+    hasMore: boolean
+    source: FalModelSearchSource
+    pricingAvailable: boolean
+    notice?: string
+  }
+
+  export function searchOfflineFalModels(query: FalModelSearchQuery): FalModelSearchResult
+
   export interface WorkbenchUiHostAdapter {
     readonly hostKind: WorkbenchHostKind
+    searchFalModels?: (query: FalModelSearchQuery) => Promise<FalModelSearchResult>
     invokeWorker<TReq, TRes>(
       method: OvsWorkerMethod,
       input: TReq,

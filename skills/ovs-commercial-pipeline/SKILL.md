@@ -28,6 +28,7 @@ Orchestrate a full commercial spot end-to-end on the single-screen All-in-One Bo
    - `ovs_upsert_asset_lock` (product/character/brand identity lock)
    - `ovs_upsert_voice_profile` (narrator timbre, `-14 LUFS`, `-12 dB` ducking)
    - `ovs_propose_generation` (multi-model shot batch across `veo`, `kling`, `runway`, `flux`, `comfyui`)
+3. For paid video through the Core model gateway, HappyWan 4.0 is opt-in per project endpoint: `alibaba/happy-wan/{text-to-video,image-to-video,reference-to-video,edit-video,extend-video}`. It costs `$0.05/$0.10/$0.20` per second at `480p/720p/1080p` and supports up to 45s shots on supported operations, up to 70-way reference, and native audio. Respect the user's exact allowlist and use `$0.00` local Motion Graphic / AE first for graphic shots.
 
 ### 2. Visual Grade, Audio Beat & Timeline Proposals (`visual-grade-bot` `#E11D48`, `audio-beat-bot` `#059669`)
 1. Inspect candidate takes in `ovs_get_state` and current anchor in `ovs_get_selection`.

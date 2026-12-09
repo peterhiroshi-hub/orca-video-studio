@@ -473,7 +473,7 @@ test('TC-26 & Security: 3-signal discoverStudioCapableBots (concurrency <= 4, 2s
 
     // Authorize bot-linked explicitly
     const authRes = authorizeStudioBot(
-      { botId: 'bot-linked', projectPath: '/tmp/spot.ovs.json', action: 'bind', setDefaultLead: true },
+      { botId: 'bot-linked', projectPath: path.join(tempDir, 'spot.ovs.json'), action: 'bind', setDefaultLead: true },
       { stateDir }
     )
     assert.equal(authRes.ok, true)
@@ -513,7 +513,7 @@ test('TC-26 & Security: 3-signal discoverStudioCapableBots (concurrency <= 4, 2s
       stateDir,
       orcaBotsDir: botsDir,
       cliPath: '/mock/orca',
-      activeProjectPath: '/tmp/spot.ovs.json',
+      activeProjectPath: path.join(tempDir, 'spot.ovs.json'),
       runCliCommand: mockRunCli
     })
 
@@ -531,7 +531,7 @@ test('TC-26 & Security: 3-signal discoverStudioCapableBots (concurrency <= 4, 2s
       stateDir,
       orcaBotsDir: botsDir,
       cliPath: '/mock/orca',
-      activeProjectPath: '/tmp/spot.ovs.json',
+      activeProjectPath: path.join(tempDir, 'spot.ovs.json'),
       runCliCommand: mockRunCli
     })
     assert.equal(cliCallCount, callsBeforeCache)
@@ -548,7 +548,7 @@ test('TC-26 & Security: 3-signal discoverStudioCapableBots (concurrency <= 4, 2s
     const written = writeActiveStudioSessionPointer(
       {
         schemaVersion: 1,
-        activeProjectPath: '/tmp/spot.ovs.json',
+      activeProjectPath: path.join(tempDir, 'spot.ovs.json'),
         activeProjectRevision: 4,
         carrier: 'orca_custom_editor',
         defaultResponderBotId: 'bot-linked',
@@ -1140,7 +1140,7 @@ test('Hotfix #654 Part 2: real orca bot list --json { ok:true, result:{ bots:[19
     authorizeStudioBot(
       {
         botId: '9e20a55e-d706-4f90-b04c-bf8ca780feb2',
-        projectPath: '/tmp/real-spot.ovs.json',
+        projectPath: path.join(tempDir, 'real-spot.ovs.json'),
         action: 'bind',
         setDefaultLead: true
       },
@@ -1193,7 +1193,7 @@ test('Hotfix #654 Part 2: real orca bot list --json { ok:true, result:{ bots:[19
       stateDir,
       orcaBotsDir: botsDir,
       cliPath: '/mock/orca',
-      activeProjectPath: '/tmp/real-spot.ovs.json',
+      activeProjectPath: path.join(tempDir, 'real-spot.ovs.json'),
       totalBudgetMs: 380,
       forceRefresh: true,
       runCliCommand: mockRunCli
