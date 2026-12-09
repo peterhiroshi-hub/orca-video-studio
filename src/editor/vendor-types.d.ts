@@ -1,9 +1,8 @@
 // Standalone TypeScript ambient module declarations for offline-bundled `@ovs/workbench-ui` ESM chunks
-// built from IcestoneTech/video-studio-core@cf2b74b0e3fc644012520bbd9efa15091ede158d.
+// built from the version of IcestoneTech/video-studio-core pinned in vendor/provenance.json.
 // Stored outside `src/editor/vendor/` so `src/editor/vendor/` contains ONLY provenance-recorded bundles (P2-1).
 declare module "*/vendor/workbench-ui.js" {
   // Standalone TypeScript declarations for the offline-bundled `@ovs/workbench-ui` ESM chunks
-  // built from IcestoneTech/video-studio-core@cf2b74b0e3fc644012520bbd9efa15091ede158d.
   // Zero external package dependencies so `tsc -p . --noEmit` runs 100% offline.
 
   export type WorkbenchStage = 'one_click' | 'rough_cut' | 'finishing'
@@ -542,6 +541,7 @@ declare module "*/vendor/workbench-ui.js" {
     saveExportArtifact(req: SaveExportArtifactRequest): Promise<SaveExportArtifactResult>
     onThemeChange(cb: (theme: WorkbenchTheme) => void): () => void
     probeOrcaHost?: () => Promise<OrcaHostProbeResult>
+    probeManimConnector?: () => Promise<import('../manim-probe.mjs').ManimConnectorProbeResult>
     openOrcaApp?: () => Promise<{ readonly ok: boolean; readonly error?: string }>
     openProjectFile?: () => Promise<OpenProjectFileResult | null>
     saveProjectFile?: (
@@ -676,6 +676,24 @@ declare module "*/vendor/workbench-ui.js" {
     [key: string]: unknown
   }
 
+  export type MathExplainerScene = {
+    templateId: 'formula_derivation' | 'vector_coordinate_transform' | 'architecture_data_flow' | 'algorithm_matrix_steps'
+    title: string
+    subtitle: string
+    equations: string[]
+    steps: string[]
+    nodes: Array<{ id: string; label: string; layer?: number }>
+    edges: Array<{ from: string; to: string; label?: string }>
+    matrixValues: number[][]
+    accentColor: string
+    durationSec: number
+    preferManim?: boolean
+  }
+
+  export const MathExplainerSceneSchema: {
+    safeParse(value: unknown): { success: true; data: MathExplainerScene } | { success: false }
+  }
+
   export interface CoreClip {
     id: string
     name: string
@@ -695,6 +713,7 @@ declare module "*/vendor/workbench-ui.js" {
     beatMarkers: Array<{ id: string; [key: string]: unknown }>
     motion3D?: Motion3DScene
     postprocessing?: PostprocessingStack
+    mathExplainer?: MathExplainerScene
     enabled: boolean
     [key: string]: unknown
   }

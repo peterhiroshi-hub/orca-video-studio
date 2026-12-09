@@ -37,6 +37,7 @@ import {
   createInitialProject,
   createRationalTime,
   createTimeRange,
+  MathExplainerSceneSchema,
   Motion3DSceneSchema,
   OVS_CORE_SCHEMA_VERSION,
   PostprocessingStackSchema,
@@ -336,6 +337,12 @@ function parseOptionalPostprocessing(raw: unknown): PostprocessingStack | undefi
   return checked.success ? clonePlainOptional(checked.data) : undefined
 }
 
+function parseOptionalMathExplainer(raw: unknown) {
+  if (raw === undefined) return undefined
+  const parsed = MathExplainerSceneSchema.safeParse(raw)
+  return parsed.success ? parsed.data : undefined
+}
+
 function cloneBridgeObject(value: unknown): BridgeJsonObject | undefined {
   if (!isPlainObject(value)) return undefined
   return JSON.parse(JSON.stringify(value)) as BridgeJsonObject
@@ -399,6 +406,7 @@ function projectCoreDocumentToBridgeState(project: CoreProjectDocument): StudioP
           ...(trOut ? { transitionOut: trOut } : {}),
           ...(motion3D ? { motion3D } : {}),
           ...(postprocessing ? { postprocessing } : {}),
+          ...(c.mathExplainer ? { mathExplainer: cloneBridgeObject(c.mathExplainer) } : {}),
           ...(clipMetadata ? { metadata: clipMetadata } : {})
         }
       })
@@ -581,6 +589,7 @@ export function editorDocumentToCoreProject(doc: OvsEditorDocument): CoreProject
         const parsedTrOut = parseOptionalClipTransition(c.transitionOut)
         const parsedMotion3D = parseOptionalMotion3D(c.motion3D)
         const parsedPostprocessing = parseOptionalPostprocessing(c.postprocessing)
+        const mathExplainer = parseOptionalMathExplainer(c.mathExplainer)
         const clipMeta = isPlainObject(c.metadata)
           ? (clonePlainOptional(c.metadata) as Record<string, unknown>)
           : undefined
@@ -607,6 +616,7 @@ export function editorDocumentToCoreProject(doc: OvsEditorDocument): CoreProject
           ...(parsedTrOut ? { transitionOut: parsedTrOut } : {}),
           ...(parsedMotion3D ? { motion3D: parsedMotion3D } : {}),
           ...(parsedPostprocessing ? { postprocessing: parsedPostprocessing } : {}),
+          ...(mathExplainer ? { mathExplainer } : {}),
           ...(clipMeta ? { metadata: clipMeta } : {}),
           enabled: true
         }
@@ -644,6 +654,7 @@ export function editorDocumentToCoreProject(doc: OvsEditorDocument): CoreProject
         const parsedTrOut = parseOptionalClipTransition(c.transitionOut)
         const parsedMotion3D = parseOptionalMotion3D(c.motion3D)
         const parsedPostprocessing = parseOptionalPostprocessing(c.postprocessing)
+        const mathExplainer = parseOptionalMathExplainer(c.mathExplainer)
         const clipMeta = isPlainObject(c.metadata)
           ? (clonePlainOptional(c.metadata) as Record<string, unknown>)
           : undefined
@@ -670,6 +681,7 @@ export function editorDocumentToCoreProject(doc: OvsEditorDocument): CoreProject
           ...(parsedTrOut ? { transitionOut: parsedTrOut } : {}),
           ...(parsedMotion3D ? { motion3D: parsedMotion3D } : {}),
           ...(parsedPostprocessing ? { postprocessing: parsedPostprocessing } : {}),
+          ...(mathExplainer ? { mathExplainer } : {}),
           ...(clipMeta ? { metadata: clipMeta } : {}),
           enabled: true
         }
@@ -838,6 +850,7 @@ export function applyCoreProjectToEditorDocument(
           ...(trOut ? { transitionOut: trOut } : {}),
           ...(motion3D ? { motion3D } : {}),
           ...(postprocessing ? { postprocessing } : {}),
+          ...(c.mathExplainer ? { mathExplainer: cloneBridgeObject(c.mathExplainer) } : {}),
           ...(clipMeta ? { metadata: clipMeta } : {})
         }
         return nextClip
@@ -887,6 +900,7 @@ export function applyCoreProjectToEditorDocument(
           ...(trOut ? { transitionOut: trOut } : {}),
           ...(motion3D ? { motion3D } : {}),
           ...(postprocessing ? { postprocessing } : {}),
+          ...(c.mathExplainer ? { mathExplainer: cloneBridgeObject(c.mathExplainer) } : {}),
           ...(clipMeta ? { metadata: clipMeta } : {})
         }
       })
@@ -1501,6 +1515,7 @@ function mergeCoreClip(base: CoreClip | undefined, outside: CoreClip, mine: Core
   applyOptionalField(merged, 'postprocessing', mergedPostprocessing)
   applyOptionalField(merged, 'metadata', mergedMetadata)
   for (const optKey of [
+    'mathExplainer',
     'commercialMotion',
     'programmaticMotion',
     'aeTemplate',
@@ -1892,6 +1907,7 @@ function mergeClip(base: SavedClip | undefined, outside: SavedClip, mine: SavedC
   )
   applyOptionalField(merged as unknown as Record<string, unknown>, 'metadata', mergedMetadata)
   for (const optKey of [
+    'mathExplainer',
     'commercialMotion',
     'programmaticMotion',
     'aeTemplate',

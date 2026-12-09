@@ -61,22 +61,30 @@ import {
   syncNeedsMeState
 } from './bridge-core.mjs'
 import { parseDotLottieArchiveSafe } from './dotlottie-guard.mjs'
+import { probeManimConnector } from './manim-probe.mjs'
 import {
   applyAeTemplateState,
+  applyMathExplainerState,
   applyMotion3DState,
   applyMotionGraphicState,
   applyProgrammaticMotionState,
   applyTransitionState,
   assertNoReservedKeysRecursive,
+  checkRevisionAndProject,
   CLIP_TRANSITION_EASINGS,
   CLIP_TRANSITION_EDGES,
   CLIP_TRANSITION_PRESET_IDS,
   COMMERCIAL_MOTION_TEMPLATE_IDS,
   DOTLOTTIE_SECURITY_LIMITS,
+  isPlainObjectStrict,
   listMotion3DState,
+  listMathExplainerTemplatesState,
   listMotionAndTransitionsState,
   listProgrammaticMotionState,
   MAX_INLINE_LOTTIE_PAYLOAD_BYTES,
+  MATH_EXPLAINER_PARAM_SCHEMA,
+  MATH_EXPLAINER_TEMPLATE_IDS,
+  mathExplainerCostRouting,
   MOTION_3D_PRESET_IDS,
   parseJsonRejectingReservedKeys,
   PROGRAMMATIC_MOTION_TEMPLATE_IDS,
@@ -481,6 +489,13 @@ async function readOrInitializeStateLocked(filePath, lockContext, workbenchUrl) 
 }
 
 const MAX_SAFE_REVISION_SCHEMA = Number.MAX_SAFE_INTEGER - 1
+
+const MATH_TOOL_COMMON_PROPERTIES = {
+  schemaVersion: { type: 'string' },
+  bridgeProtocolVersion: { type: 'string' },
+  actor: { type: 'string', enum: [LOCKED_HOST_ACTOR] }
+}
+const MATH_TEMPLATE_PROPERTY = { type: 'string', enum: MATH_EXPLAINER_TEMPLATE_IDS }
 
 export const TOOLS = [
   {
@@ -1047,7 +1062,7 @@ export const TOOLS = [
   {
     name: 'ovs_select_shot_model',
     description:
-      'Shot-semantic model router enforcing $0.00 local Motion Graphic / AE priority for title_typography, infographic_motion, and brand_endcard shots, controlled model allowlist, and non-negative finite cost/budget guards. The offline model settings list opt-in Core gateway presets alibaba/happy-wan/{text-to-video,image-to-video,reference-to-video,edit-video,extend-video}; use only user-enabled endpoints. HappyWan 4.0 offers up to 45s shots on supported operations, up to 70-way multimodal reference, and native audio at $0.05/$0.10/$0.20 per second (480p/720p/1080p).',
+      'Shot-semantic model router enforcing $0.00 local Motion Graphic / AE priority for title_typography, infographic_motion, and brand_endcard shots, controlled model allowlist, and non-negative finite cost/budget guards. The five opt-in alibaba/happy-wan/{text-to-video,image-to-video,reference-to-video,edit-video,extend-video} presets in offline model settings are Core Model Gateway routes outside the plugin’s built-in generation enum; use only user-enabled endpoints. HappyWan 4.0 offers up to 45s shots on supported operations, up to 70-way multimodal reference, and native audio at $0.05/$0.10/$0.20 per second (480p/720p/1080p).',
     inputSchema: {
       type: 'object',
       required: ['shotId'],
@@ -1479,9 +1494,51 @@ export const TOOLS = [
       },
       additionalProperties: false
     }
+  },
+  {
+    name: 'ovs_probe_manim_connector',
+    description: 'Check optional host Manim readiness without rendering. The plugin editor uses the $0.00 built-in offline engine.',
+    inputSchema: { type: 'object', properties: MATH_TOOL_COMMON_PROPERTIES, additionalProperties: false }
+  },
+  {
+    name: 'ovs_list_math_explainer_templates',
+    description: 'List the four Core math and architecture templates, localized descriptions, declarative parameters and $0.00 builtin fallback.',
+    inputSchema: {
+      type: 'object',
+      properties: { ...MATH_TOOL_COMMON_PROPERTIES, templateId: MATH_TEMPLATE_PROPERTY },
+      additionalProperties: false
+    }
+  },
+  {
+    name: 'ovs_apply_math_explainer',
+    description: 'Propose applying or clearing a standalone math explainer on a saved clip, at the expected revision. Only declarative Core parameters are accepted. A human approves via the sidebar. Core Live Bridge v1 does not expose this write.',
+    inputSchema: {
+      type: 'object',
+      required: ['clipId', 'expectedRevision'],
+      properties: {
+        ...MATH_TOOL_COMMON_PROPERTIES,
+        clipId: { type: 'string' },
+        trackId: { type: 'string' },
+        expectedRevision: { type: 'integer', minimum: 0, maximum: MAX_SAFE_REVISION_SCHEMA },
+        expectedProjectId: { type: 'string' },
+        templateId: MATH_TEMPLATE_PROPERTY,
+        params: MATH_EXPLAINER_PARAM_SCHEMA,
+        clear: { type: 'boolean' },
+        botId: { type: 'string' },
+        role: { type: 'string', enum: STUDIO_BOT_ROLES },
+        targetAnchor: { type: 'string' },
+        actionBubbleZh: { type: 'string' },
+        applyMode: { type: 'string', enum: ['propose_only'] },
+        reason: { type: 'string' }
+      },
+      additionalProperties: false
+    }
   }
 ]
 
+const MATH_TOOLS = new Map(TOOLS.slice(-3).map((tool) => [
+  tool.name, new Set(Object.keys(tool.inputSchema.properties))
+]))
 export const MCP_TOOL_NAMES = TOOLS.map((t) => t.name)
 
 function writeJsonRpc(message) {
@@ -1549,6 +1606,34 @@ async function tryLiveBridgeToolCall(name, args, workbenchUrl) {
         return { handled: true, result: live.selection }
       }
       return { handled: false }
+    }
+
+    // These writes have no route on Core Bridge v1. Validate the live revision
+    // through the same endpoint as ovs_get_state; never fall back to a local write.
+    case 'ovs_apply_transition':
+    case 'ovs_apply_motion_graphic':
+    case 'ovs_apply_ae_template':
+    case 'ovs_apply_3d_motion':
+    case 'ovs_apply_programmatic_motion':
+    case 'ovs_apply_math_explainer': {
+      const { state } = await fetchLiveBridgeState(workbenchUrl, 1200)
+      const result = state
+        ? checkRevisionAndProject(state, args) ?? {
+            ok: false,
+            statusCode: 501,
+            code: 'LIVE_BRIDGE_CAPABILITY_UNAVAILABLE',
+            committed: false,
+            currentRevision: state.revision,
+            message: `Core Live Bridge v1 does not support ${name}; use the workbench editor.`
+          }
+        : {
+            ok: false,
+            statusCode: 503,
+            code: 'LIVE_BRIDGE_UNAVAILABLE',
+            committed: false,
+            message: 'Could not read the authoritative Core Live Bridge state; retry when the workbench is reachable.'
+          }
+      return { handled: true, isToolError: true, result }
     }
 
     case 'ovs_propose_generation': {
@@ -2036,9 +2121,9 @@ const MODEL_POOL_ALLOWED_KEYS = new Set([
 ])
 
 function validateWave3ToolArgsStrict(toolName, args) {
-  const allowed = WAVE3_STRICT_ALLOWED_KEYS[toolName]
+  const allowed = MATH_TOOLS.get(toolName) ?? WAVE3_STRICT_ALLOWED_KEYS[toolName]
   if (!allowed) return null
-  if (!args || typeof args !== 'object' || Array.isArray(args)) {
+  if (!isPlainObjectStrict(args)) {
     return {
       ok: false,
       statusCode: 400,
@@ -2193,6 +2278,14 @@ async function handleToolCall(name, args) {
   if (strictSchemaError) {
     return { ok: true, isToolError: true, result: strictSchemaError }
   }
+  args ??= {}
+  if (name === 'ovs_probe_manim_connector') {
+    return { ok: true, result: { ok: true, ...(await probeManimConnector()) } }
+  }
+  if (name === 'ovs_list_math_explainer_templates') {
+    const result = listMathExplainerTemplatesState(args)
+    return { ok: true, isToolError: !result.ok, result }
+  }
   if (name === 'ovs_apply_bot_patch') {
     const rawPatch = args?.patch && typeof args.patch === 'object' ? args.patch : args
     if (rawPatch?.mode === 'human_confirmed_apply') {
@@ -2209,7 +2302,11 @@ async function handleToolCall(name, args) {
     // Propagates HTTP 400/403/409/422, 5xx, and malformed-JSON BridgeContractErrors directly without silent fallback!
     const liveOutcome = await tryLiveBridgeToolCall(name, args, bridgeConfig.workbenchUrl)
     if (liveOutcome.handled) {
-      return { ok: true, result: sanitizeToolResult(liveOutcome.result) }
+      return {
+        ok: true,
+        isToolError: liveOutcome.isToolError,
+        result: sanitizeToolResult(liveOutcome.result)
+      }
     }
   }
 
@@ -2859,6 +2956,23 @@ async function handleToolCall(name, args) {
         return { ok: true, result: outcome }
       }
 
+      case 'ovs_apply_math_explainer': {
+        const outcome = applyMathExplainerState(state, args)
+        if (!outcome.ok) return { ok: true, isToolError: true, result: outcome }
+        const { probeReady, renderEngine, actualRenderEngine } = await probeManimConnector()
+        await writeStateAtomic(filePath, outcome.state, lockContext)
+        return {
+          ok: true,
+          result: {
+            ...outcome,
+            probeReady,
+            renderEngine,
+            actualRenderEngine,
+            costRouting: mathExplainerCostRouting()
+          }
+        }
+      }
+
       default:
         return { ok: false, unknownTool: true }
     }
@@ -2898,7 +3012,7 @@ async function handleRequest(msg) {
 
     case 'tools/call': {
       const toolName = msg.params?.name
-      const toolArgs = msg.params?.arguments ?? {}
+      const { arguments: toolArgs = {} } = msg.params ?? {}
       if (typeof toolName !== 'string') {
         if (hasId) sendError(id, -32602, 'Invalid params: missing tool name')
         return
@@ -2972,9 +3086,7 @@ function startStdioServer() {
       })
   })
 
-  rl.on('close', () => {
-    void requestChain.finally(() => process.exit(0))
-  })
+  // Let Node drain queued stdout writes after stdin closes.
 }
 
 const isDirectMain =

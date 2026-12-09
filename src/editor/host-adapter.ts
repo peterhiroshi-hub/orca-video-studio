@@ -171,6 +171,9 @@ export function createWorkbenchUiHostAdapter(options: {
     async searchFalModels(query) {
       return searchOfflineFalModels(query)
     },
+    probeManimConnector() {
+      return hostBridge.panelMessaging.request('studio.motion.probeManimConnector', undefined)
+    },
 
     async invokeWorker<TReq, TRes>(
       method: OvsWorkerMethod,

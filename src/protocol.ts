@@ -25,6 +25,7 @@ import type {
   UpsertVoiceProfileResult
 } from './bridge-contract'
 import type { GitHubSyncActionInput, GitHubSyncActionResult } from './github-sync.mjs'
+import type { ManimConnectorProbeResult } from './manim-probe.mjs'
 import type {
   ImportExistingGroupInput,
   OrcaGroupMemberSummary,
@@ -40,6 +41,10 @@ export {}
 
 declare module 'orca' {
   interface PluginRequests {
+    'studio.motion.probeManimConnector': {
+      input: undefined
+      output: ManimConnectorProbeResult
+    }
     /** Reads the current StudioProjectState (with optional live bridge refresh). */
     'studio.get_state': {
       input: { schemaVersion?: string; refreshBridge?: boolean; actor?: BridgeActor } | undefined

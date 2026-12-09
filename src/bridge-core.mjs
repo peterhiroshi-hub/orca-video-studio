@@ -1099,6 +1099,9 @@ export function normalizeStudioState(raw, fallbackOptions = {}) {
         ...(rawClip.postprocessing && typeof rawClip.postprocessing === 'object'
           ? { postprocessing: rawClip.postprocessing }
           : {}),
+        ...(rawClip.mathExplainer && typeof rawClip.mathExplainer === 'object' && !Array.isArray(rawClip.mathExplainer)
+          ? { mathExplainer: rawClip.mathExplainer }
+          : {}),
         ...(rawClip.metadata && typeof rawClip.metadata === 'object'
           ? { metadata: rawClip.metadata }
           : {})

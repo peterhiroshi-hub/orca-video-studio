@@ -1,13 +1,10 @@
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import test from 'node:test'
-import { fileURLToPath } from 'node:url'
 
-const repo = fileURLToPath(new URL('../', import.meta.url))
 const vendor = new URL('./editor/vendor/', import.meta.url)
-const pinnedCore = 'cf2b74b0e3fc644012520bbd9efa15091ede158d'
+const pinnedCore = '16547e678617f38c7b9ff531d0d36f767df27715'
 
 test('Item #882 ships exactly nine pinned, offline vendor files under 512 KiB', () => {
   const provenance = JSON.parse(fs.readFileSync(new URL('provenance.json', vendor), 'utf8'))
@@ -31,9 +28,14 @@ test('Item #882 ships exactly nine pinned, offline vendor files under 512 KiB', 
 })
 
 test('Item #882 preserves plugin consent and package files byte for byte', () => {
-  const base = '8430c3a9fd53f112065bbdac72574479fe858706'
-  for (const file of ['orca-plugin.json', 'package.json', 'package-lock.json']) {
-    const original = execFileSync('git', ['show', `${base}:${file}`], { cwd: repo })
-    assert.deepEqual(fs.readFileSync(new URL(`../${file}`, import.meta.url)), original, file)
+  // Phase C main baselines, recorded as hashes so exported snapshots can enforce them too.
+  const protectedFiles = {
+    'orca-plugin.json': '0e70fb33f141e23e236d66e525f9e39889717854c852e1ba7d9287af74c50c63',
+    'package.json': 'f1331b8e025dd747f34f9d131996d8e09df37272cd534fe9c3914f8490e0aa5e',
+    'package-lock.json': '9673310bf8c58a2545ed71d73b44fcfe8b5528c08df40f6648e666a8f69f2ad6'
+  }
+  for (const [file, sha256] of Object.entries(protectedFiles)) {
+    const content = fs.readFileSync(new URL(`../${file}`, import.meta.url))
+    assert.equal(createHash('sha256').update(content).digest('hex'), sha256, file)
   }
 })

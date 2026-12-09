@@ -3,7 +3,7 @@
  * Reproducible offline bundler for `@ovs/workbench-ui` (`IcestoneTech/video-studio-core`).
  *
  * Reads `video-studio-core` strictly read-only at pinned commit
- * `cf2b74b0e3fc644012520bbd9efa15091ede158d`, bundles `@ovs/workbench-ui` and its
+ * `16547e678617f38c7b9ff531d0d36f767df27715`, bundles `@ovs/workbench-ui` and its
  * pure browser dependencies into chunked production ESM files under `src/editor/vendor/`
  * with every single file strictly < 512 KiB (comfortably below Orca's 1 MiB hard limit),
  * zero `three` / `troika-three-text` / `postprocessing` library bytes,
@@ -21,10 +21,10 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
-const PINNED_CORE_SHA = 'cf2b74b0e3fc644012520bbd9efa15091ede158d'
+const PINNED_CORE_SHA = '16547e678617f38c7b9ff531d0d36f767df27715'
 const DEFAULT_CORE_DIR = '/Users/mahao/orca/workspaces/video-studio-core/item-882-core-happy-wan'
 const MAX_CHUNK_BYTES = 512 * 1024 // 512 KiB strict budget (< 1 MiB Orca hard limit)
-const FORBIDDEN_HEAVY_3D_PKG_RE = /\/node_modules\/(?:three|troika-three-text|troika-worker-utils|postprocessing)(?:\/|$)|\/(?:three|troika-three-text|postprocessing)@/i
+const FORBIDDEN_RUNTIME_MODULE_RE = /\/node_modules\/(?:three|troika-three-text|troika-worker-utils|postprocessing)(?:\/|$)|\/(?:three|troika-three-text|postprocessing)@|\/packages\/connector-sdk\/src\/node\//i
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
@@ -132,6 +132,7 @@ import {
   CommercialMotionBaseParamsSchema,
   CommercialMotionTemplateIdSchema,
   MOTION_3D_PRESETS,
+  MATH_EXPLAINER_TEMPLATES,
   PROGRAMMATIC_MOTION_TEMPLATES,
   getMotion3DPreset,
   getProgrammaticMotionTemplate,
@@ -156,6 +157,8 @@ import {
   DEFAULT_MODEL_POOL_SELECTION_CONFIG,
   DEFAULT_POSTPROCESSING_STACK,
   MIT_GL_TRANSITION_MANIFEST,
+  MATH_EXPLAINER_TEMPLATE_IDS,
+  MathExplainerSceneSchema,
   MOTION_3D_PRESET_IDS,
   Motion3DPresetIdSchema,
   Motion3DSceneSchema,
@@ -305,6 +308,9 @@ export {
   DEFAULT_MODEL_POOL_SELECTION_CONFIG,
   DEFAULT_POSTPROCESSING_STACK,
   MIT_GL_TRANSITION_MANIFEST,
+  MATH_EXPLAINER_TEMPLATE_IDS,
+  MATH_EXPLAINER_TEMPLATES,
+  MathExplainerSceneSchema,
   MOTION_3D_PRESET_IDS,
   MOTION_3D_PRESETS,
   Motion3DPresetIdSchema,
@@ -449,8 +455,8 @@ export type {
           },
           load(id) {
             const normalized = id.replace(/\\/g, '/')
-            if (FORBIDDEN_HEAVY_3D_PKG_RE.test(normalized)) {
-              throw new Error(`Forbidden heavy 3D package module loaded into plugin vendor bundle: ${id}`)
+            if (FORBIDDEN_RUNTIME_MODULE_RE.test(normalized) || /\.py$/i.test(normalized)) {
+              throw new Error(`Forbidden runtime module loaded into plugin vendor bundle: ${id}`)
             }
             return null
           },

@@ -204,6 +204,7 @@ export type SavedClip = {
   transitionOut?: BridgeJsonObject
   motion3D?: BridgeJsonObject
   postprocessing?: BridgeJsonObject
+  mathExplainer?: BridgeJsonObject
   metadata?: BridgeJsonObject
 }
 

@@ -2826,7 +2826,7 @@ test('Item #809 R2-P1-P1b: studio.motion.resolveProposal (approve) atomically wr
   }
 })
 
-test('Item #809 Phase B (AC-3 P2-R3-2 + AC-5): >200 KiB approved Lottie broadcast degrades to <200 KiB lightweight revision notice with requiresDocumentPull=true, outside-sandbox writeback returns structured warning, and Phase B 3D/Motion Canvas proposals write back atomically preserving 100% Core fields', async () => {
+test('Item #809 Phase B + C: oversized approvals pull the document, sandbox guards block unsafe writes, and 3D, Motion Canvas and math scenes preserve Core fields', async () => {
   const env = createEditorLaunchTestEnv('ovs-item809-pb-worker-')
   const nodeEnv = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env
   const prevStateFileEnv = nodeEnv?.OVS_STATE_FILE
@@ -3068,6 +3068,45 @@ test('Item #809 Phase B (AC-3 P2-R3-2 + AC-5): >200 KiB approved Lottie broadcas
       assert.equal(diskMeta.programmaticMotion?.engine, 'motion-canvas-core')
       assert.equal((diskMeta.programmaticMotion?.params as Record<string, unknown>)?.bpm, 124)
 
+      // An approved math scene on the same Lottie-heavy clip must use the document pull.
+      const [mathResult] = await runMcpToolSequence({
+        cwd: env.outsideDir,
+        env: { OVS_STATE_FILE: undefined, OVS_WORKSPACE_ROOT: env.workspaceDir },
+        calls: [{
+          name: 'ovs_apply_math_explainer',
+          args: {
+            clipId: 'clip_v1_intro_01',
+            templateId: 'architecture_data_flow',
+            params: { title: 'Local architecture', preferManim: false },
+            expectedRevision: Number(resMc.revision)
+          }
+        }]
+      })
+      const mathId = String(mathResult.structuredContent?.proposalId)
+      assert.match(mathId, /^mathprop_/)
+      const listed = await worker.request('studio.list_motion_proposals', { actor: 'orca-plugin' })
+      assert.ok(listed.proposals.some((p) => p.proposalId === mathId))
+      const mathApproval = await worker.request('studio.motion.resolveProposal', {
+        proposalId: mathId,
+        decision: 'approve',
+        expectedRevision: Number(resMc.revision)
+      })
+      assert.equal(mathApproval.projectFileUpdated, true)
+      const mathBroadcast = worker.posts.filter((p) => p.event === 'motion.proposal_approved').at(-1)!
+      const mathNotice = mathBroadcast.payload as Record<string, unknown>
+      assert.equal(mathNotice.requiresDocumentPull, true)
+      assert.equal(mathNotice.revision, mathApproval.revision)
+      assert.ok(new TextEncoder().encode(JSON.stringify(mathNotice)).byteLength < 200 * 1024)
+
+      const mathDoc = JSON.parse(env.readText(projectFile))
+      const { mathExplainer, ...unchangedClip } = mathDoc.tracks[0].clips[0]
+      assert.deepEqual(mathExplainer, (mathResult.structuredContent?.proposal as Record<string, unknown>).mathExplainer)
+      assert.deepEqual(unchangedClip, diskClip)
+      mathDoc.tracks[0].clips[0] = diskClip
+      mathDoc.revision = diskDoc.revision
+      mathDoc.updatedAt = diskDoc.updatedAt
+      assert.deepEqual(mathDoc, diskDoc)
+
       // 3. Outside-workspace regular file writeback blocked -> structured OUTSIDE_WORKSPACE_SANDBOX metadata
       const outsideProject = env.join(env.outsideDir, 'outside-regular.ovs.json')
       env.writeText(outsideProject, `${JSON.stringify(richProject, null, 2)}\n`)
@@ -3075,7 +3114,7 @@ test('Item #809 Phase B (AC-3 P2-R3-2 + AC-5): >200 KiB approved Lottie broadcas
         pointer: {
           schemaVersion: 1,
           activeProjectPath: outsideProject,
-          activeProjectRevision: Number(resMc.revision),
+          activeProjectRevision: Number(mathApproval.revision),
           carrier: 'orca_custom_editor',
           defaultResponderBotId: null,
           linkedStudioBots: [],
@@ -3095,7 +3134,7 @@ test('Item #809 Phase B (AC-3 P2-R3-2 + AC-5): >200 KiB approved Lottie broadcas
             args: {
               clipId: 'clip_v1_intro_01',
               presetId: 'metric_wall_vignette',
-              expectedRevision: Number(resMc.revision),
+              expectedRevision: Number(mathApproval.revision),
               actor: 'orca-plugin'
             }
           }
@@ -3216,6 +3255,31 @@ test('Item #809 Phase B (AC-3 P2-R3-2 + AC-5): >200 KiB approved Lottie broadcas
         postsBeforeSymlink,
         'Oversized payload with SYMLINK_BLOCKED writeback MUST NOT emit invalid requiresDocumentPull=true broadcast'
       )
+
+      const [clearMath] = await runMcpToolSequence({
+        cwd: env.workspaceDir,
+        env: { OVS_STATE_FILE: undefined },
+        calls: [{
+          name: 'ovs_apply_math_explainer',
+          args: {
+            clipId: 'clip_v1_intro_01',
+            clear: true,
+            expectedRevision: Number(largeSymlinkRes.revision)
+          }
+        }]
+      })
+      const blockedMath = await worker.request('studio.motion.resolveProposal', {
+        proposalId: String(clearMath.structuredContent?.proposalId),
+        decision: 'approve',
+        expectedRevision: Number(largeSymlinkRes.revision)
+      })
+      assert.equal(blockedMath.committed, true)
+      assert.equal(blockedMath.projectFileUpdated, false)
+      assert.equal(blockedMath.writebackReason, 'SYMLINK_BLOCKED')
+      assert.equal(blockedMath.pullBroadcastSkipped, true)
+      assert.equal(env.readText(outsideSymlinkTarget), originalTargetText)
+      const resolved = await worker.request('studio.get_state')
+      assert.equal(resolved.tracks[0].clips[0].mathExplainer, undefined)
     } finally {
       await worker.deactivate()
     }

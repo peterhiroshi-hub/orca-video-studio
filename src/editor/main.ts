@@ -1,6 +1,6 @@
 // Orca Video Studio Custom Editor (`contributes.customEditors`, `frame: "isolated"`).
 // Mounts the offline-bundled De-Nested `@ovs/workbench-ui` `<WorkbenchApp carrierMode="orca-plugin" />`
-// (`IcestoneTech/video-studio-core`, `embedBotChat: false`)
+// (pinned Core vendor bundle, `embedBotChat: false`)
 // strictly through the platform-agnostic `AgentHostAdapter` / `StudioHostBridge` seam.
 //
 // Zero direct host runtime globals (Orca host bindings live exclusively in `src/adapters/orca-host-adapter.ts`),
@@ -29,6 +29,7 @@ import { WORKBENCH_UI_CSS } from './vendor/workbench-ui-styles.js'
 import {
   ActiveStudioSessionPointerSchema,
   mountWorkbenchUi,
+  MathExplainerSceneSchema,
   WorkbenchStore,
   type ActiveStudioSessionPointer,
   type CoreProjectDocument,
@@ -268,6 +269,15 @@ export function applyApprovedMotionProposalToCoreProject(
           }
           mutated = true
         }
+      } else if (proposal.kind === 'math_explainer') {
+        if (proposal.operation === 'clear_math_explainer') {
+          delete nextClip.mathExplainer
+        } else {
+          const parsed = MathExplainerSceneSchema.safeParse(proposal.mathExplainer)
+          if (!parsed.success) return clip
+          nextClip.mathExplainer = parsed.data
+        }
+        mutated = true
       } else if (proposal.kind === 'programmatic_motion') {
         const existingMeta =
           nextClip.metadata &&
@@ -444,6 +454,9 @@ export function bindMotionProposalApprovedSync(options: {
         return
       }
 
+      if (typeof event.revision === 'number' && event.revision < lastAppliedRevision) {
+        return
+      }
       const snap = options.store.getSnapshot()
       const updatedCore = applyApprovedMotionProposalToCoreProject(snap.project, event)
       if (!updatedCore) return
