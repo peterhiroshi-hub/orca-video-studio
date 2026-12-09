@@ -771,7 +771,7 @@ test('Item #882 custom editor searches the local fal catalog without network or 
 
 test('OVS-22 / Item #795 / Item #809 real @ovs/workbench-ui vendor bundle: pinned Core provenance, WorkbenchStore sync, and AgentHostAdapter wiring', async () => {
   assert.equal(VENDOR_PROVENANCE.coreRepo, 'IcestoneTech/video-studio-core')
-  assert.equal(VENDOR_PROVENANCE.coreCommit, '16547e678617f38c7b9ff531d0d36f767df27715')
+  assert.equal(VENDOR_PROVENANCE.coreCommit, '93611277d4d07305616f21168d0ba9135901331e')
   assert.equal(VENDOR_PROVENANCE.packageName, '@ovs/workbench-ui')
 
   const worker = await mountWorker(workerMain)
