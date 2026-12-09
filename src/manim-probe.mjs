@@ -11,12 +11,15 @@ export function probeManimConnector() {
   const report = (available, version, reason, binaryPath = binary) => ({
     available,
     healthy: version !== null,
+    probeReady: version !== null,
+    renderEngine: 'builtin_offline_math_explainer',
+    actualRenderEngine: null,
     version,
     binaryPath,
     reason,
     checkedAt,
-    silentBuiltinFallback: version === null,
-    upgradedFromBuiltin: version !== null
+    silentBuiltinFallback: true,
+    upgradedFromBuiltin: false
   })
   if (override && (!path.isAbsolute(override) || override.length > 512 || /[\x00-\x1f\x7f]/.test(override))) {
     return Promise.resolve(report(false, null, 'Invalid host Manim binary path; built-in $0.00 engine remains active', null))

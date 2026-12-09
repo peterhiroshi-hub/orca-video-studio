@@ -70,11 +70,13 @@ import {
   applyProgrammaticMotionState,
   applyTransitionState,
   assertNoReservedKeysRecursive,
+  checkRevisionAndProject,
   CLIP_TRANSITION_EASINGS,
   CLIP_TRANSITION_EDGES,
   CLIP_TRANSITION_PRESET_IDS,
   COMMERCIAL_MOTION_TEMPLATE_IDS,
   DOTLOTTIE_SECURITY_LIMITS,
+  isPlainObjectStrict,
   listMotion3DState,
   listMathExplainerTemplatesState,
   listMotionAndTransitionsState,
@@ -1495,7 +1497,7 @@ export const TOOLS = [
   },
   {
     name: 'ovs_probe_manim_connector',
-    description: 'Check optional host Manim readiness. Missing Manim is normal: the $0.00 offline engine remains available.',
+    description: 'Check optional host Manim readiness without rendering. The plugin editor uses the $0.00 built-in offline engine.',
     inputSchema: { type: 'object', properties: MATH_TOOL_COMMON_PROPERTIES, additionalProperties: false }
   },
   {
@@ -1509,7 +1511,7 @@ export const TOOLS = [
   },
   {
     name: 'ovs_apply_math_explainer',
-    description: 'Propose applying or clearing a math explainer on a saved clip, at the expected revision. Only declarative Core parameters are accepted. A human approves via the sidebar.',
+    description: 'Propose applying or clearing a standalone math explainer on a saved clip, at the expected revision. Only declarative Core parameters are accepted. A human approves via the sidebar. Core Live Bridge v1 does not expose this write.',
     inputSchema: {
       type: 'object',
       required: ['clipId', 'expectedRevision'],
@@ -1604,6 +1606,34 @@ async function tryLiveBridgeToolCall(name, args, workbenchUrl) {
         return { handled: true, result: live.selection }
       }
       return { handled: false }
+    }
+
+    // These writes have no route on Core Bridge v1. Validate the live revision
+    // through the same endpoint as ovs_get_state; never fall back to a local write.
+    case 'ovs_apply_transition':
+    case 'ovs_apply_motion_graphic':
+    case 'ovs_apply_ae_template':
+    case 'ovs_apply_3d_motion':
+    case 'ovs_apply_programmatic_motion':
+    case 'ovs_apply_math_explainer': {
+      const { state } = await fetchLiveBridgeState(workbenchUrl, 1200)
+      const result = state
+        ? checkRevisionAndProject(state, args) ?? {
+            ok: false,
+            statusCode: 501,
+            code: 'LIVE_BRIDGE_CAPABILITY_UNAVAILABLE',
+            committed: false,
+            currentRevision: state.revision,
+            message: `Core Live Bridge v1 does not support ${name}; use the workbench editor.`
+          }
+        : {
+            ok: false,
+            statusCode: 503,
+            code: 'LIVE_BRIDGE_UNAVAILABLE',
+            committed: false,
+            message: 'Could not read the authoritative Core Live Bridge state; retry when the workbench is reachable.'
+          }
+      return { handled: true, isToolError: true, result }
     }
 
     case 'ovs_propose_generation': {
@@ -2093,7 +2123,7 @@ const MODEL_POOL_ALLOWED_KEYS = new Set([
 function validateWave3ToolArgsStrict(toolName, args) {
   const allowed = MATH_TOOLS.get(toolName) ?? WAVE3_STRICT_ALLOWED_KEYS[toolName]
   if (!allowed) return null
-  if (!args || typeof args !== 'object' || Array.isArray(args)) {
+  if (!isPlainObjectStrict(args)) {
     return {
       ok: false,
       statusCode: 400,
@@ -2248,6 +2278,7 @@ async function handleToolCall(name, args) {
   if (strictSchemaError) {
     return { ok: true, isToolError: true, result: strictSchemaError }
   }
+  args ??= {}
   if (name === 'ovs_probe_manim_connector') {
     return { ok: true, result: { ok: true, ...(await probeManimConnector()) } }
   }
@@ -2267,11 +2298,15 @@ async function handleToolCall(name, args) {
   }
 
   const bridgeConfig = resolveLiveBridgeConfig()
-  if (name !== 'ovs_apply_math_explainer' && await shouldUseLiveBridge(bridgeConfig)) {
+  if (await shouldUseLiveBridge(bridgeConfig)) {
     // Propagates HTTP 400/403/409/422, 5xx, and malformed-JSON BridgeContractErrors directly without silent fallback!
     const liveOutcome = await tryLiveBridgeToolCall(name, args, bridgeConfig.workbenchUrl)
     if (liveOutcome.handled) {
-      return { ok: true, result: sanitizeToolResult(liveOutcome.result) }
+      return {
+        ok: true,
+        isToolError: liveOutcome.isToolError,
+        result: sanitizeToolResult(liveOutcome.result)
+      }
     }
   }
 
@@ -2924,10 +2959,18 @@ async function handleToolCall(name, args) {
       case 'ovs_apply_math_explainer': {
         const outcome = applyMathExplainerState(state, args)
         if (!outcome.ok) return { ok: true, isToolError: true, result: outcome }
-        const scene = outcome.proposal.mathExplainer
-        const upgrade = Boolean(scene && scene.preferManim !== false && (await probeManimConnector()).healthy)
+        const { probeReady, renderEngine, actualRenderEngine } = await probeManimConnector()
         await writeStateAtomic(filePath, outcome.state, lockContext)
-        return { ok: true, result: { ...outcome, costRouting: mathExplainerCostRouting(upgrade) } }
+        return {
+          ok: true,
+          result: {
+            ...outcome,
+            probeReady,
+            renderEngine,
+            actualRenderEngine,
+            costRouting: mathExplainerCostRouting()
+          }
+        }
       }
 
       default:
@@ -2969,7 +3012,7 @@ async function handleRequest(msg) {
 
     case 'tools/call': {
       const toolName = msg.params?.name
-      const toolArgs = msg.params?.arguments ?? {}
+      const { arguments: toolArgs = {} } = msg.params ?? {}
       if (typeof toolName !== 'string') {
         if (hasId) sendError(id, -32602, 'Invalid params: missing tool name')
         return

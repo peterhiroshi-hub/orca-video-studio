@@ -1,4 +1,4 @@
-/* Bundled offline from IcestoneTech/video-studio-core@04dee307bee69a1406a82e9e76d24e386f3ad41c (@ovs/workbench-ui) */
+/* Bundled offline from IcestoneTech/video-studio-core@6c55fa164d6ec376d8c1065d33c3fd339a8eb718 (@ovs/workbench-ui) */
 import { C as ni, P as ra, O as ai, a as ii, b as no, M as Ct, c as Qt, d as Rt, e as ao, f as Ot, g as io, h as ie, v as sa, G as bn, i as oo, j as he, s as Bt, k as Q, T as ro, V as ca, A as oi, l as ri, m as so, n as co, o as lo, r as uo, p as zt, F as si, q as vn, t as mo, u as ee, w as Se, x as Te, y as fo, z as Ye, B as Ke, D as ci, L as li, E as Ae, H as di, R as yn, I as Ce, J as ho, K as un, W as In, S as jn, N as po, Q as go, U as bo, X as vo, Y as yo, Z as Mo } from "./core-schema.js";
 import { e as we, f as qt, s as B, n as Y, b as xe, g as ui, r as Mn, o as ue, a as de, l as Ve, d as xo, Z as Dt } from "./zod-vendor.js";
 import { c as ko } from "./anime-vendor.js";
@@ -5010,7 +5010,7 @@ function $n(t) {
   return 1 - Math.pow(1 - e, 3);
 }
 function Ee(t, e) {
-  return { r: t.r, g: t.g, b: t.b, a: Nt(e) };
+  return { r: t.r, g: t.g, b: t.b, a: Math.round(Nt(e) * 255) };
 }
 function Da(t, e, n, a) {
   return typeof t != "number" || !Number.isFinite(t) ? e : Math.max(n, Math.min(a, Math.round(t)));
@@ -5019,7 +5019,7 @@ function Nl(t) {
   const e = Ot.parse(t.scene), n = Da(t.width, 640, 64, 3840), a = Da(t.height, 360, 64, 2160), i = Math.max(
     0,
     Math.min(e.durationSec, Number.isFinite(t.timeSec) ? t.timeSec : 0)
-  ), o = Nt(e.durationSec > 0 ? i / e.durationSec : 0), r = ye(e.accentColor, { r: 56, g: 189, b: 248, a: 1 }), s = { r: 10, g: 15, b: 28 }, c = { r: 18, g: 26, b: 44, a: 0.92 }, d = { r: 248, g: 250, b: 252, a: 1 }, u = { r: 148, g: 163, b: 184, a: 0.92 }, m = { r: 52, g: 211, b: 153, a: 1 }, l = Math.round(n * 0.06), h = Math.round(a * 0.07), f = n - l * 2, b = a - h * 2, p = $n(Nt(o / 0.22)), S = [];
+  ), o = Nt(e.durationSec > 0 ? i / e.durationSec : 0), r = ye(e.accentColor, { r: 56, g: 189, b: 248, a: 255 }), s = { r: 10, g: 15, b: 28, a: 255 }, c = { r: 18, g: 26, b: 44, a: 235 }, d = { r: 248, g: 250, b: 252, a: 255 }, u = { r: 148, g: 163, b: 184, a: 235 }, m = { r: 52, g: 211, b: 153, a: 255 }, l = Math.round(n * 0.06), h = Math.round(a * 0.07), f = n - l * 2, b = a - h * 2, p = $n(Nt(o / 0.22)), S = [];
   let I = 0;
   const g = (y) => `${y}_${++I}`, x = Math.max(2, Math.round(n * 3e-3));
   S.push({
@@ -5117,7 +5117,7 @@ function Nl(t) {
         y: R + Math.round(P * 0.6),
         text: `S${k + 1}`,
         fontSize: Math.max(11, Math.round(P * 0.34)),
-        color: T ? { r: 10, g: 15, b: 28, a: 1 } : d,
+        color: T ? s : d,
         align: "left",
         opacity: Math.max(0.18, M)
       }), S.push({
@@ -5295,7 +5295,7 @@ function Nl(t) {
         width: $,
         height: k,
         cornerRadius: 12,
-        color: z ? Ee(r, 0.32) : c,
+        color: z ? Ee(r, 0.82) : c,
         opacity: 0.96
       }), S.push({
         kind: "text",

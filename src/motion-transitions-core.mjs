@@ -972,7 +972,7 @@ function validateEmbeddedAssetsMap(rawAssets, options = {}) {
 
 export const RESERVED_OBJECT_KEYS = Object.freeze(new Set(['__proto__', 'constructor', 'prototype']))
 
-function isPlainObjectStrict(value) {
+export function isPlainObjectStrict(value) {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) {
     return false
   }
@@ -1358,7 +1358,7 @@ function checkTrackLock(track, botId, clipId, actionLabelZh) {
   return null
 }
 
-function checkRevisionAndProject(state, rawInput) {
+export function checkRevisionAndProject(state, rawInput) {
   if (
     !Number.isSafeInteger(rawInput.expectedRevision) ||
     rawInput.expectedRevision < 0 ||
@@ -3314,16 +3314,16 @@ export const MATH_EXPLAINER_PARAM_SCHEMA = mathObject({
   preferManim: { type: 'boolean' }
 }, [])
 
-export function mathExplainerCostRouting(upgrade = false) {
+export function mathExplainerCostRouting() {
   return {
     chosenChannel: 'local_motion_graphic_ae',
-    connectorId: upgrade ? 'manim_python_renderer' : 'builtin_offline_math_explainer',
-    engine: upgrade ? 'manim_python_renderer' : 'builtin_offline_math_explainer',
+    connectorId: 'builtin_offline_math_explainer',
+    engine: 'builtin_offline_math_explainer',
     estimatedCostUsd: 0,
     externalAiBypassed: true,
     alphaMode: 'straight',
-    silentBuiltinFallback: !upgrade,
-    upgradedFromBuiltin: upgrade
+    silentBuiltinFallback: true,
+    upgradedFromBuiltin: false
   }
 }
 
