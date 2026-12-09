@@ -230,7 +230,7 @@ test('Oracle #20 Shared AgentHostAdapter Contract: GenericMcpHostAdapter passes 
     const controller = createGenericMcpHostAdapter({
       hostId: 'generic-mcp',
       initialText: JSON.stringify(initial, null, 2),
-      projectPath: '/tmp/generic-mcp-demo.ovs.json',
+      projectPath: '/mock/generic-mcp-demo.ovs.json',
       mcpRequest: async (method) => {
         if (method === 'studio.list_external_connectors') {
           return {

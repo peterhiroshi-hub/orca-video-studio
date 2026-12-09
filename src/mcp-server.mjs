@@ -1062,7 +1062,7 @@ export const TOOLS = [
   {
     name: 'ovs_select_shot_model',
     description:
-      'Shot-semantic model router enforcing $0.00 local Motion Graphic / AE priority for title_typography, infographic_motion, and brand_endcard shots, controlled model allowlist, and non-negative finite cost/budget guards.',
+      'Shot-semantic model router enforcing $0.00 local Motion Graphic / AE priority for title_typography, infographic_motion, and brand_endcard shots, controlled model allowlist, and non-negative finite cost/budget guards. The five opt-in alibaba/happy-wan/{text-to-video,image-to-video,reference-to-video,edit-video,extend-video} presets in offline model settings are Core Model Gateway routes outside the plugin’s built-in generation enum; use only user-enabled endpoints. HappyWan 4.0 offers up to 45s shots on supported operations, up to 70-way multimodal reference, and native audio at $0.05/$0.10/$0.20 per second (480p/720p/1080p).',
     inputSchema: {
       type: 'object',
       required: ['shotId'],

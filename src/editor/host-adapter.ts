@@ -19,6 +19,7 @@ import {
 } from './sync'
 import {
   ORCA_PLUGIN_INSTALL_COMMAND,
+  searchOfflineFalModels,
   selectModelForShot,
   type ActiveStudioSessionPointer,
   type AgentModelRoutingDecision,
@@ -167,6 +168,9 @@ export function createWorkbenchUiHostAdapter(options: {
   return {
     hostKind: hostBridge.hostId === 'orca' ? 'orca-custom-editor' : 'web-standalone',
 
+    async searchFalModels(query) {
+      return searchOfflineFalModels(query)
+    },
     probeManimConnector() {
       return hostBridge.panelMessaging.request('studio.motion.probeManimConnector', undefined)
     },

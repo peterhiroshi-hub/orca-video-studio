@@ -485,8 +485,51 @@ declare module "*/vendor/workbench-ui.js" {
     readonly project: CoreProjectDocument
   }
 
+  type FalModelModality = 'image' | 'video' | 'audio' | '3d'
+  type FalModelCategory =
+    | 'text-to-video' | 'image-to-video' | 'video-to-video' | 'text-to-image'
+    | 'image-to-image' | 'text-to-audio' | 'text-to-speech' | 'audio-to-audio'
+    | 'speech-to-text' | 'image-to-3d' | 'vision' | 'llm'
+  type FalModelSearchSource = 'fal_platform_api' | 'offline_preset_catalog'
+
+  interface FalModelSearchQuery {
+    q?: string
+    modality?: FalModelModality
+    category?: FalModelCategory
+    limit?: number
+    cursor?: string
+    includePricing?: boolean
+  }
+
+  interface FalModelSearchResult {
+    models: {
+      endpointId: string
+      displayName: string
+      category: FalModelCategory
+      modality: FalModelModality
+      description: string
+      status: string
+      tags: string[]
+      thumbnailUrl?: string
+      modelUrl?: string
+      licenseType?: string
+      kind?: string
+      unitPriceUsd?: number
+      pricingUnit?: string
+      source: FalModelSearchSource
+    }[]
+    nextCursor: string | null
+    hasMore: boolean
+    source: FalModelSearchSource
+    pricingAvailable: boolean
+    notice?: string
+  }
+
+  export function searchOfflineFalModels(query: FalModelSearchQuery): FalModelSearchResult
+
   export interface WorkbenchUiHostAdapter {
     readonly hostKind: WorkbenchHostKind
+    searchFalModels?: (query: FalModelSearchQuery) => Promise<FalModelSearchResult>
     invokeWorker<TReq, TRes>(
       method: OvsWorkerMethod,
       input: TReq,

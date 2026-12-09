@@ -1,4 +1,4 @@
-/* Bundled offline from IcestoneTech/video-studio-core@ff08e96c2deb314442afdaed37b5a057918f505c (@ovs/workbench-ui) */
+/* Bundled offline from IcestoneTech/video-studio-core@93611277d4d07305616f21168d0ba9135901331e (@ovs/workbench-ui) */
 :root {
   color-scheme: dark;
   --bg-app: #0c0e13;
@@ -4110,6 +4110,12 @@ body,
   gap: 6px;
 }
 
+@media (max-width: 760px) {
+  .ovs-settings-modal-card .ovs-model-grid {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
+  }
+}
+
 .ovs-model-card {
   display: flex;
   align-items: flex-start;
@@ -4171,6 +4177,23 @@ body,
   flex-shrink: 0;
 }
 
+.ovs-model-card-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.ovs-fal-discovery-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ovs-fal-discovery-controls .ovs-settings-input {
+  flex: 1 1 210px;
+}
+
 .ovs-budget-bars {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -4202,6 +4225,10 @@ body,
   border-radius: 8px;
   background: #11192b;
   border: 1px solid #263552;
+}
+
+.ovs-custom-endpoint-form input[data-testid="custom-endpoint-id-input"] {
+  flex: 1 1 330px;
 }
 
 .ovs-cap-inputs-grid {

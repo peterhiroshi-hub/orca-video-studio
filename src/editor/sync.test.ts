@@ -715,9 +715,63 @@ test('OVS-18 <-> OVS-19 desktop interop: full ProjectDocument .ovs.json opens, m
   }
 })
 
+test('Item #882 custom editor searches the local fal catalog without network or worker RPC', async () => {
+  const host = mockEditorHost({ text: '{}' })
+  const originalFetch = globalThis.fetch
+  const originalXhr = Object.getOwnPropertyDescriptor(globalThis, 'XMLHttpRequest')
+  const requests: string[] = []
+  function rejectNetwork(api: string): never {
+    requests.push(api)
+    throw new Error(`Unexpected catalog transport: ${api}`)
+  }
+  globalThis.fetch = () => rejectNetwork('fetch')
+  Object.defineProperty(globalThis, 'XMLHttpRequest', {
+    configurable: true,
+    value: function () { rejectNetwork('XMLHttpRequest') }
+  })
+  try {
+    const adapter = createWorkbenchUiHostAdapter({
+      frameApi: {
+        ...host.orca,
+        plugin: { ...host.orca.plugin, request: () => rejectNetwork('worker RPC') }
+      },
+      subscribeExternalCoreProject: () => () => {}
+    })
+    assert.equal(adapter.hostKind, 'orca-custom-editor')
+    const search = adapter.searchFalModels!
+    const all = await search({ limit: 100 })
+    assert.equal(all.source, 'offline_preset_catalog')
+    assert.equal(all.models.length, 13)
+    assert.equal(all.pricingAvailable, false)
+    assert.match(all.notice ?? '', /内置模型/)
+    const first = await search({ modality: 'video', q: '  HAPPY-WAN  ', limit: 2 })
+    assert.equal(first.source, 'offline_preset_catalog')
+    assert.equal(first.hasMore, true)
+    assert.equal(first.models.length, 2)
+    const rest = await search({ modality: 'video', q: 'happy-wan', cursor: first.nextCursor ?? undefined })
+    assert.equal(rest.hasMore, false)
+    const happyWan = [...first.models, ...rest.models]
+    assert.equal(happyWan.every(model => model.modality === 'video' && model.source === all.source), true)
+    assert.deepEqual(happyWan.map(model => model.endpointId).sort(), [
+      'alibaba/happy-wan/edit-video',
+      'alibaba/happy-wan/extend-video',
+      'alibaba/happy-wan/image-to-video',
+      'alibaba/happy-wan/reference-to-video',
+      'alibaba/happy-wan/text-to-video'
+    ])
+    assert.deepEqual((await search({ modality: 'image', q: 'happy-wan' })).models, [])
+    assert.deepEqual(requests, [])
+  } finally {
+    globalThis.fetch = originalFetch
+    if (originalXhr) Object.defineProperty(globalThis, 'XMLHttpRequest', originalXhr)
+    else Reflect.deleteProperty(globalThis, 'XMLHttpRequest')
+    host.dispose()
+  }
+})
+
 test('OVS-22 / Item #795 / Item #809 real @ovs/workbench-ui vendor bundle: pinned Core provenance, WorkbenchStore sync, and AgentHostAdapter wiring', async () => {
   assert.equal(VENDOR_PROVENANCE.coreRepo, 'IcestoneTech/video-studio-core')
-  assert.equal(VENDOR_PROVENANCE.coreCommit, 'ff08e96c2deb314442afdaed37b5a057918f505c')
+  assert.equal(VENDOR_PROVENANCE.coreCommit, '93611277d4d07305616f21168d0ba9135901331e')
   assert.equal(VENDOR_PROVENANCE.packageName, '@ovs/workbench-ui')
 
   const worker = await mountWorker(workerMain)
