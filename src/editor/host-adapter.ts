@@ -167,6 +167,10 @@ export function createWorkbenchUiHostAdapter(options: {
   return {
     hostKind: hostBridge.hostId === 'orca' ? 'orca-custom-editor' : 'web-standalone',
 
+    probeManimConnector() {
+      return hostBridge.panelMessaging.request('studio.motion.probeManimConnector', undefined)
+    },
+
     async invokeWorker<TReq, TRes>(
       method: OvsWorkerMethod,
       input: TReq,

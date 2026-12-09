@@ -4620,6 +4620,17 @@ function applyApprovedProposalMutationToRawClip(clip, proposal) {
     }
     return false
   }
+  if (proposal.kind === 'math_explainer') {
+    if (proposal.operation === 'clear_math_explainer') {
+      delete clip.mathExplainer
+      return true
+    }
+    if (!proposal.mathExplainer || typeof proposal.mathExplainer !== 'object' || Array.isArray(proposal.mathExplainer)) {
+      return false
+    }
+    clip.mathExplainer = deepCloneJsonSafe(proposal.mathExplainer)
+    return true
+  }
   if (proposal.kind === 'programmatic_motion') {
     if (!clip.metadata || typeof clip.metadata !== 'object' || Array.isArray(clip.metadata)) {
       clip.metadata = {}

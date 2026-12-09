@@ -1,4 +1,4 @@
-/* Bundled offline from IcestoneTech/video-studio-core@a702b9d1bdd79868c32a81abbefc241753e982b8 (@ovs/workbench-ui) */
+/* Bundled offline from IcestoneTech/video-studio-core@04dee307bee69a1406a82e9e76d24e386f3ad41c (@ovs/workbench-ui) */
 :root {
   color-scheme: dark;
   --bg-app: #0c0e13;
@@ -6038,4 +6038,31 @@ body,
   background: rgba(167, 139, 250, 0.22);
   border: 1px solid rgba(167, 139, 250, 0.6);
   color: #ddd6fe;
+}
+
+/* Item #809 Phase C: Optional Manim Connector Readiness Badge & Math Explainer Clip Pill */
+.aio-manim-readiness-badge {
+  font-size: 11px;
+  line-height: 1.4;
+  padding: 5px 8px;
+  border-radius: 6px;
+  margin-bottom: 6px;
+}
+
+.aio-manim-readiness-healthy {
+  background: rgba(16, 185, 129, 0.16);
+  border: 1px solid rgba(52, 211, 153, 0.55);
+  color: #a7f3d0;
+}
+
+.aio-manim-readiness-builtin {
+  background: rgba(56, 189, 248, 0.12);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  color: #bae6fd;
+}
+
+.aio-clip-math-badge {
+  background: rgba(52, 211, 153, 0.22);
+  border: 1px solid rgba(52, 211, 153, 0.6);
+  color: #a7f3d0;
 }

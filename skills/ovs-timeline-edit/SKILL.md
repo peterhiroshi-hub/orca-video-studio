@@ -72,3 +72,8 @@ Execute frame-accurate, commercial-grade multi-track editing inside Orca Video S
 2. **Discover & Apply `$0.00` Local Programmatic Generator Motion (`ovs_list_programmatic_motion`, `ovs_apply_programmatic_motion`)**:
    - Query `ovs_list_programmatic_motion` to inspect the 4 commercial MIT `Motion Canvas` deterministic generator templates (`beat_explainer_sequence`, `animated_kpi_chart`, `workflow_step_flow`, `code_terminal_reveal`).
    - Propose programmatic motion overlays via `ovs_apply_programmatic_motion` (`clipId`, `templateId`, strict declarative `params` ONLY — zero `eval`, zero `new Function`, or `clear: true`), always honoring `expectedRevision`, `423 TRACK_LOCKED`, `409 REVISION_CONFLICT`, and `$0.00` local cost routing.
+
+3. **Explain formulas and architecture with `$0.00` local motion.**
+   - Use `ovs_probe_manim_connector` to check the optional host upgrade. An absent or unhealthy binary keeps the builtin renderer active without requiring installation.
+   - Use `ovs_list_math_explainer_templates` for bilingual descriptions, defaults and parameter specs for `formula_derivation`, `vector_coordinate_transform`, `architecture_data_flow`, and `algorithm_matrix_steps`.
+   - Call `ovs_apply_math_explainer` with `clipId`, the current `expectedRevision`, `templateId`, and declarative `params`. Use `params.preferManim: false` to choose the builtin engine explicitly, or `clear: true` without a template or params to propose removal. Do not send Python or LaTeX file, shell, or macro commands; invalid scenes return `400 INVALID_SCHEMA`. Refresh on `409 REVISION_CONFLICT`, respect `423 TRACK_LOCKED`, and direct the human to the sidebar to approve or reject the proposal.

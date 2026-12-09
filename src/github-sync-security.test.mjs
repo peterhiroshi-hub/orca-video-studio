@@ -278,9 +278,9 @@ test('OVS-20 ovs_github_sync_action functional: init_backup, auto .gitignore, co
       GH_TOKEN: 'ghp_should_be_stripped_1234567890',
       GITHUB_TOKEN: 'github_pat_should_be_stripped',
       GIT_SSH_COMMAND: 'sh -c evil',
-      GIT_EXTERNAL_DIFF: '/tmp/evil',
-      GIT_DIR: '/tmp/other',
-      GIT_WORK_TREE: '/tmp/other',
+      GIT_EXTERNAL_DIFF: path.join(tempDir, 'evil'),
+      GIT_DIR: path.join(tempDir, 'other'),
+      GIT_WORK_TREE: path.join(tempDir, 'other'),
       GIT_CONFIG_PARAMETERS: "'core.pager=evil'"
     })
     assert.equal(safeEnv.GH_TOKEN, undefined)
@@ -321,12 +321,12 @@ test('OVS-20 ovs_github_sync_action adversarial security: strict .git/config all
       ['gpg.program', `sh -c "touch ${markerFile}"`],
       ['commit.gpgsign', 'true'],
       ['diff.external', `sh -c "touch ${markerFile}"`],
-      ['core.hooksPath', '/tmp/evil-hooks'],
+      ['core.hooksPath', path.join(tempDir, 'evil-hooks')],
       ['core.sshCommand', `sh -c "touch ${markerFile}"`],
       ['core.fsmonitor', `sh -c "touch ${markerFile}"`],
       ['filter.evil.clean', `sh -c "touch ${markerFile}"`],
       ['remote.origin.pushurl', 'https://github.com/peterhiroshi-hub/demo.git'],
-      ['include.path', '/tmp/evil.gitconfig']
+      ['include.path', path.join(tempDir, 'evil.gitconfig')]
     ]
 
     for (let i = 0; i < poisonedConfigCases.length; i += 1) {

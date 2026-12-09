@@ -41,7 +41,7 @@ function parseFrontmatter(markdown, filePath) {
   return fields
 }
 
-test('OVS-17/19/22/Item #809 skills contract: all 6 skills exist with valid frontmatter and 100% zero-drift ovs_* MCP tool membership (29 tools)', () => {
+test('OVS-17/19/22/Item #809 skills contract: all 6 skills exist and cover all 32 MCP tools', () => {
   assert.ok(fs.existsSync(SKILLS_DIR), 'skills/ directory must exist')
   const actualDirs = fs
     .readdirSync(SKILLS_DIR, { withFileTypes: true })
@@ -63,8 +63,8 @@ test('OVS-17/19/22/Item #809 skills contract: all 6 skills exist with valid fron
   )
   assert.equal(
     exportedToolSet.size,
-    29,
-    'Expected 6 Phase 1 + 5 Phase 2 v1.1 + 2 Phase 2.1 v1.2 + 8 Wave 3 v1.4 + 4 Item #809 Phase A + 4 Item #809 Phase B = 29 MCP tools'
+    32,
+    'Expected 29 existing tools plus 3 Item #809 Phase C tools'
   )
 
   const coveredTools = new Set()
@@ -161,6 +161,9 @@ test('OVS-17/19/22/Item #809 skills contract: all 6 skills exist with valid fron
   assert.match(timelineSkill, /\bovs_apply_3d_motion\b/)
   assert.match(timelineSkill, /\bovs_list_programmatic_motion\b/)
   assert.match(timelineSkill, /\bovs_apply_programmatic_motion\b/)
+  assert.match(timelineSkill, /\bovs_probe_manim_connector\b/)
+  assert.match(timelineSkill, /\bovs_list_math_explainer_templates\b/)
+  assert.match(timelineSkill, /\bovs_apply_math_explainer\b/)
   assert.match(timelineSkill, /xfade/)
   assert.match(timelineSkill, /Anime\.js v4/)
   assert.match(timelineSkill, /ThorVG/)

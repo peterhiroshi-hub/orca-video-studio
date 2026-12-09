@@ -61,8 +61,10 @@ import {
   syncNeedsMeState
 } from './bridge-core.mjs'
 import { parseDotLottieArchiveSafe } from './dotlottie-guard.mjs'
+import { probeManimConnector } from './manim-probe.mjs'
 import {
   applyAeTemplateState,
+  applyMathExplainerState,
   applyMotion3DState,
   applyMotionGraphicState,
   applyProgrammaticMotionState,
@@ -74,9 +76,13 @@ import {
   COMMERCIAL_MOTION_TEMPLATE_IDS,
   DOTLOTTIE_SECURITY_LIMITS,
   listMotion3DState,
+  listMathExplainerTemplatesState,
   listMotionAndTransitionsState,
   listProgrammaticMotionState,
   MAX_INLINE_LOTTIE_PAYLOAD_BYTES,
+  MATH_EXPLAINER_PARAM_SCHEMA,
+  MATH_EXPLAINER_TEMPLATE_IDS,
+  mathExplainerCostRouting,
   MOTION_3D_PRESET_IDS,
   parseJsonRejectingReservedKeys,
   PROGRAMMATIC_MOTION_TEMPLATE_IDS,
@@ -481,6 +487,13 @@ async function readOrInitializeStateLocked(filePath, lockContext, workbenchUrl) 
 }
 
 const MAX_SAFE_REVISION_SCHEMA = Number.MAX_SAFE_INTEGER - 1
+
+const MATH_TOOL_COMMON_PROPERTIES = {
+  schemaVersion: { type: 'string' },
+  bridgeProtocolVersion: { type: 'string' },
+  actor: { type: 'string', enum: [LOCKED_HOST_ACTOR] }
+}
+const MATH_TEMPLATE_PROPERTY = { type: 'string', enum: MATH_EXPLAINER_TEMPLATE_IDS }
 
 export const TOOLS = [
   {
@@ -1479,9 +1492,51 @@ export const TOOLS = [
       },
       additionalProperties: false
     }
+  },
+  {
+    name: 'ovs_probe_manim_connector',
+    description: 'Check optional host Manim readiness. Missing Manim is normal: the $0.00 offline engine remains available.',
+    inputSchema: { type: 'object', properties: MATH_TOOL_COMMON_PROPERTIES, additionalProperties: false }
+  },
+  {
+    name: 'ovs_list_math_explainer_templates',
+    description: 'List the four Core math and architecture templates, localized descriptions, declarative parameters and $0.00 builtin fallback.',
+    inputSchema: {
+      type: 'object',
+      properties: { ...MATH_TOOL_COMMON_PROPERTIES, templateId: MATH_TEMPLATE_PROPERTY },
+      additionalProperties: false
+    }
+  },
+  {
+    name: 'ovs_apply_math_explainer',
+    description: 'Propose applying or clearing a math explainer on a saved clip, at the expected revision. Only declarative Core parameters are accepted. A human approves via the sidebar.',
+    inputSchema: {
+      type: 'object',
+      required: ['clipId', 'expectedRevision'],
+      properties: {
+        ...MATH_TOOL_COMMON_PROPERTIES,
+        clipId: { type: 'string' },
+        trackId: { type: 'string' },
+        expectedRevision: { type: 'integer', minimum: 0, maximum: MAX_SAFE_REVISION_SCHEMA },
+        expectedProjectId: { type: 'string' },
+        templateId: MATH_TEMPLATE_PROPERTY,
+        params: MATH_EXPLAINER_PARAM_SCHEMA,
+        clear: { type: 'boolean' },
+        botId: { type: 'string' },
+        role: { type: 'string', enum: STUDIO_BOT_ROLES },
+        targetAnchor: { type: 'string' },
+        actionBubbleZh: { type: 'string' },
+        applyMode: { type: 'string', enum: ['propose_only'] },
+        reason: { type: 'string' }
+      },
+      additionalProperties: false
+    }
   }
 ]
 
+const MATH_TOOLS = new Map(TOOLS.slice(-3).map((tool) => [
+  tool.name, new Set(Object.keys(tool.inputSchema.properties))
+]))
 export const MCP_TOOL_NAMES = TOOLS.map((t) => t.name)
 
 function writeJsonRpc(message) {
@@ -2036,7 +2091,7 @@ const MODEL_POOL_ALLOWED_KEYS = new Set([
 ])
 
 function validateWave3ToolArgsStrict(toolName, args) {
-  const allowed = WAVE3_STRICT_ALLOWED_KEYS[toolName]
+  const allowed = MATH_TOOLS.get(toolName) ?? WAVE3_STRICT_ALLOWED_KEYS[toolName]
   if (!allowed) return null
   if (!args || typeof args !== 'object' || Array.isArray(args)) {
     return {
@@ -2193,6 +2248,13 @@ async function handleToolCall(name, args) {
   if (strictSchemaError) {
     return { ok: true, isToolError: true, result: strictSchemaError }
   }
+  if (name === 'ovs_probe_manim_connector') {
+    return { ok: true, result: { ok: true, ...(await probeManimConnector()) } }
+  }
+  if (name === 'ovs_list_math_explainer_templates') {
+    const result = listMathExplainerTemplatesState(args)
+    return { ok: true, isToolError: !result.ok, result }
+  }
   if (name === 'ovs_apply_bot_patch') {
     const rawPatch = args?.patch && typeof args.patch === 'object' ? args.patch : args
     if (rawPatch?.mode === 'human_confirmed_apply') {
@@ -2205,7 +2267,7 @@ async function handleToolCall(name, args) {
   }
 
   const bridgeConfig = resolveLiveBridgeConfig()
-  if (await shouldUseLiveBridge(bridgeConfig)) {
+  if (name !== 'ovs_apply_math_explainer' && await shouldUseLiveBridge(bridgeConfig)) {
     // Propagates HTTP 400/403/409/422, 5xx, and malformed-JSON BridgeContractErrors directly without silent fallback!
     const liveOutcome = await tryLiveBridgeToolCall(name, args, bridgeConfig.workbenchUrl)
     if (liveOutcome.handled) {
@@ -2859,6 +2921,15 @@ async function handleToolCall(name, args) {
         return { ok: true, result: outcome }
       }
 
+      case 'ovs_apply_math_explainer': {
+        const outcome = applyMathExplainerState(state, args)
+        if (!outcome.ok) return { ok: true, isToolError: true, result: outcome }
+        const scene = outcome.proposal.mathExplainer
+        const upgrade = Boolean(scene && scene.preferManim !== false && (await probeManimConnector()).healthy)
+        await writeStateAtomic(filePath, outcome.state, lockContext)
+        return { ok: true, result: { ...outcome, costRouting: mathExplainerCostRouting(upgrade) } }
+      }
+
       default:
         return { ok: false, unknownTool: true }
     }
@@ -2972,9 +3043,7 @@ function startStdioServer() {
       })
   })
 
-  rl.on('close', () => {
-    void requestChain.finally(() => process.exit(0))
-  })
+  // Let Node drain queued stdout writes after stdin closes.
 }
 
 const isDirectMain =
