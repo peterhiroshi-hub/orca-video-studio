@@ -1,6 +1,6 @@
 # Item #809 Phase C — Plugin integration
 
-Core reference: `6c55fa164d6ec376d8c1065d33c3fd339a8eb718`.
+Core reference: `ff08e96c2deb314442afdaed37b5a057918f505c`.
 
 | Criterion | Observable result | Verification |
 | --- | --- | --- |
