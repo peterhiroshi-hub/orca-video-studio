@@ -2568,6 +2568,7 @@ async function handleToolCall(name, args) {
           : path.dirname(path.dirname(filePath))
         const discovery = await discoverStudioCapableBots({
           forceRefresh: true,
+          forRoomRouting: true,
           activeProjectPath: activeProjPath,
           projectLinkedBotIds:
             state.collaborationRoom?.linkedBotIds ?? state.linkedBotIds ?? [],

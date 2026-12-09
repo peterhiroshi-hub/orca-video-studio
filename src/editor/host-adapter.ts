@@ -75,7 +75,6 @@ export interface WorkbenchHostAdapter {
 
 type SandboxedWorkbenchUiHostAdapter = WorkbenchUiHostAdapter & {
   importMediaFiles(): Promise<readonly never[]>
-  falRunQueue(): Promise<{ ok: false; messageZh: string }>
 }
 
 function toBytes(data: string | Uint8Array | undefined): Uint8Array {
@@ -174,14 +173,11 @@ export function createWorkbenchUiHostAdapter(options: {
   return {
     hostKind: hostBridge.hostId === 'orca' ? 'orca-custom-editor' : 'web-standalone',
 
-    // Core uses callback presence to show these controls. Return no media, and
-    // leave the key callback absent so the generation card stays offline.
+    // Keep the import button as a desktop-only hint. Omit the cloud queue
+    // callback so Core shows its offline generation guidance.
     async importMediaFiles() {
       options.onMediaImportUnavailable?.('本地素材导入仅在 Orca Video Studio 桌面端可用。')
       return []
-    },
-    async falRunQueue() {
-      return { ok: false, messageZh: '离线演示 · 请使用桌面端生成真实镜头。' }
     },
 
     async searchFalModels(query) {

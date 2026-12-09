@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import test from 'node:test'
 
 const vendor = new URL('./editor/vendor/', import.meta.url)
-const pinnedCore = 'b073c83d3129e5eb470144560105ab3b68494da8'
+const pinnedCore = '8b69f1434fee599eeee6e6a0728f4eb5d6abd3bb'
 
 test('Item #882 ships exactly nine pinned, offline vendor files under 512 KiB', () => {
   const provenance = JSON.parse(fs.readFileSync(new URL('provenance.json', vendor), 'utf8'))

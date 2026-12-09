@@ -1,4 +1,4 @@
-/* Bundled offline from IcestoneTech/video-studio-core@b073c83d3129e5eb470144560105ab3b68494da8 (@ovs/workbench-ui) */
+/* Bundled offline from IcestoneTech/video-studio-core@8b69f1434fee599eeee6e6a0728f4eb5d6abd3bb (@ovs/workbench-ui) */
 import { o as I, n as p, e as v, s as o, b as T, a as S, c as Yo, Z as Y, r as te, u as ge, t as Xo, l as P, d as je, f as Ne } from "./zod-vendor.js";
 const Qo = new Uint32Array([
   1116352408,

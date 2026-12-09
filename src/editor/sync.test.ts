@@ -790,14 +790,13 @@ test('Item #924 desktop-only actions are guarded without invoking the sandbox wo
     })
     assert.deepEqual(await adapter.importMediaFiles(), [])
     assert.match(importHints.join(''), /桌面端/)
-    assert.deepEqual(await adapter.falRunQueue(), {
-      ok: false,
-      messageZh: '离线演示 · 请使用桌面端生成真实镜头。'
-    })
     for (const capability of [
       'hasConfiguredFalKey',
       'resolveMediaPlaybackUrl',
       'falQuote',
+      'falRunQueue',
+      'listVaultSecrets',
+      'upsertVaultSecret',
       'runLocalFfmpegExport',
       'cancelLocalFfmpegExport',
       'onLocalFfmpegExportProgress',
@@ -813,7 +812,7 @@ test('Item #924 desktop-only actions are guarded without invoking the sandbox wo
 
 test('OVS-22 / Item #795 / Item #809 real @ovs/workbench-ui vendor bundle: pinned Core provenance, WorkbenchStore sync, and AgentHostAdapter wiring', async () => {
   assert.equal(VENDOR_PROVENANCE.coreRepo, 'IcestoneTech/video-studio-core')
-  assert.equal(VENDOR_PROVENANCE.coreCommit, 'b073c83d3129e5eb470144560105ab3b68494da8')
+  assert.equal(VENDOR_PROVENANCE.coreCommit, '8b69f1434fee599eeee6e6a0728f4eb5d6abd3bb')
   assert.equal(VENDOR_PROVENANCE.packageName, '@ovs/workbench-ui')
 
   const worker = await mountWorker(workerMain)
