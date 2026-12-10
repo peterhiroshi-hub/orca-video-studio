@@ -23,7 +23,9 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(__dirname, '..')
 const SERVER_PATH = path.join(REPO_ROOT, 'src', 'mcp-server.mjs')
 const VENDOR_DIR = path.join(REPO_ROOT, 'src', 'editor', 'vendor')
-const EXPECTED_CORE_SHA = '8b69f1434fee599eeee6e6a0728f4eb5d6abd3bb'
+import { forbiddenPackageImport } from '../scripts/offline-vendor-license.mjs'
+
+const EXPECTED_CORE_SHA = 'e2f1a92fe432ef5059ad34f1e02f7bcd298fcdab'
 const MAX_CHUNK_BYTES = 512 * 1024 // 524,288 bytes
 
 async function waitForCondition(
@@ -737,7 +739,7 @@ test('Item #809 AC-7: Full offline vendor compliance (< 512 KiB every file, pinn
     assert.doesNotMatch(text, /\bfetch\s*\(|\bXMLHttpRequest\b|\bWebSocket\b/, `runtime network API in ${entry.file}`)
     assert.doesNotMatch(text, /https?:\/\/(?!127\.0\.0\.1|localhost)/i, `external URL in ${entry.file}`)
     assert.doesNotMatch(text, /\borca\s*\./, `direct orca.* global in ${entry.file}`)
-    assert.doesNotMatch(text, /\b(gsap|remotion|frei0r)\b/i, `forbidden license package token in ${entry.file}`)
+    assert.doesNotMatch(text, forbiddenPackageImport, `forbidden package import in ${entry.file}`)
   }
 
   // Also verify pure browser-safe motion-transitions-core.mjs has zero node:* imports

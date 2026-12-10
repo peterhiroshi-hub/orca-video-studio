@@ -21,6 +21,7 @@ import {
   createBuiltinLocalPerspectiveBots,
   EXECUTION_PERMISSION_MODES
 } from './wave3-bridge-core.mjs'
+import { appendRenderedClipToBridgeTracks, appendRenderedClipToCoreTracks } from './rendered-clip-project.mjs'
 
 export const ACTIVE_SESSION_FILENAME = 'active-session.json'
 export const STUDIO_BOTS_REGISTRY_FILENAME = 'studio-bots.json'
@@ -4465,6 +4466,28 @@ function assertSafePathUnderRootNoSymlinks(targetPath, rootDir, platform = proce
   return { ok: true, exists: true, canonicalRoot, canonicalTarget, resolvedTarget }
 }
 
+export function readActiveRenderedClipProject(projectPath, workspaceRoot) {
+  if (!/\.(?:ovs\.json|ovs)$/i.test(projectPath) || !path.isAbsolute(projectPath)) return null
+  try {
+    const roots = [workspaceRoot, path.join(resolveVideoStudioStateDir(), 'projects')]
+    if (!roots.some((root) => {
+      const guard = assertSafePathUnderRootNoSymlinks(projectPath, root)
+      return guard.ok && guard.exists
+    })) return null
+    const fd = fs.openSync(projectPath,
+      fs.constants.O_RDONLY | fs.constants.O_NONBLOCK | (fs.constants.O_NOFOLLOW ?? 0))
+    try {
+      if (!fs.fstatSync(fd).isFile()) return null
+      const document = JSON.parse(fs.readFileSync(fd, 'utf8'))
+      return Array.isArray(document?.tracks) ? document : null
+    } finally {
+      fs.closeSync(fd)
+    }
+  } catch {
+    return null
+  }
+}
+
 export function readSharedMcpStateFileSafe(options = {}) {
   const filePath = resolveConfiguredMcpStateFilePath(options)
   if (!filePath) return null
@@ -4773,58 +4796,36 @@ export function applyApprovedMotionProposalToProjectFileAtomic(
   const targetTrackId = typeof proposal.trackId === 'string' ? proposal.trackId : ''
   let targetClip = null
 
-  if (Array.isArray(doc.tracks)) {
-    // First pass: prefer matching trackId + clipId
-    if (targetTrackId) {
-      for (const tr of doc.tracks) {
-        if (!tr || typeof tr !== 'object') continue
-        const matchesTrack =
-          tr.id === targetTrackId || tr.trackId === targetTrackId || tr.coreTrackId === targetTrackId
-        if (!matchesTrack || !Array.isArray(tr.clips)) continue
-        const found = tr.clips.find(
-          (c) => c && typeof c === 'object' && (c.id === targetClipId || c.clipId === targetClipId)
-        )
-        if (found) {
-          targetClip = found
-          break
-        }
-      }
+  if (proposal.kind === 'rendered_clip') {
+    const documentProjectId = doc.projectId ?? doc.id
+    if ((documentProjectId && documentProjectId !== proposal.projectId) ||
+        (Number.isSafeInteger(options.nextRevision) && doc.revision !== options.nextRevision - 1)) {
+      return { ok: false, updated: false, reason: 'Active project document changed before import approval' }
     }
-    // Second pass: search across all tracks by clipId
+    const nextTracks = !Array.isArray(doc.tracks) ? null : doc.schemaVersion === 'ovs.bridge.v1'
+      ? appendRenderedClipToBridgeTracks(doc, proposal)?.tracks
+      : doc.settings?.fps > 0 ? appendRenderedClipToCoreTracks(doc, proposal) : null
+    if (!nextTracks) {
+      return { ok: false, updated: false, reason: 'Rendered clip cannot be inserted into the current project' }
+    }
+    doc.tracks = nextTracks
+  } else {
+    const findClip = (clips) => Array.isArray(clips)
+      ? clips.find((clip) => clip && (clip.id === targetClipId || clip.clipId === targetClipId))
+      : undefined
+    if (Array.isArray(doc.tracks)) {
+      // Prefer the hinted track; older callers still get the cross-track fallback.
+      const hinted = targetTrackId && doc.tracks.find((track) => track &&
+        [track.id, track.trackId, track.coreTrackId].includes(targetTrackId) && findClip(track.clips))
+      targetClip = hinted ? findClip(hinted.clips) : doc.tracks.map((track) => findClip(track?.clips)).find(Boolean)
+    }
+    targetClip ??= findClip(doc.clips)
     if (!targetClip) {
-      for (const tr of doc.tracks) {
-        if (!tr || typeof tr !== 'object' || !Array.isArray(tr.clips)) continue
-        const found = tr.clips.find(
-          (c) => c && typeof c === 'object' && (c.id === targetClipId || c.clipId === targetClipId)
-        )
-        if (found) {
-          targetClip = found
-          break
-        }
-      }
+      return { ok: false, updated: false, blocked: false, reason: `Clip "${targetClipId}" not found in active project file` }
     }
-  }
-
-  // Fallback: top-level `clips` array if not found inside `tracks`
-  if (!targetClip && Array.isArray(doc.clips)) {
-    const found = doc.clips.find(
-      (c) => c && typeof c === 'object' && (c.id === targetClipId || c.clipId === targetClipId)
-    )
-    if (found) targetClip = found
-  }
-
-  if (!targetClip) {
-    return {
-      ok: false,
-      updated: false,
-      blocked: false,
-      reason: `Clip "${targetClipId}" not found in active project file`
+    if (!applyApprovedProposalMutationToRawClip(targetClip, proposal)) {
+      return { ok: false, updated: false, blocked: false, reason: 'No applicable clip mutation for proposal' }
     }
-  }
-
-  const mutated = applyApprovedProposalMutationToRawClip(targetClip, proposal)
-  if (!mutated) {
-    return { ok: false, updated: false, blocked: false, reason: 'No applicable clip mutation for proposal' }
   }
 
   // Cleanly remove approved proposalId if pendingMotionProposals exists on the project document

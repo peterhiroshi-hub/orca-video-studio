@@ -14,6 +14,7 @@ import {
   type OrcaFrameApi
 } from '../adapters/orca-host-adapter'
 import { LOCKED_HOST_ACTOR } from '../bridge-contract'
+import { appendRenderedClipToCoreTracks } from '../rendered-clip-project.mjs'
 import { bindUndoRedoShortcuts } from './history'
 import { createWorkbenchUiHostAdapter } from './host-adapter'
 import { ORCA_WORKBENCH_THEME_CSS } from './styles'
@@ -143,6 +144,13 @@ export function applyApprovedMotionProposalToCoreProject(
   const proposal = event?.proposal
   if (!proposal || typeof proposal !== 'object' || Array.isArray(proposal)) {
     return null
+  }
+  if (proposal.kind === 'rendered_clip') {
+    if (proposal.projectId !== project.id ||
+        (typeof event.revision === 'number' && event.revision <= project.revision)) return null
+    const tracks = appendRenderedClipToCoreTracks(project, proposal)
+    if (!tracks) return null
+    return { ...project, tracks, revision: event.revision ?? project.revision + 1, updatedAt: new Date().toISOString() }
   }
   const targetClipId =
     (typeof event.clipId === 'string' && event.clipId.trim()) ||

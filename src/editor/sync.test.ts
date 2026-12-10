@@ -19,7 +19,7 @@ import {
 import * as workerMain from '../worker'
 import { CommandHistory } from './history'
 import { createOrcaWorkbenchHostAdapter, createWorkbenchUiHostAdapter } from './host-adapter'
-import { buildActiveSessionPointer } from './main'
+import { applyApprovedMotionProposalToCoreProject, buildActiveSessionPointer } from './main'
 import {
   applyCoreProjectToEditorDocument,
   decodeEditorContent,
@@ -39,6 +39,35 @@ import {
   WorkbenchStore,
   type CoreProjectDocument
 } from './vendor/workbench-ui.js'
+
+test('Item #951: approved V1 and T1 renders survive the legacy editor save/reload path', () => {
+  const state = createDefaultTrialProject()
+  const prop = {
+    kind: 'rendered_clip', projectId: state.projectId, label: 'Reviewed Render',
+    mediaRef: { uri: '/workspace/render.mp4', kind: 'video', mimeType: 'video/mp4' },
+    metadata: { externalEngineId: 'hyperframes', durationSeconds: 0.5, codecName: 'mpeg4' },
+    createdAtIso: '2026-12-10T00:00:00.000Z'
+  }
+  let doc = decodeEditorContent({ kind: 'text', text: JSON.stringify(state) })
+  for (const trackId of ['V1', 'T1']) {
+    const clipId = `render_${trackId}`
+    const current = editorDocumentToCoreProject(doc)
+    const applied = applyApprovedMotionProposalToCoreProject(current, {
+      proposalId: `renderprop_${trackId}`, revision: current.revision + 1,
+      operation: 'import_rendered_clip', clipId, trackId,
+      proposal: { ...prop, clipId, trackId }
+    })
+    if (!applied) throw new Error('Import approval did not reach the editor')
+    doc = decodeEditorContent(encodeEditorDocument(applyCoreProjectToEditorDocument(doc, applied, 'one_click')))
+    const reloaded = editorDocumentToCoreProject(doc)
+    const clip = reloaded.tracks.find((track) => track.kind === (trackId === 'T1' ? 'take-candidates' : 'video'))
+      ?.clips.find((entry) => entry.id === clipId)
+    assert.deepEqual(clip?.mediaRef, prop.mediaRef)
+    assert.deepEqual(clip?.metadata, prop.metadata)
+    assert.equal(clip?.takes.length, trackId === 'T1' ? 1 : 0)
+    assert.equal(clip?.activeTakeId, null)
+  }
+})
 
 test('OVS-18 customEditor: loads .ovs.json and round-trips .otio via orca.document.session()', async () => {
   const initialState = createDefaultTrialProject({
@@ -812,7 +841,7 @@ test('Item #924 desktop-only actions are guarded without invoking the sandbox wo
 
 test('OVS-22 / Item #795 / Item #809 real @ovs/workbench-ui vendor bundle: pinned Core provenance, WorkbenchStore sync, and AgentHostAdapter wiring', async () => {
   assert.equal(VENDOR_PROVENANCE.coreRepo, 'IcestoneTech/video-studio-core')
-  assert.equal(VENDOR_PROVENANCE.coreCommit, '8b69f1434fee599eeee6e6a0728f4eb5d6abd3bb')
+  assert.equal(VENDOR_PROVENANCE.coreCommit, 'e2f1a92fe432ef5059ad34f1e02f7bcd298fcdab')
   assert.equal(VENDOR_PROVENANCE.packageName, '@ovs/workbench-ui')
 
   const worker = await mountWorker(workerMain)

@@ -182,7 +182,7 @@ export type GenerationBatch = {
 }
 
 export type SavedClip = {
-  entityKind: 'saved_clip'
+  entityKind: 'saved_clip' | 'candidate_take'
   clipId: string
   trackId: string
   name: string
@@ -199,6 +199,7 @@ export type SavedClip = {
   sourceInFrame?: number
   sourceOutFrame?: number
   mediaAssetId?: string
+  mediaRef?: { uri: string; kind: string; mimeType?: string }
   text?: string
   transitionIn?: BridgeJsonObject
   transitionOut?: BridgeJsonObject

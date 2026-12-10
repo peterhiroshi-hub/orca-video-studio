@@ -1,4 +1,4 @@
-// Zero-drift contract tests for the 6 standardized Orca Video Studio workflow skills (`skills/*/SKILL.md`).
+// Zero-drift contract tests for the standardized Orca Video Studio workflow skills (`skills/*/SKILL.md`).
 // Verifies YAML frontmatter, 100% exact `ovs_*` MCP tool membership against `TOOLS` exported by
 // `src/mcp-server.mjs`, 0-MCP `builtin_baseline` fallback, `external_enhanced` progressive upgrade,
 // `propose_only` + `expectedRevision` guardrails, zero infinite canvas / `headlessOnly: true`,
@@ -20,7 +20,8 @@ const EXPECTED_SKILLS = [
   'ovs-av-sync-cut',
   'ovs-commercial-pipeline',
   'ovs-brand-video-clone',
-  'ovs-timeline-edit'
+  'ovs-timeline-edit',
+  'ovs-external-code-video'
 ]
 
 function parseFrontmatter(markdown, filePath) {
@@ -41,7 +42,7 @@ function parseFrontmatter(markdown, filePath) {
   return fields
 }
 
-test('OVS-17/19/22/Item #809 skills contract: all 6 skills exist and cover all 32 MCP tools', () => {
+test('Video Studio skills contract: all seven skills exist and cover all 34 MCP tools', () => {
   assert.ok(fs.existsSync(SKILLS_DIR), 'skills/ directory must exist')
   const actualDirs = fs
     .readdirSync(SKILLS_DIR, { withFileTypes: true })
@@ -52,7 +53,7 @@ test('OVS-17/19/22/Item #809 skills contract: all 6 skills exist and cover all 3
   assert.deepEqual(
     actualDirs,
     [...EXPECTED_SKILLS].sort(),
-    'skills/ must contain the exact 6 standardized workflow skill directories'
+    'skills/ must contain the exact standardized workflow skill directories'
   )
 
   const exportedToolSet = new Set(TOOLS.map((t) => t.name))
@@ -63,8 +64,8 @@ test('OVS-17/19/22/Item #809 skills contract: all 6 skills exist and cover all 3
   )
   assert.equal(
     exportedToolSet.size,
-    32,
-    'Expected 29 existing tools plus 3 Item #809 Phase C tools'
+    34,
+    'Expected 32 existing tools plus two external code video bridge tools'
   )
 
   const coveredTools = new Set()

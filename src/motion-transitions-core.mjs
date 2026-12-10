@@ -12,6 +12,7 @@ import {
   isSafeBotId,
   STUDIO_BOT_ROLES
 } from './wave3-bridge-core.mjs'
+import { appendRenderedClipToBridgeTracks } from './rendered-clip-project.mjs'
 
 export const ITEM809_LICENSE_POLICY =
   '100% MIT / Apache-2.0 / Zlib / OFL-1.1 ONLY (zero gsap, zero remotion, zero frei0r, zero CDN URLs)'
@@ -1554,6 +1555,69 @@ function appendPresenceAndProposal(state, { botId, role, targetAnchor, actionBub
   return { nextState, presenceEntry, actionEvent }
 }
 
+export function checkRenderedClipProposal(state, input, activeProject) {
+  const revisionError = checkRevisionAndProject(state, input)
+  if (revisionError) return revisionError
+  const { error } = validateActorAndBotMetadata(input, 'edit-export-bot', 'edit-export-bot', '导入外部渲染素材')
+  if (error) return error
+  if (!/^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$/.test(input.clipId)) {
+    return makeFailure(400, 'INVALID_SCHEMA', 'clipId 必须为 1 至 128 字符的有效标识。')
+  }
+  if (activeProject) {
+    const isBridge = activeProject.schemaVersion === 'ovs.bridge.v1'
+    const kind = input.trackId === 'V1' ? 'video' : 'take-candidates'
+    const target = activeProject.tracks.find((track) => track && (isBridge
+      ? getTrackIdKey(track) === input.trackId
+      : track.kind === kind))
+    if (!target && input.trackId === 'V1') {
+      return makeFailure(404, 'TRACK_NOT_FOUND', '未找到当前工程的主轨 V1。')
+    }
+    if (target) {
+      const locked = checkTrackLock({
+        ...target, trackId: input.trackId, lockedBy: target.lockedBy ?? target.metadata?.lockedBy
+      }, input.botId || 'edit-export-bot', input.clipId, '导入外部素材')
+      if (locked) return locked
+    }
+    if (activeProject.tracks.some((track) => track?.clips?.some((clip) => getClipIdKey(clip) === input.clipId))) {
+      return makeFailure(409, 'CLIP_ALREADY_EXISTS', '当前工程已使用此片段标识，请使用其他 clipId。')
+    }
+  }
+  return checkRenderedClipTarget(state, input)
+}
+
+function checkRenderedClipTarget(state, { trackId, clipId, botId }) {
+  const track = state.tracks.find((entry) => getTrackIdKey(entry) === trackId)
+  if (!track && trackId !== 'T1') {
+    return makeFailure(404, 'TRACK_NOT_FOUND', '未找到目标视频轨 V1。')
+  }
+  const locked = track && checkTrackLock(track, botId || 'edit-export-bot', clipId, '导入外部素材')
+  if (locked) return locked
+  if (state.tracks.some((entry) => entry.clips.some((clip) => getClipIdKey(clip) === clipId))) {
+    return makeFailure(409, 'CLIP_ALREADY_EXISTS', '同名片段标识已存在，请使用其他 clipId。')
+  }
+  return null
+}
+
+export function proposeRenderedClipState(state, input, proposalId, media) {
+  const { botId, role } = validateActorAndBotMetadata(input, 'edit-export-bot', 'edit-export-bot', '导入外部渲染素材')
+  const targetAnchor = `track:${input.trackId}`
+  const proposal = {
+    kind: 'rendered_clip', operation: 'import_rendered_clip', status: 'pending',
+    projectId: state.projectId, expectedRevision: input.expectedRevision,
+    ...(state.activeProjectPath ? { projectPath: state.activeProjectPath } : {}),
+    applyMode: 'propose_only', proposalId, botId, role, targetAnchor,
+    trackId: input.trackId, clipId: input.clipId,
+    label: input.label?.trim() || media.mediaRef.uri.split(/[\\/]/).at(-1),
+    ...(input.reason?.trim() ? { reason: input.reason.trim() } : {}),
+    createdAtIso: new Date().toISOString(),
+    mediaRef: media.mediaRef, metadata: { externalEngineId: input.engineId, ...media.metadata }
+  }
+  const { nextState } = appendPresenceAndProposal(state, {
+    botId, role, targetAnchor, actionBubbleZh: formatMotionProposalTitleZh(proposal), proposal
+  })
+  return { ok: true, statusCode: 200, committed: false, proposalId, proposal, state: nextState }
+}
+
 /**
  * Discovery helper for `ovs_list_transitions`.
  */
@@ -2501,6 +2565,9 @@ export function formatMotionProposalTitleZh(proposal) {
   if (proposal.kind === 'math_explainer') {
     if (proposal.operation === 'clear_math_explainer') return '清除公式与架构动效'
     return MATH_EXPLAINER_BY_ID.get(proposal.mathExplainer?.templateId)?.title ?? '公式与架构动效'
+  }
+  if (proposal.kind === 'rendered_clip') {
+    return proposal.trackId === 'T1' ? '导入外部渲染素材为候选镜头' : '导入外部渲染素材至主轨'
   }
   if (proposal.kind === 'transition') {
     const edgeLabel = proposal.edge === 'out' ? '出场' : '入场'
@@ -3476,6 +3543,9 @@ export function resolveMotionProposalState(state, rawInput) {
   }
 
   const proposal = existingProposals[idx]
+  if (proposal.kind === 'rendered_clip' && proposal.projectId !== state.projectId) {
+    return makeFailure(409, 'REVISION_CONFLICT', '此导入提案属于其他工程，请返回原工程审批。')
+  }
   const nextState = deepClone(state)
   const remainingProposals = existingProposals
     .filter((p) => p && p.proposalId !== proposalId)
@@ -3511,7 +3581,14 @@ export function resolveMotionProposalState(state, rawInput) {
 
   // Approve & Apply to the real project document
   const tracks = Array.isArray(nextState.tracks) ? nextState.tracks : []
-  const located = findClipAndTrack(tracks, proposal.clipId, proposal.trackId)
+  if (proposal.kind === 'rendered_clip') {
+    const failure = checkRenderedClipTarget(nextState, proposal)
+    if (failure) return failure
+  }
+  const located = proposal.kind === 'rendered_clip'
+    ? appendRenderedClipToBridgeTracks(nextState, proposal)
+    : findClipAndTrack(tracks, proposal.clipId, proposal.trackId)
+  if (!located) return makeFailure(422, 'INVALID_MEDIA', '导入提案缺少有效的媒体或目标轨道。')
   if (located.error) return located.error
 
   const { track, clip } = located
@@ -3521,7 +3598,9 @@ export function resolveMotionProposalState(state, rawInput) {
   const lockErr = checkTrackLock(track, proposal.botId || 'visual-grade-bot', clipId, '应用提案')
   if (lockErr) return lockErr
 
-  if (proposal.kind === 'transition') {
+  if (proposal.kind === 'rendered_clip') {
+    nextState.tracks = located.tracks
+  } else if (proposal.kind === 'transition') {
     const edge = proposal.edge === 'out' ? 'out' : 'in'
     if (proposal.operation === 'clear_transition') {
       if (edge === 'in') delete clip.transitionIn
