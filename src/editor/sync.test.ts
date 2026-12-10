@@ -769,9 +769,50 @@ test('Item #882 custom editor searches the local fal catalog without network or 
   }
 })
 
+test('Item #924 desktop-only actions are guarded without invoking the sandbox worker', async () => {
+  const host = mockEditorHost({ text: '{}' })
+  const requests: string[] = []
+  const importHints: string[] = []
+  try {
+    const adapter = createWorkbenchUiHostAdapter({
+      frameApi: {
+        ...host.orca,
+        plugin: {
+          ...host.orca.plugin,
+          request: async (method: string) => {
+            requests.push(method)
+            throw new Error('Unexpected worker request')
+          }
+        }
+      },
+      subscribeExternalCoreProject: () => () => {},
+      onMediaImportUnavailable: (hint: string) => importHints.push(hint)
+    })
+    assert.deepEqual(await adapter.importMediaFiles(), [])
+    assert.match(importHints.join(''), /桌面端/)
+    for (const capability of [
+      'hasConfiguredFalKey',
+      'resolveMediaPlaybackUrl',
+      'falQuote',
+      'falRunQueue',
+      'listVaultSecrets',
+      'upsertVaultSecret',
+      'runLocalFfmpegExport',
+      'cancelLocalFfmpegExport',
+      'onLocalFfmpegExportProgress',
+      'revealExportedFile'
+    ]) {
+      assert.equal(capability in adapter, false)
+    }
+    assert.deepEqual(requests, [])
+  } finally {
+    host.dispose()
+  }
+})
+
 test('OVS-22 / Item #795 / Item #809 real @ovs/workbench-ui vendor bundle: pinned Core provenance, WorkbenchStore sync, and AgentHostAdapter wiring', async () => {
   assert.equal(VENDOR_PROVENANCE.coreRepo, 'IcestoneTech/video-studio-core')
-  assert.equal(VENDOR_PROVENANCE.coreCommit, '93611277d4d07305616f21168d0ba9135901331e')
+  assert.equal(VENDOR_PROVENANCE.coreCommit, '8b69f1434fee599eeee6e6a0728f4eb5d6abd3bb')
   assert.equal(VENDOR_PROVENANCE.packageName, '@ovs/workbench-ui')
 
   const worker = await mountWorker(workerMain)

@@ -1541,13 +1541,15 @@ async function runBoundedPool(items, concurrency, worker) {
  * 3-Signal Studio Bot Discovery (`ovs_list_studio_bots`, `Standard PRD v1.4` §4.8, TC-26).
  * Bounded concurrency `<= 4`, `400ms` per-bot timeout, `2s` TTL cache, `<= 1.2s` hard budget,
  * `shell: false`, `SIGKILL`.
+ * Room routing needs fresh signals before it can conclude that the lead is unavailable,
+ * so it gives slow CLI startup more headroom while retaining a hard deadline.
  */
 export async function discoverStudioCapableBots(options = {}) {
   const startedAt = Date.now()
-  const totalBudgetMs = Math.min(
-    MAX_DISCOVERY_BUDGET_MS,
-    Math.max(100, Math.round(options.totalBudgetMs ?? MAX_DISCOVERY_BUDGET_MS))
-  )
+  const maxBudgetMs = options.forRoomRouting ? 4_500 : MAX_DISCOVERY_BUDGET_MS
+  const listTimeoutMs = options.forRoomRouting ? 3_000 : 700
+  const maxPerBotTimeoutMs = options.forRoomRouting ? 3_000 : PER_BOT_TOOLS_TIMEOUT_MS
+  const totalBudgetMs = Math.min(maxBudgetMs, Math.max(100, Math.round(options.totalBudgetMs ?? maxBudgetMs)))
   const deadline = startedAt + totalBudgetMs
   const remainingMs = () => Math.max(0, deadline - Date.now())
   const cacheTtlMs = Math.max(0, Math.round(options.cacheTtlMs ?? BOT_DISCOVERY_CACHE_TTL_MS))
@@ -1607,7 +1609,7 @@ export async function discoverStudioCapableBots(options = {}) {
     ((bin, args, timeoutMs) => execFileWithHardKill(bin, args, timeoutMs))
 
   const listStdout = await withBudgetDeadline(
-    runCli(cliPath || 'orca', ['bot', 'list', '--json'], Math.min(700, remainingMs())),
+    runCli(cliPath || 'orca', ['bot', 'list', '--json'], Math.min(listTimeoutMs, remainingMs())),
     remainingMs,
     null
   )
@@ -1646,8 +1648,8 @@ export async function discoverStudioCapableBots(options = {}) {
     Math.max(1, Math.round(options.maxConcurrency ?? MAX_BOT_TOOLS_CONCURRENCY))
   )
   const perBotTimeoutMs = Math.min(
-    PER_BOT_TOOLS_TIMEOUT_MS,
-    Math.max(40, Math.round(options.perBotTimeoutMs ?? PER_BOT_TOOLS_TIMEOUT_MS))
+    maxPerBotTimeoutMs,
+    Math.max(40, Math.round(options.perBotTimeoutMs ?? maxPerBotTimeoutMs))
   )
 
   const localBotDirIndex = buildLocalBotDirectoryIndex(orcaBotsDir, { platform: options.platform })

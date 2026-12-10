@@ -290,7 +290,8 @@ test('TC-25 & Module 4.8/4.10: ovs_send_room_message (409 DEFAULT_LEAD_UNAVAILAB
   fs.writeFileSync(stateFile, `${JSON.stringify(seeded, null, 2)}\n`, 'utf8')
 
   // Authorize bots in stateDir + provide a real mock `orca` CLI script via OVS_ORCA_CLI_PATH
-  // (never trust caller-injected discoveredBots in ovs_send_room_message — P1-P7-A4!)
+  // Use a small executable fixture with controlled delay so this probes the
+  // CLI deadline without depending on starting another Node VM under load.
   authorizeStudioBot(
     { botId: 'director-real', projectPath: seeded.activeProjectPath, action: 'bind', setDefaultLead: true },
     { stateDir }
@@ -300,25 +301,29 @@ test('TC-25 & Module 4.8/4.10: ovs_send_room_message (409 DEFAULT_LEAD_UNAVAILAB
     { stateDir }
   )
   const pausedFlagFile = path.join(tempDir, 'director-paused.flag')
-  const mockOrcaCli = path.join(tempDir, 'mock-orca-cli.mjs')
+  const slowDiscoveryFlagFile = path.join(tempDir, 'slow-discovery.flag')
+  const mockOrcaCli = path.join(tempDir, 'mock-orca-cli')
   fs.writeFileSync(
     mockOrcaCli,
-    `#!/usr/bin/env node
-import fs from 'node:fs'
-const args = process.argv.slice(2)
-const isPaused = fs.existsSync(${JSON.stringify(pausedFlagFile)})
-if (args[0] === 'bot' && args[1] === 'list') {
-  console.log(JSON.stringify([
-    { botId: 'director-real', displayName: '分镜导演', agent: 'codex', paused: isPaused, specialtySummary: '分镜编排' },
-    { botId: 'grade-real', displayName: '视觉调色', agent: 'claude', paused: false, specialtySummary: '影调一致性' }
-  ]))
-  process.exit(0)
-}
-if (args[0] === 'bot' && args[1] === 'tools') {
-  console.log(JSON.stringify({ tools: [{ server: 'video-studio', name: 'ovs_timeline_inspect' }] }))
-  process.exit(0)
-}
-process.exit(1)
+    `#!/bin/sh
+[ "$1" = bot ] || exit 1
+fixture_dir="\${0%/*}"
+case "$2" in
+  list)
+    if [ -f "$fixture_dir/slow-discovery.flag" ]; then /bin/sleep 0.8; fi
+    paused=false
+    if [ -f "$fixture_dir/director-paused.flag" ]; then paused=true; fi
+    printf '[
+      {"botId":"director-real","displayName":"分镜导演","agent":"codex","paused":%s,"specialtySummary":"分镜编排"},
+      {"botId":"grade-real","displayName":"视觉调色","agent":"claude","paused":false,"specialtySummary":"影调一致性"}
+    ]\\n' "$paused"
+    ;;
+  tools)
+    if [ -f "$fixture_dir/slow-discovery.flag" ]; then /bin/sleep 0.5; fi
+    printf '%s\\n' '{"tools":[{"server":"video-studio","name":"ovs_timeline_inspect"}]}'
+    ;;
+  *) exit 1 ;;
+esac
 `,
     { encoding: 'utf8', mode: 0o755 }
   )
@@ -332,10 +337,12 @@ process.exit(1)
     })
 
     // 1. Default Lead routing (server-side 3-signal discovery; forced senderType="bot")
+    fs.writeFileSync(slowDiscoveryFlagFile, '1', 'utf8')
     const leadRes = await client.callTool('ovs_send_room_message', {
       content: '把开场节奏收紧到 2 秒'
     })
-    assert.equal(leadRes.isError, false)
+    fs.unlinkSync(slowDiscoveryFlagFile)
+    assert.equal(leadRes.isError, false, JSON.stringify(leadRes.structuredContent))
     assert.equal(leadRes.structuredContent.message.senderType, 'bot')
     assert.deepEqual(leadRes.structuredContent.routing.routedToBotIds, ['director-real'])
     assert.equal(leadRes.structuredContent.routing.defaultResponderBotId, 'director-real')

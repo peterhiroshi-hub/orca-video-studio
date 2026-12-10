@@ -556,10 +556,29 @@ export async function mountCustomEditor(options?: {
   let lastActiveSessionKey = ''
 
   const externalListeners = new Set<(doc: CoreProjectDocument) => void>()
+  let mediaImportNotice: HTMLDialogElement | undefined
 
   const uiHostAdapter = createWorkbenchUiHostAdapter({
     hostBridge,
     projectPath: options?.projectPath,
+    onMediaImportUnavailable(message) {
+      if (!mediaImportNotice) {
+        const notice = document.createElement('dialog')
+        notice.className = 'ovs-media-import-notice'
+        notice.setAttribute('aria-label', '导入素材')
+        const text = document.createElement('p')
+        text.textContent = message
+        const close = document.createElement('button')
+        close.type = 'button'
+        close.className = 'btn btn-primary'
+        close.textContent = '知道了'
+        close.addEventListener('click', () => notice.close())
+        notice.append(text, close)
+        document.body.append(notice)
+        mediaImportNotice = notice
+      }
+      if (!mediaImportNotice.open) mediaImportNotice.showModal()
+    },
     subscribeExternalCoreProject: (cb) => {
       externalListeners.add(cb)
       return () => {
@@ -750,6 +769,7 @@ export async function mountCustomEditor(options?: {
       unsubPresence()
       unsubStore()
       unsubSessionReplace()
+      mediaImportNotice?.remove()
       mounted.unmount()
       session.dispose()
     }

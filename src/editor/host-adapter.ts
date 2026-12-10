@@ -73,6 +73,10 @@ export interface WorkbenchHostAdapter {
   onThemeChange(handler: (theme: HostTheme) => void): () => void
 }
 
+type SandboxedWorkbenchUiHostAdapter = WorkbenchUiHostAdapter & {
+  importMediaFiles(): Promise<readonly never[]>
+}
+
 function toBytes(data: string | Uint8Array | undefined): Uint8Array {
   if (data instanceof Uint8Array) return data
   if (typeof data === 'string' && typeof TextEncoder !== 'undefined') {
@@ -157,7 +161,8 @@ export function createWorkbenchUiHostAdapter(options: {
   frameApi?: OrcaFrameApi
   projectPath?: string
   subscribeExternalCoreProject: (cb: (doc: CoreProjectDocument) => void) => () => void
-}): WorkbenchUiHostAdapter {
+  onMediaImportUnavailable?: (message: string) => void
+}): SandboxedWorkbenchUiHostAdapter {
   const hostBridge: AgentHostAdapter =
     options.hostBridge ??
     createOrcaHostAdapter({
@@ -167,6 +172,13 @@ export function createWorkbenchUiHostAdapter(options: {
 
   return {
     hostKind: hostBridge.hostId === 'orca' ? 'orca-custom-editor' : 'web-standalone',
+
+    // Keep the import button as a desktop-only hint. Omit the cloud queue
+    // callback so Core shows its offline generation guidance.
+    async importMediaFiles() {
+      options.onMediaImportUnavailable?.('本地素材导入仅在 Orca Video Studio 桌面端可用。')
+      return []
+    },
 
     async searchFalModels(query) {
       return searchOfflineFalModels(query)
