@@ -1,4 +1,4 @@
-/* Bundled offline from IcestoneTech/video-studio-core@e2f1a92fe432ef5059ad34f1e02f7bcd298fcdab (@ovs/workbench-ui) */
+/* Bundled offline from IcestoneTech/video-studio-core@9ffa4b44d67285631907da0514ff478a30cdda64 (@ovs/workbench-ui) */
 import { r as I, j as H, c as Ls, R as lo } from "./react-vendor.js";
 import { j as ae, k as D, Z as Mo, y as To, aA as js, B as Fs, aB as Us, aC as Gs, w as Ke, v as co, p as Hs, q as Zs, aD as Vs, aE as zs, aF as Ws, aG as Ks, M as qs, f as Qs, e as Xs, d as Ys, aH as Js, a8 as X, ah as ei, aI as ti, aJ as oi, aK as si, aL as ii, a as ai, aM as ni, aN as ri, aO as li, aP as ci, ad as uo, ay as di, ag as ui, aQ as pi, au as kt, aR as hi, aS as mi, ac as gi, aT as fi, aU as po, aV as vi, aW as mt, aX as bi, aY as yi, aZ as ki, a_ as Pi, a$ as Pt, ae as Fe, b0 as gt, b1 as Ii, b2 as ho, b3 as Si, aj as xi, af as Ri, b4 as Ci, b5 as _i, b6 as Mi, b7 as Ti, b8 as Bi, b9 as mo, at as Ei, ba as qe, O as Ai } from "./core-schema.js";
 import { bb as cn, bc as dn, bd as un, be as pn, bf as hn, a1 as mn, bg as gn, bh as fn, ap as vn, bi as bn, bj as yn, bk as kn, J as Pn, bl as In, bm as Sn, bn as xn, bo as Rn, bp as Cn, bq as _n, az as Mn, br as Tn, bs as Bn, c as En, bt as An, bu as Nn, bv as wn, bw as $n, bx as Dn, by as On, bz as Ln, bA as jn, ak as Fn, bB as Un, bC as Gn, bD as Hn, N as Zn, bE as Vn, bF as zn, ao as Wn, a4 as Kn } from "./core-schema.js";
@@ -4726,6 +4726,7 @@ function _o({
                   activeGraph: Vt,
                   playbackUrls: rs,
                   resolveMediaPlaybackUrl: e?.resolveMediaPlaybackUrl,
+                  projectFilePath: Z,
                   luts: C.luts,
                   playhead: C.playhead,
                   isPlaying: nt,
@@ -5022,7 +5023,7 @@ function _o({
 }
 const an = Object.freeze({
   coreRepo: "IcestoneTech/video-studio-core",
-  coreCommit: "e2f1a92fe432ef5059ad34f1e02f7bcd298fcdab",
+  coreCommit: "9ffa4b44d67285631907da0514ff478a30cdda64",
   packageName: "@ovs/workbench-ui",
   coreSchemaVersion: Ai
 });

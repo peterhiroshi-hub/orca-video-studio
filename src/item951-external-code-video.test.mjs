@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
+import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
@@ -10,11 +11,12 @@ import { createDefaultTrialProject } from './bridge-core.mjs'
 import { resolveMotionProposalState } from './motion-transitions-core.mjs'
 import { applyApprovedMotionProposalToProjectFileAtomic } from './dual-carrier-runtime.mjs'
 import { createInitialProject, ProjectDocumentSchema, validateProjectInvariants } from './editor/vendor/workbench-ui.js'
+import { findForbiddenVendorPackage } from '../scripts/offline-vendor-license.mjs'
 
 const server = fileURLToPath(new URL('./mcp-server.mjs', import.meta.url))
 const probeTool = 'ovs_probe_external_video_engines'
 const importTool = 'ovs_import_rendered_clip'
-const pin = 'e2f1a92fe432ef5059ad34f1e02f7bcd298fcdab'
+const pin = '9ffa4b44d67285631907da0514ff478a30cdda64'
 
 function fixture(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ovs-951-'))
@@ -47,8 +49,78 @@ function fixture(t) {
     '-nostdin', '-v', 'error', '-f', 'lavfi', '-i', 'color=s=64x48:r=24:d=0.5',
     '-f', 'lavfi', '-i', 'sine=duration=0.5', '-c:v', 'mpeg4', '-c:a', 'aac', output
   ], { env, timeout: 15_000 })
-  return { root, workspace, skills, bin, stateFile, state, rpc, call, render }
+  return { root, workspace, skills, bin, stateFile, state, env, rpc, call, render }
 }
+
+for (const localRevision of [4, 1]) {
+  test(`Item #951: live revision is authoritative when local revision is ${localRevision}`, async (t) => {
+    const { root, env, workspace, state, stateFile, render } = fixture(t)
+    const liveState = { ...state, projectId: 'proj_ovs_promo_01', revision: 1 }
+    const localBytes = Buffer.from(JSON.stringify({ ...liveState, revision: localRevision }))
+    fs.writeFileSync(stateFile, localBytes)
+    render(path.join(workspace, 'render.mp4'))
+    const requests = []
+    const bridge = http.createServer((req, res) => {
+      requests.push(`${req.method} ${req.url}`)
+      res.setHeader('Content-Type', 'application/json')
+      res.end(JSON.stringify(liveState))
+    })
+    await new Promise((resolve) => bridge.listen(0, '127.0.0.1', resolve))
+    t.after(() => bridge.close())
+    const workbenchUrl = `http://127.0.0.1:${bridge.address().port}`
+    const callLive = (name, args, extraEnv = {}) => new Promise((resolve, reject) => {
+      const child = spawn(process.execPath, [server], {
+        cwd: root,
+        env: { ...env, OVS_ENABLE_LIVE_BRIDGE: '1', OVS_WORKBENCH_URL: workbenchUrl, ...extraEnv },
+        timeout: 12_000
+      })
+      let output = ''
+      child.stdout.setEncoding('utf8').on('data', (chunk) => { output += chunk })
+      child.on('error', reject)
+      child.on('close', (code) => {
+        try {
+          assert.equal(code, 0)
+          const response = JSON.parse(output)
+          assert.equal(response.error, undefined, output)
+          resolve(response.result.structuredContent)
+        } catch (error) { reject(error) }
+      })
+      child.stdin.end(JSON.stringify({
+        jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args }
+      }) + '\n')
+    })
+
+    assert.equal((await callLive('ovs_get_state', {})).revision, 1)
+    const args = { filePath: 'render.mp4', engineId: 'external' }
+    for (const [expectedRevision, statusCode, code] of [
+      [1, 501, 'LIVE_BRIDGE_CAPABILITY_UNAVAILABLE'], [0, 409, 'REVISION_CONFLICT']
+    ]) {
+      const result = await callLive(importTool, { ...args, expectedRevision })
+      assert.equal(result.statusCode, statusCode, JSON.stringify(result))
+      assert.equal(result.code, code)
+      assert.deepEqual(fs.readFileSync(stateFile), localBytes)
+      assert.equal(result.currentRevision, 1, JSON.stringify(result))
+      assert.match(result.messageZh, /\p{Script=Han}/u)
+    }
+    const cold = await callLive(importTool, { ...args, expectedRevision: 1 }, { OVS_STATE_FILE: '' })
+    assert.equal(cold.statusCode, 501)
+    assert.equal(fs.existsSync(path.join(workspace, '.ovs')), false)
+    assert.deepEqual(requests, Array(4).fill('GET /api/bridge/v1/state'))
+  })
+}
+
+test('Item #951: cold fallback rejects stale and invalid imports without creating .ovs', (t) => {
+  const { workspace, call, render } = fixture(t)
+  const args = { filePath: 'render.mp4', engineId: 'external', expectedRevision: 0 }
+  const cold = (overrides) => call(importTool, { ...args, ...overrides }, { OVS_STATE_FILE: '' })
+  assert.equal(cold({}).code, 'REVISION_CONFLICT')
+  assert.equal(fs.existsSync(path.join(workspace, '.ovs')), false)
+  assert.equal(cold({ engineId: 'unknown' }).code, 'INVALID_SCHEMA')
+  assert.equal(fs.existsSync(path.join(workspace, '.ovs')), false)
+  render(path.join(workspace, 'render.mp4'))
+  assert.equal(cold({ expectedRevision: 1 }).ok, true)
+  assert.equal(fs.existsSync(path.join(workspace, '.ovs', 'studio-state.json')), true)
+})
 
 test('Item #951: read-only discovery uses trusted skill files and an isolated executable PATH', (t) => {
   const { root, skills, bin, rpc, call, stateFile } = fixture(t)
@@ -227,6 +299,7 @@ test('Item #951: nine pinned offline chunks, clean dependencies and sandbox sett
     const data = fs.readFileSync(new URL(file, vendor))
     assert.equal(data.length, bytes, file)
     assert.ok(bytes < 524_288, file)
+    if (file === 'ovs-engines.js') assert.ok(bytes <= 487_330, file)
     assert.equal(createHash('sha256').update(data).digest('hex'), sha256, file)
   }
   const component = fs.readFileSync(new URL('workbench-components.js', vendor), 'utf8')
@@ -237,7 +310,28 @@ test('Item #951: nine pinned offline chunks, clean dependencies and sandbox sett
   const skill = fs.readFileSync(new URL('../skills/ovs-external-code-video/SKILL.md', import.meta.url), 'utf8')
   assert.ok(skill.trimEnd().split('\n').length <= 80)
   for (const file of ['package.json', 'package-lock.json']) {
-    assert.doesNotMatch(fs.readFileSync(new URL(`../${file}`, import.meta.url), 'utf8'),
-      /"(?:node_modules\/)?(?:remotion|@remotion\/[^"]+|hyperframes|gsap|frei0r)"/i)
+    assert.equal(findForbiddenVendorPackage(fs.readFileSync(new URL(`../${file}`, import.meta.url), 'utf8'), file),
+      undefined, file)
+  }
+})
+
+test('Item #951: vendor license guard allows only the exact engine metadata in its schema chunk', () => {
+  const allowed = [
+    'engineId: "remotion",',
+    'displayName: "Remotion (BYO)",',
+    'installHintCommand: "npx skills add remotion-dev/skills"'
+  ].join('\n')
+  assert.equal(findForbiddenVendorPackage(allowed, 'core-schema.js'), undefined)
+  for (const [text, file] of [
+    [allowed, 'workbench-components.js'],
+    [`${allowed}\nconst leaked = "remotion";`, 'core-schema.js'],
+    ['installHintCommand: "npx skills add remotion-dev/other"', 'core-schema.js'],
+    ['export{Video}from"@remotion/player";', 'core-schema.js'],
+    ['const x = require("gsap/dist/gsap");', 'workbench-components.js'],
+    ['/* node_modules/frei0r/index.js */', 'ovs-engines.js'],
+    ['{"dependencies":{"local-video":"npm:@remotion/player@4.0.0"}}', 'package.json'],
+    ['{"packages":{"node_modules/@remotion/player":{"version":"4.0.0"}}}', 'package-lock.json']
+  ]) {
+    assert.ok(findForbiddenVendorPackage(text, file), text)
   }
 })

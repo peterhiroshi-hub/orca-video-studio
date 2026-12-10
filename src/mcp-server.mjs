@@ -458,11 +458,14 @@ async function withStateFileLock(filePath, fn) {
   }
 }
 
-async function readOrInitializeStateLocked(filePath, lockContext, workbenchUrl, persistFresh = true) {
-  const resolvedUrl = workbenchUrl || DEFAULT_WORKBENCH_URL
-  const bridgeNote = !isLoopbackWorkbenchUrl(resolvedUrl)
+function standaloneStateOptions(workbenchUrl = DEFAULT_WORKBENCH_URL) {
+  const bridgeNote = !isLoopbackWorkbenchUrl(workbenchUrl)
     ? 'Refused non-loopback workbenchUrl; MCP standalone state store'
     : 'MCP standalone state store'
+  return { workbenchUrl, bridgeNote }
+}
+
+function readStateSnapshot(filePath, options) {
   try {
     const raw = fs.readFileSync(filePath, 'utf8')
     const parsed = JSON.parse(raw)
@@ -475,10 +478,7 @@ async function readOrInitializeStateLocked(filePath, lockContext, workbenchUrl, 
       Array.isArray(parsed.tracks) &&
       Array.isArray(parsed.batches)
     ) {
-      return normalizeStudioState(parsed, {
-        workbenchUrl: resolvedUrl,
-        bridgeNote
-      })
+      return normalizeStudioState(parsed, options)
     }
   } catch (err) {
     if (err && err.code !== 'ENOENT') {
@@ -487,11 +487,14 @@ async function readOrInitializeStateLocked(filePath, lockContext, workbenchUrl, 
       )
     }
   }
-  const fresh = createDefaultTrialProject({
-    workbenchUrl: resolvedUrl,
-    bridgeNote
-  })
-  if (persistFresh) await writeStateAtomic(filePath, fresh, lockContext)
+}
+
+async function readOrInitializeStateLocked(filePath, lockContext, workbenchUrl) {
+  const options = standaloneStateOptions(workbenchUrl)
+  const current = readStateSnapshot(filePath, options)
+  if (current) return current
+  const fresh = createDefaultTrialProject(options)
+  await writeStateAtomic(filePath, fresh, lockContext)
   return fresh
 }
 
@@ -1672,6 +1675,7 @@ async function tryLiveBridgeToolCall(name, args, workbenchUrl) {
     case 'ovs_apply_ae_template':
     case 'ovs_apply_3d_motion':
     case 'ovs_apply_programmatic_motion':
+    case 'ovs_import_rendered_clip':
     case 'ovs_apply_math_explainer': {
       const { state } = await fetchLiveBridgeState(workbenchUrl, 1200)
       const result = state
@@ -1681,7 +1685,9 @@ async function tryLiveBridgeToolCall(name, args, workbenchUrl) {
             code: 'LIVE_BRIDGE_CAPABILITY_UNAVAILABLE',
             committed: false,
             currentRevision: state.revision,
-            message: `Core Live Bridge v1 does not support ${name}; use the workbench editor.`
+            ...(name === 'ovs_import_rendered_clip'
+              ? { messageZh: '当前 Core Live Bridge 不支持提交外部渲染素材导入提案，请在工作台编辑器中导入。' }
+              : { message: `Core Live Bridge v1 does not support ${name}; use the workbench editor.` })
           }
         : {
             ok: false,
@@ -2346,38 +2352,49 @@ async function handleToolCall(name, args) {
     if (name === 'ovs_probe_external_video_engines') {
       return { ok: true, result: { ok: true, ...(await probeExternalCodeVideoEngines(workspaceRoot)) } }
     }
+    const bridgeConfig = resolveLiveBridgeConfig()
+    if (await shouldUseLiveBridge(bridgeConfig)) {
+      const live = await tryLiveBridgeToolCall(name, args, bridgeConfig.workbenchUrl)
+      return { ok: true, isToolError: live.isToolError, result: live.result }
+    }
+
     const stateFile = resolveStateFilePath()
-    return withStateFileLock(stateFile, async (lockContext) => {
-      const proposalId = `renderprop_${crypto.randomUUID()}`
-      const input = {
-        ...args,
-        ...(args.reason !== undefined ? { reason: redactSensitiveText(args.reason) } : {}),
-        trackId: args.targetTrack ?? 'T1',
-        clipId: args.clipId ?? `clip_${proposalId}`
-      }
-      const readTarget = async () => {
-        let state = await readOrInitializeStateLocked(stateFile, lockContext, undefined, false)
-        let activeProject
-        if (state.activeProjectPath) {
-          activeProject = readActiveRenderedClipProject(state.activeProjectPath, workspaceRoot)
-          if (!activeProject) {
-            return { failure: { ok: false, statusCode: 422, code: 'INVALID_ACTIVE_PROJECT',
-              messageZh: '无法安全读取活跃工程，请在当前工作区内保存工程后重试。' } }
-          }
-          if ((activeProject.projectId ?? activeProject.id) !== state.projectId ||
-              !isSafeRevision(activeProject.revision) || activeProject.revision < state.revision) {
-            return { failure: { ok: false, statusCode: 409, code: 'REVISION_CONFLICT',
-              messageZh: '活跃工程与当前会话不同步，请重新打开工程并读取最新状态。' } }
-          }
-          state = { ...state, revision: activeProject.revision }
+    const proposalId = `renderprop_${crypto.randomUUID()}`
+    const input = {
+      ...args,
+      ...(args.reason !== undefined ? { reason: redactSensitiveText(args.reason) } : {}),
+      trackId: args.targetTrack ?? 'T1',
+      clipId: args.clipId ?? `clip_${proposalId}`
+    }
+    // Reuse the same unsaved project identity on both reads of a cold workspace.
+    const stateOptions = standaloneStateOptions(bridgeConfig.workbenchUrl)
+    let freshState
+    const readTarget = () => {
+      let state = readStateSnapshot(stateFile, stateOptions) ??
+        (freshState ??= createDefaultTrialProject(stateOptions))
+      let activeProject
+      if (state.activeProjectPath) {
+        activeProject = readActiveRenderedClipProject(state.activeProjectPath, workspaceRoot)
+        if (!activeProject) {
+          return { failure: { ok: false, statusCode: 422, code: 'INVALID_ACTIVE_PROJECT',
+            messageZh: '无法安全读取活跃工程，请在当前工作区内保存工程后重试。' } }
         }
-        return { state, failure: checkRenderedClipProposal(state, input, activeProject) }
+        if ((activeProject.projectId ?? activeProject.id) !== state.projectId ||
+            !isSafeRevision(activeProject.revision) || activeProject.revision < state.revision) {
+          return { failure: { ok: false, statusCode: 409, code: 'REVISION_CONFLICT',
+            messageZh: '活跃工程与当前会话不同步，请重新打开工程并读取最新状态。' } }
+        }
+        state = { ...state, revision: activeProject.revision }
       }
-      const target = await readTarget()
-      if (target.failure) return { ok: true, isToolError: true, result: target.failure }
-      const media = await verifyRenderedMedia(args.filePath, workspaceRoot)
-      if (!media.ok) return { ok: true, isToolError: true, result: media }
-      const latest = await readTarget()
+      return { state, failure: checkRenderedClipProposal(state, input, activeProject) }
+    }
+    const target = readTarget()
+    if (target.failure) return { ok: true, isToolError: true, result: target.failure }
+    const media = await verifyRenderedMedia(args.filePath, workspaceRoot)
+    if (!media.ok) return { ok: true, isToolError: true, result: media }
+
+    return withStateFileLock(stateFile, async (lockContext) => {
+      const latest = readTarget()
       if (latest.failure) return { ok: true, isToolError: true, result: latest.failure }
       if (latest.state.projectId !== target.state.projectId ||
           latest.state.activeProjectPath !== target.state.activeProjectPath) {

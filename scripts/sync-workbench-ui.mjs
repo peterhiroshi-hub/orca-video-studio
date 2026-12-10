@@ -3,7 +3,7 @@
  * Reproducible offline bundler for `@ovs/workbench-ui` (`IcestoneTech/video-studio-core`).
  *
  * Reads `video-studio-core` strictly read-only at pinned commit
- * `e2f1a92fe432ef5059ad34f1e02f7bcd298fcdab`, bundles `@ovs/workbench-ui` and its
+ * `9ffa4b44d67285631907da0514ff478a30cdda64`, bundles `@ovs/workbench-ui` and its
  * pure browser dependencies into chunked production ESM files under `src/editor/vendor/`
  * with every single file strictly < 512 KiB (comfortably below Orca's 1 MiB hard limit),
  * zero `three` / `troika-three-text` / `postprocessing` library bytes,
@@ -20,9 +20,9 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { forbiddenPackageImport, forbiddenPackageModulePath, forbiddenPackageSpecifier } from './offline-vendor-license.mjs'
+import { findForbiddenVendorPackage, forbiddenPackageModulePath, forbiddenPackageSpecifier } from './offline-vendor-license.mjs'
 
-const PINNED_CORE_SHA = 'e2f1a92fe432ef5059ad34f1e02f7bcd298fcdab'
+const PINNED_CORE_SHA = '9ffa4b44d67285631907da0514ff478a30cdda64'
 const DEFAULT_CORE_DIR = '/Users/mahao/orca/workspaces/video-studio-core/item-951-core-external-code-video'
 const MAX_CHUNK_BYTES = 512 * 1024 // 512 KiB strict budget (< 1 MiB Orca hard limit)
 const FORBIDDEN_RUNTIME_MODULE_RE = /\/node_modules\/(?:three|troika-three-text|troika-worker-utils|postprocessing)(?:\/|$)|\/(?:three|troika-three-text|postprocessing)@|\/packages\/connector-sdk\/src\/node\//i
@@ -645,8 +645,8 @@ export type {
       if (/\borca\s*\./.test(text)) {
         throw new Error(`Forbidden direct orca.* global reference found in ${fileName}`)
       }
-      if (forbiddenPackageImport.test(text)) {
-        throw new Error(`Forbidden external engine package import found in ${fileName}`)
+      if (findForbiddenVendorPackage(text, fileName)) {
+        throw new Error(`Forbidden external engine package reference found in ${fileName}`)
       }
       if (/\b(?:WebGLRenderer|troika-three-text|EffectComposer|RenderPass|EffectPass|BloomEffect|GlitchEffect|GodRaysEffect)\b/.test(text)) {
         throw new Error(`Forbidden heavy Three.js / troika-three-text / postprocessing runtime symbol found in ${fileName}`)

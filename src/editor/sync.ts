@@ -355,25 +355,44 @@ function readRenderedMediaRef(clip: CoreClip): SavedClip['mediaRef'] {
     : undefined
 }
 
-function readRenderedCandidateTrack(project: CoreProjectDocument, fps: number): TimelineTrack | undefined {
+function readRenderedCandidateTrack(
+  project: CoreProjectDocument, fps: number, existing?: TimelineTrack
+): TimelineTrack | undefined {
   const track = project.tracks.find((entry) => entry.kind === 'take-candidates')
   if (!track) return undefined
   const lock = extractTrackLockMeta(track)
-  const clips = track.clips.flatMap((clip): SavedClip[] => {
+  const metadata = cloneBridgeObject(track.metadata)
+  const rendered = new Map<string, SavedClip>()
+  for (const clip of track.clips) {
     const mediaRef = readRenderedMediaRef(clip)
-    if (!mediaRef) return []
-    return [{
+    if (!mediaRef) continue
+    const previous = existing?.clips.find((entry) => entry.clipId === clip.id)
+    rendered.set(clip.id, {
+      sourceBatchId: null, sourceTakeId: null, model: null, modelName: null,
+      gradePreset: 'rec709', lutIntensity: 0.85,
+      ...previous,
       entityKind: 'candidate_take', clipId: clip.id, trackId: 'T1', name: clip.name,
       startSec: rationalToSec(clip.timelineStart, fps),
       durationSec: rationalToSec(clip.sourceRange.duration, fps),
-      sourceBatchId: null, sourceTakeId: null, model: null, modelName: null,
-      gradePreset: 'rec709', lutIntensity: 0.85, mediaRef, metadata: cloneBridgeObject(clip.metadata)
-    }]
+      mediaRef, metadata: cloneBridgeObject(clip.metadata)
+    })
+  }
+  const clips = (existing?.clips ?? []).flatMap((clip) => {
+    const updated = rendered.get(clip.clipId)
+    if (updated) {
+      rendered.delete(clip.clipId)
+      return [updated]
+    }
+    // Ordinary candidate takes are owned by bridge v1, not the rendered-media projection.
+    return clip.mediaRef && typeof clip.metadata?.externalEngineId === 'string' ? [] : [clip]
   })
-  if (clips.length === 0 && !track.locked && !lock.lockedBy) return undefined
+  clips.push(...rendered.values())
+  if (!existing && clips.length === 0 && !track.locked && !track.muted && !track.solo && !metadata &&
+      !lock.lockedBy && !lock.lockState) return undefined
   return {
-    id: 'T1', trackId: 'T1', coreTrackId: track.id, name: track.name, kind: 'Video',
-    muted: track.muted, solo: track.solo, locked: track.locked, ...lock,
+    ...existing, id: existing?.id ?? 'T1', trackId: 'T1', coreTrackId: track.id, name: track.name, kind: 'Video',
+    muted: track.muted, solo: track.solo, locked: track.locked,
+    lockedBy: lock.lockedBy, lockState: lock.lockState, metadata,
     clips, clipIds: clips.map((clip) => clip.clipId)
   }
 }
@@ -586,13 +605,21 @@ export function editorDocumentToCoreProject(doc: OvsEditorDocument): CoreProject
 
   const mappedTracks: CoreTrack[] = starter.tracks.map((track) => {
     if (track.kind === 'take-candidates' && t1Bridge) {
-      const clips = t1Bridge.clips.filter((clip) => clip.mediaRef &&
+      const clips = t1Bridge.clips.filter((clip) => clip.mediaRef && typeof clip.metadata?.externalEngineId === 'string' &&
         typeof clip.metadata?.durationSeconds === 'number' && clip.metadata.durationSeconds > 0).map((clip) =>
         buildRenderedCoreClip({
           trackId: 'T1', clipId: clip.clipId, label: clip.name, mediaRef: clip.mediaRef,
           metadata: clip.metadata, createdAtIso: updatedIso
         }, fps, clip.startSec))
-      return { ...track, locked: Boolean(t1Bridge.locked), clips: [...track.clips, ...clips] }
+      return {
+        ...track,
+        name: t1Bridge.name,
+        muted: Boolean(t1Bridge.muted),
+        solo: Boolean(t1Bridge.solo),
+        locked: Boolean(t1Bridge.locked),
+        metadata: buildCoreTrackMetadata(t1Bridge),
+        clips: [...track.clips, ...clips]
+      }
     }
     if (track.kind === 'video' && v1Bridge) {
       const trackMeta = buildCoreTrackMetadata(v1Bridge)
@@ -1029,8 +1056,8 @@ export function applyCoreProjectToEditorDocument(
     }
     return tr
   })
-  const candidateTrack = readRenderedCandidateTrack(nextCore, fps)
   const candidateIndex = nextTracks.findIndex((track) => track.trackId === 'T1')
+  const candidateTrack = readRenderedCandidateTrack(nextCore, fps, nextTracks[candidateIndex])
   if (candidateTrack && candidateIndex >= 0) nextTracks[candidateIndex] = candidateTrack
   else if (candidateTrack) nextTracks.push(candidateTrack)
   else if (candidateIndex >= 0) nextTracks.splice(candidateIndex, 1)

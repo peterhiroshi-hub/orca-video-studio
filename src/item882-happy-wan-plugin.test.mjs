@@ -2,10 +2,10 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import test from 'node:test'
-import { forbiddenPackageImport } from '../scripts/offline-vendor-license.mjs'
+import { findForbiddenVendorPackage } from '../scripts/offline-vendor-license.mjs'
 
 const vendor = new URL('./editor/vendor/', import.meta.url)
-const pinnedCore = 'e2f1a92fe432ef5059ad34f1e02f7bcd298fcdab'
+const pinnedCore = '9ffa4b44d67285631907da0514ff478a30cdda64'
 
 test('Item #882 ships exactly nine pinned, offline vendor files under 512 KiB', () => {
   const provenance = JSON.parse(fs.readFileSync(new URL('provenance.json', vendor), 'utf8'))
@@ -25,7 +25,7 @@ test('Item #882 ships exactly nine pinned, offline vendor files under 512 KiB', 
     assert.doesNotMatch(content.toString(),
       /["']node:|\beval\s*\(|\bnew\s+Function\s*\(|https:\/\/|http:\/\/(?!127\.0\.0\.1:\d+["'/])|\bfetch\s*\(|\b(?:XMLHttpRequest|WebSocket)\b/i,
       file)
-    assert.doesNotMatch(content.toString(), forbiddenPackageImport, file)
+    assert.equal(findForbiddenVendorPackage(content.toString(), file), undefined, file)
   }
 })
 

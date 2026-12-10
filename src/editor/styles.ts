@@ -52,6 +52,33 @@ body,
   white-space: nowrap;
 }
 
+@media (max-width: 820px) {
+  .aio-topbar[data-carrier-mode="orca-plugin"] {
+    gap: 8px;
+  }
+
+  .aio-topbar[data-carrier-mode="orca-plugin"] .aio-topbar-brand,
+  .aio-topbar[data-carrier-mode="orca-plugin"] .aio-topbar-controls {
+    gap: 5px;
+  }
+
+  .aio-topbar[data-carrier-mode="orca-plugin"] .aio-pill-btn {
+    padding-inline: 8px;
+  }
+
+  .aio-topbar[data-carrier-mode="orca-plugin"] .aio-title-btn {
+    min-width: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-align: left;
+    line-height: 1.15;
+  }
+
+  .aio-topbar[data-carrier-mode="orca-plugin"] .aio-title-input {
+    min-width: 0;
+  }
+}
+
 .ovs-media-import-notice {
   max-width: calc(100% - 48px);
   box-sizing: border-box;
