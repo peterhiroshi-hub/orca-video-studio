@@ -128,10 +128,21 @@ jobs:
         if: steps.changes.outputs.docs_only != 'true'
         run: node --test src/skills-contract.test.mjs src/host-boundary.test.mjs src/ovs25-team-provisioning.test.mjs src/item682-honest-handoff-and-panel.test.mjs src/item701-clipboard-and-real-groups.test.mjs src/item795-plugin-resizable-zoom.test.mjs src/item809-motion-transitions.test.mjs src/item809-phase-b.test.mjs src/item809-phase-c.test.mjs src/item882-happy-wan-plugin.test.mjs src/item924-plugin-e2e-pipeline.test.mjs
 
+      - name: Provision FFmpeg on the Linux CI runner
+        if: steps.changes.outputs.docs_only != 'true' && runner.os == 'Linux'
+        shell: bash
+        run: |
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+
       - name: Run external rendered media bridge with FFmpeg
         if: steps.changes.outputs.docs_only != 'true'
         shell: bash
         run: |
+          command -v ffmpeg
+          command -v ffprobe
           mkdir -p "$RUNNER_TEMP/ovs951-home" "$RUNNER_TEMP/ovs951-tmp"
           HOME="$RUNNER_TEMP/ovs951-home" TMPDIR="$RUNNER_TEMP/ovs951-tmp" \
             node --test src/item951-external-code-video.test.mjs
