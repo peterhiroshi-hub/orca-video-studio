@@ -19,7 +19,7 @@ import {
 import * as workerMain from '../worker'
 import { CommandHistory } from './history'
 import { createOrcaWorkbenchHostAdapter, createWorkbenchUiHostAdapter } from './host-adapter'
-import { buildActiveSessionPointer } from './main'
+import { applyApprovedMotionProposalToCoreProject, buildActiveSessionPointer } from './main'
 import {
   applyCoreProjectToEditorDocument,
   decodeEditorContent,
@@ -39,6 +39,91 @@ import {
   WorkbenchStore,
   type CoreProjectDocument
 } from './vendor/workbench-ui.js'
+
+test('Item #951: approved V1 and T1 renders survive the legacy editor save/reload path', () => {
+  const state = createDefaultTrialProject()
+  const prop = {
+    kind: 'rendered_clip', projectId: state.projectId, label: 'Reviewed Render',
+    mediaRef: { uri: '/workspace/render.mp4', kind: 'video', mimeType: 'video/mp4' },
+    metadata: { externalEngineId: 'hyperframes', durationSeconds: 0.5, codecName: 'mpeg4' },
+    createdAtIso: '2026-12-10T00:00:00.000Z'
+  }
+  let doc = decodeEditorContent({ kind: 'text', text: JSON.stringify(state) })
+  for (const trackId of ['V1', 'T1']) {
+    const clipId = `render_${trackId}`
+    const current = editorDocumentToCoreProject(doc)
+    const applied = applyApprovedMotionProposalToCoreProject(current, {
+      proposalId: `renderprop_${trackId}`, revision: current.revision + 1,
+      operation: 'import_rendered_clip', clipId, trackId,
+      proposal: { ...prop, clipId, trackId }
+    })
+    if (!applied) throw new Error('Import approval did not reach the editor')
+    doc = decodeEditorContent(encodeEditorDocument(applyCoreProjectToEditorDocument(doc, applied, 'one_click')))
+    const reloaded = editorDocumentToCoreProject(doc)
+    const clip = reloaded.tracks.find((track) => track.kind === (trackId === 'T1' ? 'take-candidates' : 'video'))
+      ?.clips.find((entry) => entry.id === clipId)
+    assert.deepEqual(clip?.mediaRef, prop.mediaRef)
+    assert.deepEqual(clip?.metadata, prop.metadata)
+    assert.equal(clip?.takes.length, trackId === 'T1' ? 1 : 0)
+    assert.equal(clip?.activeTakeId, null)
+  }
+})
+
+test('Item #951: no-op editor sync retains an empty T1 and its owner-only lock', () => {
+  const state = createDefaultTrialProject()
+  state.tracks.push({
+    id: 'T1', trackId: 'T1', coreTrackId: 'trk_takes', name: 'Candidates', kind: 'Video',
+    locked: false, lockedBy: 'director-bot', clips: [], clipIds: []
+  })
+  const doc = decodeEditorContent({ kind: 'text', text: JSON.stringify(state) })
+  const core = editorDocumentToCoreProject(doc)
+  const saved = decodeEditorContent(encodeEditorDocument(applyCoreProjectToEditorDocument(doc, core, 'one_click')))
+  const track = saved.state.tracks.find((entry) => entry.trackId === 'T1')
+  assert.equal(track?.locked, false)
+  assert.equal(track?.lockedBy, 'director-bot')
+  assert.deepEqual(track?.clips, [])
+})
+
+test('Item #951: editor sync retains T1 metadata, ordinary entries and rendered entries', () => {
+  const state = createDefaultTrialProject()
+  const ordinary = {
+    ...state.tracks[0].clips[0], entityKind: 'candidate_take' as const,
+    clipId: 'ordinary_take', trackId: 'T1', sourceBatchId: 'batch_01', sourceTakeId: 'take_01',
+    metadata: { reviewer: 'director-bot' }
+  }
+  const rendered = {
+    ...ordinary, clipId: 'rendered_take', sourceBatchId: null, sourceTakeId: null,
+    startSec: 5, durationSec: 1,
+    mediaRef: { uri: '/workspace/render.mp4', kind: 'video' as const, mimeType: 'video/mp4' },
+    metadata: { externalEngineId: 'hyperframes', durationSeconds: 1 }
+  }
+  const track = {
+    id: 'T1', trackId: 'T1', coreTrackId: 'trk_takes', kind: 'Video' as const,
+    name: 'Review candidates', muted: true, solo: true, locked: true,
+    lockedBy: 'director-bot', lockState: 'locked', metadata: { reviewGroup: 'Editors' },
+    clips: [ordinary, rendered], clipIds: [ordinary.clipId, rendered.clipId]
+  }
+  state.tracks.push(track)
+  const doc = decodeEditorContent({ kind: 'text', text: JSON.stringify(state) })
+  const core = editorDocumentToCoreProject(doc)
+  const coreTrack = core.tracks.find((entry) => entry.kind === 'take-candidates')!
+  assert.deepEqual(coreTrack.metadata, {
+    reviewGroup: 'Editors', lockedBy: 'director-bot', lockState: 'locked'
+  })
+  const saved = decodeEditorContent(encodeEditorDocument(applyCoreProjectToEditorDocument(doc, core, 'one_click')))
+  const written = saved.state.tracks.find((entry) => entry.trackId === 'T1')!
+  assert.equal(written.name, track.name)
+  assert.equal(written.muted, true)
+  assert.equal(written.solo, true)
+  assert.equal(written.locked, true)
+  assert.equal(written.lockedBy, 'director-bot')
+  assert.equal(written.lockState, 'locked')
+  assert.deepEqual(written.metadata, coreTrack.metadata)
+  assert.deepEqual(written.clipIds, track.clipIds)
+  assert.deepEqual(written.clips[0], ordinary)
+  assert.deepEqual(written.clips[1]?.mediaRef, rendered.mediaRef)
+  assert.deepEqual(written.clips[1]?.metadata, rendered.metadata)
+})
 
 test('OVS-18 customEditor: loads .ovs.json and round-trips .otio via orca.document.session()', async () => {
   const initialState = createDefaultTrialProject({
@@ -812,7 +897,7 @@ test('Item #924 desktop-only actions are guarded without invoking the sandbox wo
 
 test('OVS-22 / Item #795 / Item #809 real @ovs/workbench-ui vendor bundle: pinned Core provenance, WorkbenchStore sync, and AgentHostAdapter wiring', async () => {
   assert.equal(VENDOR_PROVENANCE.coreRepo, 'IcestoneTech/video-studio-core')
-  assert.equal(VENDOR_PROVENANCE.coreCommit, '8b69f1434fee599eeee6e6a0728f4eb5d6abd3bb')
+  assert.equal(VENDOR_PROVENANCE.coreCommit, '9ffa4b44d67285631907da0514ff478a30cdda64')
   assert.equal(VENDOR_PROVENANCE.packageName, '@ovs/workbench-ui')
 
   const worker = await mountWorker(workerMain)

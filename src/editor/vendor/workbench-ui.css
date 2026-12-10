@@ -1,4 +1,4 @@
-/* Bundled offline from IcestoneTech/video-studio-core@8b69f1434fee599eeee6e6a0728f4eb5d6abd3bb (@ovs/workbench-ui) */
+/* Bundled offline from IcestoneTech/video-studio-core@9ffa4b44d67285631907da0514ff478a30cdda64 (@ovs/workbench-ui) */
 :root {
   color-scheme: dark;
   --bg-app: #0c0e13;
@@ -3917,6 +3917,42 @@ body,
   font-size: 13px;
   font-weight: 700;
   color: #f1f5f9;
+}
+
+.ovs-external-engines,
+.ovs-external-engine {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ovs-external-engine {
+  display: grid;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid #1e293b;
+  border-radius: 8px;
+  font-size: 12px;
+}
+
+.ovs-external-engine code {
+  min-width: 0;
+  max-width: 100%;
+  color: #cbd5e1;
+}
+
+.ovs-external-engines .btn {
+  flex-shrink: 0;
+  white-space: nowrap;
+  background: #1e293b;
+  border-color: #475569;
+  color: #f1f5f9;
+}
+
+.ovs-external-engine-feedback {
+  align-self: flex-start;
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-size: 12px;
 }
 
 .ovs-vault-hw-badge,

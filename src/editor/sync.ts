@@ -11,6 +11,7 @@ import type {
   StructuredSessionHandle
 } from '../adapters/host-bridge'
 import { createOrcaHostAdapter, type OrcaFrameApi } from '../adapters/orca-host-adapter'
+import { buildRenderedCoreClip } from '../rendered-clip-project.mjs'
 import {
   buildOtioSummary,
   createDefaultTrialProject,
@@ -348,6 +349,54 @@ function cloneBridgeObject(value: unknown): BridgeJsonObject | undefined {
   return JSON.parse(JSON.stringify(value)) as BridgeJsonObject
 }
 
+function readRenderedMediaRef(clip: CoreClip): SavedClip['mediaRef'] {
+  return isPlainObject(clip.metadata) && typeof clip.metadata.externalEngineId === 'string'
+    ? clip.mediaRef
+    : undefined
+}
+
+function readRenderedCandidateTrack(
+  project: CoreProjectDocument, fps: number, existing?: TimelineTrack
+): TimelineTrack | undefined {
+  const track = project.tracks.find((entry) => entry.kind === 'take-candidates')
+  if (!track) return undefined
+  const lock = extractTrackLockMeta(track)
+  const metadata = cloneBridgeObject(track.metadata)
+  const rendered = new Map<string, SavedClip>()
+  for (const clip of track.clips) {
+    const mediaRef = readRenderedMediaRef(clip)
+    if (!mediaRef) continue
+    const previous = existing?.clips.find((entry) => entry.clipId === clip.id)
+    rendered.set(clip.id, {
+      sourceBatchId: null, sourceTakeId: null, model: null, modelName: null,
+      gradePreset: 'rec709', lutIntensity: 0.85,
+      ...previous,
+      entityKind: 'candidate_take', clipId: clip.id, trackId: 'T1', name: clip.name,
+      startSec: rationalToSec(clip.timelineStart, fps),
+      durationSec: rationalToSec(clip.sourceRange.duration, fps),
+      mediaRef, metadata: cloneBridgeObject(clip.metadata)
+    })
+  }
+  const clips = (existing?.clips ?? []).flatMap((clip) => {
+    const updated = rendered.get(clip.clipId)
+    if (updated) {
+      rendered.delete(clip.clipId)
+      return [updated]
+    }
+    // Ordinary candidate takes are owned by bridge v1, not the rendered-media projection.
+    return clip.mediaRef && typeof clip.metadata?.externalEngineId === 'string' ? [] : [clip]
+  })
+  clips.push(...rendered.values())
+  if (!existing && clips.length === 0 && !track.locked && !track.muted && !track.solo && !metadata &&
+      !lock.lockedBy && !lock.lockState) return undefined
+  return {
+    ...existing, id: existing?.id ?? 'T1', trackId: 'T1', coreTrackId: track.id, name: track.name, kind: 'Video',
+    muted: track.muted, solo: track.solo, locked: track.locked,
+    lockedBy: lock.lockedBy, lockState: lock.lockState, metadata,
+    clips, clipIds: clips.map((clip) => clip.clipId)
+  }
+}
+
 function projectCoreDocumentToBridgeState(project: CoreProjectDocument): StudioProjectState {
   const rawFps =
     isPlainObject(project.settings) && typeof project.settings.fps === 'number'
@@ -372,11 +421,12 @@ function projectCoreDocumentToBridgeState(project: CoreProjectDocument): StudioP
       t.kind !== 'take-candidates'
   )
 
+  let videoOrdinal = 0
   const tracks: TimelineTrack[] = validTracks.map((t, idx) => {
     const logicalKind: TrackKind =
       t.kind === 'audio' ? 'Audio' : t.kind === 'subtitle' ? 'Subtitle' : 'Video'
     const trackId =
-      t.kind === 'audio' ? `A${idx + 1}` : t.kind === 'subtitle' ? `S${idx + 1}` : `V${idx + 1}`
+      t.kind === 'audio' ? `A${idx + 1}` : t.kind === 'subtitle' ? `S${idx + 1}` : `V${++videoOrdinal}`
     const clips: SavedClip[] = safeArray(t.clips)
       .filter((c): c is CoreClip => isPlainObject(c) && typeof c.id === 'string' && c.id.trim().length > 0)
       .map((c) => {
@@ -389,6 +439,7 @@ function projectCoreDocumentToBridgeState(project: CoreProjectDocument): StudioP
         const trOut = cloneBridgeObject(cRec.transitionOut)
         const motion3D = cloneBridgeObject(cRec.motion3D)
         const postprocessing = cloneBridgeObject(cRec.postprocessing)
+        const mediaRef = readRenderedMediaRef(c)
         return {
           entityKind: 'saved_clip',
           clipId: c.id,
@@ -402,6 +453,7 @@ function projectCoreDocumentToBridgeState(project: CoreProjectDocument): StudioP
           modelName: null,
           gradePreset: 'rec709',
           lutIntensity: 0.85,
+          ...(mediaRef ? { mediaRef } : {}),
           ...(trIn ? { transitionIn: trIn } : {}),
           ...(trOut ? { transitionOut: trOut } : {}),
           ...(motion3D ? { motion3D } : {}),
@@ -428,6 +480,8 @@ function projectCoreDocumentToBridgeState(project: CoreProjectDocument): StudioP
       clips
     }
   })
+  const candidateTrack = readRenderedCandidateTrack(project, fps)
+  if (candidateTrack) tracks.push(candidateTrack)
 
   return normalizeStudioState({
     ...base,
@@ -547,8 +601,26 @@ export function editorDocumentToCoreProject(doc: OvsEditorDocument): CoreProject
     doc.state.tracks.find((t) => t.trackId === 'S1') ??
     doc.state.tracks.find((t) => t.kind === 'Subtitle' && t.clips.length > 0) ??
     doc.state.tracks.find((t) => t.kind === 'Subtitle')
+  const t1Bridge = doc.state.tracks.find((t) => t.trackId === 'T1')
 
   const mappedTracks: CoreTrack[] = starter.tracks.map((track) => {
+    if (track.kind === 'take-candidates' && t1Bridge) {
+      const clips = t1Bridge.clips.filter((clip) => clip.mediaRef && typeof clip.metadata?.externalEngineId === 'string' &&
+        typeof clip.metadata?.durationSeconds === 'number' && clip.metadata.durationSeconds > 0).map((clip) =>
+        buildRenderedCoreClip({
+          trackId: 'T1', clipId: clip.clipId, label: clip.name, mediaRef: clip.mediaRef,
+          metadata: clip.metadata, createdAtIso: updatedIso
+        }, fps, clip.startSec))
+      return {
+        ...track,
+        name: t1Bridge.name,
+        muted: Boolean(t1Bridge.muted),
+        solo: Boolean(t1Bridge.solo),
+        locked: Boolean(t1Bridge.locked),
+        metadata: buildCoreTrackMetadata(t1Bridge),
+        clips: [...track.clips, ...clips]
+      }
+    }
     if (track.kind === 'video' && v1Bridge) {
       const trackMeta = buildCoreTrackMetadata(v1Bridge)
       if (v1Bridge.clips.length === 0) {
@@ -601,7 +673,7 @@ export function editorDocumentToCoreProject(doc: OvsEditorDocument): CoreProject
             createRationalTime(durFrames, fps)
           ),
           timelineStart: createRationalTime(startFrames, fps),
-          mediaRef: {
+          mediaRef: c.mediaRef ?? {
             uri: `ovs://media/${c.clipId}.mov`,
             kind: 'generated',
             mimeType: 'video/quicktime'
@@ -833,6 +905,7 @@ export function applyCoreProjectToEditorDocument(
         const motion3D = cloneBridgeObject(cRec.motion3D)
         const postprocessing = cloneBridgeObject(cRec.postprocessing)
         const clipMeta = cloneBridgeObject(cRec.metadata)
+        const mediaRef = readRenderedMediaRef(c)
         const nextClip: SavedClip = {
           entityKind: 'saved_clip',
           clipId: c.id,
@@ -846,6 +919,7 @@ export function applyCoreProjectToEditorDocument(
           modelName: existing?.modelName ?? null,
           gradePreset: existing?.gradePreset ?? prev.state.activeGradePreset,
           lutIntensity: existing?.lutIntensity ?? prev.gradeControls.lutIntensity,
+          ...(mediaRef ? { mediaRef } : {}),
           ...(trIn ? { transitionIn: trIn } : {}),
           ...(trOut ? { transitionOut: trOut } : {}),
           ...(motion3D ? { motion3D } : {}),
@@ -982,6 +1056,11 @@ export function applyCoreProjectToEditorDocument(
     }
     return tr
   })
+  const candidateIndex = nextTracks.findIndex((track) => track.trackId === 'T1')
+  const candidateTrack = readRenderedCandidateTrack(nextCore, fps, nextTracks[candidateIndex])
+  if (candidateTrack && candidateIndex >= 0) nextTracks[candidateIndex] = candidateTrack
+  else if (candidateTrack) nextTracks.push(candidateTrack)
+  else if (candidateIndex >= 0) nextTracks.splice(candidateIndex, 1)
 
   const activeTakes: Record<string, string | null> = {}
   for (const track of nextTracks) {
@@ -1897,6 +1976,8 @@ function mergeClip(base: SavedClip | undefined, outside: SavedClip, mine: SavedC
     gradePreset: mergeScalar(b.gradePreset, outside.gradePreset, mine.gradePreset),
     lutIntensity: mergeScalar(b.lutIntensity, outside.lutIntensity, mine.lutIntensity)
   }
+  applyOptionalField(merged as unknown as Record<string, unknown>, 'mediaRef',
+    mergeScalar(b.mediaRef, outside.mediaRef, mine.mediaRef))
   applyOptionalField(merged as unknown as Record<string, unknown>, 'transitionIn', mergedTransitionIn)
   applyOptionalField(merged as unknown as Record<string, unknown>, 'transitionOut', mergedTransitionOut)
   applyOptionalField(merged as unknown as Record<string, unknown>, 'motion3D', mergedMotion3D)

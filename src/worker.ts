@@ -1142,6 +1142,7 @@ export default function activate(orca: OrcaWorkerApi): void {
         | 'motion_3d'
         | 'programmatic_motion'
         | 'math_explainer'
+        | 'rendered_clip'
       createdAtIso: string
     }> = []
 
@@ -1156,13 +1157,15 @@ export default function activate(orca: OrcaWorkerApi): void {
         | 'ae_template'
         | 'motion_3d'
         | 'programmatic_motion'
-        | 'math_explainer' =
+        | 'math_explainer'
+        | 'rendered_clip' =
         p.kind === 'transition' ||
         p.kind === 'motion_graphic' ||
         p.kind === 'ae_template' ||
         p.kind === 'motion_3d' ||
         p.kind === 'programmatic_motion' ||
-        p.kind === 'math_explainer'
+        p.kind === 'math_explainer' ||
+        p.kind === 'rendered_clip'
           ? p.kind
           : 'motion_graphic'
       const rawAnchor =
@@ -2340,13 +2343,15 @@ export default function activate(orca: OrcaWorkerApi): void {
       )
       if (outcome.ok === true && outcome.state) {
         const nextState = outcome.state as unknown as StudioProjectState
-        await persistAndBroadcast(
-          orca,
-          nextState,
-          validated.decision === 'approve'
-            ? 'motion.proposal_approved'
-            : 'motion.proposal_rejected'
-        )
+        const proposal = outcome.proposal as Record<string, unknown> | undefined
+        const renderedImport = validated.decision === 'approve' && proposal?.kind === 'rendered_clip'
+        if (!renderedImport) {
+          await persistAndBroadcast(
+            orca,
+            nextState,
+            validated.decision === 'approve' ? 'motion.proposal_approved' : 'motion.proposal_rejected'
+          )
+        }
 
         if (validated.decision === 'approve' && outcome.proposal) {
           const workspaceRoot = await resolveActiveWorkspaceRoot(workspaceBridge)
@@ -2363,6 +2368,10 @@ export default function activate(orca: OrcaWorkerApi): void {
           let writebackBlocked = false
           let writebackReason: 'SYMLINK_BLOCKED' | 'OUTSIDE_WORKSPACE_SANDBOX' | undefined
           let writebackWarningZh: string | undefined
+          if (renderedImport && proposal.projectPath && proposal.projectPath !== activeProjectPath) {
+            return { ok: false, committed: false, statusCode: 409, code: 'REVISION_CONFLICT',
+              messageZh: '活跃工程已切换，请返回提交提案时所在的工程再审批。' }
+          }
           if (activeProjectPath) {
             const diskWrite = applyApprovedMotionProposalToProjectFileAtomic(
               activeProjectPath,
@@ -2372,6 +2381,17 @@ export default function activate(orca: OrcaWorkerApi): void {
                 nextRevision: typeof outcome.revision === 'number' ? outcome.revision : nextState.revision
               }
             )
+            if (renderedImport && !diskWrite.updated) {
+              return {
+                ok: false,
+                committed: false,
+                statusCode: diskWrite.blocked ? 422 : 409,
+                code: diskWrite.blocked ? 'SANDBOX_VIOLATION' : 'REVISION_CONFLICT',
+                messageZh: diskWrite.blocked
+                  ? '当前工程文件无法安全写入。请将它保存为工作区内的常规工程文件后重试。'
+                  : '当前工程文件或目标轨道已变化，暂未导入。请刷新工程并检查轨道锁后重试。'
+              }
+            }
             projectFileUpdated = diskWrite.ok && diskWrite.updated
             if (diskWrite.blocked === true) {
               writebackBlocked = true
@@ -2381,6 +2401,9 @@ export default function activate(orca: OrcaWorkerApi): void {
                   ? '提案已在当前会话生效，但目标工程文件为符号链接，出于安全原因已跳过自动写入磁盘，请改用工作区内的常规工程文件保存。'
                   : '提案已在当前会话生效，但目标工程文件位于当前工作区之外，出于安全原因已跳过自动写入磁盘，请将工程保存至当前工作区目录内。'
             }
+          }
+          if (renderedImport) {
+            await persistAndBroadcast(orca, nextState, 'motion.proposal_approved')
           }
 
           const resolvedProposalId = String(outcome.proposalId ?? validated.proposalId.trim())

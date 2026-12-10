@@ -1045,7 +1045,7 @@ export function normalizeStudioState(raw, fallbackOptions = {}) {
       const clipModel = isAiModelId(rawClip.model) ? rawClip.model : null
       const clipGrade = isGradePresetId(rawClip.gradePreset) ? rawClip.gradePreset : activeGradePreset
       clips.push({
-        entityKind: 'saved_clip',
+        entityKind: trackId === 'T1' && rawClip.entityKind === 'candidate_take' ? 'candidate_take' : 'saved_clip',
         clipId: rawClip.clipId.trim(),
         trackId,
         name: rawClip.name.trim(),
@@ -1085,6 +1085,9 @@ export function normalizeStudioState(raw, fallbackOptions = {}) {
           : {}),
         ...(typeof rawClip.mediaAssetId === 'string' && rawClip.mediaAssetId.trim()
           ? { mediaAssetId: rawClip.mediaAssetId.trim() }
+          : {}),
+        ...(rawClip.mediaRef && typeof rawClip.mediaRef.uri === 'string' && typeof rawClip.mediaRef.kind === 'string'
+          ? { mediaRef: rawClip.mediaRef }
           : {}),
         ...(typeof rawClip.text === 'string' ? { text: rawClip.text } : {}),
         ...(rawClip.transitionIn && typeof rawClip.transitionIn === 'object'
@@ -1869,7 +1872,7 @@ export function buildOtioSummary(state) {
   let clipCount = 0
   let totalDurationSec = 0
 
-  const otioTracks = state.tracks.map((track) => {
+  const otioTracks = state.tracks.filter((track) => track.trackId !== 'T1').map((track) => {
     const trackKind = track.kind === 'Audio' ? 'Audio' : 'Video'
     const children = track.clips.map((clip) => {
       clipCount += 1
@@ -1896,9 +1899,9 @@ export function buildOtioSummary(state) {
         },
         media_reference: {
           OTIO_SCHEMA: 'ExternalReference.1',
-          target_url: clip.sourceTakeId
+          target_url: clip.mediaRef?.uri ?? (clip.sourceTakeId
             ? `ovs://projects/${state.projectId}/takes/${clip.sourceTakeId}.mp4`
-            : `ovs://projects/${state.projectId}/media/${clip.clipId}.mov`
+            : `ovs://projects/${state.projectId}/media/${clip.clipId}.mov`)
         },
         metadata: {
           ovs: {

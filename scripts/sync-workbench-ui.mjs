@@ -3,13 +3,13 @@
  * Reproducible offline bundler for `@ovs/workbench-ui` (`IcestoneTech/video-studio-core`).
  *
  * Reads `video-studio-core` strictly read-only at pinned commit
- * `8b69f1434fee599eeee6e6a0728f4eb5d6abd3bb`, bundles `@ovs/workbench-ui` and its
+ * `9ffa4b44d67285631907da0514ff478a30cdda64`, bundles `@ovs/workbench-ui` and its
  * pure browser dependencies into chunked production ESM files under `src/editor/vendor/`
  * with every single file strictly < 512 KiB (comfortably below Orca's 1 MiB hard limit),
  * zero `three` / `troika-three-text` / `postprocessing` library bytes,
  * zero `node:*` imports, zero `eval(` / `new Function(`, zero `orca.` globals,
  * zero external `https://` URLs, and 100% MIT / Apache-2.0 / Zlib / OFL-1.1 compliance
- * (zero `gsap`, zero `remotion`, zero `frei0r`).
+ * (no external video engine packages).
  *
  * Usage:
  *   node scripts/sync-workbench-ui.mjs [--core-dir /path/to/video-studio-core]
@@ -20,9 +20,10 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { findForbiddenVendorPackage, forbiddenPackageModulePath, forbiddenPackageSpecifier } from './offline-vendor-license.mjs'
 
-const PINNED_CORE_SHA = '8b69f1434fee599eeee6e6a0728f4eb5d6abd3bb'
-const DEFAULT_CORE_DIR = '/Users/mahao/orca/workspaces/video-studio-core/item-924-core-e2e-real-pipeline'
+const PINNED_CORE_SHA = '9ffa4b44d67285631907da0514ff478a30cdda64'
+const DEFAULT_CORE_DIR = '/Users/mahao/orca/workspaces/video-studio-core/item-951-core-external-code-video'
 const MAX_CHUNK_BYTES = 512 * 1024 // 512 KiB strict budget (< 1 MiB Orca hard limit)
 const FORBIDDEN_RUNTIME_MODULE_RE = /\/node_modules\/(?:three|troika-three-text|troika-worker-utils|postprocessing)(?:\/|$)|\/(?:three|troika-three-text|postprocessing)@|\/packages\/connector-sdk\/src\/node\//i
 
@@ -57,6 +58,7 @@ function assertPinnedCoreRepo(coreDir) {
   const dirtyBefore = execFileSync('git', ['-C', coreDir, 'status', '--porcelain'], {
     encoding: 'utf8'
   }).trim()
+  if (dirtyBefore) throw new Error('Pinned video-studio-core worktree must be clean')
   return { head, dirtyBefore }
 }
 
@@ -448,6 +450,9 @@ export type {
         {
           name: 'ovs-offline-purity-sanitize',
           resolveId(source) {
+            if (forbiddenPackageSpecifier.test(source)) {
+              throw new Error(`Forbidden external engine package import: ${source}`)
+            }
             if (/^(?:three|troika-three-text|postprocessing)(?:\/|$)/.test(source)) {
               throw new Error(`Forbidden heavy 3D package import in plugin vendor bundle: ${source}`)
             }
@@ -455,7 +460,7 @@ export type {
           },
           load(id) {
             const normalized = id.replace(/\\/g, '/')
-            if (FORBIDDEN_RUNTIME_MODULE_RE.test(normalized) || /\.py$/i.test(normalized)) {
+            if (FORBIDDEN_RUNTIME_MODULE_RE.test(normalized) || forbiddenPackageModulePath.test(normalized) || /\.py$/i.test(normalized)) {
               throw new Error(`Forbidden runtime module loaded into plugin vendor bundle: ${id}`)
             }
             return null
@@ -640,8 +645,8 @@ export type {
       if (/\borca\s*\./.test(text)) {
         throw new Error(`Forbidden direct orca.* global reference found in ${fileName}`)
       }
-      if (/\b(gsap|remotion|frei0r)\b/i.test(text)) {
-        throw new Error(`Forbidden non-MIT/licensed package token (gsap/remotion/frei0r) found in ${fileName}`)
+      if (findForbiddenVendorPackage(text, fileName)) {
+        throw new Error(`Forbidden external engine package reference found in ${fileName}`)
       }
       if (/\b(?:WebGLRenderer|troika-three-text|EffectComposer|RenderPass|EffectPass|BloomEffect|GlitchEffect|GodRaysEffect)\b/.test(text)) {
         throw new Error(`Forbidden heavy Three.js / troika-three-text / postprocessing runtime symbol found in ${fileName}`)

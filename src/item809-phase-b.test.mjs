@@ -32,7 +32,9 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(__dirname, '..')
 const SERVER_PATH = path.join(REPO_ROOT, 'src', 'mcp-server.mjs')
 const VENDOR_DIR = path.join(REPO_ROOT, 'src', 'editor', 'vendor')
-const EXPECTED_CORE_SHA = '8b69f1434fee599eeee6e6a0728f4eb5d6abd3bb'
+import { findForbiddenVendorPackage } from '../scripts/offline-vendor-license.mjs'
+
+const EXPECTED_CORE_SHA = '9ffa4b44d67285631907da0514ff478a30cdda64'
 const MAX_CHUNK_BYTES = 512 * 1024 // 524,288 bytes
 
 function createStdioMcpClient(extraEnv = {}, spawnOpts = {}) {
@@ -640,7 +642,7 @@ test('Item #809 Phase B AC-7: Strict offline vendor compliance (< 512 KiB, 0 thr
     assert.doesNotMatch(text, /\bfetch\s*\(|\bXMLHttpRequest\b|\bWebSocket\b/)
     assert.doesNotMatch(text, /https?:\/\/(?!127\.0\.0\.1|localhost)/i)
     assert.doesNotMatch(text, /\borca\s*\./)
-    assert.doesNotMatch(text, /\b(gsap|remotion|frei0r)\b/i)
+    assert.equal(findForbiddenVendorPackage(text, entry.file), undefined, entry.file)
     assert.doesNotMatch(
       text,
       /\b(?:WebGLRenderer|troika-three-text|EffectComposer|RenderPass|EffectPass|BloomEffect|GlitchEffect|GodRaysEffect)\b/,

@@ -53,6 +53,7 @@ import {
   TIMELINE_EDIT_OP_TYPES,
   buildActiveSessionPointerFromState,
   inspectTimelineState,
+  isSafeRevision,
   normalizeAndValidateSandboxFilePath,
   postRoomMessageState,
   proposeTimelineEditState,
@@ -62,6 +63,7 @@ import {
 } from './bridge-core.mjs'
 import { parseDotLottieArchiveSafe } from './dotlottie-guard.mjs'
 import { probeManimConnector } from './manim-probe.mjs'
+import { probeExternalCodeVideoEngines, verifyRenderedMedia } from './external-code-video.mjs'
 import {
   applyAeTemplateState,
   applyMathExplainerState,
@@ -69,6 +71,8 @@ import {
   applyMotionGraphicState,
   applyProgrammaticMotionState,
   applyTransitionState,
+  checkRenderedClipProposal,
+  proposeRenderedClipState,
   assertNoReservedKeysRecursive,
   checkRevisionAndProject,
   CLIP_TRANSITION_EASINGS,
@@ -92,6 +96,7 @@ import {
 } from './motion-transitions-core.mjs'
 import {
   discoverStudioCapableBots,
+  readActiveRenderedClipProject,
   readActiveStudioSessionPointer,
   StateStoreSecurityError,
   writeActiveStudioSessionPointer
@@ -136,11 +141,13 @@ function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms))
 }
 
+function resolveWorkspaceRoot() {
+  return path.resolve(process.env.OVS_WORKSPACE_ROOT?.trim() || process.cwd())
+}
+
 function resolveStateFilePath() {
   const rawEnv = typeof process.env.OVS_STATE_FILE === 'string' ? process.env.OVS_STATE_FILE.trim() : ''
-  const rawWorkspace =
-    typeof process.env.OVS_WORKSPACE_ROOT === 'string' ? process.env.OVS_WORKSPACE_ROOT.trim() : ''
-  const baseDir = rawWorkspace ? path.resolve(rawWorkspace) : process.cwd()
+  const baseDir = resolveWorkspaceRoot()
   if (rawEnv) {
     return path.isAbsolute(rawEnv) ? path.resolve(rawEnv) : path.resolve(baseDir, rawEnv)
   }
@@ -451,11 +458,14 @@ async function withStateFileLock(filePath, fn) {
   }
 }
 
-async function readOrInitializeStateLocked(filePath, lockContext, workbenchUrl) {
-  const resolvedUrl = workbenchUrl || DEFAULT_WORKBENCH_URL
-  const bridgeNote = !isLoopbackWorkbenchUrl(resolvedUrl)
+function standaloneStateOptions(workbenchUrl = DEFAULT_WORKBENCH_URL) {
+  const bridgeNote = !isLoopbackWorkbenchUrl(workbenchUrl)
     ? 'Refused non-loopback workbenchUrl; MCP standalone state store'
     : 'MCP standalone state store'
+  return { workbenchUrl, bridgeNote }
+}
+
+function readStateSnapshot(filePath, options) {
   try {
     const raw = fs.readFileSync(filePath, 'utf8')
     const parsed = JSON.parse(raw)
@@ -468,10 +478,7 @@ async function readOrInitializeStateLocked(filePath, lockContext, workbenchUrl) 
       Array.isArray(parsed.tracks) &&
       Array.isArray(parsed.batches)
     ) {
-      return normalizeStudioState(parsed, {
-        workbenchUrl: resolvedUrl,
-        bridgeNote
-      })
+      return normalizeStudioState(parsed, options)
     }
   } catch (err) {
     if (err && err.code !== 'ENOENT') {
@@ -480,10 +487,13 @@ async function readOrInitializeStateLocked(filePath, lockContext, workbenchUrl) 
       )
     }
   }
-  const fresh = createDefaultTrialProject({
-    workbenchUrl: resolvedUrl,
-    bridgeNote
-  })
+}
+
+async function readOrInitializeStateLocked(filePath, lockContext, workbenchUrl) {
+  const options = standaloneStateOptions(workbenchUrl)
+  const current = readStateSnapshot(filePath, options)
+  if (current) return current
+  const fresh = createDefaultTrialProject(options)
   await writeStateAtomic(filePath, fresh, lockContext)
   return fresh
 }
@@ -1533,13 +1543,63 @@ export const TOOLS = [
       },
       additionalProperties: false
     }
+  },
+  {
+    name: 'ovs_probe_external_video_engines',
+    description: 'Read-only local HyperFrames and Remotion Skill/CLI discovery. Never installs or renders; includes $0.00 offline fallback guidance.',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false }
+  },
+  {
+    name: 'ovs_import_rendered_clip',
+    description: 'Verify workspace-local rendered media and queue it for human approval on T1 (candidate) or V1 (main video).',
+    inputSchema: {
+      type: 'object',
+      required: ['filePath', 'engineId', 'expectedRevision'],
+      properties: {
+        filePath: { type: 'string' },
+        engineId: { type: 'string', enum: ['hyperframes', 'remotion', 'external'] },
+        expectedRevision: { type: 'integer', minimum: 0, maximum: MAX_SAFE_REVISION_SCHEMA },
+        targetTrack: { type: 'string', enum: ['T1', 'V1'], default: 'T1' },
+        clipId: { type: 'string' },
+        label: { type: 'string' },
+        botId: { type: 'string' },
+        role: { type: 'string', enum: STUDIO_BOT_ROLES },
+        applyMode: { type: 'string', enum: ['propose_only'], default: 'propose_only' },
+        reason: { type: 'string' }
+      },
+      additionalProperties: false
+    }
   }
 ]
 
-const MATH_TOOLS = new Map(TOOLS.slice(-3).map((tool) => [
+const MATH_TOOL_NAMES = new Set(['ovs_probe_manim_connector', 'ovs_list_math_explainer_templates', 'ovs_apply_math_explainer'])
+const MATH_TOOLS = new Map(TOOLS.filter((tool) => MATH_TOOL_NAMES.has(tool.name)).map((tool) => [
   tool.name, new Set(Object.keys(tool.inputSchema.properties))
 ]))
+const EXTERNAL_VIDEO_SCHEMAS = new Map(TOOLS.filter((tool) =>
+  tool.name === 'ovs_probe_external_video_engines' || tool.name === 'ovs_import_rendered_clip'
+).map((tool) => [tool.name, tool.inputSchema]))
 export const MCP_TOOL_NAMES = TOOLS.map((t) => t.name)
+
+function validateExternalVideoArgs(schema, args) {
+  const invalid = (messageZh) => ({ ok: false, statusCode: 400, code: 'INVALID_SCHEMA', messageZh })
+  if (!isPlainObjectStrict(args)) return invalid('请求参数必须为 JSON 对象。')
+  for (const field of schema.required ?? []) {
+    if (!Object.hasOwn(args, field)) return invalid(`缺少必填字段 ${field}。`)
+  }
+  for (const [field, value] of Object.entries(args)) {
+    if (!Object.hasOwn(schema.properties, field)) return invalid(`拒绝未声明字段 ${field}。`)
+    const rule = schema.properties[field]
+    if (rule.type === 'integer') {
+      if (!Number.isSafeInteger(value) || value < rule.minimum || value > rule.maximum) {
+        return invalid(`${field} 必须为安全非负整数。`)
+      }
+    } else if (typeof value !== 'string' || (rule.enum && !rule.enum.includes(value))) {
+      return invalid(`${field} 参数不符合要求。`)
+    }
+  }
+  return null
+}
 
 function writeJsonRpc(message) {
   process.stdout.write(`${JSON.stringify(message)}\n`)
@@ -1615,6 +1675,7 @@ async function tryLiveBridgeToolCall(name, args, workbenchUrl) {
     case 'ovs_apply_ae_template':
     case 'ovs_apply_3d_motion':
     case 'ovs_apply_programmatic_motion':
+    case 'ovs_import_rendered_clip':
     case 'ovs_apply_math_explainer': {
       const { state } = await fetchLiveBridgeState(workbenchUrl, 1200)
       const result = state
@@ -1624,7 +1685,9 @@ async function tryLiveBridgeToolCall(name, args, workbenchUrl) {
             code: 'LIVE_BRIDGE_CAPABILITY_UNAVAILABLE',
             committed: false,
             currentRevision: state.revision,
-            message: `Core Live Bridge v1 does not support ${name}; use the workbench editor.`
+            ...(name === 'ovs_import_rendered_clip'
+              ? { messageZh: '当前 Core Live Bridge 不支持提交外部渲染素材导入提案，请在工作台编辑器中导入。' }
+              : { message: `Core Live Bridge v1 does not support ${name}; use the workbench editor.` })
           }
         : {
             ok: false,
@@ -2266,14 +2329,84 @@ async function handleToolCall(name, args) {
     return { ok: false, unknownTool: true }
   }
 
+  const externalSchema = EXTERNAL_VIDEO_SCHEMAS.get(name)
+  // Preserve the protected-write 403 for explicit direct-apply attempts.
+  if (externalSchema) {
+    if (name === 'ovs_import_rendered_clip' &&
+        ['commit', 'human_confirmed_apply', 'apply', 'direct_apply'].includes(args?.applyMode)) {
+      resolveActorAndApplyMode({ actor: LOCKED_HOST_ACTOR, applyMode: args.applyMode }, { surface: 'MCP' })
+    }
+    const schemaError = validateExternalVideoArgs(externalSchema, args)
+    if (schemaError) return { ok: true, isToolError: true, result: schemaError }
+  }
   // Enforce protocol version, locked host identity ("orca-plugin"), and applyMode ("propose_only")
-  // across ALL 21 MCP tools BEFORE any live-bridge HTTP request or local disk I/O.
+  // across MCP tools before any live-bridge request or local disk I/O.
   assertProtocolVersion(args)
   assertLockedHostActor(args, { surface: 'MCP' })
   resolveActorAndApplyMode(
     { actor: LOCKED_HOST_ACTOR, applyMode: args?.applyMode },
     { surface: 'MCP' }
   )
+  if (externalSchema) {
+    const workspaceRoot = resolveWorkspaceRoot()
+    if (name === 'ovs_probe_external_video_engines') {
+      return { ok: true, result: { ok: true, ...(await probeExternalCodeVideoEngines(workspaceRoot)) } }
+    }
+    const bridgeConfig = resolveLiveBridgeConfig()
+    if (await shouldUseLiveBridge(bridgeConfig)) {
+      const live = await tryLiveBridgeToolCall(name, args, bridgeConfig.workbenchUrl)
+      return { ok: true, isToolError: live.isToolError, result: live.result }
+    }
+
+    const stateFile = resolveStateFilePath()
+    const proposalId = `renderprop_${crypto.randomUUID()}`
+    const input = {
+      ...args,
+      ...(args.reason !== undefined ? { reason: redactSensitiveText(args.reason) } : {}),
+      trackId: args.targetTrack ?? 'T1',
+      clipId: args.clipId ?? `clip_${proposalId}`
+    }
+    // Reuse the same unsaved project identity on both reads of a cold workspace.
+    const stateOptions = standaloneStateOptions(bridgeConfig.workbenchUrl)
+    let freshState
+    const readTarget = () => {
+      let state = readStateSnapshot(stateFile, stateOptions) ??
+        (freshState ??= createDefaultTrialProject(stateOptions))
+      let activeProject
+      if (state.activeProjectPath) {
+        activeProject = readActiveRenderedClipProject(state.activeProjectPath, workspaceRoot)
+        if (!activeProject) {
+          return { failure: { ok: false, statusCode: 422, code: 'INVALID_ACTIVE_PROJECT',
+            messageZh: '无法安全读取活跃工程，请在当前工作区内保存工程后重试。' } }
+        }
+        if ((activeProject.projectId ?? activeProject.id) !== state.projectId ||
+            !isSafeRevision(activeProject.revision) || activeProject.revision < state.revision) {
+          return { failure: { ok: false, statusCode: 409, code: 'REVISION_CONFLICT',
+            messageZh: '活跃工程与当前会话不同步，请重新打开工程并读取最新状态。' } }
+        }
+        state = { ...state, revision: activeProject.revision }
+      }
+      return { state, failure: checkRenderedClipProposal(state, input, activeProject) }
+    }
+    const target = readTarget()
+    if (target.failure) return { ok: true, isToolError: true, result: target.failure }
+    const media = await verifyRenderedMedia(args.filePath, workspaceRoot)
+    if (!media.ok) return { ok: true, isToolError: true, result: media }
+
+    return withStateFileLock(stateFile, async (lockContext) => {
+      const latest = readTarget()
+      if (latest.failure) return { ok: true, isToolError: true, result: latest.failure }
+      if (latest.state.projectId !== target.state.projectId ||
+          latest.state.activeProjectPath !== target.state.activeProjectPath) {
+        return { ok: true, isToolError: true, result: {
+          ok: false, statusCode: 409, code: 'REVISION_CONFLICT', messageZh: '探测期间活跃工程已切换，请重新提交提案。'
+        } }
+      }
+      const { state: nextState, ...result } = proposeRenderedClipState(latest.state, input, proposalId, media)
+      await writeStateAtomic(stateFile, nextState, lockContext)
+      return { ok: true, result }
+    })
+  }
   const strictSchemaError = validateWave3ToolArgsStrict(name, args)
   if (strictSchemaError) {
     return { ok: true, isToolError: true, result: strictSchemaError }

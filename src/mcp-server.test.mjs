@@ -127,7 +127,7 @@ test('OVS-7 Round 1 + Round 2 (P1-1 & P2-2): MCP tools/list safe-integer bounds,
     assert.equal(initRes.result.serverInfo.name, 'video-studio')
     client.notify('notifications/initialized', {})
 
-    // 2. tools/list -> exact 32 aligned tool names, safe-integer revision bounds and locked actor.
+    // 2. tools/list -> exact aligned tool names, safe-integer revision bounds and locked actor.
     const listRes = await client.request('tools/list', {})
     const tools = listRes.result.tools
     const toolNames = tools.map((t) => t.name)
@@ -163,7 +163,9 @@ test('OVS-7 Round 1 + Round 2 (P1-1 & P2-2): MCP tools/list safe-integer bounds,
       'ovs_apply_programmatic_motion',
       'ovs_probe_manim_connector',
       'ovs_list_math_explainer_templates',
-      'ovs_apply_math_explainer'
+      'ovs_apply_math_explainer',
+      'ovs_probe_external_video_engines',
+      'ovs_import_rendered_clip'
     ])
 
     const toolsWithRevision = [
