@@ -6,7 +6,7 @@ import {
   MATH_EXPLAINER_TEMPLATE_IDS,
   MATH_EXPLAINER_TEMPLATES,
   MathExplainerSceneSchema
-} from './editor/vendor/workbench-ui.js'
+} from './editor/vendor/core-schema.js'
 import {
   BOT_ROLE_META,
   isSafeBotId,
