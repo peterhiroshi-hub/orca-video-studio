@@ -319,6 +319,7 @@ export type StudioProjectState = {
   selectionAnchor: OvsBridgeV1Anchor | null
   tracks: TimelineTrack[]
   nodeGraphs?: Array<BridgeJsonObject & { id: string }>
+  luts?: Array<BridgeJsonObject & { id: string }>
   batches: GenerationBatch[]
   assetLocks: AssetConsistencyLock[]
   voiceProfiles: VoiceProfile[]

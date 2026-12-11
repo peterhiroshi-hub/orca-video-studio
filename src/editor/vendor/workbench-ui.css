@@ -1,4 +1,4 @@
-/* Bundled offline from IcestoneTech/video-studio-core@0b34d6aec108ee59c8180a090d28a4fd3e57bd2a (@ovs/workbench-ui) */
+/* Bundled offline from IcestoneTech/video-studio-core@48db6addaa65e69af57f9b2125ba73499c8cba0e (@ovs/workbench-ui) */
 :root {
   color-scheme: dark;
   --bg-app: #0c0e13;
@@ -2878,6 +2878,8 @@ body,
 .aio-sub-cue-text {
   font-size: 10.5px;
   color: #fef3c7;
+  min-width: 0;
+  max-width: 100%;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -4996,6 +4998,11 @@ body,
   gap: 6px;
 }
 
+.ovs-chat-action-receipt > button {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
 /* Manage Studio Bots 3-Signal Discovery Drawer */
 .ovs-bots-drawer-card {
   width: min(680px, 92vw);
@@ -6325,3 +6332,5 @@ body,
   border: 1px solid rgba(52, 211, 153, 0.6);
   color: #a7f3d0;
 }
+
+.ovs-chat-action-receipt > button { align-self: center; }

@@ -81,6 +81,104 @@ const qaRoomMessage = {
   content: 'In progress', mentions: [], routedToBotIds: ['review'], sourceCarrier: 'orca-plugin',
   createdAtIso: '2026-12-10T00:00:00.000Z'
 } satisfies CollaborationRoomMessage
+
+const qaCoreBlank = decodeEditorContent({ kind: 'text', text: '' })
+const qaBlankProject = editorDocumentToCoreProject(qaCoreBlank)
+const qaCustomLut = {
+  ...qaBlankProject.luts[0], id: 'qa-custom-lut', title: 'QA imported LUT',
+  data: Array.from({ length: 24 }, (_, index) => index / 24)
+}
+const qaLocalLut = { ...qaCustomLut, id: 'qa-local-lut', title: 'Local imported LUT' }
+const qaTime = { value: 0, rate: 24 }
+const qaRange = { startTime: qaTime, duration: { value: 24, rate: 24 } }
+
+function qaLutParams(graphs: CoreProjectDocument['nodeGraphs']) {
+  const nodes = graphs[0].nodes as Array<{ kind: string; params: { lutId?: string; intensity?: number } }>
+  return nodes.find((node) => node.kind === 'lut_3d')?.params
+}
+
+function qaLutDocument(format: 'ovs' | 'core-project', options: {
+  lutId?: string
+  intensity?: number
+  luts?: CoreProjectDocument['luts']
+  notes?: string
+} = {}) {
+  const { lutId = 'lut_rec709_clean', intensity = 1, luts = qaBlankProject.luts, notes = 'Base notes' } = options
+  const blank = format === 'core-project' ? qaCoreBlank
+    : decodeEditorContent({ kind: 'text', text: JSON.stringify(createBlankTrialProject()) })
+  const project = ProjectDocumentSchema.parse({
+    ...qaBlankProject,
+    luts,
+    nodeGraphs: qaBlankProject.nodeGraphs.map((graph) => ({
+      ...graph,
+      nodes: (graph.nodes as Array<{ kind: string }>).map((node) => node.kind === 'lut_3d'
+        ? { ...node, params: { lutId, intensity } } : node)
+    })),
+    tracks: qaBlankProject.tracks.map((track) => track.kind !== 'video' ? track : {
+      ...track,
+      clips: [{
+        id: 'qa-storyboard', name: 'Opening shot', timelineStart: qaTime, sourceRange: qaRange,
+        nodeGraphId: qaBlankProject.nodeGraphs[0].id,
+        mediaRef: { kind: 'missing', uri: 'ovs://storyboard/qa-storyboard' },
+        metadata: { storyboard: true, notes }
+      }]
+    })
+  })
+  return applyCoreProjectToEditorDocument(blank, project, 'one_click')
+}
+
+for (const format of ['core-project', 'ovs'] as const) {
+  test(`979-P1-P1: ${format} merges a concurrent LUT selection and intensity`, () => {
+    const luts = [...qaBlankProject.luts, qaCustomLut]
+    const merged = mergeEditorDocuments(
+      qaLutDocument(format, { luts }),
+      qaLutDocument(format, { luts, lutId: qaCustomLut.id }),
+      qaLutDocument(format, { luts, intensity: 0.37 })
+    )
+    const reopened = editorDocumentToCoreProject(decodeEditorContent(encodeEditorDocument(merged)))
+    assert.deepEqual(qaLutParams(reopened.nodeGraphs), { lutId: qaCustomLut.id, intensity: 0.37 })
+  })
+}
+
+test('979-P1-P2: legacy save/reload merges imported LUT payloads and retains storyboard notes', () => {
+  const reopen = (doc: OvsEditorDocument) => decodeEditorContent(encodeEditorDocument(doc))
+  const merged = mergeEditorDocuments(
+    reopen(qaLutDocument('ovs')),
+    reopen(qaLutDocument('ovs', { lutId: qaCustomLut.id, luts: [...qaBlankProject.luts, qaCustomLut] })),
+    reopen(qaLutDocument('ovs', { notes: 'Local notes', luts: [...qaBlankProject.luts, qaLocalLut] }))
+  )
+  const project = editorDocumentToCoreProject(reopen(merged))
+  assert.equal(qaLutParams(project.nodeGraphs)?.lutId, qaCustomLut.id)
+  assert.deepEqual(project.luts.find((lut) => lut.id === qaCustomLut.id), qaCustomLut)
+  assert.deepEqual(project.luts.find((lut) => lut.id === qaLocalLut.id), qaLocalLut)
+  assert.deepEqual(project.tracks.find((track) => track.kind === 'video')?.clips[0]?.metadata, {
+    storyboard: true, notes: 'Local notes'
+  })
+})
+
+test('979-P1-P3: Core save/reload merges concurrent size and color changes on the same subtitle style', () => {
+  function document(fontSize: number, color: string) {
+    const project = ProjectDocumentSchema.parse({
+      ...qaBlankProject,
+      tracks: qaBlankProject.tracks.map((track) => track.kind !== 'subtitle' ? track : {
+        ...track,
+        clips: [{
+          id: 'qa-subtitle', name: 'Subtitles', timelineStart: qaTime, sourceRange: qaRange,
+          mediaRef: { kind: 'missing', uri: 'ovs://subtitles/qa-subtitle' },
+          subtitleCues: [{ id: 'qa-cue', range: qaRange, text: 'Opening', style: { fontSize, color } }]
+        }]
+      })
+    })
+    return applyCoreProjectToEditorDocument(qaCoreBlank, project, 'one_click')
+  }
+  const merged = mergeEditorDocuments(
+    document(24, '#FFFFFF'), document(42, '#FFFFFF'), document(24, '#00FF00')
+  )
+  const project = editorDocumentToCoreProject(decodeEditorContent(encodeEditorDocument(merged)))
+  const cue = project.tracks.find((track) => track.kind === 'subtitle')?.clips[0]?.subtitleCues?.[0]
+  assert.deepEqual(cue?.style, { fontSize: 42, color: '#00FF00', position: 'bottom' })
+})
+
 const qaLocalTrace = {
   activitySteps: [{ stepId: 'step_1', kind: 'tool', label: 'Inspect', state: 'running' }],
   startedAtMs: 1000
@@ -1108,7 +1206,7 @@ test('Item #924 desktop-only actions are guarded without invoking the sandbox wo
 
 test('OVS-22 / Item #795 / Item #809 real @ovs/workbench-ui vendor bundle: pinned Core provenance, WorkbenchStore sync, and AgentHostAdapter wiring', async () => {
   assert.equal(VENDOR_PROVENANCE.coreRepo, 'IcestoneTech/video-studio-core')
-  assert.equal(VENDOR_PROVENANCE.coreCommit, '0b34d6aec108ee59c8180a090d28a4fd3e57bd2a')
+  assert.equal(VENDOR_PROVENANCE.coreCommit, '48db6addaa65e69af57f9b2125ba73499c8cba0e')
   assert.equal(VENDOR_PROVENANCE.packageName, '@ovs/workbench-ui')
 
   const worker = await mountWorker(workerMain)

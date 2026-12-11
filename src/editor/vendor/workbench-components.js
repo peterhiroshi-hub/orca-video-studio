@@ -1,4 +1,4 @@
-/* Bundled offline from IcestoneTech/video-studio-core@0b34d6aec108ee59c8180a090d28a4fd3e57bd2a (@ovs/workbench-ui) */
+/* Bundled offline from IcestoneTech/video-studio-core@48db6addaa65e69af57f9b2125ba73499c8cba0e (@ovs/workbench-ui) */
 import { $ as ia, E as Oe, a0 as ka, u as Qs, z as en, i as Rt, J as Ss, B as fa, a1 as tn, a2 as an, a3 as sn, a4 as nn, h as qa, a5 as qt, a6 as Gt, a7 as Xa, a8 as Ya, a9 as on, aa as Is, ab as Ja, ac as rn, BROADCAST_MENTION_ALIASES as ln, ad as dn, ae as Ms, af as cn, ag as un, I as Qa, ah as mn, getMathExplainerTemplate as xa, e as pn, d as hn, MATH_EXPLAINER_TEMPLATES as es, ai as bn, D as fn, aj as xn, ak as vn, al as gn, am as Ba, an as Nn, ao as Ca, ap as _s, aq as yn, ar as jn, as as kn, at as Ts, au as Es, av as Cn, aw as wn, ax as Sn, ay as In, az as ua, H as ts, k as as } from "./core-schema.js";
 import { r, j as e } from "./react-vendor.js";
 import { c as Mn, a as _n, e as $s, N as Tn, r as wa, C as En, b as Sa, W as $n, p as Fn, d as Dn, g as Fs, f as Rn, h as An, i as ma, j as On, k as Pn, l as zn, m as va, n as Ds, o as Ia, M as ss, P as ns } from "./ovs-engines.js";
@@ -4413,7 +4413,7 @@ function go({
                         (bt || nt) && /* @__PURE__ */ e.jsx(Si, { messageId: l.messageId, steps: Dt, live: bt })
                       ] }),
                       Ys && (C?.state === "done" && l.senderType === "bot" ? /* @__PURE__ */ e.jsx(ki, { text: l.content }) : /* @__PURE__ */ e.jsx("p", { className: "ovs-room-bubble-content", children: l.content })),
-                      ce && /* @__PURE__ */ e.jsxs("div", { className: "ovs-turn-inline-controls", "data-testid": "chat-action-execution", children: [
+                      ce && /* @__PURE__ */ e.jsxs("div", { className: "ovs-turn-inline-controls ovs-chat-action-receipt", "data-testid": "chat-action-execution", children: [
                         /* @__PURE__ */ e.jsx("span", { children: ce.summaryZh }),
                         ce.status === "applied" && U?.(ce.batchKey) && /* @__PURE__ */ e.jsx("button", { type: "button", className: "btn btn-secondary btn-compact", onClick: () => H?.(l.messageId), children: "撤销" }),
                         ce.status === "proposed" && ce.pendingActions?.some((vt) => vt.type !== "propose_ai_generation") && /* @__PURE__ */ e.jsx("button", { type: "button", className: "btn btn-primary btn-compact", onClick: () => V?.(l.messageId), children: "采纳到时间轴" }),

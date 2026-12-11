@@ -595,9 +595,12 @@ export function editorDocumentToCoreProject(doc: OvsEditorDocument): CoreProject
     updatedAt: updatedIso
   }
 
-  const savedGraphs = doc.state.nodeGraphs &&
-    ProjectDocumentSchema.safeParse({ ...starter, nodeGraphs: doc.state.nodeGraphs })
-  const nodeGraphs = savedGraphs?.success ? savedGraphs.data.nodeGraphs : starter.nodeGraphs
+  const savedGrade = ProjectDocumentSchema.safeParse({
+    ...starter,
+    nodeGraphs: doc.state.nodeGraphs ?? starter.nodeGraphs,
+    luts: doc.state.luts ?? starter.luts
+  })
+  const { nodeGraphs, luts } = savedGrade.success ? savedGrade.data : starter
   const defaultGraphId = nodeGraphs[0]?.id ?? null
   const v1Bridge =
     doc.state.tracks.find((t) => t.trackId === 'V1') ??
@@ -871,6 +874,7 @@ export function editorDocumentToCoreProject(doc: OvsEditorDocument): CoreProject
         : 1,
     tracks: mappedTracks,
     nodeGraphs,
+    luts,
     ...(checkedRoom?.success ? { collaborationRoom: checkedRoom.data } : {}),
     selectedClipId: firstVideoClipId,
     playhead:
@@ -1098,9 +1102,10 @@ export function applyCoreProjectToEditorDocument(
       revision: Math.max(restPrev.state.revision, nextCore.revision),
       playhead: nextCore.playhead,
       tracks: nextTracks,
-      ...(prev.format === 'ovs'
-        ? { nodeGraphs: nextCore.nodeGraphs.map((graph) => ({ ...cloneBridgeObject(graph), id: graph.id })) }
-        : {}),
+      ...(prev.format === 'ovs' ? {
+        nodeGraphs: nextCore.nodeGraphs.map((graph) => ({ ...cloneBridgeObject(graph), id: graph.id })),
+        luts: nextCore.luts.map((lut) => ({ ...cloneBridgeObject(lut), id: lut.id }))
+      } : {}),
       activeTakes,
       updatedAt: Date.parse(nextCore.updatedAt) || Date.now(),
       collaborationRoom: mergeBridgeRoomWithCore(restPrev.state.collaborationRoom, nextCore.collaborationRoom)
@@ -1649,11 +1654,13 @@ function mergeNodeGraphs<T extends { id: string; [key: string]: unknown }>(
       Array.isArray(mineGraph.nodes) ? mineGraph.nodes : undefined,
       (node) => isPlainObject(node) ? node.id : undefined,
       (baseNode, outsideNode, mineNode) => {
-        if (outsideNode.kind !== 'color_grade' || mineNode.kind !== outsideNode.kind) return mineNode
-        const node = mergeOptionalRecord(baseNode, outsideNode, mineNode) ?? { ...mineNode }
+        if (mineNode.kind !== outsideNode.kind ||
+            (mineNode.kind !== 'color_grade' && mineNode.kind !== 'lut_3d')) return mineNode
+        const baseline = baseNode?.kind === mineNode.kind ? baseNode : undefined
+        const node = mergeOptionalRecord(baseline, outsideNode, mineNode) ?? { ...mineNode }
         if (isPlainObject(outsideNode.params) && isPlainObject(mineNode.params)) {
           applyOptionalField(node, 'params', mergeOptionalRecord(
-            isPlainObject(baseNode?.params) ? baseNode.params : undefined, outsideNode.params, mineNode.params
+            isPlainObject(baseline?.params) ? baseline.params : undefined, outsideNode.params, mineNode.params
           ))
         }
         return node
@@ -1684,7 +1691,15 @@ function mergeCoreClip(base: CoreClip | undefined, outside: CoreClip, mine: Core
     outside.subtitleCues ?? [],
     mine.subtitleCues ?? [],
     (x) => x.id,
-    (baseCue, outsideCue, mineCue) => mergeOptionalRecord(baseCue, outsideCue, mineCue) ?? mineCue
+    (baseCue, outsideCue, mineCue) => {
+      const cue = mergeOptionalRecord(baseCue, outsideCue, mineCue) ?? { ...mineCue }
+      if (isPlainObject(outsideCue.style) && isPlainObject(mineCue.style)) {
+        applyOptionalField(cue, 'style', mergeOptionalRecord(
+          isPlainObject(baseCue?.style) ? baseCue.style : undefined, outsideCue.style, mineCue.style
+        ))
+      }
+      return cue
+    }
   )
   const beatMarkers = mergeById(
     b.beatMarkers ?? [],
@@ -2306,6 +2321,17 @@ export function mergeEditorDocuments(
       base.state.nodeGraphs ?? defaults,
       outside.state.nodeGraphs ?? defaults,
       mine.state.nodeGraphs ?? defaults
+    )
+  }
+
+  if (base.state.luts || outside.state.luts || mine.state.luts) {
+    // Old .ovs files without a catalog use the blank project's LUT.
+    const defaults = createBlankStudioProject().luts.map((lut) => ({ ...cloneBridgeObject(lut), id: lut.id }))
+    mergedState.luts = mergeById(
+      base.state.luts ?? defaults,
+      outside.state.luts ?? defaults,
+      mine.state.luts ?? defaults,
+      (lut) => lut.id
     )
   }
 

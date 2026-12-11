@@ -1331,6 +1331,7 @@ export function normalizeStudioState(raw, fallbackOptions = {}) {
       ? { collaborationRoom: raw.collaborationRoom }
       : {}),
     ...(Array.isArray(raw.nodeGraphs) ? { nodeGraphs: raw.nodeGraphs } : {}),
+    ...(Array.isArray(raw.luts) ? { luts: raw.luts } : {}),
     ...(Array.isArray(raw.beatMarkers) ? { beatMarkers: raw.beatMarkers } : {})
   }
 }

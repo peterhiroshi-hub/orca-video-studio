@@ -10,3 +10,12 @@
 Keep execution receipts append-only across conflicts. Merge edits at the
 existing entity boundaries and carry storyboard data through the legacy
 projection where the legacy timeline cannot represent it directly.
+
+## Round 1 QA acceptance
+
+| Finding | Save/reload or build check |
+| --- | --- |
+| 979-P1-P1 | Merge disjoint LUT node parameters in Core and legacy files. |
+| 979-P1-P2 | Carry LUT catalog entries through the legacy projection and merge by ID alongside storyboard edits. |
+| 979-P1-P3 | Merge disjoint Core subtitle style properties against the baseline. |
+| 979-P1-P4 | Compare both Core builds (canonical path and `/tmp` symlink), all nine chunks and provenance; verify the clean archive and the offline viewport screenshots. |
