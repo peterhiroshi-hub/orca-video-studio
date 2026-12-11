@@ -3,7 +3,7 @@
  * Reproducible offline bundler for `@ovs/workbench-ui` (`IcestoneTech/video-studio-core`).
  *
  * Reads `video-studio-core` strictly read-only at pinned commit
- * `9ffa4b44d67285631907da0514ff478a30cdda64`, bundles `@ovs/workbench-ui` and its
+ * `5aaa1ef24f3c4d240f9bede0fcf4a3fe22d3bcd8`, bundles `@ovs/workbench-ui` and its
  * pure browser dependencies into chunked production ESM files under `src/editor/vendor/`
  * with every single file strictly < 512 KiB (comfortably below Orca's 1 MiB hard limit),
  * zero `three` / `troika-three-text` / `postprocessing` library bytes,
@@ -22,8 +22,8 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { findForbiddenVendorPackage, forbiddenPackageModulePath, forbiddenPackageSpecifier } from './offline-vendor-license.mjs'
 
-const PINNED_CORE_SHA = '9ffa4b44d67285631907da0514ff478a30cdda64'
-const DEFAULT_CORE_DIR = '/Users/mahao/orca/workspaces/video-studio-core/item-951-core-external-code-video'
+const PINNED_CORE_SHA = '5aaa1ef24f3c4d240f9bede0fcf4a3fe22d3bcd8'
+const DEFAULT_CORE_DIR = '/Users/mahao/orca/workspaces/video-studio-core/item-955-core-orca-real-open-and-chat'
 const MAX_CHUNK_BYTES = 512 * 1024 // 512 KiB strict budget (< 1 MiB Orca hard limit)
 const FORBIDDEN_RUNTIME_MODULE_RE = /\/node_modules\/(?:three|troika-three-text|troika-worker-utils|postprocessing)(?:\/|$)|\/(?:three|troika-three-text|postprocessing)@|\/packages\/connector-sdk\/src\/node\//i
 
@@ -134,7 +134,6 @@ import {
   CommercialMotionBaseParamsSchema,
   CommercialMotionTemplateIdSchema,
   MOTION_3D_PRESETS,
-  MATH_EXPLAINER_TEMPLATES,
   PROGRAMMATIC_MOTION_TEMPLATES,
   getMotion3DPreset,
   getProgrammaticMotionTemplate,
@@ -160,6 +159,7 @@ import {
   DEFAULT_POSTPROCESSING_STACK,
   MIT_GL_TRANSITION_MANIFEST,
   MATH_EXPLAINER_TEMPLATE_IDS,
+  MATH_EXPLAINER_TEMPLATES,
   MathExplainerSceneSchema,
   MOTION_3D_PRESET_IDS,
   Motion3DPresetIdSchema,
@@ -525,15 +525,21 @@ export type {
         sourcemap: false,
         cssCodeSplit: false,
         lib: {
-          entry: entryPath,
+          entry: {
+            'workbench-ui': entryPath,
+            'core-schema': path.join(coreDir, 'packages', 'core-schema', 'src', 'mathExplainer.ts')
+          },
           formats: ['es'],
-          fileName: () => 'workbench-ui.js'
+          fileName: (_, entryName) => `${entryName}.js`
         },
         rollupOptions: {
           external: [],
+          // Keep the Node-facing names while allowing browser internals to share
+          // the same schema chunk instead of generating an extra entry facade.
+          preserveEntrySignatures: 'allow-extension',
           output: {
             format: 'es',
-            entryFileNames: 'workbench-ui.js',
+            entryFileNames: '[name].js',
             chunkFileNames: '[name].js',
             manualChunks(id) {
               const normalized = id.replace(/\\/g, '/')

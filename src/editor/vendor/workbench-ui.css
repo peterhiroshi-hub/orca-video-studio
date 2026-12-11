@@ -1,4 +1,4 @@
-/* Bundled offline from IcestoneTech/video-studio-core@9ffa4b44d67285631907da0514ff478a30cdda64 (@ovs/workbench-ui) */
+/* Bundled offline from IcestoneTech/video-studio-core@5aaa1ef24f3c4d240f9bede0fcf4a3fe22d3bcd8 (@ovs/workbench-ui) */
 :root {
   color-scheme: dark;
   --bg-app: #0c0e13;
@@ -3027,7 +3027,31 @@ body,
 }
 
 .aio-github-popover {
+  position: fixed;
+  box-sizing: border-box;
+  max-height: calc(100vh - 64px);
   right: 16px;
+}
+
+.aio-github-popover > * { flex-shrink: 0; }
+
+.aio-github-popover > .aio-popover-head {
+  position: sticky;
+  top: -14px;
+  background: #131a29;
+  z-index: 1;
+}
+
+.aio-github-popover > [data-testid="github-popover-status"] {
+  position: sticky;
+  bottom: -14px;
+  background: #131a29;
+  z-index: 1;
+}
+
+.ovs-composer-drop-active {
+  outline: 2px solid #60a5fa;
+  outline-offset: -2px;
 }
 
 .aio-github-guide {
@@ -5509,6 +5533,20 @@ body,
   align-items: center;
   gap: 4px;
   flex-shrink: 0;
+}
+
+.ovs-discovered-team-notice {
+  flex-shrink: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 12px;
+}
+
+.ovs-chat-header + .ovs-discovered-team-notice {
+  border-bottom: 1px solid #1c2538;
 }
 
 .ovs-header-icon-btn {

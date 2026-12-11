@@ -94,6 +94,7 @@ jobs:
           node --check src/item809-phase-b.test.mjs
           node --check src/item924-plugin-e2e-pipeline.test.mjs
           node --check src/item951-external-code-video.test.mjs
+          node --check src/item955-plugin-worker-and-ui.test.mjs
           node --check src/external-code-video.mjs
           node --check src/rendered-clip-project.mjs
           node --check src/adapters/generic-mcp-node-storage.mjs
@@ -126,7 +127,11 @@ jobs:
 
       - name: Run skills, host boundary, team provisioning, editor, motion and offline vendor regressions
         if: steps.changes.outputs.docs_only != 'true'
-        run: node --test src/skills-contract.test.mjs src/host-boundary.test.mjs src/ovs25-team-provisioning.test.mjs src/item682-honest-handoff-and-panel.test.mjs src/item701-clipboard-and-real-groups.test.mjs src/item795-plugin-resizable-zoom.test.mjs src/item809-motion-transitions.test.mjs src/item809-phase-b.test.mjs src/item809-phase-c.test.mjs src/item882-happy-wan-plugin.test.mjs src/item924-plugin-e2e-pipeline.test.mjs
+        run: |
+          node --test src/skills-contract.test.mjs src/host-boundary.test.mjs src/ovs25-team-provisioning.test.mjs src/item682-honest-handoff-and-panel.test.mjs src/item701-clipboard-and-real-groups.test.mjs src/item795-plugin-resizable-zoom.test.mjs src/item809-motion-transitions.test.mjs src/item809-phase-b.test.mjs src/item809-phase-c.test.mjs src/item882-happy-wan-plugin.test.mjs src/item924-plugin-e2e-pipeline.test.mjs
+          mkdir -p "$RUNNER_TEMP/ovs955-home" "$RUNNER_TEMP/ovs955-tmp"
+          HOME="$RUNNER_TEMP/ovs955-home" TMPDIR="$RUNNER_TEMP/ovs955-tmp" \
+            node --test src/item955-plugin-worker-and-ui.test.mjs
 
       - name: Provision FFmpeg on the Linux CI runner
         if: steps.changes.outputs.docs_only != 'true' && runner.os == 'Linux'
@@ -262,7 +267,7 @@ jobs:
               throw new Error("Missing src/editor/vendor/provenance.json");
             }
             const prov = JSON.parse(fs.readFileSync(provPath, "utf8"));
-            const EXPECTED_CORE_SHA = "9ffa4b44d67285631907da0514ff478a30cdda64";
+            const EXPECTED_CORE_SHA = "5aaa1ef24f3c4d240f9bede0fcf4a3fe22d3bcd8";
             if (prov.pinnedCommit !== EXPECTED_CORE_SHA || prov.sourceCommit !== EXPECTED_CORE_SHA) {
               throw new Error(`Unexpected vendor commit: pinned=${prov.pinnedCommit} source=${prov.sourceCommit}`);
             }
