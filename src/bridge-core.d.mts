@@ -201,6 +201,8 @@ export type SavedClip = {
   mediaAssetId?: string
   mediaRef?: { uri: string; kind: string; mimeType?: string }
   text?: string
+  subtitleStyle?: BridgeJsonObject
+  subtitleSpeaker?: string
   transitionIn?: BridgeJsonObject
   transitionOut?: BridgeJsonObject
   motion3D?: BridgeJsonObject
@@ -316,6 +318,7 @@ export type StudioProjectState = {
   playhead: RationalTime
   selectionAnchor: OvsBridgeV1Anchor | null
   tracks: TimelineTrack[]
+  nodeGraphs?: Array<BridgeJsonObject & { id: string }>
   batches: GenerationBatch[]
   assetLocks: AssetConsistencyLock[]
   voiceProfiles: VoiceProfile[]

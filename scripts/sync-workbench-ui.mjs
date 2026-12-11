@@ -3,7 +3,7 @@
  * Reproducible offline bundler for `@ovs/workbench-ui` (`IcestoneTech/video-studio-core`).
  *
  * Reads `video-studio-core` strictly read-only at pinned commit
- * `acea51aaf6593b6f5fcbd84c47d690013d015ff9`, bundles `@ovs/workbench-ui` and its
+ * `0b34d6aec108ee59c8180a090d28a4fd3e57bd2a`, bundles `@ovs/workbench-ui` and its
  * pure browser dependencies into chunked production ESM files under `src/editor/vendor/`
  * with every single file strictly < 512 KiB (comfortably below Orca's 1 MiB hard limit),
  * zero `three` / `troika-three-text` / `postprocessing` library bytes,
@@ -22,8 +22,8 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { findForbiddenVendorPackage, forbiddenPackageModulePath, forbiddenPackageSpecifier } from './offline-vendor-license.mjs'
 
-const PINNED_CORE_SHA = 'acea51aaf6593b6f5fcbd84c47d690013d015ff9'
-const DEFAULT_CORE_DIR = '/Users/mahao/orca/workspaces/video-studio-core/item-977-core-orca-parity-chat'
+const PINNED_CORE_SHA = '0b34d6aec108ee59c8180a090d28a4fd3e57bd2a'
+const DEFAULT_CORE_DIR = '/Users/mahao/orca/workspaces/video-studio-core/item-979-core-chat-to-timeline'
 const MAX_CHUNK_BYTES = 512 * 1024 // 512 KiB strict budget (< 1 MiB Orca hard limit)
 const FORBIDDEN_RUNTIME_MODULE_RE = /\/node_modules\/(?:three|troika-three-text|troika-worker-utils|postprocessing)(?:\/|$)|\/(?:three|troika-three-text|postprocessing)@|\/packages\/connector-sdk\/src\/node\//i
 const REQUIRED_HEADLESS_EXPORTS = [
@@ -31,6 +31,8 @@ const REQUIRED_HEADLESS_EXPORTS = [
   'MATH_EXPLAINER_TEMPLATE_IDS',
   'MATH_EXPLAINER_TEMPLATES',
   'MathExplainerSceneSchema',
+  'OvsChatActionSchema',
+  'parseOvsActionsFromReply',
   'createBlankStudioProject',
   'createInitialProject',
   'routeRoomMessage',
@@ -118,7 +120,7 @@ async function main() {
   const reactPluginMod = await import(pathToFileURL(reactPluginPath).href)
   const reactPlugin = reactPluginMod.default ?? reactPluginMod
 
-  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'ovs-workbench-ui-build-'))
+  const tmpRoot = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ovs-workbench-ui-build-')))
   const entryPath = path.join(tmpRoot, 'entry.tsx')
   const schemaEntryPath = path.join(coreDir, 'packages/core-schema/src/project.ts')
   const buildOutDir = path.join(tmpRoot, 'dist')
@@ -467,6 +469,7 @@ export type {
             // Keep the headless API's stable names in the existing schema entry.
             return `${code}
               export * from "./mathExplainer.js";
+              export { OvsChatActionSchema, parseOvsActionsFromReply } from "./ovsChatActions.js";
               export { BROADCAST_MENTION_ALIASES, routeRoomMessage, extractRawMentionHandles } from "./dualCarrierCollab.js";
             `
           }

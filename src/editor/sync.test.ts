@@ -8,6 +8,7 @@ import { assert, mockEditorHost, mountWorker, test } from 'orca/testing'
 import type { AgentHostAdapter } from '../adapters/host-bridge'
 import {
   buildOtioSummary,
+  createBlankTrialProject,
   createDefaultTrialProject,
   LOCKED_HOST_ACTOR,
   proposeAvSyncState,
@@ -117,6 +118,110 @@ test('977-P1-P1: legacy title edit preserves external room messages on save and 
 })
 
 for (const format of ['ovs', 'core-project'] as const) {
+  test(`Item #979: ${format} unions execution receipts across concurrent saves and reload`, () => {
+    function document(keys: string[]) {
+      const collaborationRoom = {
+        roomMode: 'local_builtin_studio', defaultResponderBotId: null,
+        linkedBotIds: [], messages: [], executedActionBatchKeys: keys
+      }
+      const raw = format === 'ovs'
+        ? { ...createDefaultTrialProject(), collaborationRoom }
+        : { ...createInitialProject(), collaborationRoom }
+      return decodeEditorContent({ kind: 'text', text: JSON.stringify(raw) })
+    }
+    const merged = mergeEditorDocuments(
+      document(['prior']), document(['shared', 'external']), document(['prior', 'local', 'shared'])
+    )
+    const reopened = editorDocumentToCoreProject(decodeEditorContent(encodeEditorDocument(merged)))
+    assert.deepEqual(
+      reopened.collaborationRoom?.executedActionBatchKeys?.sort(),
+      ['external', 'local', 'prior', 'shared']
+    )
+  })
+
+  test(`Item #979: ${format} merges execution fields alongside same-turn activity`, () => {
+    const initial = {
+      batchKey: 'turn-batch', appliedCount: 1, skippedCount: 0, proposalCount: 0,
+      summaryZh: '已同步时间轴', status: 'applied' as const
+    }
+    type Trace = NonNullable<CollaborationRoomMessage['turnTrace']>
+    function document(actionExecution: Trace['actionExecution'], activity: Partial<Trace>) {
+      return decodeQaRoom(format, [{
+        ...qaRoomMessage, turnTrace: {
+          turnId: 'turn', state: 'done', toolCalls: [], ...activity, actionExecution
+        }
+      }])
+    }
+    const merged = mergeEditorDocuments(
+      document(initial, {}),
+      document({ ...initial, warnings: ['External warning'] }, qaExternalTrace),
+      document({ ...initial, status: 'undone' }, qaLocalTrace)
+    )
+    const reopened = editorDocumentToCoreProject(decodeEditorContent(encodeEditorDocument(merged)))
+    assert.deepEqual(reopened.collaborationRoom?.messages[0].turnTrace, {
+      turnId: 'turn', state: 'done', toolCalls: [], ...qaLocalTrace, ...qaExternalTrace,
+      actionExecution: { ...initial, status: 'undone', warnings: ['External warning'] }
+    })
+  })
+
+  test(`Item #979: ${format} saves concurrent storyboard edits, grade and subtitle style without Demo clips`, () => {
+    const blank = decodeEditorContent(format === 'ovs'
+      ? { kind: 'text', text: JSON.stringify(createBlankTrialProject()) }
+      : { kind: 'text', text: '' })
+    assert.equal(blank.format, format)
+    const original = editorDocumentToCoreProject(blank)
+    assert.deepEqual(original.tracks.flatMap((track) => track.clips), [])
+
+    function document(prompt: string, notes: string, exposure = 0, text = 'Intro', fontSize = 24, contrast = 1) {
+      const time = { value: 0, rate: 24 }
+      const range = { startTime: time, duration: { value: 24, rate: 24 } }
+      const project = ProjectDocumentSchema.parse({
+        ...original,
+        tracks: original.tracks.map((track) => ({
+          ...track,
+          clips: track.kind === 'video' ? [{
+            id: 'storyboard-shot', name: 'Opening shot', timelineStart: time, sourceRange: range,
+            nodeGraphId: original.nodeGraphs[0]?.id, mediaRef: { kind: 'missing', uri: 'ovs://storyboard/storyboard-shot' },
+            metadata: { storyboard: true, prompt, notes, colorTag: 'blue' }
+          }] : track.kind === 'subtitle' ? [{
+            id: 'storyboard-subtitles', name: 'Subtitles', timelineStart: time, sourceRange: range,
+            mediaRef: { kind: 'missing', uri: 'ovs://subtitles/storyboard-subtitles' },
+            subtitleCues: [{ id: 'opening-cue', range, text, style: { fontSize } }]
+          }] : []
+        })),
+        nodeGraphs: original.nodeGraphs.map((graph) => ({
+          ...graph,
+          nodes: (graph.nodes as Array<{ kind: string; params: object }>).map((node) =>
+            node.kind === 'color_grade' ? { ...node, params: { ...node.params, exposure, contrast } } : node)
+        }))
+      })
+      return applyCoreProjectToEditorDocument(blank, project, 'one_click')
+    }
+
+    const base = document('Base prompt', 'Base notes')
+    if (format === 'ovs') delete base.state.nodeGraphs
+    const merged = mergeEditorDocuments(
+      base,
+      document('External prompt', 'Base notes', -1, 'Intro', 48),
+      document('Base prompt', 'Local notes', 0, 'Local subtitle', 24, 1.2)
+    )
+    const reopened = editorDocumentToCoreProject(decodeEditorContent(encodeEditorDocument(merged)))
+    const video = reopened.tracks.find((track) => track.kind === 'video')?.clips
+    assert.deepEqual(video?.map((clip) => clip.id), ['storyboard-shot'])
+    assert.deepEqual(video?.[0].metadata, {
+      storyboard: true, prompt: 'External prompt', notes: 'Local notes', colorTag: 'blue'
+    })
+    assert.equal(video?.[0].mediaRef.kind, 'missing')
+    const cues = reopened.tracks.find((track) => track.kind === 'subtitle')?.clips.flatMap((clip) => clip.subtitleCues)
+    assert.equal(cues?.length, 1)
+    assert.equal(cues[0].text, 'Local subtitle')
+    assert.deepEqual(cues[0].style, { fontSize: 48, color: '#FFFFFF', position: 'bottom' })
+    const grade = (reopened.nodeGraphs[0]?.nodes as Array<{ kind: string; params: { exposure: number; contrast: number } }>)
+      .find((node) => node.kind === 'color_grade')
+    assert.equal(grade?.params.exposure, -1)
+    assert.equal(grade?.params.contrast, 1.2)
+  })
+
   test(`977-P1-P1: ${format} merges disjoint fields on the same turn across save and reload`, () => {
     const trace: NonNullable<CollaborationRoomMessage['turnTrace']> = {
       turnId: 'turn', state: 'working', toolCalls: [], thinkingSummary: 'Reviewing'
@@ -1003,7 +1108,7 @@ test('Item #924 desktop-only actions are guarded without invoking the sandbox wo
 
 test('OVS-22 / Item #795 / Item #809 real @ovs/workbench-ui vendor bundle: pinned Core provenance, WorkbenchStore sync, and AgentHostAdapter wiring', async () => {
   assert.equal(VENDOR_PROVENANCE.coreRepo, 'IcestoneTech/video-studio-core')
-  assert.equal(VENDOR_PROVENANCE.coreCommit, 'acea51aaf6593b6f5fcbd84c47d690013d015ff9')
+  assert.equal(VENDOR_PROVENANCE.coreCommit, '0b34d6aec108ee59c8180a090d28a4fd3e57bd2a')
   assert.equal(VENDOR_PROVENANCE.packageName, '@ovs/workbench-ui')
 
   const worker = await mountWorker(workerMain)

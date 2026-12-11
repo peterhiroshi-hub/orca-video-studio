@@ -1120,6 +1120,12 @@ export function normalizeStudioState(raw, fallbackOptions = {}) {
           ? { mediaRef: rawClip.mediaRef }
           : {}),
         ...(typeof rawClip.text === 'string' ? { text: rawClip.text } : {}),
+        ...(rawClip.subtitleStyle && typeof rawClip.subtitleStyle === 'object' && !Array.isArray(rawClip.subtitleStyle)
+          ? { subtitleStyle: rawClip.subtitleStyle }
+          : {}),
+        ...(typeof rawClip.subtitleSpeaker === 'string' && rawClip.subtitleSpeaker.trim()
+          ? { subtitleSpeaker: rawClip.subtitleSpeaker }
+          : {}),
         ...(rawClip.transitionIn && typeof rawClip.transitionIn === 'object'
           ? { transitionIn: rawClip.transitionIn }
           : {}),
@@ -1324,6 +1330,7 @@ export function normalizeStudioState(raw, fallbackOptions = {}) {
     ...(raw.collaborationRoom && typeof raw.collaborationRoom === 'object'
       ? { collaborationRoom: raw.collaborationRoom }
       : {}),
+    ...(Array.isArray(raw.nodeGraphs) ? { nodeGraphs: raw.nodeGraphs } : {}),
     ...(Array.isArray(raw.beatMarkers) ? { beatMarkers: raw.beatMarkers } : {})
   }
 }
