@@ -2,6 +2,10 @@
 // Zero `node:*` imports and zero host runtime globals so both `src/mcp-server.mjs`,
 // `src/worker.ts`, and `src/panel.tsx` share a single authoritative implementation.
 
+import { BROADCAST_MENTION_ALIASES } from './editor/vendor/core-schema.js'
+
+const broadcastMentionAliases = new Set(BROADCAST_MENTION_ALIASES)
+
 export const TIMELINE_EDIT_OP_TYPES = [
   'split_clip',
   'move_clip',
@@ -658,6 +662,8 @@ function extractBeatMarkers(state, fps, durationFrames) {
     return fromAnchors.sort((a, b) => a.frame - b.frame)
   }
 
+  if (durationFrames === 0) return []
+
   // Deterministic 120 BPM default beat grid (2 beats/sec -> downbeat every 2s)
   const stepFrames = Math.max(1, Math.round(fps * 0.5))
   const markers = []
@@ -680,7 +686,7 @@ export function inspectTimelineState(state, options = {}) {
   const fps = typeof state?.fps === 'number' && state.fps > 0 ? state.fps : 24
   const rawTracks = Array.isArray(state?.tracks) ? state.tracks : []
 
-  let maxEndFrame = Math.max(1, Math.round(fps * 15))
+  let maxEndFrame = 0
   const subtitles = []
   const availableMediaMap = new Map()
 
@@ -1593,6 +1599,11 @@ function matchBotByHandle(handle, bots) {
   )
 }
 
+function isLinkedMcpBot(bot) {
+  return bot.origin === 'orca_real_bot' && bot.linkState === 'linked_ready' &&
+    Boolean(bot.signals?.hasVideoStudioMcp)
+}
+
 export function routeRoomMessageState(roomState, discoveredBots, input) {
   const content = typeof input?.content === 'string' ? input.content : ''
   const trimmed = content.trim()
@@ -1627,28 +1638,29 @@ export function routeRoomMessageState(roomState, discoveredBots, input) {
       : extractRawMentionHandles(trimmed)
 
   if (rawMentions.length > 0) {
-    const resolvedIds = []
+    const broadcast = rawMentions.some((handle) => broadcastMentionAliases.has(handle.toLowerCase()))
+    const broadcastBots = broadcast && roomState.roomMode === 'orca_linked_group'
+      ? effectiveBots.filter(isLinkedMcpBot)
+      : []
+    const resolvedIds = [...new Set(broadcastBots.filter((bot) => !bot.paused).map((bot) => bot.botId))]
     const invalidHandles = []
     const unboundBotIds = []
-    const pausedBotIds = []
+    const pausedBotIds = resolvedIds.length ? [] : broadcastBots.map((bot) => bot.botId)
 
     for (const handle of rawMentions) {
+      if (broadcastMentionAliases.has(handle.toLowerCase())) continue
       const matched = matchBotByHandle(handle, effectiveBots)
       if (!matched) {
         invalidHandles.push(handle)
         continue
       }
       if (roomState.roomMode === 'orca_linked_group') {
-        if (
-          matched.origin !== 'orca_real_bot' ||
-          matched.linkState !== 'linked_ready' ||
-          !matched.signals?.hasVideoStudioMcp
-        ) {
+        if (!isLinkedMcpBot(matched)) {
           unboundBotIds.push(matched.botId)
           continue
         }
         if (matched.paused) {
-          pausedBotIds.push(matched.botId)
+          if (!broadcast || resolvedIds.length === 0) pausedBotIds.push(matched.botId)
           continue
         }
       } else if (matched.paused) {
@@ -1736,11 +1748,7 @@ export function routeRoomMessageState(roomState, discoveredBots, input) {
         messageZh: `默认负责人「${lead.displayName}」当前已暂停，无法自动接单。请恢复该成员、改选其他默认负责人，或直接 @在线成员 派单。`
       }
     }
-    if (
-      lead.origin !== 'orca_real_bot' ||
-      lead.linkState !== 'linked_ready' ||
-      !lead.signals?.hasVideoStudioMcp
-    ) {
+    if (!isLinkedMcpBot(lead)) {
       return {
         ok: false,
         statusCode: 409,
@@ -1872,7 +1880,7 @@ export function sendRoomMessageState(state, discoveredBots, input, options = {})
   if (Array.isArray(input?.explicitMentions)) {
     for (const rawMention of input.explicitMentions) {
       const cleaned = typeof rawMention === 'string' ? rawMention.replace(/^@/, '') : rawMention
-      if (!isSafeBotId(cleaned)) {
+      if (!isSafeBotId(cleaned) && !(typeof cleaned === 'string' && broadcastMentionAliases.has(cleaned.toLowerCase()))) {
         return {
           ok: false,
           statusCode: 400,

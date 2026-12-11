@@ -846,6 +846,8 @@ test('P1-5 & P2-1 regression: studio.resetTrialProject requires confirmStandalon
   })
   assert.notEqual(resetState.projectId, beforeReset.state.projectId)
   assert.equal(resetState.revision, 1)
+  assert.equal(resetState.projectName, '未命名工程')
+  assert.deepEqual(resetState.tracks.flatMap((track) => track.clips), [])
 
   // Stale (batchId, takeId) from pre-reset epoch MUST reject with INVARIANT_VIOLATION.
   await assert.rejects(
@@ -934,7 +936,7 @@ test('supports palette commands, project reset, and refuses non-loopback workben
   assert.match(otioCmdOutput as string, /"OTIO_SCHEMA": "Timeline.1"/)
 
   const resetSummary = await worker.command('studio.resetTrialProject')
-  assert.match(String(resetSummary), /AI Product Launch 15s/)
+  assert.match(String(resetSummary), /未命名工程/)
   assert.deepEqual(worker.refusals, [])
   await worker.deactivate()
 })
@@ -1327,6 +1329,7 @@ test('Hotfix #654 Path 1: focused local workspace persists real .ovs.json (no ov
       })
       assert.equal(created1.ok, true)
       assert.equal(created1.editorOpen, true)
+      assert.deepEqual(created1.state.tracks.flatMap((track) => track.clips), [])
       assert.equal(created2.ok, true)
       assert.equal(created2.editorOpen, true)
       assert.ok(created1.activeProjectPath && env.exists(created1.activeProjectPath))
@@ -1801,33 +1804,18 @@ test('P1-P9-1 strict validation: all 5 studio.team.* Worker RPCs reject unknown 
     const UUID_LEAD = 'f47ac10b-58cc-4372-a567-0e02b2c3d479'
     const cliLogPath = env.join(env.tempRoot, 'cli-invocations.log')
 
-    env.writeMockOrcaCli(`#!/usr/bin/env node
-import fs from 'node:fs'
-const args = process.argv.slice(2)
-fs.appendFileSync(${JSON.stringify(cliLogPath)}, JSON.stringify(args) + '\\n', 'utf8')
-if (args[0] === 'bot' && args[1] === 'group' && args[2] === '--help') {
-  process.exit(1)
-}
-if (args[0] === 'bot' && args[1] === 'list') {
-  console.log(JSON.stringify({
-    ok: true,
-    result: {
-      bots: [
-        { id: '${UUID_LEAD}', name: 'VideoStudio 制片导演', agent: 'claude', purpose: 'VideoStudio 分镜统筹' }
-      ]
-    }
-  }))
-  process.exit(0)
-}
-if (args[0] === 'bot' && args[1] === 'tools' && args[2] === '--bot') {
-  console.log(JSON.stringify({ tools: ['video-studio:ovs_timeline_inspect'] }))
-  process.exit(0)
-}
-if (args[0] === 'bot' && args[1] === 'create' && args[2] === '--offer') {
-  console.log(JSON.stringify({ ok: true, status: 'offered' }))
-  process.exit(0)
-}
-process.exit(1)
+    // Keep the real CLI subprocess boundary without paying Node startup inside short probe budgets.
+    env.writeMockOrcaCli(`#!/bin/sh
+printf '%s\\n' "$*" >> "\${0%/*}/cli-invocations.log"
+case "$1 $2 $3" in
+  'bot list --json')
+    printf '%s\\n' '{"ok":true,"result":{"bots":[{"id":"${UUID_LEAD}","name":"VideoStudio 制片导演","agent":"claude","purpose":"VideoStudio 分镜统筹"}]}}' ;;
+  'bot tools --bot')
+    printf '%s\\n' '{"tools":["video-studio:ovs_timeline_inspect"]}' ;;
+  'bot create --offer')
+    printf '%s\\n' '{"ok":true,"status":"offered"}' ;;
+  *) exit 1 ;;
+esac
 `)
 
     const isInvalidParams400 = (err: unknown): boolean => {
@@ -2102,41 +2090,21 @@ process.exit(1)
 test('Item #701 Worker RPC: studio.clipboard.writeText enforces P1-P9-1 strict plain-object validation (400 invalid_params) and studio.team.listGroups exposes real Orca Groups + availableBots', async () => {
   const env = createEditorLaunchTestEnv('item701-worker-')
   try {
-    env.writeMockOrcaCli(`#!/usr/bin/env node
-const args = process.argv.slice(2)
-if (args[0] === 'bot' && args[1] === 'group' && args[2] === '--help') {
-  process.exit(1)
-}
-if (args[0] === 'bot' && args[1] === 'list') {
-  console.log(JSON.stringify({
-    ok: true,
-    result: {
-      bots: [
-        { id: 'local-vs-1', name: 'VideoStudio 本地导演', agent: 'claude', specialty: 'VideoStudio 分镜', chats: { count: 2, home: true } },
-        { id: 'local-vs-2', name: 'VideoStudio 本地剪辑', agent: 'codex', specialty: 'VideoStudio 剪辑', chats: { count: 2, home: true } }
-      ]
-    }
-  }))
-  process.exit(0)
-}
-if (args[0] === 'bot' && args[1] === 'tools') {
-  console.log(JSON.stringify({ tools: [{ server: 'video-studio', name: 'ovs_timeline_inspect' }] }))
-  process.exit(0)
-}
-if (args[0] === 'bot' && args[1] === 'chats') {
-  const botId = args[args.indexOf('--bot') + 1]
-  console.log(JSON.stringify({
-    ok: true,
-    result: {
-      chats: [
-        { id: 'bot-home-' + botId, title: 'Home', home: true, closed: false },
-        { id: 'bot-group-member-' + botId, title: 'videostudio-group', home: false, closed: false }
-      ]
-    }
-  }))
-  process.exit(0)
-}
-process.exit(1)
+    const bots = [
+      { id: 'local-vs-1', name: 'VideoStudio 本地导演', agent: 'claude', specialty: 'VideoStudio 分镜', chats: { count: 2, home: true } },
+      { id: 'local-vs-2', name: 'VideoStudio 本地剪辑', agent: 'codex', specialty: 'VideoStudio 剪辑', chats: { count: 2, home: true } }
+    ]
+    env.writeMockOrcaCli(`#!/bin/sh
+case "$1 $2 $3" in
+  'bot list --json')
+    printf '%s\\n' '${JSON.stringify({ ok: true, result: { bots } })}' ;;
+  'bot tools --bot')
+    printf '%s\\n' '{"tools":[{"server":"video-studio","name":"ovs_timeline_inspect"}]}' ;;
+  'bot chats --bot')
+    case "$4" in local-vs-1|local-vs-2) ;; *) exit 1 ;; esac
+    printf '{"ok":true,"result":{"chats":[{"id":"bot-home-%s","title":"Home","home":true,"closed":false},{"id":"bot-group-member-%s","title":"videostudio-group","home":false,"closed":false}]}}\\n' "$4" "$4" ;;
+  *) exit 1 ;;
+esac
 `)
 
     const host = mockHost({
@@ -2388,6 +2356,12 @@ test('Item #809 R1 P1-P1: worker surfaces pendingMotionProposals from shared MCP
   }
 })
 
+function seedMotionWorkspace(env: ReturnType<typeof createEditorLaunchTestEnv>) {
+  const stateDir = env.join(env.workspaceDir, '.ovs')
+  env.mkdir(stateDir)
+  env.writeText(env.join(stateDir, 'studio-state.json'), JSON.stringify(createDefaultTrialProject()))
+}
+
 test('Item #809 R2-P1-P1a: default runtime (OVS_STATE_FILE unset & unrelated Worker CWD) resolves <workspaceRoot>/.ovs/studio-state.json via workspace:read so MCP proposals are immediately visible to Worker & Panel', async () => {
   const env = createEditorLaunchTestEnv('ovs-worker-r2-p1a-')
   const unrelatedCwd = env.join(env.tempRoot, 'unrelated-worker-cwd')
@@ -2406,6 +2380,7 @@ test('Item #809 R2-P1-P1a: default runtime (OVS_STATE_FILE unset & unrelated Wor
       delete nodeEnv.OVS_STATE_DIR
     }
     env.chdir(unrelatedCwd)
+    seedMotionWorkspace(env)
 
     const host = mockHost({
       capabilities: ['storage:own', 'settings:own', 'workspace:read', 'workspace:write'],
@@ -2571,6 +2546,7 @@ test('Item #809 R2-P1-P1b: studio.motion.resolveProposal (approve) atomically wr
       updatedAt: '2026-12-07T00:00:00.000Z'
     }
     env.writeText(projectFile, `${JSON.stringify(richProject, null, 2)}\n`)
+    seedMotionWorkspace(env)
 
     // 2. MCP submits transition + commercial motion + PNG-bearing .lottie AE proposals into <workspaceRoot>/.ovs/studio-state.json
     const pngAsset = createTinyValidPngAsset()
@@ -2866,6 +2842,7 @@ test('Item #809 Phase B + C: oversized approvals pull the document, sandbox guar
       updatedAt: '2026-12-07T00:00:00.000Z'
     }
     env.writeText(projectFile, `${JSON.stringify(richProject, null, 2)}\n`)
+    seedMotionWorkspace(env)
 
     // Construct a valid > 200 KiB (~260 KiB) Bodymovin Lottie JSON payload
     const largeLayers = Array.from({ length: 180 }, (_, idx) => ({

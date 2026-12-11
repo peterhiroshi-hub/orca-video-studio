@@ -14,6 +14,7 @@ import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import zlib from 'node:zlib'
+import { createDefaultTrialProject } from './bridge-core.mjs'
 import {
   CLIP_TRANSITION_PRESET_IDS,
   COMMERCIAL_MOTION_TEMPLATE_IDS
@@ -25,7 +26,7 @@ const SERVER_PATH = path.join(REPO_ROOT, 'src', 'mcp-server.mjs')
 const VENDOR_DIR = path.join(REPO_ROOT, 'src', 'editor', 'vendor')
 import { findForbiddenVendorPackage } from '../scripts/offline-vendor-license.mjs'
 
-const EXPECTED_CORE_SHA = 'e3d5d938c2ac378dba98ae42684649a94664010d'
+const EXPECTED_CORE_SHA = 'acea51aaf6593b6f5fcbd84c47d690013d015ff9'
 const MAX_CHUNK_BYTES = 512 * 1024 // 524,288 bytes
 
 async function waitForCondition(
@@ -46,6 +47,9 @@ async function waitForCondition(
 }
 
 function createStdioMcpClient(envOverrides = {}) {
+  const stateFile = envOverrides.OVS_STATE_FILE
+  fs.mkdirSync(path.dirname(stateFile), { recursive: true })
+  fs.writeFileSync(stateFile, JSON.stringify(createDefaultTrialProject()), { flag: 'wx' })
   const child = spawn(process.execPath, [SERVER_PATH], {
     env: {
       ...process.env,
@@ -261,7 +265,7 @@ test('Item #809 AC-6: ovs_list_transitions & ovs_apply_transition (all 14 MIT pr
     const stateRes = await client.callTool('ovs_get_state', {})
     const state = stateRes.structuredContent
     const v1Clip = state.tracks.find((t) => t.trackId === 'V1').clips[0]
-    assert.ok(v1Clip, 'Expected V1 clip in default state')
+    assert.ok(v1Clip, 'Expected V1 clip in the trial fixture')
 
     // 2. Apply EVERY SINGLE ONE of the 14 curated MIT presets cleanly
     for (let i = 0; i < CLIP_TRANSITION_PRESET_IDS.length; i += 1) {

@@ -21,6 +21,7 @@ import path from 'node:path'
 import readline from 'node:readline'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { createDefaultTrialProject } from './bridge-core.mjs'
 import {
   MOTION_3D_PRESET_IDS,
   POSTPROCESSING_EFFECT_KEYS,
@@ -34,10 +35,13 @@ const SERVER_PATH = path.join(REPO_ROOT, 'src', 'mcp-server.mjs')
 const VENDOR_DIR = path.join(REPO_ROOT, 'src', 'editor', 'vendor')
 import { findForbiddenVendorPackage } from '../scripts/offline-vendor-license.mjs'
 
-const EXPECTED_CORE_SHA = 'e3d5d938c2ac378dba98ae42684649a94664010d'
+const EXPECTED_CORE_SHA = 'acea51aaf6593b6f5fcbd84c47d690013d015ff9'
 const MAX_CHUNK_BYTES = 512 * 1024 // 524,288 bytes
 
 function createStdioMcpClient(extraEnv = {}, spawnOpts = {}) {
+  const stateFile = extraEnv.OVS_STATE_FILE ?? path.join(extraEnv.OVS_WORKSPACE_ROOT, '.ovs', 'studio-state.json')
+  fs.mkdirSync(path.dirname(stateFile), { recursive: true })
+  fs.writeFileSync(stateFile, JSON.stringify(createDefaultTrialProject()), { flag: 'wx' })
   const env = {
     ...process.env,
     OVS_ENABLE_LIVE_BRIDGE: '0',

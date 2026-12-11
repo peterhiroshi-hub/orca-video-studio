@@ -18,6 +18,7 @@ export {
   buildExportPlan,
   buildOtioSummary,
   CONNECTOR_TIERS,
+  createBlankTrialProject,
   createDefaultTrialProject,
   DEFAULT_FPS,
   DEFAULT_WORKBENCH_URL,

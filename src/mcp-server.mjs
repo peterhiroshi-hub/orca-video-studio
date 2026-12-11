@@ -24,7 +24,7 @@ import {
   BridgeContractError,
   buildExportPlan,
   CONNECTOR_TIERS,
-  createDefaultTrialProject,
+  createBlankTrialProject,
   DEFAULT_WORKBENCH_URL,
   EXPORT_FORMATS,
   formatUntrustedValue,
@@ -493,7 +493,7 @@ async function readOrInitializeStateLocked(filePath, lockContext, workbenchUrl) 
   const options = standaloneStateOptions(workbenchUrl)
   const current = readStateSnapshot(filePath, options)
   if (current) return current
-  const fresh = createDefaultTrialProject(options)
+  const fresh = createBlankTrialProject(options)
   await writeStateAtomic(filePath, fresh, lockContext)
   return fresh
 }
@@ -2371,7 +2371,7 @@ async function handleToolCall(name, args) {
     let freshState
     const readTarget = () => {
       let state = readStateSnapshot(stateFile, stateOptions) ??
-        (freshState ??= createDefaultTrialProject(stateOptions))
+        (freshState ??= createBlankTrialProject(stateOptions))
       let activeProject
       if (state.activeProjectPath) {
         activeProject = readActiveRenderedClipProject(state.activeProjectPath, workspaceRoot)

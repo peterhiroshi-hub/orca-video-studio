@@ -366,6 +366,10 @@ esac
     fs.unlinkSync(pausedFlagFile)
 
     // 4. ovs_post_room_message appends Bot reply + turnTrace + proposal link
+    const activitySteps = [
+      { stepId: 'step_inspect', kind: 'tool', label: '检查时间线', toolName: 'ovs_timeline_inspect', state: 'completed' },
+      { stepId: 'step_summary', kind: 'assistant_note', label: '已分析主画面', state: 'info' }
+    ]
     const postRes = await client.callTool('ovs_post_room_message', {
       senderType: 'bot',
       senderId: 'grade-real',
@@ -376,6 +380,7 @@ esac
         turnId: 'turn_01',
         state: 'done',
         thinkingSummary: '已分析主画面直方图并匹配 Kodak 2383 暖调曲线',
+        activitySteps,
         toolCalls: [
           {
             callId: 'tc_01',
@@ -391,6 +396,9 @@ esac
     assert.equal(postRes.isError, false)
     assert.equal(postRes.structuredContent.message.linkedProposalId, 'tlprop_warm_01')
     assert.equal(postRes.structuredContent.message.turnTrace.state, 'done')
+    assert.deepEqual(postRes.structuredContent.message.turnTrace.activitySteps, activitySteps)
+    const savedRoom = JSON.parse(fs.readFileSync(stateFile, 'utf8')).collaborationRoom
+    assert.deepEqual(savedRoom.messages.at(-1).turnTrace.activitySteps, activitySteps)
 
     // 5. ovs_sync_needs_me bidirectionally updates project + active-session.json (upsert & dismiss)
     const syncAddRes = await client.callTool('ovs_sync_needs_me', {

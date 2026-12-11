@@ -532,6 +532,7 @@ export declare function createDefaultTrialProject(options?: {
   projectId?: string
   projectEpoch?: string
 }): StudioProjectState
+export declare const createBlankTrialProject: typeof createDefaultTrialProject
 
 export declare function normalizeStudioState(
   raw: unknown,

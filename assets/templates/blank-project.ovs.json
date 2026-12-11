@@ -3,7 +3,7 @@
   "coreSchemaVersion": "1.0.0",
   "projectId": "proj_untitled_ovs_01",
   "projectEpoch": "ep0_template",
-  "projectName": "Untitled Commercial Spot 15s",
+  "projectName": "未命名工程",
   "fps": 24,
   "revision": 1,
   "activeGradePreset": "rec709",
@@ -12,172 +12,32 @@
     "workbenchUrl": "http://127.0.0.1:5178",
     "reachable": false,
     "lastCheckedAt": 0,
-    "note": "Engine: Built-in Ready (0 External MCPs Required)"
+    "note": "Standalone trial mode (zero external server required)"
   },
-  "playhead": {
-    "value": 0,
-    "rate": 24
-  },
-  "selectionAnchor": {
-    "anchorKind": "saved_clip",
-    "trackId": "V1",
-    "clipId": "clip_v1_intro_01",
-    "timelineRange": {
-      "startTime": {
-        "value": 0,
-        "rate": 24
-      },
-      "duration": {
-        "value": 120,
-        "rate": 24
-      }
-    }
-  },
+  "playhead": { "value": 0, "rate": 24 },
+  "selectionAnchor": null,
   "tracks": [
     {
-      "id": "V1",
-      "trackId": "V1",
-      "coreTrackId": "track-v1",
-      "name": "V1 Main",
-      "kind": "Video",
-      "clipIds": [
-        "clip_v1_intro_01",
-        "clip_v1_hero_02",
-        "clip_v1_packshot_03"
-      ],
-      "clips": [
-        {
-          "entityKind": "saved_clip",
-          "clipId": "clip_v1_intro_01",
-          "trackId": "V1",
-          "name": "Opening Product Silhouette",
-          "startSec": 0,
-          "durationSec": 5,
-          "sourceBatchId": null,
-          "sourceTakeId": null,
-          "model": null,
-          "modelName": null,
-          "gradePreset": "rec709",
-          "lutIntensity": 1
-        },
-        {
-          "entityKind": "saved_clip",
-          "clipId": "clip_v1_hero_02",
-          "trackId": "V1",
-          "name": "Hero Feature Macro",
-          "startSec": 5,
-          "durationSec": 6,
-          "sourceBatchId": null,
-          "sourceTakeId": null,
-          "model": null,
-          "modelName": null,
-          "gradePreset": "rec709",
-          "lutIntensity": 1
-        },
-        {
-          "entityKind": "saved_clip",
-          "clipId": "clip_v1_packshot_03",
-          "trackId": "V1",
-          "name": "End Card Packshot",
-          "startSec": 11,
-          "durationSec": 4,
-          "sourceBatchId": null,
-          "sourceTakeId": null,
-          "model": null,
-          "modelName": null,
-          "gradePreset": "rec709",
-          "lutIntensity": 1
-        }
-      ]
+      "id": "V1", "trackId": "V1", "coreTrackId": "trk_v1",
+      "name": "V1 主画面", "kind": "Video", "clipIds": [], "clips": []
     },
     {
-      "id": "V2",
-      "trackId": "V2",
-      "coreTrackId": "track-v2",
-      "name": "V2 Candidates",
-      "kind": "Video",
-      "clipIds": [],
-      "clips": []
+      "id": "V2", "trackId": "V2", "coreTrackId": "track-v2",
+      "name": "V2", "kind": "Video", "clipIds": [], "clips": []
     },
     {
-      "id": "A1",
-      "trackId": "A1",
-      "coreTrackId": "track-a1",
-      "name": "A1 Audio",
-      "kind": "Audio",
-      "clipIds": [
-        "clip_a1_bed_01"
-      ],
-      "clips": [
-        {
-          "entityKind": "saved_clip",
-          "clipId": "clip_a1_bed_01",
-          "trackId": "A1",
-          "name": "Commercial Synth Pulse (15s)",
-          "startSec": 0,
-          "durationSec": 15,
-          "sourceBatchId": null,
-          "sourceTakeId": null,
-          "model": null,
-          "modelName": null,
-          "gradePreset": "rec709",
-          "lutIntensity": 1
-        }
-      ]
+      "id": "A1", "trackId": "A1", "coreTrackId": "trk_a1",
+      "name": "A1 音频", "kind": "Audio", "clipIds": [], "clips": []
     },
     {
-      "id": "S1",
-      "trackId": "S1",
-      "coreTrackId": "track-s1",
-      "name": "S1 Subtitles",
-      "kind": "Subtitle",
-      "clipIds": [
-        "clip_s1_hook_01",
-        "clip_s1_cta_02"
-      ],
-      "clips": [
-        {
-          "entityKind": "saved_clip",
-          "clipId": "clip_s1_hook_01",
-          "trackId": "S1",
-          "name": "Hook: Launch faster with AI",
-          "startSec": 1,
-          "durationSec": 4,
-          "sourceBatchId": null,
-          "sourceTakeId": null,
-          "model": null,
-          "modelName": null,
-          "gradePreset": "rec709",
-          "lutIntensity": 1
-        },
-        {
-          "entityKind": "saved_clip",
-          "clipId": "clip_s1_cta_02",
-          "trackId": "S1",
-          "name": "CTA: Made with Orca Video Studio",
-          "startSec": 11,
-          "durationSec": 4,
-          "sourceBatchId": null,
-          "sourceTakeId": null,
-          "model": null,
-          "modelName": null,
-          "gradePreset": "rec709",
-          "lutIntensity": 1
-        }
-      ]
+      "id": "S1", "trackId": "S1", "coreTrackId": "trk_s1",
+      "name": "S1 字幕", "kind": "Subtitle", "clipIds": [], "clips": []
     }
   ],
   "batches": [],
   "assetLocks": [],
   "voiceProfiles": [],
   "syncAnchors": [],
-  "activeTakes": {
-    "clip_v1_intro_01": null,
-    "clip_v1_hero_02": null,
-    "clip_v1_packshot_03": null,
-    "clip_a1_bed_01": null,
-    "clip_s1_hook_01": null,
-    "clip_s1_cta_02": null
-  },
+  "activeTakes": {},
   "updatedAt": 0
 }

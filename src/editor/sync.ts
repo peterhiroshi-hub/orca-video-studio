@@ -14,7 +14,7 @@ import { createOrcaHostAdapter, type OrcaFrameApi } from '../adapters/orca-host-
 import { buildRenderedCoreClip } from '../rendered-clip-project.mjs'
 import {
   buildOtioSummary,
-  createDefaultTrialProject,
+  createBlankTrialProject,
   formatPausedNodeLabelZh,
   GRADE_PRESET_CATALOG,
   isAiModelId,
@@ -35,7 +35,7 @@ import {
 } from '../bridge-contract'
 import {
   ClipTransitionSchema,
-  createInitialProject,
+  CollaborationRoomStateSchema,
   createRationalTime,
   createTimeRange,
   MathExplainerSceneSchema,
@@ -52,6 +52,7 @@ import {
   type PostprocessingStack,
   type WorkbenchStage
 } from './vendor/workbench-ui.js'
+import { createBlankStudioProject } from './vendor/core-schema.js'
 
 export type OvsEditorFormat = 'ovs' | 'core-project' | 'otio'
 
@@ -406,7 +407,7 @@ function projectCoreDocumentToBridgeState(project: CoreProjectDocument): StudioP
   const updatedMs = typeof project.updatedAt === 'string' ? Date.parse(project.updatedAt) || 0 : 0
   const projectId =
     typeof project.id === 'string' && project.id.trim() ? project.id : 'proj_core_fallback'
-  const base = createDefaultTrialProject({
+  const base = createBlankTrialProject({
     fps,
     now: updatedMs,
     projectId,
@@ -491,6 +492,7 @@ function projectCoreDocumentToBridgeState(project: CoreProjectDocument): StudioP
     revision: safeRevision(project.revision) || base.revision,
     playhead: isPlainObject(project.playhead) ? project.playhead : base.playhead,
     tracks: tracks.length > 0 ? tracks : base.tracks,
+    ...(project.collaborationRoom ? { collaborationRoom: project.collaborationRoom } : {}),
     ...(Array.isArray(project.pendingMotionProposals)
       ? { pendingMotionProposals: clonePlainOptional(project.pendingMotionProposals) }
       : {}),
@@ -581,12 +583,11 @@ export function editorDocumentToCoreProject(doc: OvsEditorDocument): CoreProject
       ? new Date(doc.state.updatedAt).toISOString()
       : '2026-11-30T00:00:00.000Z'
 
-  const starter = createInitialProject({
-    id: doc.state.projectId || 'proj_orca_editor_01',
-    name: doc.state.projectName || 'Orca Video Studio Project',
-    fps,
-    timestamp: updatedIso
-  })
+  const starter = {
+    ...createBlankStudioProject({ name: doc.state.projectName, fps }),
+    createdAt: updatedIso,
+    updatedAt: updatedIso
+  }
 
   const defaultGraphId = starter.nodeGraphs[0]?.id ?? null
   const v1Bridge =
@@ -603,7 +604,14 @@ export function editorDocumentToCoreProject(doc: OvsEditorDocument): CoreProject
     doc.state.tracks.find((t) => t.kind === 'Subtitle')
   const t1Bridge = doc.state.tracks.find((t) => t.trackId === 'T1')
 
-  const mappedTracks: CoreTrack[] = starter.tracks.map((track) => {
+  const trackTemplates = [...starter.tracks]
+  if (t1Bridge) {
+    trackTemplates.push({
+      id: t1Bridge.coreTrackId || 'trk_takes', name: t1Bridge.name, kind: 'take-candidates',
+      locked: false, muted: false, solo: false, markers: [], clips: []
+    })
+  }
+  const mappedTracks: CoreTrack[] = trackTemplates.map((track) => {
     if (track.kind === 'take-candidates' && t1Bridge) {
       const clips = t1Bridge.clips.filter((clip) => clip.mediaRef && typeof clip.metadata?.externalEngineId === 'string' &&
         typeof clip.metadata?.durationSeconds === 'number' && clip.metadata.durationSeconds > 0).map((clip) =>
@@ -828,6 +836,17 @@ export function editorDocumentToCoreProject(doc: OvsEditorDocument): CoreProject
   const firstVideoClipId =
     mappedTracks.find((t) => t.kind === 'video')?.clips[0]?.id ?? starter.selectedClipId ?? null
 
+  const room = doc.state.collaborationRoom
+  const checkedRoom = room && CollaborationRoomStateSchema.safeParse({
+    roomMode: room.roomMode,
+    defaultResponderBotId: room.defaultResponderBotId,
+    linkedBotIds: room.linkedBotIds,
+    messages: safeArray(Array.isArray(room.messages) ? room.messages : undefined).map((message) => {
+      if (!isPlainObject(message)) return message
+      const { extractedFilePaths: _bridgePaths, ...coreMessage } = message
+      return coreMessage
+    })
+  })
   const candidate: CoreProjectDocument = {
     ...starter,
     id: doc.state.projectId || starter.id,
@@ -839,6 +858,7 @@ export function editorDocumentToCoreProject(doc: OvsEditorDocument): CoreProject
         ? doc.state.revision
         : 1,
     tracks: mappedTracks,
+    ...(checkedRoom?.success ? { collaborationRoom: checkedRoom.data } : {}),
     selectedClipId: firstVideoClipId,
     playhead:
       doc.state.playhead &&
@@ -846,13 +866,12 @@ export function editorDocumentToCoreProject(doc: OvsEditorDocument): CoreProject
       typeof doc.state.playhead.rate === 'number' &&
       doc.state.playhead.rate > 0
         ? createRationalTime(Math.max(0, doc.state.playhead.value), doc.state.playhead.rate)
-        : starter.playhead,
-    updatedAt: updatedIso
+        : starter.playhead
   }
 
   const parsed = ProjectDocumentSchema.safeParse(candidate)
   if (parsed.success && validateProjectInvariants(parsed.data).valid) {
-    return parsed.data
+    return sanitizeCoreProjectForPresentation(parsed.data)
   }
   return {
     ...starter,
@@ -1080,9 +1099,32 @@ export function applyCoreProjectToEditorDocument(
       playhead: nextCore.playhead,
       tracks: nextTracks,
       activeTakes,
-      updatedAt: Date.parse(nextCore.updatedAt) || Date.now()
+      updatedAt: Date.parse(nextCore.updatedAt) || Date.now(),
+      collaborationRoom: mergeBridgeRoomWithCore(restPrev.state.collaborationRoom, nextCore.collaborationRoom)
     }
   }
+}
+
+function mergeBridgeRoomWithCore(
+  previous: BridgeJsonObject | undefined,
+  next: CoreProjectDocument['collaborationRoom']
+): BridgeJsonObject | undefined {
+  if (!next) return previous
+  const priorMessages = Array.isArray(previous?.messages) ? previous.messages : []
+  const pathsByMessageId = new Map<unknown, unknown[]>()
+  for (const message of priorMessages) {
+    if (isPlainObject(message) && Array.isArray(message.extractedFilePaths)) {
+      pathsByMessageId.set(message.messageId, message.extractedFilePaths)
+    }
+  }
+  return cloneBridgeObject({
+    ...previous,
+    ...next,
+    messages: next.messages.map((message) => {
+      const paths = pathsByMessageId.get(message.messageId)
+      return paths ? { ...message, extractedFilePaths: paths } : message
+    })
+  })
 }
 
 function decodeOtioTimeline(raw: Record<string, unknown>): StudioProjectState {
@@ -1097,7 +1139,7 @@ function decodeOtioTimeline(raw: Record<string, unknown>): StudioProjectState {
       ? ((raw.global_start_time as Record<string, unknown>).rate as number)
       : 24
   const fps = Math.min(120, Math.max(12, Math.round(globalRate || 24)))
-  const base = createDefaultTrialProject({
+  const base = createBlankTrialProject({
     fps,
     now: 0,
     projectId:
@@ -1244,7 +1286,9 @@ export function decodeEditorContent(content: StructuredSessionContent): OvsEdito
   let editorMeta: Record<string, unknown> = {}
 
   if (!rawText) {
-    state = createDefaultTrialProject({ now: 0 })
+    format = 'core-project'
+    coreProject = createBlankStudioProject()
+    state = projectCoreDocumentToBridgeState(coreProject)
   } else {
     try {
       const parsed: unknown = JSON.parse(rawText)
@@ -1253,7 +1297,7 @@ export function decodeEditorContent(content: StructuredSessionContent): OvsEdito
         coreProject = undefined
         coreExtras = undefined
         parseError = 'Expected a JSON object for editor document.'
-        state = createDefaultTrialProject({ now: 0 })
+        state = createBlankTrialProject({ now: 0 })
       } else if (parsed.OTIO_SCHEMA === 'Timeline.1') {
         format = 'otio'
         state = decodeOtioTimeline(parsed)
@@ -1293,7 +1337,7 @@ export function decodeEditorContent(content: StructuredSessionContent): OvsEdito
       coreExtras = undefined
       editorMeta = {}
       parseError = err instanceof Error ? err.message : 'Failed to parse editor document.'
-      state = createDefaultTrialProject({ now: 0 })
+      state = createBlankTrialProject({ now: 0 })
     }
   }
 
@@ -1309,7 +1353,7 @@ export function decodeEditorContent(content: StructuredSessionContent): OvsEdito
     brief:
       typeof editorMeta.brief === 'string'
         ? editorMeta.brief
-        : '15s matte-titanium AI wearable launch spot with macro reveal and punchy beat cuts',
+        : '',
     assetPackPreset:
       typeof editorMeta.assetPackPreset === 'string'
         ? editorMeta.assetPackPreset
@@ -1496,17 +1540,52 @@ function mergeOptionalRecord<T extends Record<string, unknown>>(
     ...Object.keys(outsideObj),
     ...Object.keys(mineObj)
   ])
-  const merged: Record<string, unknown> = {}
+  const entries: [string, unknown][] = []
   for (const key of keys) {
     const val = mergeScalar(b[key], outsideObj[key], mineObj[key])
     if (val !== undefined) {
-      merged[key] = val
+      entries.push([key, val])
     }
   }
-  if (Object.keys(merged).length === 0 && Object.keys(b).length > 0) {
+  if (entries.length === 0 && Object.keys(b).length > 0) {
     return undefined
   }
-  return merged as T
+  return Object.fromEntries(entries) as T
+}
+
+function mergeCollaborationRoom<T extends object>(
+  base: T | undefined,
+  outside: T | undefined,
+  mine: T | undefined
+): T | undefined {
+  if (!isPlainObject(outside) || !isPlainObject(mine)) return mergeScalar(base, outside, mine)
+
+  const baseline = isPlainObject(base) ? base : undefined
+  const room = mergeOptionalRecord(baseline, outside, mine)
+  const messages = mergeOptionalByKey<Record<string, unknown>>(
+    Array.isArray(baseline?.messages) ? baseline.messages : undefined,
+    Array.isArray(outside.messages) ? outside.messages : undefined,
+    Array.isArray(mine.messages) ? mine.messages : undefined,
+    (message) => (isPlainObject(message) ? message.messageId : undefined),
+    (baseMessage, outsideMessage, mineMessage) => {
+      const message = mergeOptionalRecord(baseMessage, outsideMessage, mineMessage) ?? { ...mineMessage }
+      const baseTrace = baseMessage?.turnTrace
+      const outsideTrace = outsideMessage.turnTrace
+      const mineTrace = mineMessage.turnTrace
+      // Only combine fields from the same turn; a replacement trace is atomic.
+      const trace = isPlainObject(outsideTrace) && isPlainObject(mineTrace) &&
+        outsideTrace.turnId === mineTrace.turnId
+        ? mergeOptionalRecord(
+            isPlainObject(baseTrace) && baseTrace.turnId === mineTrace.turnId ? baseTrace : undefined,
+            outsideTrace,
+            mineTrace
+          )
+        : mergeScalar(baseTrace, outsideTrace, mineTrace)
+      applyOptionalField(message, 'turnTrace', trace)
+      return message
+    }
+  )
+  return (messages === undefined ? room : { ...room, messages }) as T | undefined
 }
 
 function mergeOptionalById<T extends { id: string }>(
@@ -1833,44 +1912,11 @@ function mergeCoreProjectDocuments(
     outside.defaultResponderBotId,
     mine.defaultResponderBotId
   )
-  let collaborationRoom: CoreProjectDocument['collaborationRoom']
-  if (
-    base.collaborationRoom !== undefined ||
-    outside.collaborationRoom !== undefined ||
-    mine.collaborationRoom !== undefined
-  ) {
-    const oRoom = isPlainObject(outside.collaborationRoom) ? outside.collaborationRoom : undefined
-    const mRoom = isPlainObject(mine.collaborationRoom) ? mine.collaborationRoom : undefined
-    const bRoom = isPlainObject(base.collaborationRoom) ? base.collaborationRoom : undefined
-    if (oRoom && mRoom) {
-      const mergedMessages = mergeById(
-        bRoom?.messages,
-        oRoom.messages,
-        mRoom.messages,
-        (msg) => (isPlainObject(msg) ? msg.messageId : undefined)
-      )
-      collaborationRoom = {
-        roomMode: mergeScalar(bRoom?.roomMode ?? oRoom.roomMode, oRoom.roomMode, mRoom.roomMode),
-        defaultResponderBotId: mergeScalar(
-          bRoom?.defaultResponderBotId ?? oRoom.defaultResponderBotId,
-          oRoom.defaultResponderBotId,
-          mRoom.defaultResponderBotId
-        ),
-        linkedBotIds: mergeScalar(
-          bRoom?.linkedBotIds ?? oRoom.linkedBotIds,
-          oRoom.linkedBotIds,
-          mRoom.linkedBotIds
-        ),
-        messages: mergedMessages
-      }
-    } else {
-      collaborationRoom = mergeScalar(
-        base.collaborationRoom,
-        outside.collaborationRoom,
-        mine.collaborationRoom
-      )
-    }
-  }
+  const collaborationRoom = mergeCollaborationRoom(
+    base.collaborationRoom,
+    outside.collaborationRoom,
+    mine.collaborationRoom
+  )
 
   const updatedAtCandidates = [base.updatedAt, outside.updatedAt, mine.updatedAt].filter(
     (v): v is string => typeof v === 'string' && v.length > 0
@@ -2187,6 +2233,16 @@ export function mergeEditorDocuments(
     syncAnchors,
     activeTakes
   }
+
+  applyOptionalField(
+    mergedState as unknown as Record<string, unknown>,
+    'collaborationRoom',
+    mergeCollaborationRoom(
+      base.state.collaborationRoom,
+      outside.state.collaborationRoom,
+      mine.state.collaborationRoom
+    )
+  )
 
   const mergedPendingMotionProposals = mergeOptionalByKey(
     base.state.pendingMotionProposals,
