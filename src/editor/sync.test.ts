@@ -37,6 +37,7 @@ import {
   validateProjectInvariants,
   VENDOR_PROVENANCE,
   WorkbenchStore,
+  type CollaborationRoomMessage,
   type CoreProjectDocument
 } from './vendor/workbench-ui.js'
 
@@ -73,6 +74,77 @@ test('Item #977: plugin room activity steps survive a legacy editor save and rel
   const reopened = editorDocumentToCoreProject(decodeEditorContent(saved))
   assert.deepEqual(reopened.collaborationRoom?.messages[0].turnTrace?.activitySteps, steps)
 })
+
+const qaRoomMessage = {
+  messageId: 'turn-message', senderType: 'bot', senderId: 'review', senderName: 'Review',
+  content: 'In progress', mentions: [], routedToBotIds: ['review'], sourceCarrier: 'orca-plugin',
+  createdAtIso: '2026-12-10T00:00:00.000Z'
+} satisfies CollaborationRoomMessage
+const qaLocalTrace = {
+  activitySteps: [{ stepId: 'step_1', kind: 'tool', label: 'Inspect', state: 'running' }],
+  startedAtMs: 1000
+} satisfies Partial<NonNullable<CollaborationRoomMessage['turnTrace']>>
+const qaExternalTrace = { completedAtMs: 2000, agentStatusDetail: 'Timeline checked' }
+
+function decodeQaRoom(format: 'ovs' | 'core-project', messages: CollaborationRoomMessage[], title = 'Baseline') {
+  const collaborationRoom = {
+    roomMode: 'orca_linked_group',
+    defaultResponderBotId: 'review',
+    linkedBotIds: ['review'],
+    messages
+  }
+  const raw = format === 'ovs'
+    ? { ...createDefaultTrialProject(), projectName: title, collaborationRoom }
+    : { ...createInitialProject(), name: title, collaborationRoom }
+  const doc = decodeEditorContent({ kind: 'text', text: JSON.stringify(raw) })
+  assert.equal(doc.format, format)
+  return doc
+}
+
+test('977-P1-P1: legacy title edit preserves external room messages on save and reload', () => {
+  const remoteMessage = {
+    ...qaRoomMessage,
+    turnTrace: { turnId: 'turn', state: 'done', toolCalls: [], ...qaLocalTrace, ...qaExternalTrace }
+  } satisfies CollaborationRoomMessage
+  const merged = mergeEditorDocuments(
+    decodeQaRoom('ovs', []),
+    decodeQaRoom('ovs', [remoteMessage]),
+    decodeQaRoom('ovs', [], 'Local title')
+  )
+  const reopened = decodeEditorContent(encodeEditorDocument(merged))
+  assert.equal(reopened.state.projectName, 'Local title')
+  assert.deepEqual(editorDocumentToCoreProject(reopened).collaborationRoom?.messages, [remoteMessage])
+})
+
+for (const format of ['ovs', 'core-project'] as const) {
+  test(`977-P1-P1: ${format} merges disjoint fields on the same turn across save and reload`, () => {
+    const trace: NonNullable<CollaborationRoomMessage['turnTrace']> = {
+      turnId: 'turn', state: 'working', toolCalls: [], thinkingSummary: 'Reviewing'
+    }
+    const toolCalls: typeof trace.toolCalls = [{
+      callId: 'inspect', toolName: 'ovs_timeline_inspect', argsPreview: '{}',
+      durationMs: 5, status: 'succeeded', outputSummary: 'Inspected'
+    }]
+    const base = decodeQaRoom(format, [{ ...qaRoomMessage, turnTrace: trace }])
+    const remoteContent = 'Review complete'
+    const outside = decodeQaRoom(format, [{
+      ...qaRoomMessage, content: remoteContent,
+      turnTrace: { ...trace, state: 'done', toolCalls, ...qaExternalTrace }
+    }, { ...qaRoomMessage, messageId: 'external-addition' }])
+    const mine = decodeQaRoom(format, [{
+      ...qaRoomMessage,
+      turnTrace: { ...trace, ...qaLocalTrace, thinkingSummary: 'Checked the cut' }
+    }])
+    const reopened = decodeEditorContent(encodeEditorDocument(mergeEditorDocuments(base, outside, mine)))
+    const room = editorDocumentToCoreProject(reopened).collaborationRoom
+    assert.deepEqual(room?.messages.find((message) => message.messageId === qaRoomMessage.messageId)?.turnTrace, {
+      ...trace, state: 'done', toolCalls, ...qaLocalTrace, ...qaExternalTrace,
+      thinkingSummary: 'Checked the cut'
+    })
+    assert.deepEqual(room?.messages.map((message) => message.messageId), ['turn-message', 'external-addition'])
+    assert.equal(room?.messages[0].content, remoteContent)
+  })
+}
 
 test('Item #951: approved V1 and T1 renders survive the legacy editor save/reload path', () => {
   const state = createDefaultTrialProject()
@@ -931,7 +1003,7 @@ test('Item #924 desktop-only actions are guarded without invoking the sandbox wo
 
 test('OVS-22 / Item #795 / Item #809 real @ovs/workbench-ui vendor bundle: pinned Core provenance, WorkbenchStore sync, and AgentHostAdapter wiring', async () => {
   assert.equal(VENDOR_PROVENANCE.coreRepo, 'IcestoneTech/video-studio-core')
-  assert.equal(VENDOR_PROVENANCE.coreCommit, 'ccbe1aa355228cef5e305edfe389d5c769928311')
+  assert.equal(VENDOR_PROVENANCE.coreCommit, 'acea51aaf6593b6f5fcbd84c47d690013d015ff9')
   assert.equal(VENDOR_PROVENANCE.packageName, '@ovs/workbench-ui')
 
   const worker = await mountWorker(workerMain)

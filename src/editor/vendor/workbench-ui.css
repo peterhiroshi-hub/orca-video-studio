@@ -1,4 +1,4 @@
-/* Bundled offline from IcestoneTech/video-studio-core@ccbe1aa355228cef5e305edfe389d5c769928311 (@ovs/workbench-ui) */
+/* Bundled offline from IcestoneTech/video-studio-core@acea51aaf6593b6f5fcbd84c47d690013d015ff9 (@ovs/workbench-ui) */
 :root {
   color-scheme: dark;
   --bg-app: #0c0e13;
@@ -4911,8 +4911,27 @@ body,
   color: #cbd5e1;
   padding-left: 8px;
 }
+.ovs-chat-table-scroll { max-width: 100%; overflow-x: auto; }
+.ovs-chat-markdown table { border-collapse: collapse; }
+.ovs-chat-markdown th, .ovs-chat-markdown td {
+  border: 1px solid #334155;
+  padding: 4px 8px;
+  text-align: left;
+}
+.ovs-chat-markdown th { background: #1e293b; }
 
 .aio-preview-canvas[hidden], .aio-preview-motion-canvas[hidden] { display: none; }
+.aio-preview-media-status {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  color: #cbd5e1;
+  text-align: center;
+  pointer-events: none;
+}
 .aio-blank-preview {
   position: absolute;
   inset: 0;

@@ -206,9 +206,27 @@ test('OVS-7 Round 1 + Round 2 (P1-1 & P2-2): MCP tools/list safe-integer bounds,
     })
     assert.equal(stateRes.result.isError, false)
     const blankState = stateRes.result.structuredContent
+    assert.equal(blankState.schemaVersion, 'ovs.bridge.v1')
+    assert.equal(blankState.coreSchemaVersion, '1.0.0')
+    assert.equal(blankState.revision, 1)
+    assert.equal(blankState.bridge.workbenchUrl, 'http://127.0.0.1:5178')
+    assert.deepEqual(blankState.playhead, { value: 0, rate: 24 })
     assert.equal(blankState.projectName, '未命名工程')
     assert.equal(blankState.selectionAnchor, null)
+    assert.equal(blankState.tracks[0].id, 'V1')
+    assert.equal(blankState.tracks[0].coreTrackId, 'trk_v1')
+    assert.deepEqual(blankState.tracks[0].clipIds, [])
     assert.deepEqual(blankState.tracks.flatMap((track) => track.clips), [])
+
+    const blankInspect = await client.request('tools/call', {
+      name: 'ovs_timeline_inspect',
+      arguments: {}
+    })
+    assert.equal(blankInspect.result.isError, false)
+    const blankTimeline = blankInspect.result.structuredContent
+    assert.equal(blankTimeline.durationFrames, 0)
+    assert.deepEqual(blankTimeline.tracks.flatMap((track) => track.clips), [])
+    assert.deepEqual(blankTimeline.beatMarkers, [])
 
     // The timeline operations below require a pre-existing clip fixture.
     writeSeedState(stateFile, createDefaultTrialProject())

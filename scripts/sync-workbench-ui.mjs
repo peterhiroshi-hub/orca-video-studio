@@ -3,7 +3,7 @@
  * Reproducible offline bundler for `@ovs/workbench-ui` (`IcestoneTech/video-studio-core`).
  *
  * Reads `video-studio-core` strictly read-only at pinned commit
- * `ccbe1aa355228cef5e305edfe389d5c769928311`, bundles `@ovs/workbench-ui` and its
+ * `acea51aaf6593b6f5fcbd84c47d690013d015ff9`, bundles `@ovs/workbench-ui` and its
  * pure browser dependencies into chunked production ESM files under `src/editor/vendor/`
  * with every single file strictly < 512 KiB (comfortably below Orca's 1 MiB hard limit),
  * zero `three` / `troika-three-text` / `postprocessing` library bytes,
@@ -22,10 +22,20 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { findForbiddenVendorPackage, forbiddenPackageModulePath, forbiddenPackageSpecifier } from './offline-vendor-license.mjs'
 
-const PINNED_CORE_SHA = 'ccbe1aa355228cef5e305edfe389d5c769928311'
+const PINNED_CORE_SHA = 'acea51aaf6593b6f5fcbd84c47d690013d015ff9'
 const DEFAULT_CORE_DIR = '/Users/mahao/orca/workspaces/video-studio-core/item-977-core-orca-parity-chat'
 const MAX_CHUNK_BYTES = 512 * 1024 // 512 KiB strict budget (< 1 MiB Orca hard limit)
 const FORBIDDEN_RUNTIME_MODULE_RE = /\/node_modules\/(?:three|troika-three-text|troika-worker-utils|postprocessing)(?:\/|$)|\/(?:three|troika-three-text|postprocessing)@|\/packages\/connector-sdk\/src\/node\//i
+const REQUIRED_HEADLESS_EXPORTS = [
+  'BROADCAST_MENTION_ALIASES',
+  'MATH_EXPLAINER_TEMPLATE_IDS',
+  'MATH_EXPLAINER_TEMPLATES',
+  'MathExplainerSceneSchema',
+  'createBlankStudioProject',
+  'createInitialProject',
+  'routeRoomMessage',
+  'extractRawMentionHandles'
+]
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
@@ -40,7 +50,7 @@ function parseArgs(argv) {
       i += 1
     }
   }
-  return { coreDir: path.resolve(coreDir) }
+  return { coreDir: fs.realpathSync(path.resolve(coreDir)) }
 }
 
 function assertPinnedCoreRepo(coreDir) {
@@ -441,6 +451,7 @@ export type {
   const prevNodeEnv = process.env.NODE_ENV
   process.env.NODE_ENV = 'production'
 
+  let transformedHeadlessSchema = false
   try {
     await build({
       root: tmpRoot,
@@ -452,10 +463,11 @@ export type {
           name: 'ovs-headless-schema-exports',
           transform(code, id) {
             if (id !== schemaEntryPath) return null
+            transformedHeadlessSchema = true
             // Keep the headless API's stable names in the existing schema entry.
             return `${code}
               export * from "./mathExplainer.js";
-              export { BROADCAST_MENTION_ALIASES } from "./dualCarrierCollab.js";
+              export { BROADCAST_MENTION_ALIASES, routeRoomMessage, extractRawMentionHandles } from "./dualCarrierCollab.js";
             `
           }
         },
@@ -605,44 +617,37 @@ export type {
       }
     })
 
-    // Prepare vendor output directory — keep ONLY provenance-recorded bundles (type declarations live in src/editor/vendor-types.d.ts)
-    fs.mkdirSync(VENDOR_DIR, { recursive: true })
-    for (const existing of fs.readdirSync(VENDOR_DIR)) {
-      fs.rmSync(path.join(VENDOR_DIR, existing), { recursive: true, force: true })
+    if (!transformedHeadlessSchema) {
+      throw new Error(`Headless schema export transform did not run for ${schemaEntryPath}`)
+    }
+    fs.writeFileSync(path.join(tmpRoot, 'package.json'), '{"type":"module"}\n')
+    const headless = await import(pathToFileURL(path.join(buildOutDir, 'core-schema.js')).href)
+    const missingHeadlessExports = REQUIRED_HEADLESS_EXPORTS.filter((name) => !Object.hasOwn(headless, name))
+    if (missingHeadlessExports.length > 0) {
+      throw new Error(`core-schema.js missing required headless exports: ${missingHeadlessExports.join(', ')}`)
     }
 
     const banner = `/* Bundled offline from IcestoneTech/video-studio-core@${PINNED_CORE_SHA} (@ovs/workbench-ui) */\n`
-    const chunkManifest = []
+    const chunks = new Map()
 
     const emittedFiles = fs.readdirSync(buildOutDir).sort()
     for (const fileName of emittedFiles) {
       const srcFile = path.join(buildOutDir, fileName)
       const stat = fs.statSync(srcFile)
       if (!stat.isFile()) continue
-      const content = `${banner}${fs.readFileSync(srcFile, 'utf8')}`
-      const destFile = path.join(VENDOR_DIR, fileName)
-      fs.writeFileSync(destFile, content, 'utf8')
-      chunkManifest.push({ fileName, destFile })
+      chunks.set(fileName, `${banner}${fs.readFileSync(srcFile, 'utf8')}`)
     }
 
     // Copy verbatim CSS and emit zero-fetch JS string module for Orca's generated HTML frame
     const rawCssPath = path.join(coreDir, 'packages', 'workbench-ui', 'src', 'styles.css')
     const rawCss = fs.readFileSync(rawCssPath, 'utf8')
-    const cssWithBanner = `${banner}${rawCss}`
-    const cssDest = path.join(VENDOR_DIR, 'workbench-ui.css')
-    fs.writeFileSync(cssDest, cssWithBanner, 'utf8')
-    chunkManifest.push({ fileName: 'workbench-ui.css', destFile: cssDest })
-
-    const cssModuleContent = `${banner}export const WORKBENCH_UI_CSS = ${JSON.stringify(rawCss)};\n`
-    const cssModuleDest = path.join(VENDOR_DIR, 'workbench-ui-styles.js')
-    fs.writeFileSync(cssModuleDest, cssModuleContent, 'utf8')
-    chunkManifest.push({ fileName: 'workbench-ui-styles.js', destFile: cssModuleDest })
+    chunks.set('workbench-ui.css', `${banner}${rawCss}`)
+    chunks.set('workbench-ui-styles.js', `${banner}export const WORKBENCH_UI_CSS = ${JSON.stringify(rawCss)};\n`)
 
     // Verify offline purity & chunk budgets on every generated file
     const provenanceFiles = []
-    for (const { fileName, destFile } of chunkManifest) {
-      const buf = fs.readFileSync(destFile)
-      const text = buf.toString('utf8')
+    for (const [fileName, text] of chunks) {
+      const buf = Buffer.from(text)
       if (buf.byteLength >= MAX_CHUNK_BYTES) {
         throw new Error(
           `Chunk ${fileName} is ${buf.byteLength} bytes, reaching/exceeding ${MAX_CHUNK_BYTES} B strict budget`
@@ -680,7 +685,6 @@ export type {
       })
     }
 
-    const provenancePath = path.join(VENDOR_DIR, 'provenance.json')
     const provenance = {
       sourceRepo: 'IcestoneTech/video-studio-core',
       sourceCommit: head,
@@ -689,14 +693,22 @@ export type {
       maxChunkBudgetBytes: MAX_CHUNK_BYTES,
       files: provenanceFiles
     }
-    fs.writeFileSync(provenancePath, `${JSON.stringify(provenance, null, 2)}\n`, 'utf8')
-
     // Confirm read-only video-studio-core was never dirtied
     const dirtyAfter = execFileSync('git', ['-C', coreDir, 'status', '--porcelain'], {
       encoding: 'utf8'
     }).trim()
     if (dirtyAfter !== dirtyBefore) {
       throw new Error(`video-studio-core worktree changed during build!`)
+    }
+
+    // Publish only after the schema, offline purity, and size checks have passed.
+    chunks.set('provenance.json', `${JSON.stringify(provenance, null, 2)}\n`)
+    fs.mkdirSync(VENDOR_DIR, { recursive: true })
+    for (const [fileName, content] of chunks) {
+      fs.writeFileSync(path.join(VENDOR_DIR, fileName), content, 'utf8')
+    }
+    for (const existing of fs.readdirSync(VENDOR_DIR)) {
+      if (!chunks.has(existing)) fs.unlinkSync(path.join(VENDOR_DIR, existing))
     }
 
     console.log(JSON.stringify({ ok: true, ...provenance }, null, 2))

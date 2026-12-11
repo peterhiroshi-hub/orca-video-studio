@@ -1540,17 +1540,52 @@ function mergeOptionalRecord<T extends Record<string, unknown>>(
     ...Object.keys(outsideObj),
     ...Object.keys(mineObj)
   ])
-  const merged: Record<string, unknown> = {}
+  const entries: [string, unknown][] = []
   for (const key of keys) {
     const val = mergeScalar(b[key], outsideObj[key], mineObj[key])
     if (val !== undefined) {
-      merged[key] = val
+      entries.push([key, val])
     }
   }
-  if (Object.keys(merged).length === 0 && Object.keys(b).length > 0) {
+  if (entries.length === 0 && Object.keys(b).length > 0) {
     return undefined
   }
-  return merged as T
+  return Object.fromEntries(entries) as T
+}
+
+function mergeCollaborationRoom<T extends object>(
+  base: T | undefined,
+  outside: T | undefined,
+  mine: T | undefined
+): T | undefined {
+  if (!isPlainObject(outside) || !isPlainObject(mine)) return mergeScalar(base, outside, mine)
+
+  const baseline = isPlainObject(base) ? base : undefined
+  const room = mergeOptionalRecord(baseline, outside, mine)
+  const messages = mergeOptionalByKey<Record<string, unknown>>(
+    Array.isArray(baseline?.messages) ? baseline.messages : undefined,
+    Array.isArray(outside.messages) ? outside.messages : undefined,
+    Array.isArray(mine.messages) ? mine.messages : undefined,
+    (message) => (isPlainObject(message) ? message.messageId : undefined),
+    (baseMessage, outsideMessage, mineMessage) => {
+      const message = mergeOptionalRecord(baseMessage, outsideMessage, mineMessage) ?? { ...mineMessage }
+      const baseTrace = baseMessage?.turnTrace
+      const outsideTrace = outsideMessage.turnTrace
+      const mineTrace = mineMessage.turnTrace
+      // Only combine fields from the same turn; a replacement trace is atomic.
+      const trace = isPlainObject(outsideTrace) && isPlainObject(mineTrace) &&
+        outsideTrace.turnId === mineTrace.turnId
+        ? mergeOptionalRecord(
+            isPlainObject(baseTrace) && baseTrace.turnId === mineTrace.turnId ? baseTrace : undefined,
+            outsideTrace,
+            mineTrace
+          )
+        : mergeScalar(baseTrace, outsideTrace, mineTrace)
+      applyOptionalField(message, 'turnTrace', trace)
+      return message
+    }
+  )
+  return (messages === undefined ? room : { ...room, messages }) as T | undefined
 }
 
 function mergeOptionalById<T extends { id: string }>(
@@ -1877,44 +1912,11 @@ function mergeCoreProjectDocuments(
     outside.defaultResponderBotId,
     mine.defaultResponderBotId
   )
-  let collaborationRoom: CoreProjectDocument['collaborationRoom']
-  if (
-    base.collaborationRoom !== undefined ||
-    outside.collaborationRoom !== undefined ||
-    mine.collaborationRoom !== undefined
-  ) {
-    const oRoom = isPlainObject(outside.collaborationRoom) ? outside.collaborationRoom : undefined
-    const mRoom = isPlainObject(mine.collaborationRoom) ? mine.collaborationRoom : undefined
-    const bRoom = isPlainObject(base.collaborationRoom) ? base.collaborationRoom : undefined
-    if (oRoom && mRoom) {
-      const mergedMessages = mergeById(
-        bRoom?.messages,
-        oRoom.messages,
-        mRoom.messages,
-        (msg) => (isPlainObject(msg) ? msg.messageId : undefined)
-      )
-      collaborationRoom = {
-        roomMode: mergeScalar(bRoom?.roomMode ?? oRoom.roomMode, oRoom.roomMode, mRoom.roomMode),
-        defaultResponderBotId: mergeScalar(
-          bRoom?.defaultResponderBotId ?? oRoom.defaultResponderBotId,
-          oRoom.defaultResponderBotId,
-          mRoom.defaultResponderBotId
-        ),
-        linkedBotIds: mergeScalar(
-          bRoom?.linkedBotIds ?? oRoom.linkedBotIds,
-          oRoom.linkedBotIds,
-          mRoom.linkedBotIds
-        ),
-        messages: mergedMessages
-      }
-    } else {
-      collaborationRoom = mergeScalar(
-        base.collaborationRoom,
-        outside.collaborationRoom,
-        mine.collaborationRoom
-      )
-    }
-  }
+  const collaborationRoom = mergeCollaborationRoom(
+    base.collaborationRoom,
+    outside.collaborationRoom,
+    mine.collaborationRoom
+  )
 
   const updatedAtCandidates = [base.updatedAt, outside.updatedAt, mine.updatedAt].filter(
     (v): v is string => typeof v === 'string' && v.length > 0
@@ -2231,6 +2233,16 @@ export function mergeEditorDocuments(
     syncAnchors,
     activeTakes
   }
+
+  applyOptionalField(
+    mergedState as unknown as Record<string, unknown>,
+    'collaborationRoom',
+    mergeCollaborationRoom(
+      base.state.collaborationRoom,
+      outside.state.collaborationRoom,
+      mine.state.collaborationRoom
+    )
+  )
 
   const mergedPendingMotionProposals = mergeOptionalByKey(
     base.state.pendingMotionProposals,

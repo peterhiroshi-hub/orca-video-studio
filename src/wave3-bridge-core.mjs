@@ -662,6 +662,8 @@ function extractBeatMarkers(state, fps, durationFrames) {
     return fromAnchors.sort((a, b) => a.frame - b.frame)
   }
 
+  if (durationFrames === 0) return []
+
   // Deterministic 120 BPM default beat grid (2 beats/sec -> downbeat every 2s)
   const stepFrames = Math.max(1, Math.round(fps * 0.5))
   const markers = []
@@ -684,7 +686,7 @@ export function inspectTimelineState(state, options = {}) {
   const fps = typeof state?.fps === 'number' && state.fps > 0 ? state.fps : 24
   const rawTracks = Array.isArray(state?.tracks) ? state.tracks : []
 
-  let maxEndFrame = Math.max(1, Math.round(fps * 15))
+  let maxEndFrame = 0
   const subtitles = []
   const availableMediaMap = new Map()
 
