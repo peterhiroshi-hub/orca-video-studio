@@ -1,4 +1,4 @@
-/* Bundled offline from IcestoneTech/video-studio-core@b2aa14edee64018bb931f238b72607952a4f939f (@ovs/workbench-ui) */
+/* Bundled offline from IcestoneTech/video-studio-core@e3d5d938c2ac378dba98ae42684649a94664010d (@ovs/workbench-ui) */
 import { r as y, j as Z, c as Ks, R as go } from "./react-vendor.js";
 import { h as re, i as j, X as Do, w as Oo, aB as qs, y as Qs, aC as Xs, aD as Ys, t as Je, v as fo, n as Js, o as ea, aE as ta, aF as oa, aG as sa, aH as aa, M as ia, MathExplainerSceneSchema as na, e as ra, d as la, aI as ca, a6 as ee, ai as da, aJ as ua, aK as pa, aL as ma, aM as ha, a as ga, aN as fa, aO as va, aP as ba, aQ as ya, ab as vo, az as ka, af as Ia, aR as Pa, av as xt, aS as Sa, aT as Ca, aa as Ra, aU as xa, aV as bo, aW as Ta, aX as kt, aY as _a, aZ as Ma, a_ as Ba, a$ as Ea, b0 as Ze, ad as Ve, b1 as It, b2 as Lo, b3 as Aa, b4 as yo, ag as Na, b5 as Tt, b6 as wa, ac as ko, ak as $a, ae as Da, I as Io, b7 as Oa, b8 as La, b9 as ja, ba as Fa, bb as Ua, bc as Po, au as Ga, bd as et, O as Ha } from "./core-schema.js";
 import { be as kn, bf as In, bg as Pn, bh as Sn, bi as Cn, $ as Rn, bj as xn, bk as Tn, aq as _n, bl as Mn, bm as Bn, MATH_EXPLAINER_TEMPLATES as En, MATH_EXPLAINER_TEMPLATE_IDS as An, E as Nn, bn as wn, bo as $n, bp as Dn, bq as On, br as Ln, bs as jn, aA as Fn, bt as Un, bu as Gn, c as Hn, bv as Zn, bw as Vn, bx as zn, by as Wn, bz as Kn, bA as qn, bB as Qn, bC as Xn, al as Yn, bD as Jn, bE as er, bF as tr, J as or, bG as sr, bH as ar, ap as ir, a2 as nr } from "./core-schema.js";
@@ -5181,7 +5181,7 @@ function $o({
 }
 const fn = Object.freeze({
   coreRepo: "IcestoneTech/video-studio-core",
-  coreCommit: "b2aa14edee64018bb931f238b72607952a4f939f",
+  coreCommit: "e3d5d938c2ac378dba98ae42684649a94664010d",
   packageName: "@ovs/workbench-ui",
   coreSchemaVersion: Ha
 });

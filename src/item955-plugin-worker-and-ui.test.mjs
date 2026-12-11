@@ -198,8 +198,12 @@ function* literalDependencies(source) {
     let next = index + 1
     let typeOnly = false
     if (at(next) === '(' && keyword !== 'export') {
-      next++
-      if (at(next + 1) !== ')' && at(next + 1) !== ',') continue
+      const argumentStart = ++next
+      while (at(next) === '(') next++
+      const argumentEnd = next + 1 + (next - argumentStart)
+      let closing = next + 1
+      while (closing < argumentEnd && at(closing) === ')') closing++
+      if (closing !== argumentEnd || ![')', ','].includes(at(argumentEnd))) continue
     } else {
       if (keyword === 'require' || at(next) === '.') continue
       if (tokens[next]?.literal === undefined || keyword === 'export') {
@@ -283,11 +287,17 @@ test('static Worker/MCP scan rejects an uncalled browser import in a transitive 
       /* require("react-dom/client") */
       const quoted = 'import("./editor/vendor/anime-vendor.js")'
       const pattern = /require\\("react"\\)/
+      const computed = () => import(("./editor/vendor/workbench-ui.js" + suffix))
+      const sequence = () => require(("react-dom/client", specifier))
     `)
     writeFileSync(motion, 'export const text = `import("react")`')
+    const canonicalMotion = realpathSync(motion)
     assert.doesNotThrow(() => assertHeadlessDependencies([worker, server]))
     for (const [statement, forbidden] of [
       ['export const qaUncalledImport = () => import("./editor/vendor/workbench-ui.js")', 'workbench-ui.js'],
+      ['export const qaParenImport = () => import(("./editor/vendor/workbench-ui.js"))', 'workbench-ui.js'],
+      ['const load = () => import(((`./editor/vendor/workbench-ui.css`)), options)', 'workbench-ui.css'],
+      ["const load = () => require((('react-dom/client')))", 'react-dom/client'],
       ["import styles from './editor/vendor/workbench-ui-styles.js'", 'workbench-ui-styles.js'],
       ["export { default as ui } from './editor/vendor/workbench-components.js'", 'workbench-components.js'],
       ["export * from './editor/vendor/react-vendor.js'", 'react-vendor.js'],
@@ -298,7 +308,7 @@ test('static Worker/MCP scan rejects an uncalled browser import in a transitive 
       writeFileSync(motion, statement)
       for (const entry of [worker, server]) {
         assert.throws(() => assertHeadlessDependencies([entry]), {
-          message: `Worker/MCP imports ${forbidden.startsWith('react-dom/') ? '' : './editor/vendor/'}${forbidden} in ${motion}`
+          message: `Worker/MCP imports ${forbidden.startsWith('react-dom/') ? '' : './editor/vendor/'}${forbidden} in ${canonicalMotion}`
         })
       }
     }
