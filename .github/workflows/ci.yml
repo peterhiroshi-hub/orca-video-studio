@@ -58,11 +58,11 @@ jobs:
             echo "docs_only=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Setup Node.js 20
+      - name: Setup Node.js 22
         if: steps.changes.outputs.docs_only != 'true'
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
           cache: 'npm'
 
       - name: Install pinned devDependencies
@@ -129,7 +129,10 @@ jobs:
         if: steps.changes.outputs.docs_only != 'true'
         run: |
           node --test src/skills-contract.test.mjs src/host-boundary.test.mjs src/ovs25-team-provisioning.test.mjs src/item682-honest-handoff-and-panel.test.mjs src/item701-clipboard-and-real-groups.test.mjs src/item795-plugin-resizable-zoom.test.mjs src/item809-motion-transitions.test.mjs src/item809-phase-b.test.mjs src/item809-phase-c.test.mjs src/item882-happy-wan-plugin.test.mjs src/item924-plugin-e2e-pipeline.test.mjs
+          snapshot=$(mktemp -d "$RUNNER_TEMP/ovs955-snapshot.XXXXXX")
           mkdir -p "$RUNNER_TEMP/ovs955-home" "$RUNNER_TEMP/ovs955-tmp"
+          git archive HEAD | tar -x -C "$snapshot"
+          cd "$snapshot"
           HOME="$RUNNER_TEMP/ovs955-home" TMPDIR="$RUNNER_TEMP/ovs955-tmp" \
             node --test src/item955-plugin-worker-and-ui.test.mjs
 
@@ -267,7 +270,7 @@ jobs:
               throw new Error("Missing src/editor/vendor/provenance.json");
             }
             const prov = JSON.parse(fs.readFileSync(provPath, "utf8"));
-            const EXPECTED_CORE_SHA = "5aaa1ef24f3c4d240f9bede0fcf4a3fe22d3bcd8";
+            const EXPECTED_CORE_SHA = "e3d5d938c2ac378dba98ae42684649a94664010d";
             if (prov.pinnedCommit !== EXPECTED_CORE_SHA || prov.sourceCommit !== EXPECTED_CORE_SHA) {
               throw new Error(`Unexpected vendor commit: pinned=${prov.pinnedCommit} source=${prov.sourceCommit}`);
             }

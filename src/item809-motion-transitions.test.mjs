@@ -25,7 +25,7 @@ const SERVER_PATH = path.join(REPO_ROOT, 'src', 'mcp-server.mjs')
 const VENDOR_DIR = path.join(REPO_ROOT, 'src', 'editor', 'vendor')
 import { findForbiddenVendorPackage } from '../scripts/offline-vendor-license.mjs'
 
-const EXPECTED_CORE_SHA = '5aaa1ef24f3c4d240f9bede0fcf4a3fe22d3bcd8'
+const EXPECTED_CORE_SHA = 'e3d5d938c2ac378dba98ae42684649a94664010d'
 const MAX_CHUNK_BYTES = 512 * 1024 // 524,288 bytes
 
 async function waitForCondition(
