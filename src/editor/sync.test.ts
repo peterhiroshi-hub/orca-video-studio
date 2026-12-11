@@ -897,7 +897,7 @@ test('Item #924 desktop-only actions are guarded without invoking the sandbox wo
 
 test('OVS-22 / Item #795 / Item #809 real @ovs/workbench-ui vendor bundle: pinned Core provenance, WorkbenchStore sync, and AgentHostAdapter wiring', async () => {
   assert.equal(VENDOR_PROVENANCE.coreRepo, 'IcestoneTech/video-studio-core')
-  assert.equal(VENDOR_PROVENANCE.coreCommit, '5aaa1ef24f3c4d240f9bede0fcf4a3fe22d3bcd8')
+  assert.equal(VENDOR_PROVENANCE.coreCommit, '505db1f2df2362e809a532ab435d36825d5f1134')
   assert.equal(VENDOR_PROVENANCE.packageName, '@ovs/workbench-ui')
 
   const worker = await mountWorker(workerMain)

@@ -23,7 +23,7 @@ import { WORKBENCH_UI_CSS } from './editor/vendor/workbench-ui-styles.js'
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(__dirname, '..')
 const VENDOR_DIR = path.join(REPO_ROOT, 'src', 'editor', 'vendor')
-const EXPECTED_CORE_SHA = '5aaa1ef24f3c4d240f9bede0fcf4a3fe22d3bcd8'
+const EXPECTED_CORE_SHA = '505db1f2df2362e809a532ab435d36825d5f1134'
 
 /**
  * Deterministic bounded polling helper (P1-P1): replaces fixed short sleeps so React 18
@@ -802,6 +802,7 @@ test('Item #795 AC-7 Vendor Provenance: 9/9 chunks match pinned Core SHA-256, < 
     assert.equal(prov.pinnedCommit, EXPECTED_CORE_SHA)
     assert.equal(prov.sourceCommit, EXPECTED_CORE_SHA)
     assert.equal(prov.files.length, 9)
+    assert.equal(prov.maxChunkBudgetBytes, 524288)
 
     const actualEntries = fs.readdirSync(VENDOR_DIR).sort()
     assert.equal(
@@ -814,8 +815,7 @@ test('Item #795 AC-7 Vendor Provenance: 9/9 chunks match pinned Core SHA-256, < 
       const abs = path.join(VENDOR_DIR, entry.file)
       const buf = fs.readFileSync(abs)
       assert.equal(buf.byteLength, entry.bytes, `Byte size drift in ${entry.file}`)
-      assert.ok(buf.byteLength < 1048576, `${entry.file} must stay strictly < 1 MiB`)
-      assert.ok(buf.byteLength <= prov.maxChunkBudgetBytes, `${entry.file} must stay <= 512 KiB budget`)
+      assert.ok(buf.byteLength < prov.maxChunkBudgetBytes, `${entry.file} must stay strictly < 512 KiB`)
       const digest = crypto.createHash('sha256').update(buf).digest('hex')
       assert.equal(digest, entry.sha256, `SHA-256 drift in ${entry.file}`)
     }

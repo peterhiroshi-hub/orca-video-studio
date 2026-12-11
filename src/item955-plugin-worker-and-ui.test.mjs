@@ -1,55 +1,78 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
-import { isBuiltin } from 'node:module'
-import { basename, extname } from 'node:path'
+import { basename } from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
-import ts from 'typescript'
 
 const roots = [
   './motion-transitions-core.mjs',
   './bridge-core.mjs',
   './mcp-server.mjs',
   './wave3-bridge-core.mjs',
+  './editor/vendor/core-schema.js',
   './worker.ts'
 ].map((entry) => new URL(entry, import.meta.url).href)
 
-// Node 20 does not load the plugin's TypeScript or extensionless imports natively.
-// Transpile TypeScript only; leave the shipped JavaScript and ESM graph intact.
+// Node 22 strips the worker's types. The hook only mirrors Orca's extensionless
+// imports and checks the actual transitive ESM graph as Node links it.
 const loader = `
-  import { readFile } from 'node:fs/promises'
-  import ts from ${JSON.stringify(import.meta.resolve('typescript'))}
+  import assert from 'node:assert/strict'
+  import { isBuiltin } from 'node:module'
+  import { basename, extname } from 'node:path'
+  import { fileURLToPath } from 'node:url'
 
-  export async function resolve(specifier, context, nextResolve) {
-    try {
-      return await nextResolve(specifier, context)
-    } catch (error) {
-      if (error.code !== 'ERR_MODULE_NOT_FOUND' || !specifier.startsWith('.') ||
-          /\\.[a-z]+$/i.test(specifier)) throw error
-      return nextResolve(specifier + '.ts', context)
-    }
+  const forbidden = new Set([
+    'workbench-ui.js', 'workbench-components.js', 'react-vendor.js', 'anime-vendor.js', 'ovs-engines.js'
+  ])
+  const entryUrls = new Set(${JSON.stringify(roots)})
+  let entryParent
+
+  export function initialize(data) {
+    entryParent = data.entryParent
   }
 
-  export async function load(url, context, nextLoad) {
-    if (!url.endsWith('.ts')) return nextLoad(url, context)
-    const source = ts.transpileModule(await readFile(new URL(url), 'utf8'), {
-      compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext }
-    }).outputText
-    return { source, format: 'module', shortCircuit: true }
+  export async function resolve(specifier, context, nextResolve) {
+    if (isBuiltin(specifier)) return nextResolve(specifier, context)
+    assert.ok(
+      specifier.startsWith('./') || specifier.startsWith('../') ||
+        (context.parentURL === entryParent && entryUrls.has(specifier)),
+      'Unaudited runtime import ' + specifier + ' in ' + context.parentURL
+    )
+    let resolved
+    try {
+      resolved = await nextResolve(specifier, context)
+    } catch (error) {
+      if (error.code !== 'ERR_MODULE_NOT_FOUND' || extname(specifier)) throw error
+      resolved = await nextResolve(specifier + '.ts', context)
+    }
+    assert.ok(!forbidden.has(basename(fileURLToPath(resolved.url))), 'Worker imports ' + resolved.url)
+    return resolved
   }
 `
 const loaderUrl = `data:text/javascript,${encodeURIComponent(loader)}`
 
+function runHeadless(source) {
+  const result = spawnSync(process.execPath, [
+    '--experimental-strip-types',
+    '--disable-warning=ExperimentalWarning',
+    '--input-type=module',
+    '--eval', `
+      import assert from 'node:assert/strict'
+      import { register } from 'node:module'
+      register(${JSON.stringify(loaderUrl)}, { parentURL: import.meta.url, data: { entryParent: import.meta.url } })
+      globalThis.window = {}
+      ${source}
+    `
+  ], { encoding: 'utf8', timeout: 15_000 })
+  assert.ifError(result.error)
+  assert.equal(result.status, 0, result.stderr)
+  assert.equal(result.stderr, '')
+}
+
 test('worker and MCP modules boot with window and no document', async (t) => {
   for (const root of roots) {
     await t.test(basename(fileURLToPath(root)), () => {
-      const result = spawnSync(process.execPath, ['--input-type=module', '--eval', `
-        import assert from 'node:assert/strict'
-        import { register } from 'node:module'
-
-        register(${JSON.stringify(loaderUrl)}, import.meta.url)
-        globalThis.window = {}
+      runHeadless(`
         assert.equal(globalThis.document, undefined)
         const entry = await import(${JSON.stringify(root)})
         if (${JSON.stringify(root)}.endsWith('/worker.ts')) {
@@ -63,50 +86,36 @@ test('worker and MCP modules boot with window and no document', async (t) => {
           const state = await handlers.get('studio.get_state')()
           assert.equal(state.bridge.mode, 'standalone')
         }
-      `], { encoding: 'utf8', timeout: 15_000 })
-      assertCleanBoot(result)
+      `)
     })
   }
 })
 
-function assertCleanBoot(result) {
-  assert.ifError(result.error)
-  assert.equal(result.status, 0, result.stderr)
-  assert.equal(result.stderr, '')
-}
-
-test('the transitive Worker/MCP runtime graph excludes browser bundles', () => {
-  const forbidden = new Set([
-    'workbench-ui.js', 'workbench-components.js', 'react-vendor.js', 'anime-vendor.js'
-  ])
-  const visited = new Set()
-  function visit(url) {
-    if (visited.has(url)) return
-    visited.add(url)
-    assert.ok(!forbidden.has(basename(fileURLToPath(url))), `Worker imports ${url}`)
-    let source = readFileSync(new URL(url), 'utf8')
-    if (url.endsWith('.ts')) {
-      source = ts.transpileModule(source, {
-        compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext }
-      }).outputText
-    }
-    for (const { fileName: specifier } of ts.preProcessFile(source, true, true).importedFiles) {
-      if (isBuiltin(specifier)) continue
-      assert.ok(specifier.startsWith('.'), `Unaudited runtime import ${specifier} in ${url}`)
-      visit(new URL(extname(specifier) ? specifier : `${specifier}.ts`, url).href)
-    }
-  }
-  roots.forEach(visit)
-})
-
-test('Worker/MCP module evaluation never reads the document global', () => {
-  assertCleanBoot(spawnSync(process.execPath, ['--input-type=module', '--eval', `
-    import { register } from 'node:module'
-    register(${JSON.stringify(loaderUrl)}, import.meta.url)
-    globalThis.window = {}
+test('Worker/MCP runtime imports exclude browser bundles and never read document during evaluation', () => {
+  runHeadless(`
     Object.defineProperty(globalThis, 'document', {
       get() { throw new Error('Unexpected document access during module evaluation') }
     })
     for (const root of ${JSON.stringify(roots)}) await import(root)
-  `], { encoding: 'utf8', timeout: 15_000 }))
+  `)
+})
+
+test('vendored unbound freeform chat records one user message and honest system guidance', async () => {
+  const { WorkbenchStore } = await import('./editor/vendor/workbench-ui.js')
+  const store = new WorkbenchStore()
+  const before = store.getSnapshot()
+  const content = 'Could we warm the opening shot?'
+  const turn = store.dispatchCollaborationRoomTurn({ content })
+  assert.equal(turn.ok, true)
+  assert.equal(turn.userMessage.content, content)
+  assert.deepEqual(turn.routedToBotIds, [])
+  assert.equal(turn.replyMessage.senderType, 'system')
+  assert.match(turn.replyMessage.content, /尚未绑定真实 Orca 团队，消息未发送.*导入已有团队/)
+  assert.ok(!turn.replyMessage.content.includes(content))
+  assert.equal(turn.replyMessage.turnTrace, undefined)
+  const after = store.getSnapshot()
+  assert.deepEqual(after.project.collaborationRoom.messages, [turn.userMessage, turn.replyMessage])
+  assert.deepEqual(after.project.pendingBotPatches ?? [], before.project.pendingBotPatches ?? [])
+  assert.deepEqual(after.project.pendingTimelineProposals ?? [], before.project.pendingTimelineProposals ?? [])
+  assert.deepEqual(after.botProposals, before.botProposals)
 })
