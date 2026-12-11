@@ -19,7 +19,7 @@ import {
   BridgeContractError,
   buildExportPlan,
   buildOtioSummary,
-  createDefaultTrialProject,
+  createBlankTrialProject,
   DEFAULT_FPS,
   DEFAULT_WORKBENCH_URL,
   getSelectionState,
@@ -1770,7 +1770,7 @@ export default function activate(orca: OrcaWorkerApi): void {
       assertProtocolVersion(input)
       resolveActorAndApplyMode(input, { surface: 'Plugin RPC' })
       const settings = await readStudioSettings(orca)
-      const fresh = createDefaultTrialProject({
+      const fresh = createBlankTrialProject({
         fps: settings.defaultFps,
         workbenchUrl: settings.workbenchUrl
       })
@@ -2542,7 +2542,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     withStateLock(async () => {
       const settings = await readStudioSettings(orca)
       const bridge = await assertCanResetTrialProject(orca, settings, input, true)
-      const fresh = createDefaultTrialProject({
+      const fresh = createBlankTrialProject({
         fps: settings.defaultFps,
         workbenchUrl: settings.workbenchUrl
       })
@@ -2559,7 +2559,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     withStateLock(async () => {
       const settings = await readStudioSettings(orca)
       const bridge = await assertCanResetTrialProject(orca, settings, undefined, false)
-      const fresh = createDefaultTrialProject({
+      const fresh = createBlankTrialProject({
         fps: settings.defaultFps,
         workbenchUrl: settings.workbenchUrl
       })

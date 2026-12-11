@@ -341,7 +341,7 @@ declare module 'orca' {
       }
       output: Record<string, unknown>
     }
-    /** Resets the standalone trial project back to the clean demo commercial spot ("AI Product Launch 15s"). Requires explicit confirmStandaloneReset=true and is forbidden in core-linked mode. */
+    /** Resets the standalone trial project to a blank project. Requires explicit confirmStandaloneReset=true and is forbidden in core-linked mode. */
     'studio.resetTrialProject': {
       input:
         | { schemaVersion?: string; actor?: BridgeActor; confirmStandaloneReset?: boolean }

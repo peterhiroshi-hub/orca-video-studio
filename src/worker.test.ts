@@ -846,6 +846,8 @@ test('P1-5 & P2-1 regression: studio.resetTrialProject requires confirmStandalon
   })
   assert.notEqual(resetState.projectId, beforeReset.state.projectId)
   assert.equal(resetState.revision, 1)
+  assert.equal(resetState.projectName, '未命名工程')
+  assert.deepEqual(resetState.tracks.flatMap((track) => track.clips), [])
 
   // Stale (batchId, takeId) from pre-reset epoch MUST reject with INVARIANT_VIOLATION.
   await assert.rejects(
@@ -934,7 +936,7 @@ test('supports palette commands, project reset, and refuses non-loopback workben
   assert.match(otioCmdOutput as string, /"OTIO_SCHEMA": "Timeline.1"/)
 
   const resetSummary = await worker.command('studio.resetTrialProject')
-  assert.match(String(resetSummary), /AI Product Launch 15s/)
+  assert.match(String(resetSummary), /未命名工程/)
   assert.deepEqual(worker.refusals, [])
   await worker.deactivate()
 })
@@ -1327,6 +1329,7 @@ test('Hotfix #654 Path 1: focused local workspace persists real .ovs.json (no ov
       })
       assert.equal(created1.ok, true)
       assert.equal(created1.editorOpen, true)
+      assert.deepEqual(created1.state.tracks.flatMap((track) => track.clips), [])
       assert.equal(created2.ok, true)
       assert.equal(created2.editorOpen, true)
       assert.ok(created1.activeProjectPath && env.exists(created1.activeProjectPath))
@@ -2388,6 +2391,12 @@ test('Item #809 R1 P1-P1: worker surfaces pendingMotionProposals from shared MCP
   }
 })
 
+function seedMotionWorkspace(env: ReturnType<typeof createEditorLaunchTestEnv>) {
+  const stateDir = env.join(env.workspaceDir, '.ovs')
+  env.mkdir(stateDir)
+  env.writeText(env.join(stateDir, 'studio-state.json'), JSON.stringify(createDefaultTrialProject()))
+}
+
 test('Item #809 R2-P1-P1a: default runtime (OVS_STATE_FILE unset & unrelated Worker CWD) resolves <workspaceRoot>/.ovs/studio-state.json via workspace:read so MCP proposals are immediately visible to Worker & Panel', async () => {
   const env = createEditorLaunchTestEnv('ovs-worker-r2-p1a-')
   const unrelatedCwd = env.join(env.tempRoot, 'unrelated-worker-cwd')
@@ -2406,6 +2415,7 @@ test('Item #809 R2-P1-P1a: default runtime (OVS_STATE_FILE unset & unrelated Wor
       delete nodeEnv.OVS_STATE_DIR
     }
     env.chdir(unrelatedCwd)
+    seedMotionWorkspace(env)
 
     const host = mockHost({
       capabilities: ['storage:own', 'settings:own', 'workspace:read', 'workspace:write'],
@@ -2571,6 +2581,7 @@ test('Item #809 R2-P1-P1b: studio.motion.resolveProposal (approve) atomically wr
       updatedAt: '2026-12-07T00:00:00.000Z'
     }
     env.writeText(projectFile, `${JSON.stringify(richProject, null, 2)}\n`)
+    seedMotionWorkspace(env)
 
     // 2. MCP submits transition + commercial motion + PNG-bearing .lottie AE proposals into <workspaceRoot>/.ovs/studio-state.json
     const pngAsset = createTinyValidPngAsset()
@@ -2866,6 +2877,7 @@ test('Item #809 Phase B + C: oversized approvals pull the document, sandbox guar
       updatedAt: '2026-12-07T00:00:00.000Z'
     }
     env.writeText(projectFile, `${JSON.stringify(richProject, null, 2)}\n`)
+    seedMotionWorkspace(env)
 
     // Construct a valid > 200 KiB (~260 KiB) Bodymovin Lottie JSON payload
     const largeLayers = Array.from({ length: 180 }, (_, idx) => ({

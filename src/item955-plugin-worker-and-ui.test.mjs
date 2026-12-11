@@ -94,10 +94,31 @@ test('worker and MCP modules boot with window and no document', async (t) => {
           })
           const state = await handlers.get('studio.get_state')()
           assert.equal(state.bridge.mode, 'standalone')
+          assert.equal(state.projectName, '未命名工程')
+          assert.equal(state.selectionAnchor, null)
+          assert.deepEqual(state.tracks.flatMap((track) => track.clips), [])
         }
       `)
     })
   }
+})
+
+test('@everyone in the plugin room routes once to each active, linked Orca bot', async () => {
+  const { sendRoomMessageState } = await import('./wave3-bridge-core.mjs')
+  const bots = [
+    { botId: 'lead', origin: 'orca_real_bot', linkState: 'linked_ready', signals: { hasVideoStudioMcp: true } },
+    { botId: 'review', origin: 'orca_real_bot', linkState: 'linked_ready', signals: { hasVideoStudioMcp: true } },
+    { botId: 'away', origin: 'orca_real_bot', linkState: 'linked_ready', signals: { hasVideoStudioMcp: true }, paused: true },
+    { botId: 'unbound', origin: 'orca_real_bot', linkState: 'capable_unbound', signals: { hasVideoStudioMcp: true } }
+  ]
+  const state = { projectId: 'test', collaborationRoom: {
+    roomMode: 'orca_linked_group', defaultResponderBotId: 'lead',
+    linkedBotIds: ['lead', 'review', 'away'], messages: []
+  } }
+  const outcome = sendRoomMessageState(state, bots, { content: '@everyone @lead Review the cut.' })
+  assert.equal(outcome.ok, true)
+  assert.deepEqual(outcome.message.routedToBotIds, ['lead', 'review'])
+  assert.equal(outcome.roomState.defaultResponderBotId, 'lead')
 })
 
 test('Worker/MCP runtime imports exclude browser bundles and never read document during evaluation', () => {

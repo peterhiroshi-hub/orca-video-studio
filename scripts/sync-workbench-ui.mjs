@@ -3,7 +3,7 @@
  * Reproducible offline bundler for `@ovs/workbench-ui` (`IcestoneTech/video-studio-core`).
  *
  * Reads `video-studio-core` strictly read-only at pinned commit
- * `e3d5d938c2ac378dba98ae42684649a94664010d`, bundles `@ovs/workbench-ui` and its
+ * `ccbe1aa355228cef5e305edfe389d5c769928311`, bundles `@ovs/workbench-ui` and its
  * pure browser dependencies into chunked production ESM files under `src/editor/vendor/`
  * with every single file strictly < 512 KiB (comfortably below Orca's 1 MiB hard limit),
  * zero `three` / `troika-three-text` / `postprocessing` library bytes,
@@ -22,8 +22,8 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { findForbiddenVendorPackage, forbiddenPackageModulePath, forbiddenPackageSpecifier } from './offline-vendor-license.mjs'
 
-const PINNED_CORE_SHA = 'e3d5d938c2ac378dba98ae42684649a94664010d'
-const DEFAULT_CORE_DIR = '/Users/mahao/orca/workspaces/video-studio-core/item-964-core-real-two-way-chat'
+const PINNED_CORE_SHA = 'ccbe1aa355228cef5e305edfe389d5c769928311'
+const DEFAULT_CORE_DIR = '/Users/mahao/orca/workspaces/video-studio-core/item-977-core-orca-parity-chat'
 const MAX_CHUNK_BYTES = 512 * 1024 // 512 KiB strict budget (< 1 MiB Orca hard limit)
 const FORBIDDEN_RUNTIME_MODULE_RE = /\/node_modules\/(?:three|troika-three-text|troika-worker-utils|postprocessing)(?:\/|$)|\/(?:three|troika-three-text|postprocessing)@|\/packages\/connector-sdk\/src\/node\//i
 
@@ -110,6 +110,7 @@ async function main() {
 
   const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'ovs-workbench-ui-build-'))
   const entryPath = path.join(tmpRoot, 'entry.tsx')
+  const schemaEntryPath = path.join(coreDir, 'packages/core-schema/src/project.ts')
   const buildOutDir = path.join(tmpRoot, 'dist')
 
   const entrySource = `
@@ -448,6 +449,17 @@ export type {
       plugins: [
         reactPlugin(),
         {
+          name: 'ovs-headless-schema-exports',
+          transform(code, id) {
+            if (id !== schemaEntryPath) return null
+            // Keep the headless API's stable names in the existing schema entry.
+            return `${code}
+              export * from "./mathExplainer.js";
+              export { BROADCAST_MENTION_ALIASES } from "./dualCarrierCollab.js";
+            `
+          }
+        },
+        {
           name: 'ovs-offline-purity-sanitize',
           resolveId(source) {
             if (forbiddenPackageSpecifier.test(source)) {
@@ -527,7 +539,7 @@ export type {
         lib: {
           entry: {
             'workbench-ui': entryPath,
-            'core-schema': path.join(coreDir, 'packages', 'core-schema', 'src', 'mathExplainer.ts')
+            'core-schema': schemaEntryPath
           },
           formats: ['es'],
           fileName: (_, entryName) => `${entryName}.js`

@@ -1,7 +1,9 @@
-// Shared zero-dependency pure reducer & validator core for `ovs.bridge.v1`.
+// Shared pure reducer & validator core for `ovs.bridge.v1`.
 // Used directly by BOTH `src/mcp-server.mjs` (Node ESM) and `src/bridge-contract.ts`
 // (re-exported to `src/worker.ts` and `src/panel.tsx`) — zero duplicated domain logic,
 // and zero network/filesystem imports so sandboxed `panel.tsx` stays completely clean.
+
+import { createBlankStudioProject } from './editor/vendor/core-schema.js'
 
 export const OVS_BRIDGE_SCHEMA_VERSION = 'ovs.bridge.v1'
 export const OVS_CORE_SCHEMA_VERSION = '1.0.0'
@@ -819,9 +821,7 @@ export function validateRemoteTakes(rawTakes, batchId, projectId = 'proj_live') 
 }
 
 export function createDefaultTrialProject(options = {}) {
-  const now = nonNegativeInt(options.now ?? Date.now(), 0)
   const fps = clampFps(options.fps)
-  const workbenchUrl = options.workbenchUrl?.trim() || DEFAULT_WORKBENCH_URL
   const projectEpoch = options.projectEpoch?.trim() || generateUniqueEpoch()
   const projectId =
     options.projectId?.trim() || `proj_ai_product_launch_15s_${projectEpoch}`
@@ -958,24 +958,54 @@ export function createDefaultTrialProject(options = {}) {
     }
   ]
 
+  return createTrialProjectState({ ...options, fps, projectId, projectEpoch }, {
+    name: 'AI Product Launch 15s',
+    tracks,
+    selectionAnchor: createSavedClipAnchor(v1Clips[0], fps)
+  })
+}
+
+export function createBlankTrialProject(options = {}) {
+  const fps = clampFps(options.fps)
+  const project = createBlankStudioProject({ fps })
+  const tracks = project.tracks.map((track) => {
+    const [trackId, kind] = { video: ['V1', 'Video'], audio: ['A1', 'Audio'], subtitle: ['S1', 'Subtitle'] }[track.kind]
+    return {
+      id: trackId, trackId, kind, coreTrackId: track.id, name: track.name, clipIds: [], clips: []
+    }
+  })
+  tracks.splice(1, 0, {
+    id: 'V2', trackId: 'V2', kind: 'Video', coreTrackId: 'track-v2', name: 'V2',
+    clipIds: [], clips: []
+  })
+  return createTrialProjectState({
+    ...options, fps,
+    projectId: options.projectId?.trim() || project.id,
+    projectEpoch: options.projectEpoch?.trim() || generateUniqueEpoch()
+  }, { name: project.name, tracks, selectionAnchor: null })
+}
+
+function createTrialProjectState(options, { name, tracks, selectionAnchor }) {
+  const now = nonNegativeInt(options.now ?? Date.now(), 0)
+  const { fps, projectId, projectEpoch } = options
   return {
     schemaVersion: OVS_BRIDGE_SCHEMA_VERSION,
     coreSchemaVersion: OVS_CORE_SCHEMA_VERSION,
     projectId,
     projectEpoch,
-    projectName: 'AI Product Launch 15s',
+    projectName: name,
     fps,
     revision: 1,
     activeGradePreset: 'rec709',
     bridge: {
       mode: 'standalone',
-      workbenchUrl,
+      workbenchUrl: options.workbenchUrl?.trim() || DEFAULT_WORKBENCH_URL,
       reachable: false,
       lastCheckedAt: now,
       note: options.bridgeNote ?? 'Standalone trial mode (zero external server required)'
     },
     playhead: createRationalTime(0, fps),
-    selectionAnchor: createSavedClipAnchor(v1Clips[0], fps),
+    selectionAnchor,
     tracks,
     batches: [],
     assetLocks: [],
@@ -997,7 +1027,7 @@ export function normalizeStudioState(raw, fallbackOptions = {}) {
     !Array.isArray(raw.tracks) ||
     !Array.isArray(raw.batches)
   ) {
-    return createDefaultTrialProject(fallbackOptions)
+    return createBlankTrialProject(fallbackOptions)
   }
 
   const now = nonNegativeInt(fallbackOptions.now ?? Date.now(), 0)
@@ -1013,7 +1043,7 @@ export function normalizeStudioState(raw, fallbackOptions = {}) {
   const tracks = []
   for (const rawTrack of raw.tracks) {
     if (!rawTrack || typeof rawTrack !== 'object') {
-      return createDefaultTrialProject(fallbackOptions)
+      return createBlankTrialProject(fallbackOptions)
     }
     const trackId =
       typeof rawTrack.trackId === 'string' && rawTrack.trackId.trim()
@@ -1022,7 +1052,7 @@ export function normalizeStudioState(raw, fallbackOptions = {}) {
           ? rawTrack.id.trim()
           : ''
     if (!trackId || !VALID_TRACK_KINDS.has(rawTrack.kind) || !Array.isArray(rawTrack.clips)) {
-      return createDefaultTrialProject(fallbackOptions)
+      return createBlankTrialProject(fallbackOptions)
     }
     const clips = []
     for (const rawClip of rawTrack.clips) {
@@ -1040,7 +1070,7 @@ export function normalizeStudioState(raw, fallbackOptions = {}) {
         !Number.isFinite(rawClip.durationSec) ||
         rawClip.durationSec <= 0
       ) {
-        return createDefaultTrialProject(fallbackOptions)
+        return createBlankTrialProject(fallbackOptions)
       }
       const clipModel = isAiModelId(rawClip.model) ? rawClip.model : null
       const clipGrade = isGradePresetId(rawClip.gradePreset) ? rawClip.gradePreset : activeGradePreset
@@ -1148,7 +1178,7 @@ export function normalizeStudioState(raw, fallbackOptions = {}) {
       !rawBatch.prompt.trim() ||
       !Array.isArray(rawBatch.takes)
     ) {
-      return createDefaultTrialProject(fallbackOptions)
+      return createBlankTrialProject(fallbackOptions)
     }
     const batchId = rawBatch.batchId.trim()
     let validatedTakes
@@ -1159,7 +1189,7 @@ export function normalizeStudioState(raw, fallbackOptions = {}) {
           : []
     } catch {
       // Never accept persisted takes with out-of-range scores (> 1) or malformed fields.
-      return createDefaultTrialProject(fallbackOptions)
+      return createBlankTrialProject(fallbackOptions)
     }
 
     const models = Array.isArray(rawBatch.models)
@@ -1238,7 +1268,7 @@ export function normalizeStudioState(raw, fallbackOptions = {}) {
     projectName:
       typeof raw.projectName === 'string' && raw.projectName.trim()
         ? raw.projectName.trim()
-        : 'AI Product Launch 15s',
+        : '未命名工程',
     fps,
     revision: raw.revision,
     activeGradePreset,

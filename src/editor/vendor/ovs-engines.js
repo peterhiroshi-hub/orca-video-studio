@@ -1,6 +1,6 @@
-/* Bundled offline from IcestoneTech/video-studio-core@e3d5d938c2ac378dba98ae42684649a94664010d (@ovs/workbench-ui) */
-import { C as ri, P as la, O as si, a as ci, b as so, M as Nt, c as nn, d as $t, e as co, MathExplainerSceneSchema as lo, f as se, v as da, G as yn, g as uo, h as he, s as jt, i as ne, T as mo, H as fo, j as ho, k as po, F as go, V as ua, A as li, l as di, m as bo, n as vo, o as yo, r as Mo, p as Ht, q as ui, t as Mn, u as xo, w as ae, x as we, y as Ee, z as ko, B as Ye, D as Ke, E as mi, L as fi, I as Re, J as hi, R as xn, K as Oe, N as Io, Q as mn, W as _n, S as Gn, U as _o, X as So, Y as wo, Z as To, _ as Eo, $ as Ao } from "./core-schema.js";
-import { e as Te, f as Zt, s as B, n as q, b as ye, g as pi, r as kn, o as de, a as ce, l as je, d as Co, Z as Bt, u as gi } from "./zod-vendor.js";
+/* Bundled offline from IcestoneTech/video-studio-core@ccbe1aa355228cef5e305edfe389d5c769928311 (@ovs/workbench-ui) */
+import { C as ri, P as la, O as si, a as ci, b as so, M as Nt, c as nn, d as $t, e as co, MathExplainerSceneSchema as lo, f as se, v as da, G as yn, g as uo, h as he, s as jt, i as ne, T as mo, H as fo, j as ho, k as po, F as go, V as ua, A as li, l as di, m as bo, n as vo, o as yo, r as Mo, p as Ht, q as ui, ProjectDocumentSchema as Mn, t as xo, u as ae, w as we, x as Ee, y as ko, z as Ye, B as Ke, D as mi, L as fi, E as Re, I as hi, R as xn, J as Oe, K as Io, N as mn, W as _n, S as Gn, Q as _o, U as So, X as wo, Y as To, Z as Eo, _ as Ao } from "./core-schema.js";
+import { e as Te, d as Zt, s as B, n as q, b as ye, g as pi, r as kn, o as de, a as ce, l as je, f as Co, Z as Bt, u as gi } from "./zod-vendor.js";
 import { c as Ro } from "./anime-vendor.js";
 Te([
   "DUPLICATE_CONNECTOR_ID",

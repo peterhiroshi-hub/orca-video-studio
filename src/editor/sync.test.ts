@@ -40,6 +40,40 @@ import {
   type CoreProjectDocument
 } from './vendor/workbench-ui.js'
 
+test('Item #977: an empty editor session starts with an untitled, clip-free Core document', () => {
+  const doc = decodeEditorContent({ kind: 'text', text: '' })
+  const project = editorDocumentToCoreProject(doc)
+  assert.equal(project.name, '未命名工程')
+  assert.deepEqual(project.tracks.flatMap((track) => track.clips), [])
+  assert.deepEqual(project.generationBatches, [])
+  assert.equal(project.selectedClipId, null)
+})
+
+test('Item #977: plugin room activity steps survive a legacy editor save and reload', () => {
+  const state = {
+    ...createDefaultTrialProject(),
+    collaborationRoom: {
+      roomMode: 'orca_linked_group', defaultResponderBotId: 'review', linkedBotIds: ['review'],
+      starterPromptZh: '', messages: [{
+        messageId: 'msg_review', senderType: 'bot', senderId: 'review', senderName: 'Review Bot',
+        content: '## Review\n**Done**', mentions: [], routedToBotIds: ['review'],
+        sourceCarrier: 'orca-plugin', createdAtIso: '2026-12-10T00:00:00.000Z',
+        turnTrace: {
+          turnId: 'turn_review', state: 'done', toolCalls: [],
+          activitySteps: [{ stepId: 'step_1', kind: 'tool', label: 'Review', state: 'completed' }]
+        }
+      }]
+    }
+  }
+  const doc = decodeEditorContent({ kind: 'text', text: JSON.stringify(state) })
+  const project = editorDocumentToCoreProject(doc)
+  const steps = state.collaborationRoom.messages[0].turnTrace.activitySteps
+  assert.deepEqual(project.collaborationRoom?.messages[0].turnTrace?.activitySteps, steps)
+  const saved = encodeEditorDocument(applyCoreProjectToEditorDocument(doc, project, 'one_click'))
+  const reopened = editorDocumentToCoreProject(decodeEditorContent(saved))
+  assert.deepEqual(reopened.collaborationRoom?.messages[0].turnTrace?.activitySteps, steps)
+})
+
 test('Item #951: approved V1 and T1 renders survive the legacy editor save/reload path', () => {
   const state = createDefaultTrialProject()
   const prop = {
@@ -897,7 +931,7 @@ test('Item #924 desktop-only actions are guarded without invoking the sandbox wo
 
 test('OVS-22 / Item #795 / Item #809 real @ovs/workbench-ui vendor bundle: pinned Core provenance, WorkbenchStore sync, and AgentHostAdapter wiring', async () => {
   assert.equal(VENDOR_PROVENANCE.coreRepo, 'IcestoneTech/video-studio-core')
-  assert.equal(VENDOR_PROVENANCE.coreCommit, 'e3d5d938c2ac378dba98ae42684649a94664010d')
+  assert.equal(VENDOR_PROVENANCE.coreCommit, 'ccbe1aa355228cef5e305edfe389d5c769928311')
   assert.equal(VENDOR_PROVENANCE.packageName, '@ovs/workbench-ui')
 
   const worker = await mountWorker(workerMain)

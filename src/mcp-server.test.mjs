@@ -205,7 +205,15 @@ test('OVS-7 Round 1 + Round 2 (P1-1 & P2-2): MCP tools/list safe-integer bounds,
       arguments: {}
     })
     assert.equal(stateRes.result.isError, false)
-    const initialState = stateRes.result.structuredContent
+    const blankState = stateRes.result.structuredContent
+    assert.equal(blankState.projectName, '未命名工程')
+    assert.equal(blankState.selectionAnchor, null)
+    assert.deepEqual(blankState.tracks.flatMap((track) => track.clips), [])
+
+    // The timeline operations below require a pre-existing clip fixture.
+    writeSeedState(stateFile, createDefaultTrialProject())
+    const seeded = await client.request('tools/call', { name: 'ovs_get_state', arguments: {} })
+    const initialState = seeded.result.structuredContent
     assert.equal(initialState.schemaVersion, 'ovs.bridge.v1')
     assert.equal(initialState.coreSchemaVersion, '1.0.0')
     assert.equal(initialState.revision, 1)

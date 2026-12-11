@@ -267,6 +267,15 @@ declare module "*/vendor/workbench-ui.js" {
     sizeBytes?: number
   }
 
+  export interface HarnessActivityStep {
+    stepId: string
+    kind: 'tool' | 'assistant_note' | 'status'
+    label: string
+    toolName?: string
+    state?: 'running' | 'completed' | 'failed' | 'info'
+    detail?: string
+  }
+
   export interface HarnessTurnTrace {
     turnId: string
     state: 'queued' | 'thinking' | 'working' | 'waiting' | 'blocked' | 'done' | 'interrupted'
@@ -292,6 +301,11 @@ declare module "*/vendor/workbench-ui.js" {
       uriOrPath: string
     }>
     orcaChatId?: string
+    orcaChatEnvironment?: string
+    activitySteps?: HarnessActivityStep[]
+    startedAtMs?: number
+    completedAtMs?: number
+    agentStatusDetail?: string
   }
 
   export interface CollaborationRoomMessage {
@@ -316,6 +330,12 @@ declare module "*/vendor/workbench-ui.js" {
     defaultResponderBotId: string | null
     linkedBotIds: string[]
     messages: CollaborationRoomMessage[]
+  }
+
+  export const CollaborationRoomStateSchema: {
+    safeParse(input: unknown):
+      | { success: true; data: CollaborationRoomState }
+      | { success: false; error: unknown }
   }
 
   export interface PluginSidebarProposalItem {
@@ -1337,11 +1357,19 @@ declare module "*/vendor/workbench-ui.js" {
   ): {
     suggestedGroupName: string
     memberDisplayNames: string[]
-    starterPromptZh: string
   }
 
 }
 
 declare module "*/vendor/workbench-ui-styles.js" {
   export const WORKBENCH_UI_CSS: string
+}
+
+declare module "*/vendor/core-schema.js" {
+  export function createBlankStudioProject(options?: {
+    name?: string
+    fps?: number
+    width?: number
+    height?: number
+  }): import("*/vendor/workbench-ui.js").CoreProjectDocument
 }
