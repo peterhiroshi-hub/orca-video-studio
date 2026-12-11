@@ -306,6 +306,16 @@ declare module "*/vendor/workbench-ui.js" {
     startedAtMs?: number
     completedAtMs?: number
     agentStatusDetail?: string
+    actionExecution?: {
+      batchKey: string
+      appliedCount: number
+      skippedCount: number
+      proposalCount: number
+      summaryZh: string
+      status: 'applied' | 'proposed' | 'undone' | 'skipped'
+      warnings?: string[]
+      pendingActions?: Array<{ type: string; [key: string]: unknown }>
+    }
   }
 
   export interface CollaborationRoomMessage {
@@ -330,6 +340,7 @@ declare module "*/vendor/workbench-ui.js" {
     defaultResponderBotId: string | null
     linkedBotIds: string[]
     messages: CollaborationRoomMessage[]
+    executedActionBatchKeys?: string[]
   }
 
   export const CollaborationRoomStateSchema: {
