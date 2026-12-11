@@ -34,7 +34,7 @@ const SERVER_PATH = path.join(REPO_ROOT, 'src', 'mcp-server.mjs')
 const VENDOR_DIR = path.join(REPO_ROOT, 'src', 'editor', 'vendor')
 import { findForbiddenVendorPackage } from '../scripts/offline-vendor-license.mjs'
 
-const EXPECTED_CORE_SHA = '505db1f2df2362e809a532ab435d36825d5f1134'
+const EXPECTED_CORE_SHA = 'b2aa14edee64018bb931f238b72607952a4f939f'
 const MAX_CHUNK_BYTES = 512 * 1024 // 524,288 bytes
 
 function createStdioMcpClient(extraEnv = {}, spawnOpts = {}) {

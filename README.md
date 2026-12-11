@@ -11,6 +11,8 @@ See [`docs/ovs-7-bridge-v1-alignment.md`](docs/ovs-7-bridge-v1-alignment.md) and
 
 ## Verify Locally
 
+Portable plugin tests run without `node_modules` on Node.js 22 or later. Node.js 20 lacks `--experimental-strip-types`.
+
 > **Note (Orca `1.4.283` bundle inspection hygiene):** Orca `1.4.283` does not honor `.orcaignore` during `orca plugin inspect`, and rejects any symlink inside the plugin folder (including `node_modules/.bin/tsc`). Install pinned TypeScript only for the type-check step (or into a temporary `--prefix`), then ensure `node_modules/` is absent before running `orca plugin inspect`.
 
 ```sh

@@ -1,5 +1,5 @@
 // Item #795 Stage 2 (Plugin — AC-7) automated regression suite:
-// 1. Verifies 8/8 offline vendor bundle provenance (`9c98864a1f4e934e8644192dacfddc24d6d5630d`),
+// 1. Verifies 9/9 offline vendor bundle provenance,
 //    byte-for-byte SHA-256 integrity, < 1 MiB (< 512 KiB budget) per file, zero stray `.d.ts` files,
 //    CSS removal of artificial `.aio-viewport-frame` max-width caps, and narrow-viewport toolbar wrapping (`P1-P2`).
 // 2. Mounts the real vendored `@ovs/workbench-ui` custom editor bundle (`carrierMode="orca-plugin"`,
@@ -23,7 +23,7 @@ import { WORKBENCH_UI_CSS } from './editor/vendor/workbench-ui-styles.js'
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(__dirname, '..')
 const VENDOR_DIR = path.join(REPO_ROOT, 'src', 'editor', 'vendor')
-const EXPECTED_CORE_SHA = '505db1f2df2362e809a532ab435d36825d5f1134'
+const EXPECTED_CORE_SHA = 'b2aa14edee64018bb931f238b72607952a4f939f'
 
 /**
  * Deterministic bounded polling helper (P1-P1): replaces fixed short sleeps so React 18
