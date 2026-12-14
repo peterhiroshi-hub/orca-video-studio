@@ -5,7 +5,7 @@ import test from 'node:test'
 
 const editorDir = new URL('./editor/', import.meta.url)
 const vendorDir = new URL('vendor/', editorDir)
-const pinnedCore = '60627ccf001a7e5f176e3e93ad3652fc53a3a5f0'
+const pinnedCore = '7c3a81e45148ee3790e2f6e7fc440e006552b5b6'
 const chunks = [
   'anime-vendor.js',
   'core-schema.js',
@@ -30,6 +30,14 @@ test('Item #924 ships all nine pinned Core chunks with exact offline provenance'
     assert.ok(content.length < 524_288, file)
     assert.equal(createHash('sha256').update(content).digest('hex'), sha256, file)
   }
+})
+
+test('Item #1029 headless director context distinguishes real footage from storyboard placeholders', async () => {
+  const { createBlankStudioProject, formatOvsChatContext } = await import('./editor/vendor/core-schema.js')
+  const context = formatOvsChatContext({ project: createBlankStudioProject() })
+  assert.match(context, /HyperFrames.*import_local_media.*替换 trk_v1/)
+  assert.match(context, /不得以 add_shot_clip.*禁大幅 glass_lower_third.*MP4.*字幕/)
+  assert.ok(Buffer.byteLength(context) <= 3072)
 })
 
 test('Item #924 editor and vendor ship no external URLs or browser network APIs', () => {
