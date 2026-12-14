@@ -356,6 +356,12 @@ function readRenderedMediaRef(clip: CoreClip): SavedClip['mediaRef'] {
     : undefined
 }
 
+function readTimelineMediaRef(clip: CoreClip): SavedClip['mediaRef'] {
+  return isPlainObject(clip.metadata) && clip.metadata.storyboard === true
+    ? clip.mediaRef
+    : readRenderedMediaRef(clip)
+}
+
 function readRenderedCandidateTrack(
   project: CoreProjectDocument, fps: number, existing?: TimelineTrack
 ): TimelineTrack | undefined {
@@ -440,7 +446,7 @@ function projectCoreDocumentToBridgeState(project: CoreProjectDocument): StudioP
         const trOut = cloneBridgeObject(cRec.transitionOut)
         const motion3D = cloneBridgeObject(cRec.motion3D)
         const postprocessing = cloneBridgeObject(cRec.postprocessing)
-        const mediaRef = readRenderedMediaRef(c)
+        const mediaRef = readTimelineMediaRef(c)
         return {
           entityKind: 'saved_clip',
           clipId: c.id,
@@ -589,7 +595,13 @@ export function editorDocumentToCoreProject(doc: OvsEditorDocument): CoreProject
     updatedAt: updatedIso
   }
 
-  const defaultGraphId = starter.nodeGraphs[0]?.id ?? null
+  const savedGrade = ProjectDocumentSchema.safeParse({
+    ...starter,
+    nodeGraphs: doc.state.nodeGraphs ?? starter.nodeGraphs,
+    luts: doc.state.luts ?? starter.luts
+  })
+  const { nodeGraphs, luts } = savedGrade.success ? savedGrade.data : starter
+  const defaultGraphId = nodeGraphs[0]?.id ?? null
   const v1Bridge =
     doc.state.tracks.find((t) => t.trackId === 'V1') ??
     doc.state.tracks.find((t) => t.kind === 'Video' && t.clips.length > 0) ??
@@ -746,7 +758,7 @@ export function editorDocumentToCoreProject(doc: OvsEditorDocument): CoreProject
             createRationalTime(durFrames, fps)
           ),
           timelineStart: createRationalTime(startFrames, fps),
-          mediaRef: {
+          mediaRef: c.mediaRef ?? {
             uri: `ovs://media/${c.clipId}.wav`,
             kind: 'audio',
             mimeType: 'audio/wav'
@@ -795,7 +807,9 @@ export function editorDocumentToCoreProject(doc: OvsEditorDocument): CoreProject
           createRationalTime(Math.max(0, Math.round(c.startSec * fps)), fps),
           createRationalTime(Math.max(1, Math.round(Math.max(0.25, c.durationSec) * fps)), fps)
         ),
-        text: c.name
+        text: c.name,
+        ...(c.subtitleStyle ? { style: c.subtitleStyle } : {}),
+        ...(c.subtitleSpeaker ? { speaker: c.subtitleSpeaker } : {})
       }))
       const totalDurFrames = Math.max(
         fps,
@@ -841,6 +855,7 @@ export function editorDocumentToCoreProject(doc: OvsEditorDocument): CoreProject
     roomMode: room.roomMode,
     defaultResponderBotId: room.defaultResponderBotId,
     linkedBotIds: room.linkedBotIds,
+    executedActionBatchKeys: room.executedActionBatchKeys,
     messages: safeArray(Array.isArray(room.messages) ? room.messages : undefined).map((message) => {
       if (!isPlainObject(message)) return message
       const { extractedFilePaths: _bridgePaths, ...coreMessage } = message
@@ -858,6 +873,8 @@ export function editorDocumentToCoreProject(doc: OvsEditorDocument): CoreProject
         ? doc.state.revision
         : 1,
     tracks: mappedTracks,
+    nodeGraphs,
+    luts,
     ...(checkedRoom?.success ? { collaborationRoom: checkedRoom.data } : {}),
     selectedClipId: firstVideoClipId,
     playhead:
@@ -924,7 +941,7 @@ export function applyCoreProjectToEditorDocument(
         const motion3D = cloneBridgeObject(cRec.motion3D)
         const postprocessing = cloneBridgeObject(cRec.postprocessing)
         const clipMeta = cloneBridgeObject(cRec.metadata)
-        const mediaRef = readRenderedMediaRef(c)
+        const mediaRef = readTimelineMediaRef(c)
         const nextClip: SavedClip = {
           entityKind: 'saved_clip',
           clipId: c.id,
@@ -976,6 +993,7 @@ export function applyCoreProjectToEditorDocument(
         const motion3D = cloneBridgeObject(cRec.motion3D)
         const postprocessing = cloneBridgeObject(cRec.postprocessing)
         const clipMeta = cloneBridgeObject(cRec.metadata)
+        const mediaRef = readTimelineMediaRef(c)
         return {
           entityKind: 'saved_clip',
           clipId: c.id,
@@ -989,6 +1007,7 @@ export function applyCoreProjectToEditorDocument(
           modelName: null,
           gradePreset: 'rec709',
           lutIntensity: 1,
+          ...(mediaRef ? { mediaRef } : {}),
           ...(trIn ? { transitionIn: trIn } : {}),
           ...(trOut ? { transitionOut: trOut } : {}),
           ...(motion3D ? { motion3D } : {}),
@@ -1020,51 +1039,36 @@ export function applyCoreProjectToEditorDocument(
       const lockMeta = extractTrackLockMeta(coreTrRec)
       const coreTrackMeta = cloneBridgeObject(coreTrRec.metadata)
       const cues = coreSubTrack.clips.flatMap((c) => c.subtitleCues)
-      if (cues.length > 0) {
-        const clips: SavedClip[] = cues.map((cue, idx) => {
-          const range = cue.range as
-            | { startTime?: { value: number; rate: number }; duration?: { value: number; rate: number } }
-            | undefined
-          const text = typeof cue.text === 'string' ? cue.text : `Cue ${idx + 1}`
-          return {
-            entityKind: 'saved_clip',
-            clipId: cue.id,
-            trackId: tr.trackId,
-            name: text,
-            startSec: rationalToSec(range?.startTime, fps),
-            durationSec: Math.max(0.1, rationalToSec(range?.duration, fps)),
-            sourceBatchId: null,
-            sourceTakeId: null,
-            model: null,
-            modelName: null,
-            gradePreset: 'rec709',
-            lutIntensity: 1
-          }
-        })
-        const nextTrack: TimelineTrack = {
-          ...tr,
-          name: coreSubTrack.name,
-          muted: coreSubTrack.muted,
-          solo: coreSubTrack.solo,
-          locked: coreSubTrack.locked,
-          ...(coreTrackMeta ? { metadata: coreTrackMeta } : {}),
-          clipIds: clips.map((c) => c.clipId),
-          clips
+      const clips: SavedClip[] = cues.map((cue, idx) => {
+        const range = cue.range as CoreClip['sourceRange'] | undefined
+        const text = typeof cue.text === 'string' ? cue.text : `Cue ${idx + 1}`
+        const style = cloneBridgeObject(cue.style)
+        return {
+          entityKind: 'saved_clip',
+          clipId: cue.id,
+          trackId: tr.trackId,
+          name: text,
+          startSec: rationalToSec(range?.startTime, fps),
+          durationSec: Math.max(0.1, rationalToSec(range?.duration, fps)),
+          sourceBatchId: null,
+          sourceTakeId: null,
+          model: null,
+          modelName: null,
+          gradePreset: 'rec709',
+          lutIntensity: 1,
+          ...(style ? { subtitleStyle: style } : {}),
+          ...(typeof cue.speaker === 'string' ? { subtitleSpeaker: cue.speaker } : {})
         }
-        if (lockMeta.lockedBy !== undefined) nextTrack.lockedBy = lockMeta.lockedBy
-        else delete nextTrack.lockedBy
-        if (lockMeta.lockState !== undefined) nextTrack.lockState = lockMeta.lockState
-        else delete nextTrack.lockState
-        if (!coreTrackMeta) delete nextTrack.metadata
-        return nextTrack
-      }
+      })
       const nextTrack: TimelineTrack = {
         ...tr,
         name: coreSubTrack.name,
         muted: coreSubTrack.muted,
         solo: coreSubTrack.solo,
         locked: coreSubTrack.locked,
-        ...(coreTrackMeta ? { metadata: coreTrackMeta } : {})
+        ...(coreTrackMeta ? { metadata: coreTrackMeta } : {}),
+        clipIds: clips.map((c) => c.clipId),
+        clips
       }
       if (lockMeta.lockedBy !== undefined) nextTrack.lockedBy = lockMeta.lockedBy
       else delete nextTrack.lockedBy
@@ -1098,6 +1102,10 @@ export function applyCoreProjectToEditorDocument(
       revision: Math.max(restPrev.state.revision, nextCore.revision),
       playhead: nextCore.playhead,
       tracks: nextTracks,
+      ...(prev.format === 'ovs' ? {
+        nodeGraphs: nextCore.nodeGraphs.map((graph) => ({ ...cloneBridgeObject(graph), id: graph.id })),
+        luts: nextCore.luts.map((lut) => ({ ...cloneBridgeObject(lut), id: lut.id }))
+      } : {}),
       activeTakes,
       updatedAt: Date.parse(nextCore.updatedAt) || Date.now(),
       collaborationRoom: mergeBridgeRoomWithCore(restPrev.state.collaborationRoom, nextCore.collaborationRoom)
@@ -1120,6 +1128,7 @@ function mergeBridgeRoomWithCore(
   return cloneBridgeObject({
     ...previous,
     ...next,
+    executedActionBatchKeys: mergeActionBatchKeys(previous, next),
     messages: next.messages.map((message) => {
       const paths = pathsByMessageId.get(message.messageId)
       return paths ? { ...message, extractedFilePaths: paths } : message
@@ -1553,15 +1562,32 @@ function mergeOptionalRecord<T extends Record<string, unknown>>(
   return Object.fromEntries(entries) as T
 }
 
+function actionBatchKeys(room: unknown): string[] | undefined {
+  return isPlainObject(room) && Array.isArray(room.executedActionBatchKeys)
+    ? room.executedActionBatchKeys.filter((key): key is string => typeof key === 'string' && key.length > 0)
+    : undefined
+}
+
+function mergeActionBatchKeys(...rooms: unknown[]): string[] | undefined {
+  const lists = rooms.map(actionBatchKeys)
+  return lists.some(Array.isArray) ? [...new Set(lists.flatMap((list) => list ?? []))] : undefined
+}
+
 function mergeCollaborationRoom<T extends object>(
   base: T | undefined,
   outside: T | undefined,
   mine: T | undefined
 ): T | undefined {
-  if (!isPlainObject(outside) || !isPlainObject(mine)) return mergeScalar(base, outside, mine)
-
   const baseline = isPlainObject(base) ? base : undefined
-  const room = mergeOptionalRecord(baseline, outside, mine)
+  const keys = mergeActionBatchKeys(baseline, outside, mine)
+  if (!isPlainObject(outside) || !isPlainObject(mine)) {
+    const room = mergeScalar(base, outside, mine)
+    if (!keys?.length) return room
+    return { ...(room ?? { ...baseline, messages: [] }), executedActionBatchKeys: keys } as T
+  }
+
+  const room = mergeOptionalRecord(baseline, outside, mine) ?? { ...mine }
+  applyOptionalField(room, 'executedActionBatchKeys', keys)
   const messages = mergeOptionalByKey<Record<string, unknown>>(
     Array.isArray(baseline?.messages) ? baseline.messages : undefined,
     Array.isArray(outside.messages) ? outside.messages : undefined,
@@ -1573,14 +1599,23 @@ function mergeCollaborationRoom<T extends object>(
       const outsideTrace = outsideMessage.turnTrace
       const mineTrace = mineMessage.turnTrace
       // Only combine fields from the same turn; a replacement trace is atomic.
-      const trace = isPlainObject(outsideTrace) && isPlainObject(mineTrace) &&
-        outsideTrace.turnId === mineTrace.turnId
-        ? mergeOptionalRecord(
-            isPlainObject(baseTrace) && baseTrace.turnId === mineTrace.turnId ? baseTrace : undefined,
-            outsideTrace,
-            mineTrace
-          )
-        : mergeScalar(baseTrace, outsideTrace, mineTrace)
+      if (!isPlainObject(outsideTrace) || !isPlainObject(mineTrace) || outsideTrace.turnId !== mineTrace.turnId) {
+        applyOptionalField(message, 'turnTrace', mergeScalar(baseTrace, outsideTrace, mineTrace))
+        return message
+      }
+      const baselineTrace = isPlainObject(baseTrace) && baseTrace.turnId === mineTrace.turnId ? baseTrace : undefined
+      const trace = mergeOptionalRecord(baselineTrace, outsideTrace, mineTrace) ?? { ...mineTrace }
+      const outsideExecution = outsideTrace.actionExecution
+      const mineExecution = mineTrace.actionExecution
+      const baseExecution = baselineTrace?.actionExecution
+      if (isPlainObject(outsideExecution) && isPlainObject(mineExecution) &&
+          outsideExecution.batchKey === mineExecution.batchKey) {
+        applyOptionalField(trace, 'actionExecution', mergeOptionalRecord(
+          isPlainObject(baseExecution) && baseExecution.batchKey === mineExecution.batchKey ? baseExecution : undefined,
+          outsideExecution,
+          mineExecution
+        ))
+      }
       applyOptionalField(message, 'turnTrace', trace)
       return message
     }
@@ -1606,6 +1641,36 @@ function mergeOptionalById<T extends { id: string }>(
   )
 }
 
+function mergeNodeGraphs<T extends { id: string; [key: string]: unknown }>(
+  base: T[] | undefined,
+  outside: T[] | undefined,
+  mine: T[] | undefined
+): T[] | undefined {
+  return mergeOptionalById(base, outside, mine, (baseGraph, outsideGraph, mineGraph) => {
+    const graph = mergeOptionalRecord(baseGraph, outsideGraph, mineGraph) ?? { ...mineGraph }
+    const nodes = mergeOptionalByKey<Record<string, unknown>>(
+      Array.isArray(baseGraph?.nodes) ? baseGraph.nodes : undefined,
+      Array.isArray(outsideGraph.nodes) ? outsideGraph.nodes : undefined,
+      Array.isArray(mineGraph.nodes) ? mineGraph.nodes : undefined,
+      (node) => isPlainObject(node) ? node.id : undefined,
+      (baseNode, outsideNode, mineNode) => {
+        if (mineNode.kind !== outsideNode.kind ||
+            (mineNode.kind !== 'color_grade' && mineNode.kind !== 'lut_3d')) return mineNode
+        const baseline = baseNode?.kind === mineNode.kind ? baseNode : undefined
+        const node = mergeOptionalRecord(baseline, outsideNode, mineNode) ?? { ...mineNode }
+        if (isPlainObject(outsideNode.params) && isPlainObject(mineNode.params)) {
+          applyOptionalField(node, 'params', mergeOptionalRecord(
+            isPlainObject(baseline?.params) ? baseline.params : undefined, outsideNode.params, mineNode.params
+          ))
+        }
+        return node
+      }
+    )
+    applyOptionalField(graph, 'nodes', nodes)
+    return graph
+  })
+}
+
 function mergeCoreClip(base: CoreClip | undefined, outside: CoreClip, mine: CoreClip): CoreClip {
   const b = base ?? outside
   const takes = mergeById<CoreTakeCandidate>(
@@ -1622,10 +1687,19 @@ function mergeCoreClip(base: CoreClip | undefined, outside: CoreClip, mine: Core
   )
   const markers = mergeById(b.markers ?? [], outside.markers ?? [], mine.markers ?? [], (x) => x.id)
   const subtitleCues = mergeById(
-    b.subtitleCues ?? [],
+    base?.subtitleCues ?? [],
     outside.subtitleCues ?? [],
     mine.subtitleCues ?? [],
-    (x) => x.id
+    (x) => x.id,
+    (baseCue, outsideCue, mineCue) => {
+      const cue = mergeOptionalRecord(baseCue, outsideCue, mineCue) ?? { ...mineCue }
+      if (isPlainObject(outsideCue.style) && isPlainObject(mineCue.style)) {
+        applyOptionalField(cue, 'style', mergeOptionalRecord(
+          isPlainObject(baseCue?.style) ? baseCue.style : undefined, outsideCue.style, mineCue.style
+        ))
+      }
+      return cue
+    }
   )
   const beatMarkers = mergeById(
     b.beatMarkers ?? [],
@@ -1647,7 +1721,7 @@ function mergeCoreClip(base: CoreClip | undefined, outside: CoreClip, mine: Core
     mRec.postprocessing
   )
   const mergedMetadata = mergeOptionalRecord(
-    bRec.metadata as Record<string, unknown> | undefined,
+    base?.metadata as Record<string, unknown> | undefined,
     oRec.metadata as Record<string, unknown> | undefined,
     mRec.metadata as Record<string, unknown> | undefined
   )
@@ -1725,7 +1799,7 @@ function mergeCoreProjectDocuments(
     }
   )
 
-  const nodeGraphs = mergeById(base.nodeGraphs, outside.nodeGraphs, mine.nodeGraphs, (g) => g.id)
+  const nodeGraphs = mergeNodeGraphs(base.nodeGraphs, outside.nodeGraphs, mine.nodeGraphs) ?? []
   const luts = mergeById(base.luts, outside.luts, mine.luts, (l) => l.id)
   const generationBatches = mergeById(
     base.generationBatches,
@@ -1996,7 +2070,7 @@ function mergeClip(base: SavedClip | undefined, outside: SavedClip, mine: SavedC
     mRec.postprocessing
   )
   const mergedMetadata = mergeOptionalRecord(
-    bRec.metadata as Record<string, unknown> | undefined,
+    base?.metadata as Record<string, unknown> | undefined,
     oRec.metadata as Record<string, unknown> | undefined,
     mRec.metadata as Record<string, unknown> | undefined
   )
@@ -2033,6 +2107,8 @@ function mergeClip(base: SavedClip | undefined, outside: SavedClip, mine: SavedC
     mergedPostprocessing
   )
   applyOptionalField(merged as unknown as Record<string, unknown>, 'metadata', mergedMetadata)
+  applyOptionalField(merged as unknown as Record<string, unknown>, 'subtitleStyle',
+    mergeOptionalRecord(b.subtitleStyle, outside.subtitleStyle, mine.subtitleStyle))
   for (const optKey of [
     'mathExplainer',
     'commercialMotion',
@@ -2046,7 +2122,8 @@ function mergeClip(base: SavedClip | undefined, outside: SavedClip, mine: SavedC
     'sourceInFrame',
     'sourceOutFrame',
     'mediaAssetId',
-    'text'
+    'text',
+    'subtitleSpeaker'
   ]) {
     if (optKey in bRec || optKey in oRec || optKey in mRec) {
       applyOptionalField(
@@ -2141,8 +2218,11 @@ export function mergeEditorDocuments(
   outside: OvsEditorDocument,
   mine: OvsEditorDocument
 ): OvsEditorDocument {
-  if (stableJson(mine) === stableJson(base)) return outside
-  if (stableJson(outside) === stableJson(base)) return mine
+  const baseKeys = actionBatchKeys(base.state.collaborationRoom) ?? []
+  const outsideKeys = actionBatchKeys(outside.state.collaborationRoom)
+  const mineKeys = actionBatchKeys(mine.state.collaborationRoom)
+  if (stableJson(mine) === stableJson(base) && baseKeys.every((key) => outsideKeys?.includes(key))) return outside
+  if (stableJson(outside) === stableJson(base) && baseKeys.every((key) => mineKeys?.includes(key))) return mine
 
   if (
     mine.format === 'core-project' &&
@@ -2232,6 +2312,27 @@ export function mergeEditorDocuments(
     voiceProfiles,
     syncAnchors,
     activeTakes
+  }
+
+  if (base.state.nodeGraphs || outside.state.nodeGraphs || mine.state.nodeGraphs) {
+    // Older .ovs files imply the blank grade graph until their first explicit grade edit.
+    const defaults = createBlankStudioProject().nodeGraphs.map((graph) => ({ ...cloneBridgeObject(graph), id: graph.id }))
+    mergedState.nodeGraphs = mergeNodeGraphs(
+      base.state.nodeGraphs ?? defaults,
+      outside.state.nodeGraphs ?? defaults,
+      mine.state.nodeGraphs ?? defaults
+    )
+  }
+
+  if (base.state.luts || outside.state.luts || mine.state.luts) {
+    // Old .ovs files without a catalog use the blank project's LUT.
+    const defaults = createBlankStudioProject().luts.map((lut) => ({ ...cloneBridgeObject(lut), id: lut.id }))
+    mergedState.luts = mergeById(
+      base.state.luts ?? defaults,
+      outside.state.luts ?? defaults,
+      mine.state.luts ?? defaults,
+      (lut) => lut.id
+    )
   }
 
   applyOptionalField(
