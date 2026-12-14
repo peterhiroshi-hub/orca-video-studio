@@ -670,6 +670,8 @@ export function readStudioBotsRegistrySafe(options = {}) {
     const parsed = JSON.parse(raw)
     if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
       return {
+        // Core shares this file; retain fields that the Plugin does not interpret.
+        ...parsed,
         schemaVersion: 1,
         linkedBotIds: Array.isArray(parsed.linkedBotIds)
           ? parsed.linkedBotIds.filter((x) => typeof x === 'string' && x.trim())
@@ -1882,7 +1884,7 @@ export function authorizeStudioBot(input = {}, options = {}) {
   }
 
   const nextRegistry = {
-    schemaVersion: 1,
+    ...registry,
     linkedBotIds: Array.from(linkedSet),
     projectBindings: nextBindings,
     defaultResponderByProject: nextDefaults,
@@ -3454,9 +3456,11 @@ export function createTeamProvisioningAdapter(options = {}) {
     defaultResponderBotId,
     groupName,
     projectPath,
-    displayNamesByBotId
+    displayNamesByBotId,
+    groupBinding
   }) => {
     const registry = readStudioBotsRegistrySafe(stateOptions)
+    const activeCtx = options.getActiveProjectContext?.() || null
     const nextGlobalSet = new Set(registry.linkedBotIds)
     for (const id of linkedBotIds) {
       nextGlobalSet.add(id)
@@ -3474,8 +3478,29 @@ export function createTeamProvisioningAdapter(options = {}) {
     }
 
     const projectKey = typeof projectPath === 'string' && projectPath.trim() ? projectPath.trim() : null
+    let groupBindingByProject = registry.groupBindingByProject
     if (projectKey) {
-      nextProjectBindings[projectKey] = Array.from(new Set(linkedBotIds))
+      const projectBotIds = Array.from(new Set(linkedBotIds))
+      // Core keys group sessions by document ID. Use it only when the active state
+      // belongs to this request's project; explicit paths can target other projects.
+      const projectId =
+        readNonEmptyStringField(activeCtx?.activeProjectPath) === projectKey
+          ? readNonEmptyStringField(activeCtx?.state?.projectId) ?? projectKey
+          : projectKey
+      const existingBindings = isPlainObjectStrict(groupBindingByProject) ? groupBindingByProject : null
+      if (existingBindings || groupBinding) {
+        groupBindingByProject = { ...existingBindings }
+        delete groupBindingByProject[projectKey]
+        delete groupBindingByProject[projectId]
+        if (groupBinding) {
+          groupBindingByProject = { ...groupBindingByProject, [projectId]: groupBinding }
+        }
+      }
+      if (projectId !== projectKey) {
+        if (groupBinding) nextProjectBindings[projectId] = projectBotIds
+        else delete nextProjectBindings[projectId]
+      }
+      nextProjectBindings[projectKey] = projectBotIds
       if (defaultResponderBotId) {
         nextDefaultByProject[projectKey] = defaultResponderBotId
       }
@@ -3485,19 +3510,19 @@ export function createTeamProvisioningAdapter(options = {}) {
     writeJsonAtomic(
       resolveStudioBotsRegistryPath(stateOptions),
       {
-        schemaVersion: 1,
+        ...registry,
         linkedBotIds: Array.from(nextGlobalSet),
         projectBindings: nextProjectBindings,
         defaultResponderByProject: nextDefaultByProject,
         groupLabelByProject: nextGroupLabelByProject,
         displayNameByBotId: nextDisplayNames,
+        ...(groupBindingByProject !== undefined ? { groupBindingByProject } : {}),
         updatedAtIso: getNowIso()
       },
       STUDIO_BOTS_REGISTRY_FILENAME,
       stateOptions
     )
 
-    const activeCtx = options.getActiveProjectContext?.() || null
     const effectiveProjectPath = projectKey || activeCtx?.activeProjectPath || null
     const nowIso = getNowIso()
 
@@ -3874,12 +3899,31 @@ export function createTeamProvisioningAdapter(options = {}) {
     const effectiveProjectPath =
       input.projectPath !== undefined ? input.projectPath : activeCtx?.activeProjectPath ?? null
 
+    // Match Core's session-binding shape. A label or a native listing without
+    // verified member chat IDs is not enough to route group history.
+    const groupBinding = matchedGroup?.groupKind === 'orca_group' &&
+      matchedGroup.members.length > 0 &&
+      matchedGroup.members.every(({ groupMemberChatId }) =>
+        /^bot-group-member-[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(groupMemberChatId)
+      )
+      ? {
+          groupId: matchedGroup.groupId,
+          groupTitle: matchedGroup.name,
+          hostScope: matchedGroup.serverOn ?? 'local',
+          ...(matchedGroup.serverOn ? { serverOn: matchedGroup.serverOn } : {}),
+          memberChatIdByBotId: Object.fromEntries(
+            matchedGroup.members.map(({ botId, groupMemberChatId }) => [botId, groupMemberChatId])
+          )
+        }
+      : undefined
+
     persistLinkedTeamState({
       linkedBotIds,
       defaultResponderBotId: effectiveDefaultLead.botId,
       groupName,
       projectPath: effectiveProjectPath,
-      displayNamesByBotId
+      displayNamesByBotId,
+      groupBinding
     })
 
     const memberStatuses = updatedMembers.map((m, idx) => ({

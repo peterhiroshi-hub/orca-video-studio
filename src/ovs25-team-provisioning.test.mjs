@@ -16,6 +16,7 @@ import {
   PRESET_VIDEO_TEAM_TEMPLATES,
   readActiveStudioSessionPointer,
   readStudioBotsRegistrySafe,
+  resolveStudioBotsRegistryPath,
   sanitizeSafeCliBotRef,
   StateStoreSecurityError,
   TeamProvisioningError,
@@ -58,6 +59,124 @@ function snapshotDirEntries(dir) {
   if (fs.existsSync(dir)) walk(dir)
   return entries.sort()
 }
+
+test('993-P1-P1: Plugin registry writers preserve unrelated Core bindings and future metadata', async (t) => {
+  const auditBinding = {
+    groupId: 'orca-group-audit',
+    groupTitle: 'Audit Group',
+    hostScope: 'paired-review',
+    serverOn: 'paired-review',
+    memberChatIdByBotId: { 'audit-bot': 'bot-group-member-a1111111-1111-4111-8111-111111111111' }
+  }
+  const futureDesktopMeta = { v: 1 }
+  const teamPath = '/qa/other-team.ovs'
+  const teamId = 'other-team-project-id'
+  const teamBot = 'qa-bot'
+  const teamChat = 'bot-group-member-b2222222-2222-4222-8222-222222222222'
+  const seed = {
+    schemaVersion: 1,
+    linkedBotIds: ['audit-bot'],
+    projectBindings: { 'audit-project': ['audit-bot'], [teamId]: ['audit-bot'] },
+    groupBindingByProject: { 'audit-project': auditBinding, [teamId]: auditBinding },
+    futureDesktopMeta
+  }
+  const canonical = `${JSON.stringify(seed, null, 2)}\n`
+  // Compare the actual serialized field bytes, using the same indentation as Core's writer.
+  const preservedBytes = [
+    canonical.match(/^    "audit-project": \{[\s\S]*?^    \}/m)[0],
+    canonical.match(/^  "futureDesktopMeta": \{[\s\S]*?^  \}/m)[0]
+  ]
+  const verifyWrite = async (write) => {
+    const sandbox = makeTempSandbox('item-993-shared-registry-')
+    try {
+      const corePath = path.join(sandbox.root, '.orca', 'video-studio', 'studio-bots.json')
+      fs.mkdirSync(path.dirname(corePath), { recursive: true })
+      fs.writeFileSync(corePath, canonical)
+      const options = { homeDir: sandbox.root }
+      assert.equal(fs.realpathSync(resolveStudioBotsRegistryPath(options)), fs.realpathSync(corePath))
+      const checkTarget = await write(options)
+      const onDisk = fs.readFileSync(corePath, 'utf8')
+      const registry = JSON.parse(onDisk)
+      assert.deepEqual({
+        binding: registry.groupBindingByProject?.['audit-project'],
+        meta: registry.futureDesktopMeta
+      }, { binding: auditBinding, meta: futureDesktopMeta })
+      for (const bytes of preservedBytes) assert.ok(onDisk.includes(bytes))
+      checkTarget(registry)
+    } finally {
+      sandbox.cleanup()
+    }
+  }
+
+  const teamAdapter = (options, activeProjectPath = teamPath, projectId = teamId) => createTeamProvisioningAdapter({
+    ...options,
+    cliPath: 'orca',
+    runCliCommand: async (_bin, args) => args[1] === 'chats'
+      ? JSON.stringify([{ id: teamChat, title: 'Imported Group' }])
+      : null,
+    discoverStudioBotsImpl: async () => ({
+      discoveredBots: [{
+        botId: teamBot,
+        displayName: 'QA Bot',
+        origin: 'orca_real_bot',
+        linkState: 'capable_unbound',
+        signals: { hasVideoStudioMcp: true }
+      }]
+    }),
+    getActiveProjectContext: () => ({
+      activeProjectPath,
+      state: { projectId, revision: 1 }
+    })
+  })
+
+  await t.test('authorizeStudioBot on /qa/other.ovs', () => verifyWrite(async (options) => {
+    const projectPath = '/qa/other.ovs'
+    authorizeStudioBot({ botId: teamBot, displayName: 'QA Bot', projectPath }, options)
+    return (registry) => {
+      assert.deepEqual(registry.projectBindings[projectPath], [teamBot])
+      assert.deepEqual(registry.groupBindingByProject[teamId], auditBinding)
+    }
+  }))
+
+  for (const active of [true, false]) {
+    const context = active ? 'target project active' : 'audit project active'
+    await t.test(`team import on /qa/other-team.ovs with ${context}`, () => verifyWrite(async (options) => {
+      const adapter = active ? teamAdapter(options) : teamAdapter(options, '/qa/audit.ovs', 'audit-project')
+      const [group] = await adapter.listExistingGroups()
+      assert.equal(group.groupKind, 'orca_group')
+      const result = await adapter.importGroupToProject({
+        groupId: group.groupId, groupName: 'Custom team label', projectPath: teamPath
+      })
+      assert.equal(result.ok, true)
+      return (registry) => {
+        const bindingKey = active ? teamId : teamPath
+        assert.deepEqual(registry.projectBindings[teamPath], [teamBot])
+        assert.deepEqual(registry.projectBindings[bindingKey], [teamBot])
+        assert.deepEqual(registry.projectBindings['audit-project'], ['audit-bot'])
+        assert.equal(registry.groupLabelByProject[teamPath], 'Custom team label')
+        assert.deepEqual(registry.groupBindingByProject[bindingKey], {
+          groupId: group.groupId,
+          groupTitle: 'Imported Group',
+          hostScope: 'local',
+          memberChatIdByBotId: { [teamBot]: teamChat }
+        })
+      }
+    }))
+  }
+
+  await t.test('non-group template clears only the active project binding', () => verifyWrite(async (options) => {
+    const adapter = teamAdapter(options)
+    const result = await adapter.provisionTeamFromTemplate({
+      templateId: 'short-form-2bot-duo', projectPath: teamPath
+    })
+    assert.equal(result.ok, true)
+    return (registry) => {
+      assert.deepEqual(registry.projectBindings[teamPath], [])
+      assert.equal(Object.hasOwn(registry.groupBindingByProject, teamId), false)
+      assert.equal(Object.hasOwn(registry.projectBindings, teamId), false)
+    }
+  }))
+})
 
 test('TC-41 & #654 P2: sanitizeSafeCliBotRef strictly rejects /, \\, .., leading -, control chars, and shell metachars with 400 INVALID_CLI_BOT_REF; authorizeStudioBot always uses human-readable displayName', () => {
   const sandbox = makeTempSandbox('ovs25-p2-')
