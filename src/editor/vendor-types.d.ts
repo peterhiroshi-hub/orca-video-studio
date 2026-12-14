@@ -315,6 +315,18 @@ declare module "*/vendor/workbench-ui.js" {
       status: 'applied' | 'proposed' | 'undone' | 'skipped'
       warnings?: string[]
       pendingActions?: Array<{ type: string; [key: string]: unknown }>
+      pendingMediaAuthorizations?: Array<{
+        requestId: string
+        filePath: string
+        fileName: string
+        parentDir: string
+        sizeBytes: number
+        mediaKind: 'video' | 'audio' | 'image'
+        targetTrack?: string
+        startFrame?: number
+        startSec?: number
+        title?: string
+      }>
     }
   }
 

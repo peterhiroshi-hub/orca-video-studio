@@ -1,4 +1,4 @@
-/* Bundled offline from IcestoneTech/video-studio-core@30de15c1d2111a61b8717701b60e622a391baa54 (@ovs/workbench-ui) */
+/* Bundled offline from IcestoneTech/video-studio-core@308f5d7c812814c64d628b9722345726cf83ab7e (@ovs/workbench-ui) */
 :root {
   color-scheme: dark;
   --bg-app: #0c0e13;
@@ -5022,6 +5022,60 @@ body,
   flex: 1 0 100%;
   max-width: 100%;
   box-sizing: border-box;
+}
+
+.ovs-chat-action-warning,
+.ovs-chat-media-card {
+  flex: 1 0 100%;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.ovs-chat-media-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 8px;
+  box-sizing: border-box;
+  border: 1px solid #3b5181;
+  border-radius: 8px;
+}
+
+.ovs-chat-media-card > :is(strong, small, label) {
+  flex: 1 0 100%;
+}
+
+.ovs-chat-media-card > button {
+  max-width: 100%;
+  white-space: normal;
+}
+
+.ovs-team-live-strip {
+  flex: 0 0 auto;
+  max-height: 98px;
+  overflow: auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding: 5px 12px;
+  font-size: 11px;
+  background: #101624;
+}
+
+.ovs-team-live-strip > div {
+  flex: 1 0 min(140px, 100%);
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.ovs-team-live-strip small {
+  display: block;
+}
+
+.ovs-team-live-strip [data-state="working"] strong {
+  color: #87e8bc;
 }
 
 /* Manage Studio Bots 3-Signal Discovery Drawer */

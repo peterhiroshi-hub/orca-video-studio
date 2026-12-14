@@ -297,6 +297,39 @@ for (const format of ['ovs', 'core-project'] as const) {
     })
   })
 
+  test(`Item #1019: ${format} preserves new media requests and completed authorizations through save/reload`, () => {
+    const prior = {
+      requestId: 'a1111111-1111-4111-8111-111111111111', fileName: 'prior.mp4',
+      filePath: '/fixture/prior.mp4', parentDir: '/fixture', sizeBytes: 42, mediaKind: 'video' as const
+    }
+    const incoming = {
+      ...prior, requestId: 'b2222222-2222-4222-8222-222222222222',
+      fileName: 'incoming.mp4', filePath: '/fixture/incoming.mp4', targetTrack: 'video-1', startFrame: 24
+    }
+    function document(requests: (typeof incoming | typeof prior)[], appliedCount: number) {
+      return decodeQaRoom(format, [{
+        ...qaRoomMessage,
+        turnTrace: {
+          turnId: 'media-turn', state: 'done', toolCalls: [],
+          actionExecution: {
+            batchKey: 'media-turn-batch', appliedCount, skippedCount: 0, proposalCount: requests.length,
+            summaryZh: '渲染文件', status: 'proposed', pendingMediaAuthorizations: requests
+          }
+        }
+      }])
+    }
+    const base = document([prior], 0)
+    const outside = document([prior, incoming], 0)
+    const mine = document([], 1)
+    for (const merged of [mergeEditorDocuments(base, outside, mine), mergeEditorDocuments(base, mine, outside)]) {
+      const reopened = editorDocumentToCoreProject(decodeEditorContent(encodeEditorDocument(merged)))
+      const execution = reopened.collaborationRoom?.messages[0].turnTrace?.actionExecution
+      assert.deepEqual(execution?.pendingMediaAuthorizations, [incoming])
+      assert.equal(execution?.proposalCount, 1)
+      assert.equal(execution?.appliedCount, 1)
+    }
+  })
+
   test(`Item #979: ${format} saves concurrent storyboard edits, grade and subtitle style without Demo clips`, () => {
     const blank = decodeEditorContent(format === 'ovs'
       ? { kind: 'text', text: JSON.stringify(createBlankTrialProject()) }
@@ -1269,7 +1302,7 @@ test('Item #924 desktop-only actions are guarded without invoking the sandbox wo
 
 test('OVS-22 / Item #795 / Item #809 real @ovs/workbench-ui vendor bundle: pinned Core provenance, WorkbenchStore sync, and AgentHostAdapter wiring', async () => {
   assert.equal(VENDOR_PROVENANCE.coreRepo, 'IcestoneTech/video-studio-core')
-  assert.equal(VENDOR_PROVENANCE.coreCommit, '30de15c1d2111a61b8717701b60e622a391baa54')
+  assert.equal(VENDOR_PROVENANCE.coreCommit, '308f5d7c812814c64d628b9722345726cf83ab7e')
   assert.equal(VENDOR_PROVENANCE.packageName, '@ovs/workbench-ui')
 
   const worker = await mountWorker(workerMain)

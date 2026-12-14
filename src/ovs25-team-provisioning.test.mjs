@@ -7,6 +7,7 @@ import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { createBuiltinLocalPerspectiveBots } from './wave3-bridge-core.mjs'
 import {
   assertSafeCliBotRef,
   assertSafeWorktreeSelector,
@@ -14,6 +15,7 @@ import {
   buildGuidedGroupSetupPayload,
   clearStudioBotsDiscoveryCache,
   createTeamProvisioningAdapter,
+  discoverStudioCapableBots,
   PRESET_VIDEO_TEAM_TEMPLATES,
   readActiveStudioSessionPointer,
   readStudioBotsRegistrySafe,
@@ -41,6 +43,117 @@ function makeTempSandbox(prefix = 'ovs25-plugin-') {
     cleanup: () => fs.rmSync(root, { recursive: true, force: true })
   }
 }
+
+function writeLocalBot(root, slug, id, name = id) {
+  const dir = path.join(root, slug)
+  fs.mkdirSync(dir)
+  fs.writeFileSync(path.join(dir, 'bot.json'), JSON.stringify({ id, name }))
+  fs.writeFileSync(path.join(dir, 'SOUL.md'), '# Role\n\n<!-- internal -->\nVideo Studio collaborator.\nSecond line.\n\nNot a specialty.')
+  return dir
+}
+
+test('Item #1019 AC-5: a stalled all-host list still discovers and imports the local group', async (t) => {
+  const sandbox = makeTempSandbox()
+  t.after(sandbox.cleanup)
+  const botIds = ['local-director', 'local-editor', 'local-colorist']
+  const projectPath = '/qa/item-1019.ovs'
+  const chats = new Map(botIds.map((id, i) => [id, `bot-group-member-a${i}111111-1111-4111-8111-111111111111`]))
+  for (const id of botIds) writeLocalBot(sandbox.orcaBotsDir, id, id, `本地 ${id}`)
+  const registryPath = resolveStudioBotsRegistryPath({ stateDir: sandbox.stateDir })
+  fs.writeFileSync(registryPath, JSON.stringify({
+    schemaVersion: 1, linkedBotIds: botIds, futureMetadata: { keep: true }
+  }))
+  let listTimeout
+  const options = {
+    ...sandbox,
+    homeDir: sandbox.root,
+    cliPath: 'fixture-orca',
+    runCliCommand: async (_bin, args, timeoutMs) => {
+      if (args[1] === 'list') {
+        listTimeout = timeoutMs
+        return new Promise(() => {})
+      }
+      if (args[1] === 'tools') return 'video-studio'
+      if (args[1] !== 'chats') return null
+      const id = args.at(-2)
+      assert.ok(chats.has(id), `unexpected chat probe for ${id}`)
+      return JSON.stringify([{ id: chats.get(id), title: 'videostudio-creator', groupId: 'native-creator' }])
+    }
+  }
+  const start = performance.now()
+  const adapter = createTeamProvisioningAdapter(options)
+  const groups = await adapter.listExistingGroups()
+  const discovery = await discoverStudioCapableBots(options)
+  assert.ok(performance.now() - start < 1500)
+  assert.ok(listTimeout > 0 && listTimeout <= 700)
+  assert.equal(discovery.roomMode, 'orca_linked_group')
+  assert.deepEqual(discovery.discoveredBots.map((bot) => bot.botId).sort(), botIds.toSorted())
+  for (const bot of discovery.discoveredBots) {
+    assert.equal(bot.origin, 'orca_real_bot')
+    assert.equal(bot.isRemoteHost, false)
+    assert.equal(bot.hostLabel, '本机')
+    assert.equal(bot.specialtySummary, 'Video Studio collaborator. Second line.')
+    assert.equal(bot.signals.soulCapabilityTag, true)
+  }
+  assert.equal(groups.length, 1)
+  const [group] = groups
+  assert.equal(group.name, 'videostudio-creator')
+  assert.equal(group.nativeGroupId, 'native-creator')
+  assert.deepEqual(Object.fromEntries(group.members.map((member) => [member.botId, member.groupMemberChatId])), Object.fromEntries(chats))
+  await adapter.importGroupToProject({ groupId: group.groupId, projectPath })
+  const saved = JSON.parse(fs.readFileSync(registryPath, 'utf8'))
+  assert.equal(saved.groupBindingByProject[projectPath].nativeGroupId, 'native-creator')
+  assert.deepEqual(saved.groupBindingByProject[projectPath].memberChatIdByBotId, Object.fromEntries(chats))
+  assert.deepEqual(saved.futureMetadata, { keep: true })
+})
+
+test('Item #1019 AC-5: local roster rejects unsafe metadata and supplements CLI by ID', async (t) => {
+  const sandbox = makeTempSandbox()
+  t.after(sandbox.cleanup)
+  const root = sandbox.orcaBotsDir
+  const outside = writeLocalBot(sandbox.root, 'outside', 'escaped-bot')
+  const safe = writeLocalBot(root, 'safe', 'local-safe')
+  fs.unlinkSync(path.join(safe, 'SOUL.md'))
+  fs.symlinkSync(path.join(outside, 'SOUL.md'), path.join(safe, 'SOUL.md'))
+  fs.symlinkSync(outside, path.join(root, 'symlink-child'))
+  fs.mkdirSync(path.join(root, 'symlink-file'))
+  fs.symlinkSync(path.join(outside, 'bot.json'), path.join(root, 'symlink-file', 'bot.json'))
+  for (const [i, id] of ['../escape', '--flag', 'name;command', 'with space'].entries()) {
+    writeLocalBot(root, `invalid-${i}`, id)
+  }
+  const malformed = writeLocalBot(root, 'malformed', 'malformed')
+  fs.writeFileSync(path.join(malformed, 'bot.json'), '{')
+  const oversized = writeLocalBot(root, 'oversized', 'oversized')
+  fs.appendFileSync(path.join(oversized, 'bot.json'), ' '.repeat(64 * 1024))
+  writeLocalBot(root, 'duplicate', 'cli-bot', 'Local duplicate')
+  const options = { ...sandbox, homeDir: sandbox.root, cliPath: 'fixture-orca', cacheTtlMs: 0 }
+  for (const list of [null, '[]', '[{"id":"cli-bot","name":"CLI name"}]']) {
+    const result = await discoverStudioCapableBots({
+      ...options, runCliCommand: async (_bin, args) => args[1] === 'list' ? list : null
+    })
+    const byId = Object.fromEntries(result.discoveredBots.map((bot) => [bot.botId, bot]))
+    assert.equal(result.discoveredBots.length, 2)
+    assert.deepEqual(Object.keys(byId).sort(), ['cli-bot', 'local-safe'])
+    assert.equal(byId['local-safe'].specialtySummary, 'Orca 智能体成员')
+    assert.equal(byId['cli-bot'].displayName, list?.includes('CLI name') ? 'CLI name' : 'Local duplicate')
+  }
+})
+
+test('Item #1019 AC-5: stalled CLI and empty or missing local directory retain exact offline perspectives', async (t) => {
+  const sandbox = makeTempSandbox()
+  t.after(sandbox.cleanup)
+  for (const orcaBotsDir of [sandbox.orcaBotsDir, path.join(sandbox.root, 'missing')]) {
+    const result = await discoverStudioCapableBots({
+      ...sandbox, homeDir: sandbox.root, orcaBotsDir, cliPath: 'fixture-orca', totalBudgetMs: 100,
+      runCliCommand: async () => new Promise(() => {})
+    })
+    assert.equal(result.status, 'installed_not_running')
+    assert.equal(result.runtimeReachable, false)
+    assert.equal(result.roomMode, 'local_builtin_studio')
+    assert.deepEqual(result.discoveredBots, createBuiltinLocalPerspectiveBots(null))
+    assert.deepEqual(result.bots, result.discoveredBots)
+  }
+})
 
 function snapshotDirEntries(dir) {
   const entries = []
