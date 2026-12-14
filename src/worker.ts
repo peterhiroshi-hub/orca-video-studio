@@ -1890,6 +1890,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     'actor',
     'groupId',
     'groupName',
+    'hostScope',
     'memberBotIds',
     'defaultResponderBotId',
     'attachMissingMcp',
@@ -2152,6 +2153,7 @@ export default function activate(orca: OrcaWorkerApi): void {
       const result = await teamProvisioningAdapter.importGroupToProject({
         groupId: validated.groupId,
         ...(validated.groupName !== undefined ? { groupName: validated.groupName } : {}),
+        ...(validated.hostScope !== undefined ? { hostScope: validated.hostScope } : {}),
         ...(validated.memberBotIds !== undefined ? { memberBotIds: validated.memberBotIds } : {}),
         ...(validated.defaultResponderBotId !== undefined
           ? { defaultResponderBotId: validated.defaultResponderBotId }

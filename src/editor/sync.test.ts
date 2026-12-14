@@ -41,6 +41,7 @@ import {
   type CollaborationRoomMessage,
   type CoreProjectDocument
 } from './vendor/workbench-ui.js'
+import { OvsChatActionSchema, parseOvsActionsFromReply } from './vendor/core-schema.js'
 
 test('Item #977: an empty editor session starts with an untitled, clip-free Core document', () => {
   const doc = decodeEditorContent({ kind: 'text', text: '' })
@@ -216,6 +217,40 @@ test('977-P1-P1: legacy title edit preserves external room messages on save and 
 })
 
 for (const format of ['ovs', 'core-project'] as const) {
+  test(`Item #993: ${format} deduplicates concurrent Orca history against a live receipt`, () => {
+    const actionExecution = {
+      batchKey: 'live-batch', appliedCount: 1, skippedCount: 1, proposalCount: 1,
+      summaryZh: '已同步时间轴', status: 'applied' as const, warnings: ['Skipped missing clip']
+    }
+    const live = {
+      ...qaRoomMessage, content: 'Grade ready', linkedProposalId: 'proposal', linkedDecisionId: 'decision',
+      turnTrace: { turnId: 'live-turn', state: 'done', toolCalls: [], ...qaExternalTrace, actionExecution }
+    } satisfies CollaborationRoomMessage
+    const history = {
+      ...qaRoomMessage, messageId: 'msg_orca_history_grade', content: 'Grade  ready',
+      routedToBotIds: [], sourceCarrier: 'desktop-standalone'
+    } satisfies CollaborationRoomMessage
+    const distinct = { ...history, messageId: 'msg_orca_history_intro', content: 'Intro ready' }
+    const base = decodeQaRoom(format, [])
+    const outside = decodeQaRoom(format, [history, distinct])
+    const mine = decodeQaRoom(format, [live])
+
+    for (const [first, second] of [[outside, mine], [mine, outside]]) {
+      const reopened = editorDocumentToCoreProject(
+        decodeEditorContent(encodeEditorDocument(mergeEditorDocuments(base, first, second)))
+      )
+      const room = reopened.collaborationRoom
+      assert.equal(room?.roomMode, 'orca_linked_group')
+      assert.equal(room?.defaultResponderBotId, 'review')
+      assert.deepEqual(room?.linkedBotIds, ['review'])
+      assert.deepEqual(room?.messages.find(({ messageId }) => messageId === live.messageId), live)
+      assert.deepEqual(room?.messages.find(({ messageId }) => messageId === distinct.messageId), distinct)
+      assert.equal(room?.messages.length, 2)
+      assert.deepEqual(reopened.tracks, editorDocumentToCoreProject(base).tracks)
+      assert.deepEqual(reopened.nodeGraphs, editorDocumentToCoreProject(base).nodeGraphs)
+    }
+  })
+
   test(`Item #979: ${format} unions execution receipts across concurrent saves and reload`, () => {
     function document(keys: string[]) {
       const collaborationRoom = {
@@ -348,6 +383,34 @@ for (const format of ['ovs', 'core-project'] as const) {
     assert.equal(room?.messages[0].content, remoteContent)
   })
 }
+
+test('Item #993: vendored action parser accepts the color-grade envelope without replaying imported history', () => {
+  const grade = { type: 'update_color_grade', temperature: 12, warmth: 12 }
+  const reply = (payload: unknown) => `Grade ready\n\`\`\`ovs-actions\n${JSON.stringify(payload)}\n\`\`\``
+  assert.equal(OvsChatActionSchema.safeParse(grade).success, true)
+  assert.equal(OvsChatActionSchema.safeParse({ ...grade, warmth: 101 }).success, false)
+  const parsed = parseOvsActionsFromReply(reply({ actions: [grade] }))
+  assert.deepEqual(parsed, parseOvsActionsFromReply(reply([grade])))
+  assert.deepEqual(parsed.actions, [grade])
+
+  const project = editorDocumentToCoreProject(decodeQaRoom('core-project', []))
+  const store = new WorkbenchStore(project)
+  const imported = {
+    ...qaRoomMessage, messageId: 'msg_orca_history_warmth',
+    sourceCarrier: 'desktop-standalone' as const, content: reply({ actions: [grade] }),
+    turnTrace: { turnId: 'old-turn', state: 'done' as const, toolCalls: [] }
+  }
+  store.mergeOrcaGroupHistory([imported, imported])
+  const saved = store.getSnapshot().project
+  assert.deepEqual(saved.nodeGraphs, project.nodeGraphs)
+  assert.deepEqual(saved.tracks, project.tracks)
+  assert.equal(saved.collaborationRoom?.executedActionBatchKeys, undefined)
+  const messages = saved.collaborationRoom?.messages
+  assert.equal(messages?.length, 1)
+  assert.equal(messages?.[0].messageId, imported.messageId)
+  assert.equal(messages?.[0].content, 'Grade ready')
+  assert.equal(messages?.[0].turnTrace, undefined)
+})
 
 test('Item #951: approved V1 and T1 renders survive the legacy editor save/reload path', () => {
   const state = createDefaultTrialProject()
@@ -1206,7 +1269,7 @@ test('Item #924 desktop-only actions are guarded without invoking the sandbox wo
 
 test('OVS-22 / Item #795 / Item #809 real @ovs/workbench-ui vendor bundle: pinned Core provenance, WorkbenchStore sync, and AgentHostAdapter wiring', async () => {
   assert.equal(VENDOR_PROVENANCE.coreRepo, 'IcestoneTech/video-studio-core')
-  assert.equal(VENDOR_PROVENANCE.coreCommit, 'baa459ab240a6b8beb9acc69fb91865377b48008')
+  assert.equal(VENDOR_PROVENANCE.coreCommit, '30de15c1d2111a61b8717701b60e622a391baa54')
   assert.equal(VENDOR_PROVENANCE.packageName, '@ovs/workbench-ui')
 
   const worker = await mountWorker(workerMain)

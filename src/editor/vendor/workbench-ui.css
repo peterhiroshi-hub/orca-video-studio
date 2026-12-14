@@ -1,4 +1,4 @@
-/* Bundled offline from IcestoneTech/video-studio-core@baa459ab240a6b8beb9acc69fb91865377b48008 (@ovs/workbench-ui) */
+/* Bundled offline from IcestoneTech/video-studio-core@30de15c1d2111a61b8717701b60e622a391baa54 (@ovs/workbench-ui) */
 :root {
   color-scheme: dark;
   --bg-app: #0c0e13;
@@ -4991,6 +4991,8 @@ body,
   background: rgba(16, 185, 129, 0.14);
   border: 1px solid rgba(52, 211, 153, 0.35);
   color: #a7f3d0;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .ovs-turn-inline-controls {
@@ -4998,9 +5000,28 @@ body,
   gap: 6px;
 }
 
+.ovs-chat-action-receipt {
+  flex-wrap: wrap;
+  align-items: center;
+  row-gap: 6px;
+}
+
+.ovs-chat-action-receipt > span {
+  flex: 1 1 160px;
+  min-width: 0;
+  word-break: break-word;
+  line-height: 1.4;
+}
+
 .ovs-chat-action-receipt > button {
   white-space: nowrap;
   flex-shrink: 0;
+}
+
+.ovs-chat-action-receipt > .ovs-artifact-pill {
+  flex: 1 0 100%;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 
 /* Manage Studio Bots 3-Signal Discovery Drawer */
@@ -5619,7 +5640,7 @@ body,
 }
 
 .ovs-chat-header {
-  height: 44px;
+  min-height: 44px;
   flex-shrink: 0;
   display: flex;
   align-items: center;
@@ -5647,6 +5668,12 @@ body,
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.ovs-chat-header-title[data-orca-group] {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  padding-block: 4px;
 }
 
 .ovs-header-member-pill {

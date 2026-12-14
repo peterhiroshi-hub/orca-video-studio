@@ -3,7 +3,7 @@
  * Reproducible offline bundler for `@ovs/workbench-ui` (`IcestoneTech/video-studio-core`).
  *
  * Reads `video-studio-core` strictly read-only at pinned commit
- * `baa459ab240a6b8beb9acc69fb91865377b48008`, bundles `@ovs/workbench-ui` and its
+ * `30de15c1d2111a61b8717701b60e622a391baa54`, bundles `@ovs/workbench-ui` and its
  * pure browser dependencies into chunked production ESM files under `src/editor/vendor/`
  * with every single file strictly < 512 KiB (comfortably below Orca's 1 MiB hard limit),
  * zero `three` / `troika-three-text` / `postprocessing` library bytes,
@@ -22,8 +22,8 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { findForbiddenVendorPackage, forbiddenPackageModulePath, forbiddenPackageSpecifier } from './offline-vendor-license.mjs'
 
-const PINNED_CORE_SHA = 'baa459ab240a6b8beb9acc69fb91865377b48008'
-const DEFAULT_CORE_DIR = '/Users/mahao/orca/workspaces/video-studio-core/item-979-core-chat-to-timeline'
+const PINNED_CORE_SHA = '30de15c1d2111a61b8717701b60e622a391baa54'
+const DEFAULT_CORE_DIR = '/Users/mahao/orca/workspaces/video-studio-core/item-993-core-orca-group-session'
 const MAX_CHUNK_BYTES = 512 * 1024 // 512 KiB strict budget (< 1 MiB Orca hard limit)
 const FORBIDDEN_RUNTIME_MODULE_RE = /\/node_modules\/(?:three|troika-three-text|troika-worker-utils|postprocessing)(?:\/|$)|\/(?:three|troika-three-text|postprocessing)@|\/packages\/connector-sdk\/src\/node\//i
 const REQUIRED_HEADLESS_EXPORTS = [
@@ -33,6 +33,7 @@ const REQUIRED_HEADLESS_EXPORTS = [
   'MathExplainerSceneSchema',
   'OvsChatActionSchema',
   'parseOvsActionsFromReply',
+  'orcaHistoryFingerprint',
   'createBlankStudioProject',
   'createInitialProject',
   'routeRoomMessage',
@@ -470,6 +471,7 @@ export type {
             return `${code}
               export * from "./mathExplainer.js";
               export { OvsChatActionSchema, parseOvsActionsFromReply } from "./ovsChatActions.js";
+              export { orcaHistoryFingerprint } from "./orcaGroupHistory.js";
               export { BROADCAST_MENTION_ALIASES, routeRoomMessage, extractRawMentionHandles } from "./dualCarrierCollab.js";
             `
           }

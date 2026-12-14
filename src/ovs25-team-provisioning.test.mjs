@@ -1,6 +1,7 @@
 // OVS-25 Stage 2 (Plugin) comprehensive tests: TC-38, TC-39, TC-40 (Mode A/B + 0 SQLite + 0 ~/.orca/bots/ write),
 // and TC-41 / #654 P2 (displayName in authorizeStudioBot & 400 INVALID_CLI_BOT_REF on /, \, ..).
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -16,6 +17,7 @@ import {
   PRESET_VIDEO_TEAM_TEMPLATES,
   readActiveStudioSessionPointer,
   readStudioBotsRegistrySafe,
+  resolveStudioBotsRegistryPath,
   sanitizeSafeCliBotRef,
   StateStoreSecurityError,
   TeamProvisioningError,
@@ -57,6 +59,254 @@ function snapshotDirEntries(dir) {
   }
   if (fs.existsSync(dir)) walk(dir)
   return entries.sort()
+}
+
+test('993-P1-P1: Plugin registry writers preserve unrelated Core bindings and future metadata', async (t) => {
+  const auditBinding = {
+    groupId: 'orca-group-audit',
+    groupTitle: 'Audit Group',
+    nativeGroupId: 'native-audit',
+    hostScope: 'paired-review',
+    serverOn: 'paired-review',
+    memberChatIdByBotId: { 'audit-bot': 'bot-group-member-a1111111-1111-4111-8111-111111111111' }
+  }
+  const futureDesktopMeta = { v: 1 }
+  const teamPath = '/qa/other-team.ovs'
+  const teamId = 'other-team-project-id'
+  const teamBot = 'qa-bot'
+  const teamChat = 'bot-group-member-b2222222-2222-4222-8222-222222222222'
+  const seed = {
+    schemaVersion: 1,
+    linkedBotIds: ['audit-bot'],
+    projectBindings: { 'audit-project': ['audit-bot'], [teamId]: ['audit-bot'] },
+    groupBindingByProject: { 'audit-project': auditBinding, [teamId]: auditBinding },
+    futureDesktopMeta
+  }
+  const canonical = `${JSON.stringify(seed, null, 2)}\n`
+  // Compare the actual serialized field bytes, using the same indentation as Core's writer.
+  const preservedBytes = [
+    canonical.match(/^    "audit-project": \{[\s\S]*?^    \}/m)[0],
+    canonical.match(/^  "futureDesktopMeta": \{[\s\S]*?^  \}/m)[0]
+  ]
+  const verifyWrite = async (write) => {
+    const sandbox = makeTempSandbox('item-993-shared-registry-')
+    try {
+      const corePath = path.join(sandbox.root, '.orca', 'video-studio', 'studio-bots.json')
+      fs.mkdirSync(path.dirname(corePath), { recursive: true })
+      fs.writeFileSync(corePath, canonical)
+      const options = { homeDir: sandbox.root }
+      assert.equal(fs.realpathSync(resolveStudioBotsRegistryPath(options)), fs.realpathSync(corePath))
+      const checkTarget = await write(options)
+      const onDisk = fs.readFileSync(corePath, 'utf8')
+      const registry = JSON.parse(onDisk)
+      assert.deepEqual({
+        binding: registry.groupBindingByProject?.['audit-project'],
+        meta: registry.futureDesktopMeta
+      }, { binding: auditBinding, meta: futureDesktopMeta })
+      for (const bytes of preservedBytes) assert.ok(onDisk.includes(bytes))
+      checkTarget(registry)
+    } finally {
+      sandbox.cleanup()
+    }
+  }
+
+  const teamAdapter = (options, activeProjectPath = teamPath, projectId = teamId) => createTeamProvisioningAdapter({
+    ...options,
+    cliPath: 'orca',
+    runCliCommand: async (_bin, args) => args[1] === 'chats'
+      ? JSON.stringify([{ id: teamChat, title: 'Imported Group', roomId: ' native-imported ' }])
+      : null,
+    discoverStudioBotsImpl: async () => ({
+      discoveredBots: [{
+        botId: teamBot,
+        displayName: 'QA Bot',
+        origin: 'orca_real_bot',
+        linkState: 'capable_unbound',
+        signals: { hasVideoStudioMcp: true }
+      }]
+    }),
+    getActiveProjectContext: () => ({
+      activeProjectPath,
+      state: { projectId, revision: 1 }
+    })
+  })
+
+  await t.test('authorizeStudioBot on /qa/other.ovs', () => verifyWrite(async (options) => {
+    const projectPath = '/qa/other.ovs'
+    authorizeStudioBot({ botId: teamBot, displayName: 'QA Bot', projectPath }, options)
+    return (registry) => {
+      assert.deepEqual(registry.projectBindings[projectPath], [teamBot])
+      assert.deepEqual(registry.groupBindingByProject[teamId], auditBinding)
+    }
+  }))
+
+  for (const active of [true, false]) {
+    const context = active ? 'target project active' : 'audit project active'
+    await t.test(`team import on /qa/other-team.ovs with ${context}`, () => verifyWrite(async (options) => {
+      const adapter = active ? teamAdapter(options) : teamAdapter(options, '/qa/audit.ovs', 'audit-project')
+      const [group] = await adapter.listExistingGroups()
+      assert.equal(group.groupKind, 'orca_group')
+      const result = await adapter.importGroupToProject({
+        groupId: group.groupId, groupName: 'Custom team label', projectPath: teamPath
+      })
+      assert.equal(result.ok, true)
+      return (registry) => {
+        const bindingKey = active ? teamId : teamPath
+        assert.deepEqual(registry.projectBindings[teamPath], [teamBot])
+        assert.deepEqual(registry.projectBindings[bindingKey], [teamBot])
+        assert.deepEqual(registry.projectBindings['audit-project'], ['audit-bot'])
+        assert.equal(registry.groupLabelByProject[teamPath], 'Custom team label')
+        assert.deepEqual(registry.groupBindingByProject[bindingKey], {
+          groupId: group.groupId,
+          groupTitle: 'Imported Group',
+          nativeGroupId: 'native-imported',
+          hostScope: 'local',
+          memberChatIdByBotId: { [teamBot]: teamChat }
+        })
+      }
+    }))
+  }
+
+  await t.test('non-group template clears only the active project binding', () => verifyWrite(async (options) => {
+    const adapter = teamAdapter(options)
+    const result = await adapter.provisionTeamFromTemplate({
+      templateId: 'short-form-2bot-duo', projectPath: teamPath
+    })
+    assert.equal(result.ok, true)
+    return (registry) => {
+      assert.deepEqual(registry.projectBindings[teamPath], [])
+      assert.equal(Object.hasOwn(registry.groupBindingByProject, teamId), false)
+      assert.equal(Object.hasOwn(registry.projectBindings, teamId), false)
+    }
+  }))
+})
+
+test('993-P1-P3-R2: import and persist same-title native Orca groups by their own membership', async (t) => {
+  const roomA = { id: 'bot-group-member-a1111111-1111-4111-8111-111111111111', title: 'Same Title', groupId: ' native-room-a ' }
+  const roomB = { id: 'bot-group-member-b2222222-2222-4222-8222-222222222222', title: 'Same Title', groupId: ' ', roomId: ' native-room-b ' }
+  const roomBOnly = { ...roomB, id: 'bot-group-member-c3333333-3333-4333-8333-333333333333' }
+  const { adapter, registryPath } = setupGroupImport(t, {
+    'shared-bot': [roomA, roomB],
+    'room-b-only': [roomBOnly]
+  })
+  const groups = await adapter.listExistingGroups()
+  assert.equal(groups.length, 2)
+  for (const [nativeGroupId, memberChatIdByBotId] of [
+    ['native-room-a', { 'shared-bot': roomA.id }],
+    ['native-room-b', { 'shared-bot': roomB.id, 'room-b-only': roomBOnly.id }]
+  ]) {
+    const group = groups.find((candidate) => candidate.nativeGroupId === nativeGroupId)
+    const hash = createHash('sha256').update(JSON.stringify(['local', nativeGroupId, null])).digest('hex').slice(0, 10)
+    assert.equal(group?.groupId, `orca-group-local-${hash}`)
+    assert.equal(group.ambiguityZh, undefined)
+    const result = await adapter.importGroupToProject({
+      groupId: group.groupId,
+      groupName: 'Same Title',
+      projectPath: `/qa/${nativeGroupId}.ovs`,
+      memberBotIds: ['shared-bot', 'room-b-only']
+    })
+    assert.deepEqual(result.linkedBotIds.sort(), Object.keys(memberChatIdByBotId).sort())
+  }
+  const { groupBindingByProject } = JSON.parse(fs.readFileSync(registryPath, 'utf8'))
+  assert.deepEqual(groupBindingByProject, Object.fromEntries(groups.map((group) => [
+    `/qa/${group.nativeGroupId}.ovs`,
+    {
+      groupId: group.groupId,
+      groupTitle: 'Same Title',
+      nativeGroupId: group.nativeGroupId,
+      hostScope: 'local',
+      memberChatIdByBotId: group.nativeGroupId === 'native-room-a'
+        ? { 'shared-bot': roomA.id }
+        : { 'shared-bot': roomB.id, 'room-b-only': roomBOnly.id }
+    }
+  ])))
+})
+
+test('993-P1-P3-R2: ambiguous imports return 409 without writing the shared registry', async (t) => {
+  const first = { id: 'bot-group-member-a1111111-1111-4111-8111-111111111111', title: 'Same Title' }
+  const second = { ...first, id: 'bot-group-member-b2222222-2222-4222-8222-222222222222' }
+  for (const fixture of [
+    { name: 'missing native ID collides with a native group', chats: [first, { ...second, groupId: 'native-room-b' }], groups: 2 },
+    { name: 'one bot has multiple active chats with no native ID', chats: [first, second], groups: 1, duplicate: true },
+    { name: 'one bot has multiple active chats with one native ID', chats: [{ ...first, groupId: 'native-room-a' }, { ...second, groupId: 'native-room-a' }], groups: 1, duplicate: true },
+    { name: 'title-only lookup matches multiple native groups', chats: [{ ...first, groupId: 'native-room-a' }, { ...second, groupId: 'native-room-b' }], groups: 2, titleOnly: true }
+  ]) {
+    await t.test(fixture.name, async (subtest) => {
+      const { adapter, registryPath } = setupGroupImport(subtest, { 'shared-bot': fixture.chats })
+      const original = Buffer.from(`${JSON.stringify({
+        schemaVersion: 1,
+        linkedBotIds: ['existing-bot'],
+        groupBindingByProject: {
+          '/qa/existing.ovs': {
+            groupId: 'orca-group-existing',
+            groupTitle: 'Existing Team',
+            nativeGroupId: 'existing-native-room',
+            hostScope: 'local',
+            memberChatIdByBotId: { 'existing-bot': first.id }
+          }
+        },
+        futureDesktopMeta: { v: 1 }
+      }, null, 2)}\n`)
+      fs.writeFileSync(registryPath, original)
+      const groups = await adapter.listExistingGroups()
+      const ambiguous = groups.find((group) => group.ambiguityZh)
+      const input = fixture.titleOnly ? { groupName: ' Same Title ' } : { groupId: ambiguous?.groupId ?? groups[0].groupId }
+      await assert.rejects(
+        adapter.importGroupToProject({ ...input, projectPath: '/qa/existing.ovs', memberBotIds: ['shared-bot'], attachMissingMcp: true }),
+        { statusCode: 409, code: 'ORCA_GROUP_AMBIGUOUS' }
+      )
+      assert.deepEqual(fs.readFileSync(registryPath), original)
+      assert.equal(groups.length, fixture.groups)
+      if (fixture.duplicate) {
+        assert.equal(ambiguous.members[0].groupMemberChatId, undefined)
+      }
+    })
+  }
+})
+
+test('993-P1-P3-R2: same title across host scopes permits unambiguous title lookup per host', async (t) => {
+  const localChat = { id: 'bot-group-member-a1111111-1111-4111-8111-111111111111', title: 'Same Title' }
+  const remoteChat = { id: 'bot-group-member-b2222222-2222-4222-8222-222222222222', title: 'Same Title', groupId: 'remote-native-room' }
+  const { adapter } = setupGroupImport(t, {
+    'local-bot': [localChat],
+    'remote-bot': [remoteChat]
+  }, { 'remote-bot': 'paired-mac' })
+  const groups = await adapter.listExistingGroups()
+  assert.equal(groups.length, 2)
+  assert.ok(groups.every((group) => group.ambiguityZh === undefined))
+  const localHash = createHash('sha256').update(JSON.stringify(['local', null, 'Same Title'])).digest('hex').slice(0, 10)
+  assert.equal(groups.find((group) => !group.isRemoteHost).groupId, `orca-group-local-${localHash}`)
+  const local = await adapter.importGroupToProject({ groupName: 'Same Title', projectPath: '/qa/local.ovs' })
+  const remote = await adapter.importGroupToProject({ groupName: 'Same Title', hostScope: 'paired-mac', projectPath: '/qa/remote.ovs' })
+  assert.deepEqual(local.linkedBotIds, ['local-bot'])
+  assert.deepEqual(remote.linkedBotIds, ['remote-bot'])
+})
+
+function setupGroupImport(t, chatsByBotId, serverOnByBotId = {}) {
+  const sandbox = makeTempSandbox('item-993-group-identity-')
+  t.after(sandbox.cleanup)
+  const options = { homeDir: sandbox.root }
+  const registryPath = resolveStudioBotsRegistryPath(options)
+  fs.mkdirSync(path.dirname(registryPath), { recursive: true })
+  const adapter = createTeamProvisioningAdapter({
+    ...options,
+    cliPath: 'orca',
+    runCliCommand: async (_bin, args) => {
+      assert.notEqual(args[1], 'tools', 'ambiguous import must not attach tools')
+      return args[1] === 'chats' ? JSON.stringify(chatsByBotId[args.at(-2)]) : null
+    },
+    discoverStudioBotsImpl: async () => ({
+      discoveredBots: Object.keys(chatsByBotId).map((botId) => ({
+        botId,
+        displayName: botId,
+        origin: 'orca_real_bot',
+        linkState: 'capable_unbound',
+        ...(serverOnByBotId[botId] ? { isRemoteHost: true, serverOn: serverOnByBotId[botId] } : {}),
+        signals: { hasVideoStudioMcp: false }
+      }))
+    })
+  })
+  return { adapter, registryPath }
 }
 
 test('TC-41 & #654 P2: sanitizeSafeCliBotRef strictly rejects /, \\, .., leading -, control chars, and shell metachars with 400 INVALID_CLI_BOT_REF; authorizeStudioBot always uses human-readable displayName', () => {

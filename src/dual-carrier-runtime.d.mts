@@ -75,6 +75,8 @@ export interface OrcaGroupSummary {
   hostLabel?: string
   isRemoteHost?: boolean
   serverOn?: string
+  nativeGroupId?: string
+  ambiguityZh?: string
   sourceMode: TeamProvisioningMode
   replyMode?: string
   members: OrcaGroupMemberSummary[]
@@ -140,8 +142,9 @@ export interface TeamProvisioningResult {
 }
 
 export interface ImportExistingGroupInput {
-  groupId: string
+  groupId?: string
   groupName?: string
+  hostScope?: string
   memberBotIds?: string[]
   defaultResponderBotId?: string | null
   attachMissingMcp?: boolean
@@ -357,7 +360,7 @@ export declare function parseBotListJson(stdout: string): Array<{
 
 export declare function parseOrcaBotChatsJson(
   stdout: string | null
-): Array<{ chatId: string; title: string }>
+): Array<{ chatId: string; title: string; nativeGroupId?: string }>
 
 export declare function discoverRealOrcaGroups(options?: {
   cliPath?: string | null
