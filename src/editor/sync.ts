@@ -52,7 +52,7 @@ import {
   type PostprocessingStack,
   type WorkbenchStage
 } from './vendor/workbench-ui.js'
-import { createBlankStudioProject } from './vendor/core-schema.js'
+import { createBlankStudioProject, orcaHistoryFingerprint } from './vendor/core-schema.js'
 
 export type OvsEditorFormat = 'ovs' | 'core-project' | 'otio'
 
@@ -1573,6 +1573,31 @@ function mergeActionBatchKeys(...rooms: unknown[]): string[] | undefined {
   return lists.some(Array.isArray) ? [...new Set(lists.flatMap((list) => list ?? []))] : undefined
 }
 
+function deduplicateConcurrentOrcaHistory(
+  messages: Record<string, unknown>[], baseline: Record<string, unknown>[]
+): Record<string, unknown>[] {
+  const existingIds = new Set(baseline.filter(isPlainObject).map((message) => message.messageId))
+  const isNewHistory = (message: Record<string, unknown>) =>
+    typeof message.messageId === 'string' && message.messageId.startsWith('msg_orca_history_') &&
+    !existingIds.has(message.messageId) && !message.turnTrace && !message.linkedProposalId &&
+    !message.linkedDecisionId && !message.attachments && !message.extractedFilePaths && !message.slashCommand
+  const fingerprint = ({ senderType, senderId, content }: Record<string, unknown>) =>
+    typeof senderType === 'string' && typeof senderId === 'string' && typeof content === 'string'
+      ? orcaHistoryFingerprint(senderType, senderId, content)
+      : undefined
+  // Core filters duplicates on import, but neither writer sees the other's new messages.
+  // Prefer saved messages and live replies over a redundant presentation-only import.
+  const seen = new Set(messages.filter((message) => !isNewHistory(message)).map(fingerprint))
+  return messages.filter((message) => {
+    if (!isNewHistory(message)) return true
+    const key = fingerprint(message)
+    if (key === undefined) return true
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
+}
+
 function mergeCollaborationRoom<T extends object>(
   base: T | undefined,
   outside: T | undefined,
@@ -1588,8 +1613,9 @@ function mergeCollaborationRoom<T extends object>(
 
   const room = mergeOptionalRecord(baseline, outside, mine) ?? { ...mine }
   applyOptionalField(room, 'executedActionBatchKeys', keys)
+  const baselineMessages = Array.isArray(baseline?.messages) ? baseline.messages : undefined
   const messages = mergeOptionalByKey<Record<string, unknown>>(
-    Array.isArray(baseline?.messages) ? baseline.messages : undefined,
+    baselineMessages,
     Array.isArray(outside.messages) ? outside.messages : undefined,
     Array.isArray(mine.messages) ? mine.messages : undefined,
     (message) => (isPlainObject(message) ? message.messageId : undefined),
@@ -1620,7 +1646,10 @@ function mergeCollaborationRoom<T extends object>(
       return message
     }
   )
-  return (messages === undefined ? room : { ...room, messages }) as T | undefined
+  if (messages !== undefined) {
+    return { ...room, messages: deduplicateConcurrentOrcaHistory(messages, baselineMessages ?? []) }
+  }
+  return room as T
 }
 
 function mergeOptionalById<T extends { id: string }>(

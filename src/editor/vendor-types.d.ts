@@ -844,6 +844,7 @@ declare module "*/vendor/workbench-ui.js" {
     )
     subscribe(listener: () => void): () => void
     getSnapshot(): WorkbenchStoreSnapshot
+    mergeOrcaGroupHistory(messages: readonly CollaborationRoomMessage[]): void
     setStage(stage: WorkbenchStage): void
     applyExternalProjectDocument(doc: CoreProjectDocument): void
     mergeExternalProjectDocument(doc: CoreProjectDocument): void
@@ -1377,6 +1378,13 @@ declare module "*/vendor/workbench-ui-styles.js" {
 }
 
 declare module "*/vendor/core-schema.js" {
+  export const OvsChatActionSchema: { safeParse(input: unknown): { success: boolean } }
+  export function parseOvsActionsFromReply(reply: string): {
+    displayText: string
+    actions: unknown[]
+    warnings: string[]
+  }
+  export function orcaHistoryFingerprint(role: string, sender: string, content: string): string
   export function createBlankStudioProject(options?: {
     name?: string
     fps?: number

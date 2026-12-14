@@ -1,6 +1,6 @@
-/* Bundled offline from IcestoneTech/video-studio-core@baa459ab240a6b8beb9acc69fb91865377b48008 (@ovs/workbench-ui) */
-import { s as o, e as v, o as g, n as p, b as A, a as b, c as _n, Z as X, r as ae, u as Ie, d as _e, l as O, t as Sn, f as Pe } from "./zod-vendor.js";
-const yt = o().trim().regex(/^#[0-9a-fA-F]{6}$/, "Color must be a 6-digit hex color like #38BDF8"), bn = [
+/* Bundled offline from IcestoneTech/video-studio-core@d5fb21100241443604cf38fbe7bcd08d299a10a5 (@ovs/workbench-ui) */
+import { s as o, e as v, o as g, n as p, b as A, a as b, c as _n, Z as Q, r as G, u as Ie, d as _e, l as O, t as Sn, f as Pe } from "./zod-vendor.js";
+const Ct = o().trim().regex(/^#[0-9a-fA-F]{6}$/, "Color must be a 6-digit hex color like #38BDF8"), bn = [
   "hero_kinetic_3d_bloom",
   "product_showcase_orbit_dof",
   "glitch_tech_bumper_grain",
@@ -10,12 +10,12 @@ const yt = o().trim().regex(/^#[0-9a-fA-F]{6}$/, "Color must be a 6-digit hex co
   intensity: p().finite().min(0).max(5).default(1.2),
   luminanceThreshold: p().finite().min(0).max(1).default(0.35),
   radius: p().finite().min(0).max(2).default(0.65)
-}).strict(), Cn = g({
+}).strict(), yn = g({
   enabled: A().default(!1),
   intensity: p().finite().min(0).max(1).default(0.35),
   delayMinSec: p().finite().min(0).max(10).default(0.4),
   delayMaxSec: p().finite().min(0).max(10).default(1.2)
-}).strict(), yn = g({
+}).strict(), Cn = g({
   enabled: A().default(!1),
   opacity: p().finite().min(0).max(1).default(0.18),
   premultiply: A().default(!0)
@@ -36,22 +36,22 @@ const yt = o().trim().regex(/^#[0-9a-fA-F]{6}$/, "Color must be a 6-digit hex co
   exposure: p().finite().min(0).max(2).default(0.55)
 }).strict(), Pt = g({
   bloom: kn.default({}),
-  glitch: Cn.default({}),
-  noise: yn.default({}),
+  glitch: yn.default({}),
+  noise: Cn.default({}),
   depthOfField: An.default({}),
   vignette: Tn.default({}),
   godRays: xn.default({})
-}).strict(), dc = Object.freeze(
+}).strict(), hc = Object.freeze(
   Pt.parse({})
 );
-function cc(e) {
+function gc(e) {
   return Pt.parse(e ?? {});
 }
 const En = g({
   presetId: vn,
   headline: o().trim().min(1).max(120).default("ORCA STUDIO 3D"),
   subtitle: o().trim().max(160).default("REALTIME MOTION ENGINE"),
-  accentColor: yt.default("#38BDF8"),
+  accentColor: Ct.default("#38BDF8"),
   cameraOrbitDeg: p().finite().min(-180).max(180).default(24),
   fov: p().finite().min(20).max(110).default(45),
   fontScale: p().finite().min(0.4).max(3).default(1),
@@ -70,9 +70,9 @@ const En = g({
 }).strict(), On = g({
   title: o().trim().min(1).max(120).default("PROGRAMMATIC MOTION"),
   subtitle: o().trim().max(160).default("MOTION CANVAS ENGINE"),
-  accentColor: yt.default("#38BDF8"),
-  secondaryColor: yt.default("#A78BFA"),
-  textColor: yt.default("#F8FAFC"),
+  accentColor: Ct.default("#38BDF8"),
+  secondaryColor: Ct.default("#A78BFA"),
+  textColor: Ct.default("#F8FAFC"),
   bpm: p().finite().min(40).max(240).default(120),
   beatTimesSec: b(p().finite().min(0).max(60)).max(64).default([0, 0.5, 1, 1.5, 2, 2.5]),
   steps: b(o().trim().min(1).max(48)).min(1).max(6).default(["脚本拆解", "分镜生成", "音画卡点", "成片导出"]),
@@ -91,7 +91,7 @@ const En = g({
   chartStyle: v(["bar", "line"]).default("bar"),
   durationSec: p().finite().min(0.5).max(30).default(3),
   transparentBg: A().default(!0)
-}).strict(), lc = g({
+}).strict(), Ic = g({
   templateId: Nn,
   params: On.default({})
 }).strict(), Pn = o().trim().regex(/^#[0-9a-fA-F]{6}$/, "Color must be a 6-digit hex color like #38BDF8"), $n = /* @__PURE__ */ new Set([
@@ -173,7 +173,7 @@ function Ue(e, t) {
   return o().trim().min(e).max(t).superRefine((a, n) => {
     const r = Dn(a);
     r && n.addIssue({
-      code: X.custom,
+      code: Q.custom,
       message: `Rejected unsafe math/explainer text: ${r}`
     });
   });
@@ -227,10 +227,10 @@ const jt = o().trim().min(1).max(32).regex(
 }).strict(), Le = _n().superRefine((e, t) => {
   const a = zt(e);
   a && t.addIssue({
-    code: X.custom,
+    code: Q.custom,
     message: `Forbidden prototype pollution key at ${a}`
   });
-}).pipe(Zn), mc = g({
+}).pipe(Zn), _c = g({
   available: A(),
   healthy: A(),
   version: o().max(120).nullable(),
@@ -338,13 +338,13 @@ const Vn = Object.freeze([
 ]), Gn = new Map(
   Vn.map((e) => [e.id, e])
 );
-function uc(e) {
+function Sc(e) {
   const t = Xa.parse(e), a = Gn.get(t);
   if (!a)
     throw new Error(`Unknown math explainer template: ${String(e)}`);
   return a;
 }
-const ze = 1e-6, st = Number.MAX_SAFE_INTEGER, z = g({
+const ze = 1e-6, st = Number.MAX_SAFE_INTEGER, j = g({
   value: p().int().refine(Number.isSafeInteger, {
     message: "RationalTime.value must be a safe integer"
   }),
@@ -354,8 +354,8 @@ const ze = 1e-6, st = Number.MAX_SAFE_INTEGER, z = g({
     message: "RationalTime.rate must be <= Number.MAX_SAFE_INTEGER"
   })
 }), ne = g({
-  startTime: z,
-  duration: z.refine((e) => e.value >= 0, {
+  startTime: j,
+  duration: j.refine((e) => e.value >= 0, {
     message: "TimeRange.duration.value must be non-negative"
   })
 }), Hn = [
@@ -412,12 +412,12 @@ function Be(e, t) {
   return a;
 }
 function he(e) {
-  z.parse(e);
+  j.parse(e);
   const t = re(e.rate);
   return qe(BigInt(e.value) * t.den, t.num);
 }
 function M(e, t) {
-  return z.parse({ value: e, rate: t });
+  return j.parse({ value: e, rate: t });
 }
 function U(e, t) {
   return ne.parse({ startTime: e, duration: t });
@@ -435,7 +435,7 @@ function na(e, t, a) {
   return a === "floor" ? e < 0n ? n - 1n : n : a === "ceil" ? e > 0n ? n + 1n : n : je(r) * 2n >= t ? e >= 0n ? n + 1n : n - 1n : n;
 }
 function Ja(e, t, a = "nearest") {
-  z.parse(e);
+  j.parse(e);
   const n = re(t), r = re(e.rate);
   if (r.num === n.num && r.den === n.den)
     return { value: e.value, rate: t };
@@ -450,7 +450,7 @@ function zn(e, t) {
   return r < s ? -1 : r > s ? 1 : 0;
 }
 function eo(e, t, a, n) {
-  z.parse(e), z.parse(t);
+  j.parse(e), j.parse(t);
   const r = re(e.rate), s = re(t.rate);
   if (r.num === s.num && r.den === s.den) {
     const m = BigInt(e.value) + a * BigInt(t.value), f = {
@@ -491,7 +491,7 @@ function eo(e, t, a, n) {
 function ia(e, t, a) {
   return eo(e, t, 1n, a);
 }
-function pc(e, t, a) {
+function bc(e, t, a) {
   return eo(e, t, -1n, a);
 }
 function We(e) {
@@ -529,8 +529,8 @@ function sa(e, t) {
 function gt(e) {
   return e.toString().padStart(2, "0");
 }
-function fc(e) {
-  z.parse(e);
+function vc(e) {
+  j.parse(e);
   const t = BigInt(Math.max(1, Math.round(e.rate))), a = e.value < 0, n = je(BigInt(e.value)), r = n % t, s = n / t, d = s % 60n, i = s / 60n, c = i % 60n, l = i / 60n;
   return `${a ? "-" : ""}${gt(l)}:${gt(c)}:${gt(d)}:${gt(r)}`;
 }
@@ -723,10 +723,10 @@ const jn = [
     defaultDurationSec: 0.55
   })
 ]), Yn = new Map(ra.map((e) => [e.presetId, e]));
-function hc() {
+function kc() {
   return ra;
 }
-function gc(e) {
+function yc(e) {
   return Yn.get(e) ?? ra[0];
 }
 const lt = v([
@@ -756,7 +756,7 @@ const lt = v([
   kind: v(["video", "audio", "image", "generated", "missing"]),
   availableRange: ne.optional(),
   mimeType: o().min(1).optional(),
-  metadata: ae(o(), Ie()).optional()
+  metadata: G(o(), Ie()).optional()
 }), Jn = g({
   id: o().min(1),
   clipId: o().min(1),
@@ -772,7 +772,7 @@ const lt = v([
   createdAt: o().min(1)
 }), no = g({
   id: o().min(1).default("beat_0"),
-  time: z,
+  time: j,
   strength: p().finite().min(0).max(1),
   barIndex: p().int().nonnegative().default(0),
   beatIndex: p().int().nonnegative().default(0),
@@ -792,8 +792,8 @@ const lt = v([
   id: o().min(1),
   name: o().min(1),
   kind: Qn,
-  time: z,
-  duration: z.optional(),
+  time: j,
+  duration: j.optional(),
   color: o().optional(),
   note: o().optional(),
   beat: no.optional()
@@ -801,7 +801,7 @@ const lt = v([
   id: o().min(1),
   name: o().min(1),
   sourceRange: ne,
-  timelineStart: z,
+  timelineStart: j,
   mediaRef: oo,
   activeTakeId: o().min(1).nullable().optional(),
   takes: b(Jn).default([]),
@@ -815,7 +815,7 @@ const lt = v([
   mathExplainer: Le.optional(),
   postprocessing: Pt.optional(),
   enabled: A().default(!0),
-  metadata: ae(o(), Ie()).optional()
+  metadata: G(o(), Ie()).optional()
 }), so = g({
   id: o().min(1),
   name: o().min(1),
@@ -825,7 +825,7 @@ const lt = v([
   muted: A().default(!1),
   solo: A().default(!1),
   locked: A().default(!1),
-  metadata: ae(o(), Ie()).optional()
+  metadata: G(o(), Ie()).optional()
 }), ai = v([
   "queued",
   "running",
@@ -853,7 +853,7 @@ const lt = v([
   error: o().optional(),
   createdAt: o().min(1),
   completedAt: o().min(1).optional()
-}), Ic = g({
+}), Cc = g({
   prompt: o().min(1),
   negativePrompt: o().optional(),
   aspectRatio: v(["16:9", "9:16", "1:1", "4:5", "2.39:1"]).default("16:9"),
@@ -861,7 +861,7 @@ const lt = v([
   fps: p().positive().default(24),
   seed: p().int().optional(),
   referenceImageUri: o().min(1).optional(),
-  providerOptions: ae(o(), Ie()).optional()
+  providerOptions: G(o(), Ie()).optional()
 }), ii = g({
   id: o().min(1),
   projectId: o().min(1),
@@ -885,7 +885,7 @@ g({
 });
 const B = p().int().nonnegative().refine((e) => Number.isSafeInteger(e) && e < Number.MAX_SAFE_INTEGER, {
   message: "Revision must be a non-negative safe integer strictly less than Number.MAX_SAFE_INTEGER"
-}), _c = v([
+}), Ac = v([
   "external_enhanced",
   "builtin_baseline",
   "dev_mock_only"
@@ -958,14 +958,14 @@ const ci = v([
   "lip_sync",
   "word_subtitle",
   "av_frame_lock"
-]), Sc = g({
+]), Tc = g({
   word: o().min(1),
-  startTime: z,
-  endTime: z,
+  startTime: j,
+  endTime: j,
   confidence: p().finite().min(0).max(1)
 }).superRefine((e, t) => {
   We(e.endTime) < We(e.startTime) && t.addIssue({
-    code: X.custom,
+    code: Q.custom,
     path: ["endTime"],
     message: "WordTiming.endTime must be greater than or equal to startTime"
   });
@@ -980,11 +980,11 @@ const ci = v([
   videoClipId: o().min(1),
   audioTrackId: o().min(1),
   audioClipId: o().min(1),
-  videoTime: z,
-  audioTime: z,
+  videoTime: j,
+  audioTime: j,
   toleranceMs: p().finite().positive().default(42),
   provenance: li.optional()
-}), bc = g({
+}), xc = g({
   videoDurationMs: p().finite().nonnegative(),
   audioDurationMs: p().finite().nonnegative(),
   driftMs: p().finite().nonnegative(),
@@ -1101,7 +1101,7 @@ const ci = v([
   action: vi,
   trackId: o().min(1),
   clipId: o().min(1).optional(),
-  payload: ae(o(), Ie())
+  payload: G(o(), Ie())
 }), de = g({
   patchId: o().min(1),
   authorBotId: o().min(1),
@@ -1112,31 +1112,31 @@ const ci = v([
   timelineEdits: b(ki).optional(),
   summaryZh: o().min(1).optional(),
   targetAnchor: mt.optional()
-}), Ci = v([
+}), yi = v([
   "unbound",
   "watching",
   "bots_active",
   "proposals_pending",
   "sync_retrying",
   "sync_error"
-]), yi = v([
+]), Ci = v([
   "orca-custom-editor",
   "desktop-electron",
   "web-standalone"
 ]), Ai = g({
-  hostMode: yi,
+  hostMode: Ci,
   orcaRuntimeDetected: A(),
   connectedBotNames: b(o()),
   boundProjectPath: o().nullable(),
-  liveSyncPhase: Ci,
+  liveSyncPhase: yi,
   lastSyncAtIso: o().min(1).optional(),
   errorMessage: o().optional()
-}), vc = "orca plugin install peterhiroshi-hub/orca-video-studio", mo = v([
+}), Ec = "orca plugin install peterhiroshi-hub/orca-video-studio", mo = v([
   "not_installed",
   "installed_not_running",
   "plugin_missing",
   "ready"
-]), kc = g({
+]), Rc = g({
   status: mo,
   orcaAppInstalled: A(),
   orcaCliPath: o().min(1).nullable(),
@@ -1179,7 +1179,7 @@ const ci = v([
   prTitle: o().min(1).optional(),
   prBody: o().optional(),
   includeExports: A().default(!0)
-}).strict(), Cc = [
+}).strict(), Nc = [
   "arm64",
   "REC709",
   "Schema OK",
@@ -1204,7 +1204,7 @@ const ci = v([
   "audio-beat-bot",
   "edit-export-bot"
 ];
-function yc(e) {
+function Mc(e) {
   const t = e.projectFilePath.trim(), a = e.userIntentZh.trim();
   if (!t || t.includes("\0"))
     throw new Error(
@@ -1268,7 +1268,7 @@ const Oi = v([
   lutId: o().min(1).optional(),
   seedAnchor: p().int().optional(),
   framingAnchor: uo.optional(),
-  metadata: ae(o(), Ie()).optional()
+  metadata: G(o(), Ie()).optional()
 }), wi = v(["project", "track", "clip"]), Di = v(["strict", "guided"]), fo = g({
   id: o().min(1),
   assetId: o().min(1),
@@ -1279,7 +1279,7 @@ const Oi = v([
   enabled: A()
 }).superRefine((e, t) => {
   (e.scope === "track" || e.scope === "clip") && (e.targetId === void 0 || e.targetId.trim().length === 0) && t.addIssue({
-    code: X.custom,
+    code: Q.custom,
     path: ["targetId"],
     message: `ConsistencyLock '${e.id}' with scope '${e.scope}' must declare a non-empty targetId`
   });
@@ -1360,7 +1360,7 @@ function Zt(e) {
 function Ui(e, t) {
   return e.enabled ? e.scope === "project" ? !0 : e.scope === "track" ? t.trackId !== void 0 && e.targetId !== void 0 && e.targetId === t.trackId : t.clipId !== void 0 && e.targetId !== void 0 && e.targetId === t.clipId : !1;
 }
-function Ac(e, t, a = {}) {
+function Oc(e, t, a = {}) {
   const n = /* @__PURE__ */ new Map();
   for (const u of e)
     n.set(u.id, u);
@@ -1394,8 +1394,8 @@ function Ac(e, t, a = {}) {
         message: `Multiple enabled '${m.scope}' locks target asset '${u}'; '${m.id}' overrides [${_.map((k) => k.id).join(", ")}].`
       })
     );
-    const T = I.filter((k) => k.id !== m.id).map((k) => k.id), C = n.get(u) ?? null;
-    if (!C)
+    const T = I.filter((k) => k.id !== m.id).map((k) => k.id), y = n.get(u) ?? null;
+    if (!y)
       i.push(
         Object.freeze({
           code: "ASSET_REFERENCE_MISSING",
@@ -1406,8 +1406,8 @@ function Ac(e, t, a = {}) {
           message: `ConsistencyLock '${m.id}' references missing assetId '${u}'.`
         })
       );
-    else if (Fi.has(C.kind)) {
-      if (C.referenceUris.filter(
+    else if (Fi.has(y.kind)) {
+      if (y.referenceUris.filter(
         (R) => typeof R == "string" && R.trim().length > 0
       ).length === 0) {
         const R = Object.freeze({
@@ -1416,28 +1416,28 @@ function Ac(e, t, a = {}) {
           lockId: m.id,
           assetId: u,
           scope: m.scope,
-          message: `Asset '${C.id}' (${C.kind}) has no valid referenceUris required by ${m.strength} ConsistencyLock '${m.id}'.`
+          message: `Asset '${y.id}' (${y.kind}) has no valid referenceUris required by ${m.strength} ConsistencyLock '${m.id}'.`
         });
         R.severity === "error" ? i.push(R) : c.push(R);
       }
-    } else if (C.kind === "brand_palette" && (!C.brandHexColors || C.brandHexColors.length === 0)) {
+    } else if (y.kind === "brand_palette" && (!y.brandHexColors || y.brandHexColors.length === 0)) {
       const k = Object.freeze({
         code: "ASSET_REFERENCE_MISSING",
         severity: m.strength === "strict" ? "error" : "warning",
         lockId: m.id,
         assetId: u,
         scope: m.scope,
-        message: `Brand palette asset '${C.id}' has no brandHexColors defined for ${m.strength} ConsistencyLock '${m.id}'.`
+        message: `Brand palette asset '${y.id}' has no brandHexColors defined for ${m.strength} ConsistencyLock '${m.id}'.`
       });
       k.severity === "error" ? i.push(k) : c.push(k);
-    } else if (C.kind === "lut_preset" && !C.lutId) {
+    } else if (y.kind === "lut_preset" && !y.lutId) {
       const k = Object.freeze({
         code: "ASSET_REFERENCE_MISSING",
         severity: m.strength === "strict" ? "error" : "warning",
         lockId: m.id,
         assetId: u,
         scope: m.scope,
-        message: `LUT preset asset '${C.id}' is missing lutId for ${m.strength} ConsistencyLock '${m.id}'.`
+        message: `LUT preset asset '${y.id}' is missing lutId for ${m.strength} ConsistencyLock '${m.id}'.`
       });
       k.severity === "error" ? i.push(k) : c.push(k);
     }
@@ -1445,7 +1445,7 @@ function Ac(e, t, a = {}) {
       Object.freeze({
         assetId: u,
         lock: Zt(m),
-        asset: C ? Zt(C) : null,
+        asset: y ? Zt(y) : null,
         effectiveScope: m.scope,
         overriddenLockIds: Object.freeze([...T])
       })
@@ -1527,14 +1527,14 @@ const Li = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/, Bi = v([
 }).superRefine((e, t) => {
   const a = e.size * e.size * e.size * 3;
   e.data.length !== a && t.addIssue({
-    code: X.custom,
+    code: Q.custom,
     path: ["data"],
     message: `CubeLut3D.data length must equal size^3 * 3 (${a}), received ${e.data.length}`
   });
   for (let n = 0; n < 3; n++) {
     const r = e.domainMin[n], s = e.domainMax[n];
     r !== void 0 && s !== void 0 && r >= s && t.addIssue({
-      code: X.custom,
+      code: Q.custom,
       path: ["domainMax", n],
       message: `CubeLut3D.domainMax[${n}] must be greater than domainMin[${n}]`
     });
@@ -1639,7 +1639,7 @@ function ua(e, t, a = 2) {
     data: n
   });
 }
-const Ce = "1.0.0", qt = "1.0.0", Q = "ovs.bridge.v1";
+const ye = "1.0.0", qt = "1.0.0", J = "ovs.bridge.v1";
 v([
   "committed_clip",
   "committed_range",
@@ -1685,7 +1685,7 @@ const ns = Pe("anchorKind", [
   _o
 ]), Pa = g({
   bridgeProtocolVersion: O(qt),
-  coreSchemaVersion: O(Ce),
+  coreSchemaVersion: O(ye),
   actor: ce,
   applyMode: pe,
   projectId: o().min(1),
@@ -1807,7 +1807,7 @@ const fa = g({
   kind: is,
   clipIds: b(o().min(1)),
   clips: b(ds)
-}), Co = g({
+}), yo = g({
   entityKind: O("candidate_take"),
   batchId: o().min(1),
   takeId: o().min(1),
@@ -1834,7 +1834,7 @@ const fa = g({
   targetTrackId: o().min(1).optional(),
   targetClipId: o().min(1).optional(),
   providers: b(lt),
-  takes: b(Co)
+  takes: b(yo)
 }), ms = g({
   mode: v(["core-linked", "standalone"]),
   workbenchUrl: o().min(1),
@@ -1842,8 +1842,8 @@ const fa = g({
   lastCheckedAt: p().int().nonnegative(),
   note: o()
 }), us = g({
-  schemaVersion: O(Q),
-  coreSchemaVersion: O(Ce),
+  schemaVersion: O(J),
+  coreSchemaVersion: O(ye),
   projectId: o().min(1),
   projectEpoch: o().min(1),
   projectName: o().min(1),
@@ -1851,17 +1851,17 @@ const fa = g({
   revision: B,
   activeGradePreset: bo,
   bridge: ms,
-  playhead: z,
+  playhead: j,
   selectionAnchor: rs.nullable(),
   tracks: b(cs),
   batches: b(ls),
-  activeTakes: ae(o(), o().nullable()),
+  activeTakes: G(o(), o().nullable()),
   updatedAt: p().int().nonnegative()
 }), ps = Pe("anchorKind", [
   fa,
   vo
-]), yo = g({
-  schemaVersion: O(Q),
+]), Co = g({
+  schemaVersion: O(J),
   operation: v(["studio.promote_take", "ovs_promote_take"]),
   actor: ce,
   applyMode: pe,
@@ -1871,7 +1871,7 @@ const fa = g({
   candidateRef: ko,
   reason: o().optional()
 }), Ao = g({
-  schemaVersion: O(Q).optional(),
+  schemaVersion: O(J).optional(),
   batchId: o().min(1),
   takeId: o().min(1),
   variantId: o().min(1).optional(),
@@ -1884,11 +1884,11 @@ const fa = g({
   reason: o().optional()
 });
 _e([
-  yo,
+  Co,
   Ao
 ]);
 g({
-  schemaVersion: O(Q),
+  schemaVersion: O(J),
   operation: v(["studio.update_grade", "ovs_update_grade"]),
   actor: ce,
   applyMode: pe,
@@ -1901,7 +1901,7 @@ g({
   reason: o().optional()
 });
 const fs = g({
-  schemaVersion: O(Q),
+  schemaVersion: O(J),
   operation: v(["ovs_upsert_asset_lock", "studio.upsert_asset_lock"]),
   actor: ce,
   applyMode: pe,
@@ -1911,7 +1911,7 @@ const fs = g({
   lock: fo,
   reason: o().optional()
 }), hs = g({
-  schemaVersion: O(Q),
+  schemaVersion: O(J),
   operation: v(["ovs_upsert_voice_profile", "studio.upsert_voice_profile"]),
   actor: ce,
   applyMode: pe,
@@ -1921,7 +1921,7 @@ const fs = g({
   audioMixSpec: ca.optional(),
   reason: o().optional()
 }), gs = g({
-  schemaVersion: O(Q),
+  schemaVersion: O(J),
   operation: v(["ovs_propose_av_sync", "studio.propose_av_sync"]),
   actor: ce,
   applyMode: pe,
@@ -1931,7 +1931,7 @@ const fs = g({
   reason: o().optional()
 });
 g({
-  schemaVersion: O(Q),
+  schemaVersion: O(J),
   operation: v([
     "ovs_list_external_connectors",
     "studio.list_external_connectors"
@@ -1941,7 +1941,7 @@ g({
   capability: o().min(1).optional()
 });
 const Is = g({
-  schemaVersion: O(Q),
+  schemaVersion: O(J),
   operation: v([
     "ovs_invoke_external_connector",
     "studio.invoke_external_connector"
@@ -1953,10 +1953,10 @@ const Is = g({
   connectorId: o().min(1).optional(),
   capability: o().min(1),
   toolName: o().min(1).optional(),
-  args: ae(o(), Ie()),
+  args: G(o(), Ie()),
   reason: o().optional()
 }), To = g({
-  schemaVersion: O(Q),
+  schemaVersion: O(J),
   operation: v(["ovs_apply_bot_patch", "studio.apply_bot_patch"]),
   actor: ce,
   applyMode: pe,
@@ -1965,7 +1965,7 @@ const Is = g({
   patch: de,
   reason: o().optional()
 }).strict(), xo = g({
-  schemaVersion: O(Q),
+  schemaVersion: O(J),
   operation: v(["ovs_github_sync_action", "studio.github_sync_action"]),
   actor: ce,
   applyMode: pe.default("propose_only"),
@@ -2049,7 +2049,7 @@ function Eo(e) {
         (f) => !r.has(f.take.id) && f.take.batchId === s.id && (f.take.variantId === i.id || f.take.variantId === void 0 && f.take.id === i.id)
       ), l = c?.take.id ?? i.id;
       c && r.add(c.take.id);
-      const u = c ? wa(c.take.status) : i.status === "succeeded" ? "ready" : "discarded", I = c && c.take.status === "active" ? c.clip.id : null, m = Co.parse({
+      const u = c ? wa(c.take.status) : i.status === "succeeded" ? "ready" : "discarded", I = c && c.take.status === "active" ? c.clip.id : null, m = yo.parse({
         entityKind: "candidate_take",
         batchId: s.id,
         takeId: l,
@@ -2144,7 +2144,7 @@ function bs(e, t) {
     takeId: e.takeId
   } : null;
 }
-function Tc(e) {
+function Pc(e) {
   const t = {};
   for (const f of e.tracks)
     if (f.kind !== "take-candidates")
@@ -2164,30 +2164,30 @@ function Tc(e) {
       coreTrackId: f.id,
       name: f.name,
       kind: T,
-      clipIds: f.clips.map((C) => C.id),
-      clips: f.clips.map((C) => {
-        const k = C.activeTakeId ? C.takes.find((x) => x.id === C.activeTakeId) : void 0, { preset: R, lutIntensity: h } = $a(
+      clipIds: f.clips.map((y) => y.id),
+      clips: f.clips.map((y) => {
+        const k = y.activeTakeId ? y.takes.find((x) => x.id === y.activeTakeId) : void 0, { preset: R, lutIntensity: h } = $a(
           e,
-          C.nodeGraphId
-        ), N = k ? Wt(k.providerId) : null, y = k ? (k.variantId ? l.get(k.variantId) : void 0) ?? k.providerId : null;
+          y.nodeGraphId
+        ), N = k ? Wt(k.providerId) : null, C = k ? (k.variantId ? l.get(k.variantId) : void 0) ?? k.providerId : null;
         return {
           entityKind: "saved_clip",
-          clipId: C.id,
+          clipId: y.id,
           trackId: _,
-          name: C.name,
-          startSec: We(C.timelineStart),
-          durationSec: We(C.sourceRange.duration),
+          name: y.name,
+          startSec: We(y.timelineStart),
+          durationSec: We(y.sourceRange.duration),
           sourceBatchId: k?.batchId ?? null,
-          sourceTakeId: C.activeTakeId ?? null,
+          sourceTakeId: y.activeTakeId ?? null,
           model: N,
-          modelName: y,
+          modelName: C,
           gradePreset: R,
           lutIntensity: h
         };
       })
     })
   ), I = e.generationBatches.map((f) => {
-    const _ = Date.parse(f.createdAt), T = Number.isFinite(_) && _ >= 0 ? Math.trunc(_) : 0, C = Array.from(
+    const _ = Date.parse(f.createdAt), T = Number.isFinite(_) && _ >= 0 ? Math.trunc(_) : 0, y = Array.from(
       new Set(f.providers.map(Wt))
     );
     return {
@@ -2196,7 +2196,7 @@ function Tc(e) {
       status: f.status,
       mode: "core-linked",
       createdAt: T,
-      models: C,
+      models: y,
       targetTrackId: f.targetTrackId ? r.get(f.targetTrackId) ?? f.targetTrackId : void 0,
       targetClipId: f.targetClipId,
       providers: f.providers,
@@ -2204,8 +2204,8 @@ function Tc(e) {
     };
   }), m = Ss(e);
   return us.parse({
-    schemaVersion: Q,
-    coreSchemaVersion: Ce,
+    schemaVersion: J,
+    coreSchemaVersion: ye,
     projectId: e.id,
     projectEpoch: `${e.id}:ep1`,
     projectName: e.name,
@@ -2287,7 +2287,7 @@ function Fa(e, t, a, n) {
     message: `Candidate take "${n}" is missing variantId provenance`
   };
 }
-function xc(e, t) {
+function $c(e, t) {
   if (typeof e != "object" || e === null)
     return {
       ok: !1,
@@ -2295,7 +2295,7 @@ function xc(e, t) {
       message: "Promote take request must be a non-null object"
     };
   const a = e;
-  if ("schemaVersion" in a && a.schemaVersion !== void 0 && a.schemaVersion !== Q)
+  if ("schemaVersion" in a && a.schemaVersion !== void 0 && a.schemaVersion !== J)
     return {
       ok: !1,
       code: "UNSUPPORTED_PROTOCOL_VERSION",
@@ -2303,12 +2303,12 @@ function xc(e, t) {
     };
   const { entries: n } = Eo(t);
   if ("targetAnchor" in a || "candidateRef" in a || "operation" in a) {
-    const T = a.targetAnchor, C = typeof T == "object" && T !== null ? T.anchorKind : void 0;
-    if (C !== "saved_clip" && C !== "saved_range")
+    const T = a.targetAnchor, y = typeof T == "object" && T !== null ? T.anchorKind : void 0;
+    if (y !== "saved_clip" && y !== "saved_range")
       return {
         ok: !1,
         code: "ANCHOR_KIND_MISMATCH",
-        message: `targetAnchor.anchorKind must be "saved_clip" or "saved_range", received "${String(C)}"`
+        message: `targetAnchor.anchorKind must be "saved_clip" or "saved_range", received "${String(y)}"`
       };
     const k = a.candidateRef;
     if (typeof k == "object" && k !== null && k.anchorKind !== "candidate_take")
@@ -2317,7 +2317,7 @@ function xc(e, t) {
         code: "ANCHOR_KIND_MISMATCH",
         message: `candidateRef.anchorKind must be "candidate_take", received "${String(k.anchorKind)}"`
       };
-    const R = yo.safeParse(e);
+    const R = Co.safeParse(e);
     if (!R.success)
       return {
         ok: !1,
@@ -2357,7 +2357,7 @@ function xc(e, t) {
         code: "ANCHOR_KIND_MISMATCH",
         message: `Target track "${N.id}" is a take-candidates track, not saved timeline content`
       };
-    let y;
+    let C;
     if (h.targetAnchor.anchorKind === "saved_clip") {
       const S = h.targetAnchor.clipId, w = N.clips.find((D) => D.id === S);
       if (!w)
@@ -2366,14 +2366,14 @@ function xc(e, t) {
           code: "INVARIANT_VIOLATION",
           message: `Target clip "${S}" not found on track "${N.id}"`
         };
-      y = {
+      C = {
         anchorKind: "committed_clip",
         trackId: N.id,
         clipId: w.id,
         timelineRange: h.targetAnchor.timelineRange
       };
     } else
-      y = {
+      C = {
         anchorKind: "committed_range",
         trackId: N.id,
         timelineRange: h.targetAnchor.timelineRange
@@ -2390,12 +2390,12 @@ function xc(e, t) {
     );
     return P.ok ? { ok: !0, proposal: Pa.parse({
       bridgeProtocolVersion: qt,
-      coreSchemaVersion: Ce,
+      coreSchemaVersion: ye,
       actor: h.actor,
       applyMode: h.applyMode,
       projectId: h.projectId,
       expectedProjectRevision: h.expectedRevision,
-      targetAnchor: y,
+      targetAnchor: C,
       candidateRef: {
         anchorKind: "candidate_take",
         batchId: h.candidateRef.batchId,
@@ -2482,7 +2482,7 @@ function xc(e, t) {
   };
   return { ok: !0, proposal: Pa.parse({
     bridgeProtocolVersion: qt,
-    coreSchemaVersion: Ce,
+    coreSchemaVersion: ye,
     actor: i,
     applyMode: c,
     projectId: t.id,
@@ -2506,7 +2506,7 @@ function vs(e, t, a, n, r) {
       message: `${n} request must be a non-null object`
     };
   const s = e;
-  if (s.schemaVersion !== Q)
+  if (s.schemaVersion !== J)
     return {
       ok: !1,
       committed: !1,
@@ -2544,7 +2544,7 @@ function vs(e, t, a, n, r) {
     proposal: i
   };
 }
-function Ec(e, t) {
+function wc(e, t) {
   if (typeof t != "object" || t === null)
     return {
       ok: !1,
@@ -2553,7 +2553,7 @@ function Ec(e, t) {
       message: "ovs_apply_bot_patch request must be a non-null object"
     };
   const a = t;
-  if (a.schemaVersion !== Q)
+  if (a.schemaVersion !== J)
     return {
       ok: !1,
       committed: !1,
@@ -2597,7 +2597,7 @@ function Ec(e, t) {
     proposal: r
   };
 }
-function Rc(e, t) {
+function Dc(e, t) {
   return vs(
     t,
     e,
@@ -2612,10 +2612,10 @@ const ks = v([
   "audio_mix",
   "subtitle_timing",
   "revision_stale"
-]), Cs = v([
+]), ys = v([
   "manual_only",
   "authorized_bot_auto"
-]), ys = v([
+]), Cs = v([
   "grade",
   "audio",
   "timing",
@@ -2624,7 +2624,7 @@ const ks = v([
 ]), As = g({
   trackId: o().min(1),
   clipId: o().min(1),
-  paramGroup: ys
+  paramGroup: Cs
 }), Ro = g({
   avSyncAndBeatScore: p().finite().min(0).max(100),
   assetConsistencyScore: p().finite().min(0).max(100),
@@ -2647,7 +2647,7 @@ const ks = v([
   summaryZh: o().min(1),
   patchPayload: de
 }), wt = g({
-  mode: Cs.default("manual_only"),
+  mode: ys.default("manual_only"),
   allowedArbiterBotIds: b(o().min(1)).default([]),
   minOutcomeScore: p().finite().min(0).max(100).default(85),
   minLeadMargin: p().finite().min(0).max(100).default(8),
@@ -2829,16 +2829,16 @@ function Tt(e) {
       const F = me(_[D - 15], 7) ^ me(_[D - 15], 18) ^ _[D - 15] >>> 3, L = me(_[D - 2], 17) ^ me(_[D - 2], 19) ^ _[D - 2] >>> 10;
       _[D] = _[D - 16] + F + _[D - 7] + L >>> 0;
     }
-    let h = d, N = i, y = c, x = l, P = u, E = I, S = m, w = f;
+    let h = d, N = i, C = c, x = l, P = u, E = I, S = m, w = f;
     for (let D = 0; D < 64; D += 1) {
-      const F = me(P, 6) ^ me(P, 11) ^ me(P, 25), L = P & E ^ ~P & S, le = w + F + L + Ns[D] + _[D] >>> 0, Se = me(h, 2) ^ me(h, 13) ^ me(h, 22), be = h & N ^ h & y ^ N & y, we = Se + be >>> 0;
-      w = S, S = E, E = P, P = x + le >>> 0, x = y, y = N, N = h, h = le + we >>> 0;
+      const F = me(P, 6) ^ me(P, 11) ^ me(P, 25), L = P & E ^ ~P & S, le = w + F + L + Ns[D] + _[D] >>> 0, Se = me(h, 2) ^ me(h, 13) ^ me(h, 22), be = h & N ^ h & C ^ N & C, we = Se + be >>> 0;
+      w = S, S = E, E = P, P = x + le >>> 0, x = C, C = N, N = h, h = le + we >>> 0;
     }
-    d = d + h >>> 0, i = i + N >>> 0, c = c + y >>> 0, l = l + x >>> 0, u = u + P >>> 0, I = I + E >>> 0, m = m + S >>> 0, f = f + w >>> 0;
+    d = d + h >>> 0, i = i + N >>> 0, c = c + C >>> 0, l = l + x >>> 0, u = u + P >>> 0, I = I + E >>> 0, m = m + S >>> 0, f = f + w >>> 0;
   }
-  const T = new Uint8Array(32), C = new DataView(T.buffer), k = [d, i, c, l, u, I, m, f];
+  const T = new Uint8Array(32), y = new DataView(T.buffer), k = [d, i, c, l, u, I, m, f];
   for (let R = 0; R < 8; R += 1)
-    C.setUint32(R * 4, k[R], !1);
+    y.setUint32(R * 4, k[R], !1);
   return T;
 }
 function Oo(e) {
@@ -2902,8 +2902,8 @@ const Xe = v([
   labelZh: o().min(1),
   recommended: A().optional(),
   actionType: $s,
-  payload: ae(o(), Ie()).optional()
-}), ee = g({
+  payload: G(o(), Ie()).optional()
+}), te = g({
   decisionId: o().min(1),
   triggerKind: Ps,
   pausedNodeId: o().min(1),
@@ -2926,14 +2926,14 @@ const Xe = v([
   cyclePeriod: Ds.default("monthly"),
   maxRetriesPerStep: p().int().min(0).max(10).default(2),
   autoFallbackToAskOnCap: O(!0).default(!0)
-}).strict(), ye = Fs.superRefine(
+}).strict(), Ce = Fs.superRefine(
   (e, t) => {
     e.runCostCapUsd > e.projectCostCapUsd + 1e-12 && t.addIssue({
-      code: X.custom,
+      code: Q.custom,
       path: ["runCostCapUsd"],
       message: `runCostCapUsd (${e.runCostCapUsd}) must be <= projectCostCapUsd (${e.projectCostCapUsd})`
     }), e.projectCostCapUsd > e.cycleCostCapUsd + 1e-12 && t.addIssue({
-      code: X.custom,
+      code: Q.custom,
       path: ["projectCostCapUsd"],
       message: `projectCostCapUsd (${e.projectCostCapUsd}) must be <= cycleCostCapUsd (${e.cycleCostCapUsd})`
     });
@@ -3006,7 +3006,7 @@ const Xe = v([
   projectId: o().min(1),
   baseRevision: B,
   approvedStepIds: b(o().min(1)),
-  approvedStepLimits: ae(o().min(1), p().finite().min(0)),
+  approvedStepLimits: G(o().min(1), p().finite().min(0)),
   maxApprovedCostUsd: p().finite().min(0),
   approvedBy: Po,
   issuedAtIso: o().min(1),
@@ -3074,7 +3074,7 @@ function V(e, t = "usd") {
   const a = Me(e, t);
   return Number(a.toFixed(6));
 }
-function te(e, t) {
+function ae(e, t) {
   return !Ne(e) || !Ne(t) ? !0 : e > t + Zs;
 }
 function zs(e) {
@@ -3124,7 +3124,7 @@ const js = v([
   seedAnchor: p().int().nullable().optional(),
   clipDurationSec: p().finite().min(0).default(5),
   upstreamAudioHash: o().optional(),
-  params: ae(o(), Ie()).optional(),
+  params: G(o(), Ie()).optional(),
   externalProviderId: o().min(1).optional(),
   externalUnitPriceUsd: p().finite().min(0).nullable().optional(),
   externalHealthy: A().optional(),
@@ -3138,7 +3138,7 @@ const js = v([
   steps: b(Uo).min(1),
   offlineMode: A().optional(),
   permissionMode: Xe.optional(),
-  budgetGuard: ye.optional(),
+  budgetGuard: Ce.optional(),
   pausedNodeId: o().min(1).optional(),
   orcaNativeNeedsYouSync: A().optional(),
   timestampIso: o().min(1).optional()
@@ -3153,7 +3153,7 @@ const js = v([
 function xt(e, t = {}) {
   const a = t.budgetGuard ?? ut, n = t.pausedNodeId ?? e.steps.find((f) => f.routeTier === "external_paid_hero" || !f.reversible)?.stepId ?? e.steps[0]?.stepId ?? "node_execution_plan", r = e.steps.some((f) => f.priceUnknown), s = e.steps.some((f) => f.offlineUnavailable), d = t.createdAtIso ?? (/* @__PURE__ */ new Date()).toISOString();
   if (e.pauseReason === "DESTRUCTIVE_STEP")
-    return ee.parse({
+    return te.parse({
       decisionId: `needs_${e.planId}`,
       triggerKind: "destructive_edit_guard",
       pausedNodeId: n,
@@ -3183,7 +3183,7 @@ function xt(e, t = {}) {
     ), _ = rt(
       Math.max(a.runCostCapUsd + 1, e.totalEstimatedCostUsd + 0.5)
     );
-    return ee.parse({
+    return te.parse({
       decisionId: `needs_${e.planId}`,
       triggerKind: "budget_cap_exceeded",
       pausedNodeId: n,
@@ -3256,7 +3256,7 @@ function xt(e, t = {}) {
       actionType: "cancel"
     }
   ];
-  return ee.parse({
+  return te.parse({
     decisionId: `needs_${e.planId}`,
     triggerKind: "pre_generation_cost_approval",
     pausedNodeId: n,
@@ -3270,7 +3270,7 @@ function xt(e, t = {}) {
   });
 }
 function Ys(e, t) {
-  const a = Date.now(), n = qs.parse(t), r = n.permissionMode ?? e.permissionMode ?? "ask_before_generating", s = ye.parse(
+  const a = Date.now(), n = qs.parse(t), r = n.permissionMode ?? e.permissionMode ?? "ask_before_generating", s = Ce.parse(
     n.budgetGuard ?? e.budgetGuard ?? ut
   ), d = Mt(e.costLedger), i = V(
     Math.max(e.cycleSpentUsd ?? 0, d),
@@ -3384,21 +3384,21 @@ function Ys(e, t) {
     m,
     "totalEstimatedCostUsd"
   ), f = rt(f);
-  const T = I.some((S) => S.enabledByUser && !S.reversible), C = I.some(
+  const T = I.some((S) => S.enabledByUser && !S.reversible), y = I.some(
     (S) => S.enabledByUser && !!S.priceUnknown
   ), k = I.some(
     (S) => S.enabledByUser && !!S.offlineUnavailable
   ), R = I.some(
     (S) => S.enabledByUser && S.routeTier === "external_paid_hero"
-  ), h = te(m, s.runCostCapUsd) || te(
+  ), h = ae(m, s.runCostCapUsd) || ae(
     d + m,
     s.projectCostCapUsd
-  ) || te(
+  ) || ae(
     i + m,
     s.cycleCostCapUsd
   );
-  let N = !1, y;
-  T ? (N = !0, y = "DESTRUCTIVE_STEP") : h ? (N = !0, y = "BUDGET_CAP_EXCEEDED") : C || k ? (N = !0, y = "ASK_MODE_DEFAULT") : !R && m === 0 ? (N = !1, y = void 0) : r === "ask_before_generating" ? (N = !0, y = "ASK_MODE_DEFAULT") : (N = !1, y = void 0);
+  let N = !1, C;
+  T ? (N = !0, C = "DESTRUCTIVE_STEP") : h ? (N = !0, C = "BUDGET_CAP_EXCEEDED") : y || k ? (N = !0, C = "ASK_MODE_DEFAULT") : !R && m === 0 ? (N = !1, C = void 0) : r === "ask_before_generating" ? (N = !0, C = "ASK_MODE_DEFAULT") : (N = !1, C = void 0);
   const x = n.planId ?? `plan_${ie(`${e.id}:${e.revision}:${I.map((S) => S.inputFingerprintSha256).join(",")}`).slice(0, 10)}`, P = ot.parse({
     planId: x,
     projectPath: n.projectPath,
@@ -3409,7 +3409,7 @@ function Ys(e, t) {
     savedByCacheAndLocalUsd: f,
     projectSpentSoFarUsd: d,
     requiresManualApproval: N,
-    ...y ? { pauseReason: y } : {}
+    ...C ? { pauseReason: C } : {}
   }), E = N ? xt(P, {
     pausedNodeId: n.pausedNodeId,
     budgetGuard: s,
@@ -3426,7 +3426,7 @@ function Ys(e, t) {
 const Xs = g({
   plan: ot,
   action: v(["approve_plan", "downgrade_local", "raise_cap", "cancel"]),
-  stepOverrides: ae(
+  stepOverrides: G(
     o().min(1),
     g({
       enabledByUser: A().optional(),
@@ -3440,7 +3440,7 @@ const Xs = g({
   tokenTtlMs: p().int().min(1).max(36e5).optional(),
   timestampIso: o().min(1).optional()
 });
-function Nc(e, t) {
+function Fc(e, t) {
   const a = Xs.parse(t), n = a.timestampIso ?? (/* @__PURE__ */ new Date()).toISOString();
   if (a.action === "cancel")
     return {
@@ -3478,7 +3478,7 @@ function Nc(e, t) {
       needsMeCard: w
     };
   }
-  const r = ye.parse(
+  const r = Ce.parse(
     e.budgetGuard ?? ut
   );
   let s;
@@ -3496,7 +3496,7 @@ function Nc(e, t) {
         (Math.max(e.cycleSpentUsd ?? 0, a.plan.projectSpentSoFarUsd) + S) * 100
       ) / 100
     );
-    s = ye.parse({
+    s = Ce.parse({
       ...r,
       runCostCapUsd: S,
       projectCostCapUsd: w,
@@ -3543,7 +3543,7 @@ function Nc(e, t) {
     I + i,
     "projectedCycleTotal"
   );
-  if (te(i, d.runCostCapUsd) || te(m, d.projectCostCapUsd) || te(f, d.cycleCostCapUsd)) {
+  if (ae(i, d.runCostCapUsd) || ae(m, d.projectCostCapUsd) || ae(f, d.cycleCostCapUsd)) {
     const S = ot.parse({
       ...a.plan,
       steps: l,
@@ -3574,16 +3574,16 @@ function Nc(e, t) {
     ),
     requiresManualApproval: !1,
     pauseReason: void 0
-  }), T = _.steps.filter((S) => S.enabledByUser), C = T.map((S) => S.stepId), k = {};
+  }), T = _.steps.filter((S) => S.enabledByUser), y = T.map((S) => S.stepId), k = {};
   for (const S of T)
     k[S.stepId] = S.routeTier === "external_paid_hero" ? S.estimatedCostUsd : 0;
   Ua += 1;
   const R = Number.isFinite(Date.parse(n)) ? Date.parse(n) : Date.now(), h = a.tokenTtlMs ?? Ls, N = new Date(R + h).toISOString(), x = {
-    tokenId: `apv_${ie(`${e.id}:${_.planId}:${_.baseRevision}:${C.join(",")}:${n}:${Ua}`).slice(0, 16)}`,
+    tokenId: `apv_${ie(`${e.id}:${_.planId}:${_.baseRevision}:${y.join(",")}:${n}:${Ua}`).slice(0, 16)}`,
     planId: _.planId,
     projectId: e.id,
     baseRevision: _.baseRevision,
-    approvedStepIds: C,
+    approvedStepIds: y,
     approvedStepLimits: k,
     maxApprovedCostUsd: i,
     approvedBy: "human_manual",
@@ -3609,7 +3609,7 @@ function It(e, t, a, n) {
     code: "BUDGET_CAP_EXCEEDED",
     messageZh: `${a}，已触发安全熔断并自动切回「生成前先询问」。`,
     fallbackPermissionMode: "ask_before_generating",
-    needsMeCard: ee.parse({
+    needsMeCard: te.parse({
       decisionId: `needs_invalid_cost_${e}_${t}`,
       triggerKind: "budget_cap_exceeded",
       pausedNodeId: t || "node_execution_plan",
@@ -3661,12 +3661,12 @@ function Qs(e, t) {
   if (!n.approvedStepIds.includes(t.stepId) || !Object.prototype.hasOwnProperty.call(n.approvedStepLimits, t.stepId))
     return { valid: !1, reasonZh: "审批令牌未覆盖当前步骤" };
   const u = r.token.approvedStepLimits[t.stepId];
-  if (u === void 0 || te(t.stepEstimatedCostUsd, u))
+  if (u === void 0 || ae(t.stepEstimatedCostUsd, u))
     return {
       valid: !1,
       reasonZh: `步骤预估费用 $${t.stepEstimatedCostUsd.toFixed(2)} 超出令牌单步授权上限 $${(u ?? 0).toFixed(2)}（禁止成本膨胀）`
     };
-  if (te(
+  if (ae(
     t.runSpentSoFarUsd + t.stepEstimatedCostUsd,
     r.token.maxApprovedCostUsd
   ))
@@ -3685,7 +3685,7 @@ function Qs(e, t) {
   return { valid: !0, record: r };
 }
 function Js(e) {
-  const t = e.nowIso ?? (/* @__PURE__ */ new Date()).toISOString(), a = typeof e.planId == "string" && e.planId.length > 0 ? e.planId : "plan_unknown", n = typeof e.step?.stepId == "string" && e.step.stepId.length > 0 ? e.step.stepId : "step_unknown", r = ye.safeParse(e.budgetGuard);
+  const t = e.nowIso ?? (/* @__PURE__ */ new Date()).toISOString(), a = typeof e.planId == "string" && e.planId.length > 0 ? e.planId : "plan_unknown", n = typeof e.step?.stepId == "string" && e.step.stepId.length > 0 ? e.step.stepId : "step_unknown", r = Ce.safeParse(e.budgetGuard);
   if (!r.success)
     return It(
       a,
@@ -3741,7 +3741,7 @@ function Js(e) {
       code: "EXECUTION_APPROVAL_REQUIRED",
       messageZh: `步骤「${i.labelZh}」为外部按量计费（单价未知），严禁静默自动扣费，需人工确认（${u.reasonZh ?? "需人工审批"}）。`,
       fallbackPermissionMode: "ask_before_generating",
-      needsMeCard: ee.parse({
+      needsMeCard: te.parse({
         decisionId: `needs_price_${a}_${i.stepId}`,
         triggerKind: "pre_generation_cost_approval",
         pausedNodeId: i.stepId,
@@ -3777,7 +3777,7 @@ function Js(e) {
       statusCode: 403,
       code: "EXECUTION_APPROVAL_REQUIRED",
       messageZh: `当前处于「生成前先询问」默认模式，已拦截外部付费步骤「${i.labelZh}」（预估 $${i.estimatedCostUsd.toFixed(2)}）：${u.reasonZh ?? "未经人工确认"}。`,
-      needsMeCard: ee.parse({
+      needsMeCard: te.parse({
         decisionId: `needs_gate_${a}_${i.stepId}`,
         triggerKind: "pre_generation_cost_approval",
         pausedNodeId: i.stepId,
@@ -3814,7 +3814,7 @@ function Js(e) {
       code: "RETRY_LIMIT_REACHED",
       messageZh: `步骤「${i.labelZh}」连续重试已达上限（${s.maxRetriesPerStep} 次），已熔断停止、保留已完成步骤并自动切回「生成前先询问」。`,
       fallbackPermissionMode: "ask_before_generating",
-      needsMeCard: ee.parse({
+      needsMeCard: te.parse({
         decisionId: `needs_retry_${a}_${i.stepId}`,
         triggerKind: "budget_cap_exceeded",
         pausedNodeId: i.stepId,
@@ -3843,7 +3843,7 @@ function Js(e) {
     e.cycleSpentSoFarUsd ?? 0,
     e.projectSpentSoFarUsd
   ) + e.runSpentSoFarUsd + i.estimatedCostUsd;
-  if (te(I, s.runCostCapUsd) || te(m, s.projectCostCapUsd) || te(_, s.cycleCostCapUsd)) {
+  if (ae(I, s.runCostCapUsd) || ae(m, s.projectCostCapUsd) || ae(_, s.cycleCostCapUsd)) {
     const T = Math.ceil(
       Math.max(s.runCostCapUsd + 1, I + 0.5) * 100
     ) / 100;
@@ -3853,7 +3853,7 @@ function Js(e) {
       code: "BUDGET_CAP_EXCEEDED",
       messageZh: `执行步骤「${i.labelZh}」将使本次花费达 $${I.toFixed(2)}（项目累计 $${m.toFixed(2)} / 周期累计 $${_.toFixed(2)}），超过预算上限（单次 $${s.runCostCapUsd.toFixed(2)} / 项目 $${s.projectCostCapUsd.toFixed(2)} / 周期 $${s.cycleCostCapUsd.toFixed(2)}）；已自动熔断、保留已完成步骤并切回「生成前先询问」。`,
       fallbackPermissionMode: "ask_before_generating",
-      needsMeCard: ee.parse({
+      needsMeCard: te.parse({
         decisionId: `needs_cap_${a}_${i.stepId}`,
         triggerKind: "budget_cap_exceeded",
         pausedNodeId: i.stepId,
@@ -3890,8 +3890,8 @@ function Js(e) {
     approvedBy: u.valid ? u.record.token.approvedBy : "auto_within_budget_cap"
   };
 }
-async function Mc(e, t, a) {
-  const n = a.nowIso ?? (() => (/* @__PURE__ */ new Date()).toISOString()), r = ye.parse(
+async function Uc(e, t, a) {
+  const n = a.nowIso ?? (() => (/* @__PURE__ */ new Date()).toISOString()), r = Ce.parse(
     e.budgetGuard ?? ut
   );
   let s = t.permissionMode ?? e.permissionMode ?? "ask_before_generating";
@@ -3911,7 +3911,7 @@ async function Mc(e, t, a) {
       }
       let T = 0;
       for (; ; ) {
-        const C = Js({
+        const y = Js({
           permissionMode: s,
           budgetGuard: r,
           step: _,
@@ -3926,18 +3926,18 @@ async function Mc(e, t, a) {
           nowIso: n(),
           retryLeaseId: f
         });
-        if (!C.allowed)
-          return C.fallbackPermissionMode && (s = C.fallbackPermissionMode), {
+        if (!y.allowed)
+          return y.fallbackPermissionMode && (s = y.fallbackPermissionMode), {
             ok: !1,
-            haltedReasonCode: C.code,
-            statusCode: C.statusCode,
-            messageZh: C.messageZh,
+            haltedReasonCode: y.code,
+            statusCode: y.statusCode,
+            messageZh: y.messageZh,
             completedStepIds: c,
             skippedCachedStepIds: l,
             newLedgerEntries: u,
             newCacheEntries: I,
             nextPermissionMode: s,
-            needsMeCard: C.needsMeCard,
+            needsMeCard: y.needsMeCard,
             totalRunSpentUsd: V(m, "totalRunSpentUsd")
           };
         const k = await a.executeStep(_, T);
@@ -3954,7 +3954,7 @@ async function Mc(e, t, a) {
               newLedgerEntries: u,
               newCacheEntries: I,
               nextPermissionMode: s,
-              needsMeCard: ee.parse({
+              needsMeCard: te.parse({
                 decisionId: `needs_bad_cost_${t.planId}_${_.stepId}`,
                 triggerKind: "budget_cap_exceeded",
                 pausedNodeId: _.stepId,
@@ -3980,11 +3980,11 @@ async function Mc(e, t, a) {
               }),
               totalRunSpentUsd: V(m, "totalRunSpentUsd")
             };
-          const N = _.routeTier === "external_paid_hero" ? V(h, "actualCostUsd") : 0, y = V(
+          const N = _.routeTier === "external_paid_hero" ? V(h, "actualCostUsd") : 0, C = V(
             m + N,
             "runSpentUsd"
           ), x = V(
-            d + y,
+            d + C,
             "projectSpentUsd"
           );
           u.push(
@@ -3995,7 +3995,7 @@ async function Mc(e, t, a) {
               providerId: _.providerId,
               estimatedCostUsd: _.estimatedCostUsd,
               actualCostUsd: N,
-              approvedBy: C.approvedBy,
+              approvedBy: y.approvedBy,
               createdAtIso: R
             })
           ), I.push(
@@ -4010,12 +4010,12 @@ async function Mc(e, t, a) {
               savedBaselineCostUsd: N > 0 ? N : 0.35,
               cachedAtIso: R
             })
-          ), c.push(_.stepId), m = y;
+          ), c.push(_.stepId), m = C;
           const P = V(
             i + m,
             "cycleSpentUsd"
           );
-          if (te(m, r.runCostCapUsd) || te(x, r.projectCostCapUsd) || te(P, r.cycleCostCapUsd)) {
+          if (ae(m, r.runCostCapUsd) || ae(x, r.projectCostCapUsd) || ae(P, r.cycleCostCapUsd)) {
             s = "ask_before_generating";
             const E = Math.ceil(
               Math.max(r.runCostCapUsd + 1, m + 0.5) * 100
@@ -4030,7 +4030,7 @@ async function Mc(e, t, a) {
               newLedgerEntries: u,
               newCacheEntries: I,
               nextPermissionMode: s,
-              needsMeCard: ee.parse({
+              needsMeCard: te.parse({
                 decisionId: `needs_reconcile_cap_${t.planId}_${_.stepId}`,
                 triggerKind: "budget_cap_exceeded",
                 pausedNodeId: _.stepId,
@@ -4078,7 +4078,7 @@ async function Mc(e, t, a) {
             newLedgerEntries: u,
             newCacheEntries: I,
             nextPermissionMode: s,
-            needsMeCard: ee.parse({
+            needsMeCard: te.parse({
               decisionId: `needs_retry_${t.planId}_${_.stepId}`,
               triggerKind: "budget_cap_exceeded",
               pausedNodeId: _.stepId,
@@ -4142,8 +4142,8 @@ function Vt(e, t, a, n) {
     tone: er(l)
   });
 }
-function Oc(e) {
-  const t = ye.parse(
+function Lc(e) {
+  const t = Ce.parse(
     e.budgetGuard ?? ut
   ), a = e.runSpentUsd ?? 0, n = e.projectSpentUsd ?? 0, r = Math.max(e.cycleSpentUsd ?? 0, n), s = e.activeReservedUsd ?? 0;
   return Object.freeze({
@@ -4190,19 +4190,19 @@ const tr = g({
   createdAt: o().min(1)
 }).superRefine((e, t) => {
   e.format === "otio" && !e.otio && t.addIssue({
-    code: X.custom,
+    code: Q.custom,
     path: ["otio"],
     message: "ExportManifest with format='otio' requires `otio` options"
   }), e.format === "fcpxml" && !e.fcpxml && t.addIssue({
-    code: X.custom,
+    code: Q.custom,
     path: ["fcpxml"],
     message: "ExportManifest with format='fcpxml' requires `fcpxml` options"
   }), e.format === "local-render" && !e.localRender && t.addIssue({
-    code: X.custom,
+    code: Q.custom,
     path: ["localRender"],
     message: "ExportManifest with format='local-render' requires `localRender` spec"
   });
-}), q = p().finite().int().nonnegative(), Ae = p().finite().int().positive(), sr = v(["select", "blade"]), rr = v([
+}), W = p().finite().int().nonnegative(), Ae = p().finite().int().positive(), sr = v(["select", "blade"]), rr = v([
   "video",
   "take",
   "audio",
@@ -4213,27 +4213,27 @@ g({
   snappingEnabled: A(),
   snapTolerancePx: p().finite().positive(),
   zoomPxPerSec: p().finite().positive(),
-  playheadFrame: q,
+  playheadFrame: W,
   selectedClipIds: b(o().min(1)),
-  hoveredBladeFrame: q.nullable(),
-  activeSnapGuideFrame: q.nullable(),
+  hoveredBladeFrame: W.nullable(),
+  activeSnapGuideFrame: W.nullable(),
   inlineEditingSubtitleId: o().min(1).nullable()
 }).strict();
 const dr = g({
   op: O("split_clip"),
   trackId: o().min(1),
   clipId: o().min(1),
-  atFrame: q
+  atFrame: W
 }).strict(), cr = g({
   op: O("move_clip"),
   clipId: o().min(1),
   targetTrackId: o().min(1),
-  newStartFrame: q
+  newStartFrame: W
 }).strict(), lr = g({
   op: O("trim_clip"),
   clipId: o().min(1),
   edge: v(["in", "out"]),
-  newFrame: q
+  newFrame: W
 }).strict(), mr = g({
   op: O("ripple_delete_clip"),
   trackId: o().min(1),
@@ -4242,7 +4242,7 @@ const dr = g({
   op: O("insert_clip"),
   trackId: o().min(1),
   mediaAssetId: o().min(1),
-  atFrame: q,
+  atFrame: W,
   durationFrames: Ae,
   mode: v(["insert", "append"])
 }).strict(), pr = g({
@@ -4256,7 +4256,7 @@ const dr = g({
 }).strict(), hr = g({
   op: O("upsert_subtitle_cue"),
   cueId: o().min(1).optional(),
-  startFrame: q,
+  startFrame: W,
   endFrame: Ae,
   text: o().trim().min(1)
 }).strict(), gr = g({
@@ -4276,7 +4276,7 @@ const dr = g({
   gr
 ]), Lo = Ir.superRefine((e, t) => {
   e.op === "upsert_subtitle_cue" && e.endFrame <= e.startFrame && t.addIssue({
-    code: X.custom,
+    code: Q.custom,
     message: "endFrame must be strictly greater than startFrame",
     path: ["endFrame"]
   });
@@ -4284,9 +4284,9 @@ const dr = g({
   clipId: o().min(1),
   label: o().min(1),
   mediaAssetId: o().min(1),
-  startFrame: q,
+  startFrame: W,
   endFrame: Ae,
-  sourceInFrame: q,
+  sourceInFrame: W,
   sourceOutFrame: Ae
 }).strict(), Sr = g({
   trackId: o().min(1),
@@ -4298,11 +4298,11 @@ const dr = g({
   clips: b(_r)
 }).strict(), br = g({
   cueId: o().min(1),
-  startFrame: q,
+  startFrame: W,
   endFrame: Ae,
   text: o().min(1)
 }).strict(), vr = g({
-  frame: q,
+  frame: W,
   kind: v(["downbeat", "beat"]),
   strength: p().finite().min(0).max(1)
 }).strict(), kr = g({
@@ -4310,22 +4310,22 @@ const dr = g({
   label: o().min(1),
   kind: v(["video", "image", "audio"]),
   durationFrames: Ae
-}).strict(), Cr = g({
-  trackId: o().min(1),
-  startFrame: q,
-  endFrame: Ae
 }).strict(), yr = g({
+  trackId: o().min(1),
+  startFrame: W,
+  endFrame: Ae
+}).strict(), Cr = g({
   projectPath: o().min(1).nullable(),
   revision: B,
   fps: p().finite().positive(),
   durationFrames: Ae,
-  playheadFrame: q,
+  playheadFrame: W,
   selectedClipIds: b(o().min(1)),
   tracks: b(Sr),
   subtitles: b(br),
   beatMarkers: b(vr),
   availableMedia: b(kr),
-  gapsDetected: b(Cr)
+  gapsDetected: b(yr)
 }).strict();
 g({
   projectPath: o().min(1).nullable().optional()
@@ -4342,9 +4342,9 @@ const Ar = g({
   nowIso: o().min(1).optional()
 }).strict(), Tr = g({
   valid: A(),
-  gapCount: q,
-  overlapCount: q,
-  outOfBoundsCount: q
+  gapCount: W,
+  overlapCount: W,
+  outOfBoundsCount: W
 }).strict(), Bo = g({
   proposalId: o().min(1),
   expectedRevision: B,
@@ -4526,7 +4526,7 @@ const _a = "alibaba/happy-wan/", Sa = v([
   "reference-to-video",
   "edit-video",
   "extend-video"
-]), Pr = v(["480p", "720p", "1080p"]), Pc = v(["adaptive", "21:9", "16:9", "4:3", "1:1", "3:4", "9:16"]), qo = Object.freeze({
+]), Pr = v(["480p", "720p", "1080p"]), Bc = v(["adaptive", "21:9", "16:9", "4:3", "1:1", "3:4", "9:16"]), qo = Object.freeze({
   "480p": 0.05,
   "720p": 0.1,
   "1080p": 0.2
@@ -4682,7 +4682,7 @@ function Lr(e) {
   const t = va(e.modelId);
   return t === "edit-video" || t === "extend-video" ? "video-to-video" : t === "reference-to-video" ? "image-to-video" : t || (e.modelId === "fal-ai/flux-pro/kontext" ? "image-to-image" : e.modality === "image" ? "text-to-image" : e.modelId.endsWith("/image-to-video") ? "image-to-video" : "text-to-video");
 }
-function $c(e) {
+function Zc(e) {
   const t = Rr.parse(e), a = t.q?.toLowerCase() ?? "", n = t.limit ?? 10, r = Number(t.cursor?.match(/^preset:(\d+)$/)?.[1] ?? 0), s = "offline_preset_catalog", d = Ft.map((c) => ({
     endpointId: c.modelId,
     displayName: c.displayName,
@@ -4729,7 +4729,7 @@ function Zr(e = [], t = Ft) {
     a.set(n.modelId, Dt.parse(n));
   return Array.from(a.values());
 }
-const W = o().trim().min(1).max(160), tt = o().trim().min(1).max(200), _t = o().trim().min(1).max(2e3), Ve = p().int().min(0).max(10368e3), nt = p().finite().min(0).max(86400), St = { startFrame: Ve.optional(), startSec: nt.optional() }, Gt = { durationFrames: Ve.min(1).optional(), durationSec: nt.gt(0).optional() }, bt = { clipId: W.optional(), trackId: W.optional(), clipIndex: p().int().min(0).max(1e5).optional() }, Ht = _e([to, O("cross_dissolve")]), La = ae(W, _e([p().finite().min(-1e5).max(1e5), A(), tt])).refine((e) => Object.keys(e).length <= 20, "最多 20 个参数").optional(), Yo = Pe("type", [
+const Y = o().trim().min(1).max(160), tt = o().trim().min(1).max(200), _t = o().trim().min(1).max(2e3), Ve = p().int().min(0).max(10368e3), nt = p().finite().min(0).max(86400), St = { startFrame: Ve.optional(), startSec: nt.optional() }, Gt = { durationFrames: Ve.min(1).optional(), durationSec: nt.gt(0).optional() }, bt = { clipId: Y.optional(), trackId: Y.optional(), clipIndex: p().int().min(0).max(1e5).optional() }, Ht = _e([to, O("cross_dissolve")]), La = G(Y, _e([p().finite().min(-1e5).max(1e5), A(), tt])).refine((e) => Object.keys(e).length <= 20, "最多 20 个参数").optional(), Yo = Pe("type", [
   g({
     type: O("set_project_meta"),
     title: tt.optional(),
@@ -4739,7 +4739,7 @@ const W = o().trim().min(1).max(160), tt = o().trim().min(1).max(200), _t = o().
   }).strict(),
   g({
     type: O("add_shot_clip"),
-    trackId: W.optional(),
+    trackId: Y.optional(),
     trackKind: ao.optional(),
     title: tt.optional(),
     label: tt.optional(),
@@ -4748,22 +4748,22 @@ const W = o().trim().min(1).max(160), tt = o().trim().min(1).max(200), _t = o().
     prompt: _t.optional(),
     notes: _t.optional(),
     transitionIn: Ht.optional(),
-    colorTag: W.optional()
+    colorTag: Y.optional()
   }).strict(),
   g({
     type: O("import_local_media"),
     filePath: o().min(1).max(4096),
-    targetTrack: W.optional(),
+    targetTrack: Y.optional(),
     ...St,
     title: tt.optional()
   }).strict(),
   g({ type: O("trim_clip"), ...bt, inFrame: Ve.optional(), outFrame: Ve.optional(), ...Gt }).strict(),
   g({ type: O("split_clip"), ...bt, atFrame: Ve.optional(), atSec: nt.optional() }).strict(),
-  g({ type: O("move_clip"), ...bt, targetTrackId: W.optional(), ...St }).strict(),
+  g({ type: O("move_clip"), ...bt, targetTrackId: Y.optional(), ...St }).strict(),
   g({ type: O("delete_clip"), ...bt }).strict(),
   g({
     type: O("upsert_subtitle"),
-    subtitleId: W.optional(),
+    subtitleId: Y.optional(),
     ...St,
     endFrame: Ve.optional(),
     endSec: nt.optional(),
@@ -4780,27 +4780,27 @@ const W = o().trim().min(1).max(160), tt = o().trim().min(1).max(200), _t = o().
     contrast: p().min(0).max(3).optional(),
     saturation: p().min(0).max(3).optional(),
     temperature: p().min(-100).max(100).optional(),
-    warmth: p().min(-1).max(1).optional(),
-    lutPreset: W.optional()
+    warmth: p().finite().min(-100).max(100).optional(),
+    lutPreset: Y.optional()
   }).strict(),
   g({
     type: O("set_transition"),
-    clipId: W.optional(),
+    clipId: Y.optional(),
     boundary: v(["in", "out"]).optional(),
     transitionType: Ht.optional(),
     typeName: Ht.optional(),
     ...Gt
   }).strict(),
-  g({ type: O("apply_motion_graphic"), clipId: W.optional(), preset: W, params: La }).strict(),
-  g({ type: O("apply_motion_3d"), clipId: W.optional(), preset: W, params: La }).strict(),
+  g({ type: O("apply_motion_graphic"), clipId: Y.optional(), preset: Y, params: La }).strict(),
+  g({ type: O("apply_motion_3d"), clipId: Y.optional(), preset: Y, params: La }).strict(),
   g({
     type: O("propose_ai_generation"),
     prompt: _t,
-    modelId: W.optional(),
+    modelId: Y.optional(),
     modality: v(["image", "video", "audio", "speech", "music"]).optional(),
     durationSec: nt.gt(0).max(600).optional(),
     aspectRatio: o().regex(/^[1-9]\d?:[1-9]\d?$/).optional(),
-    clipId: W.optional()
+    clipId: Y.optional()
   }).strict()
 ]), Vr = b(Yo).max(64), Gr = g({
   batchKey: o().min(1),
@@ -4812,7 +4812,7 @@ const W = o().trim().min(1).max(160), tt = o().trim().min(1).max(200), _t = o().
   warnings: b(o()).optional(),
   pendingActions: Vr.optional()
 }).strict();
-function wc(e) {
+function Hr(e) {
   const t = [], a = [], n = (i) => {
     let c;
     try {
@@ -4821,20 +4821,21 @@ function wc(e) {
       a.push("动作块不是有效的 JSON。");
       return;
     }
-    if (!Array.isArray(c)) {
-      a.push("动作块必须是 JSON 数组。");
+    const l = c && typeof c == "object" && "actions" in c ? c.actions : c;
+    if (!Array.isArray(l)) {
+      a.push("动作块必须是 JSON 数组或包含 actions 数组的对象。");
       return;
     }
-    let l = c.length > 64;
-    c.slice(0, 64).forEach((u, I) => {
-      const m = Yo.safeParse(u);
-      if (m.success)
-        t.length < 64 ? t.push(m.data) : l = !0;
+    let u = l.length > 64;
+    l.slice(0, 64).forEach((I, m) => {
+      const f = Yo.safeParse(I);
+      if (f.success)
+        t.length < 64 ? t.push(f.data) : u = !0;
       else {
-        const f = m.error.issues[0];
-        a.push(`第 ${I + 1} 项动作无效：${f?.path.join(".") || "动作"} ${f?.message ?? ""}`);
+        const _ = f.error.issues[0];
+        a.push(`第 ${m + 1} 项动作无效：${_?.path.join(".") || "动作"} ${_?.message ?? ""}`);
       }
-    }), l && a.push("超出 64 项动作上限。");
+    }), u && a.push("超出 64 项动作上限。");
   };
   let r, s = 0;
   const d = [];
@@ -4860,16 +4861,16 @@ const Ut = v([
   canJumpToOrcaGroup: A()
 }).strict().superRefine((e, t) => {
   e.carrierMode === "orca-plugin" && e.embedBotChat !== !1 && t.addIssue({
-    code: X.custom,
+    code: Q.custom,
     path: ["embedBotChat"],
     message: 'StudioHostCapabilities invariant: embedBotChat MUST be false when carrierMode === "orca-plugin"'
   }), e.carrierMode === "desktop-standalone" && e.embedBotChat !== !0 && t.addIssue({
-    code: X.custom,
+    code: Q.custom,
     path: ["embedBotChat"],
     message: 'StudioHostCapabilities invariant: embedBotChat MUST be true when carrierMode === "desktop-standalone"'
   });
 });
-function Dc(e, t = {}) {
+function Vc(e, t = {}) {
   return Object.freeze(
     e === "orca-plugin" ? Ba.parse({
       carrierMode: "orca-plugin",
@@ -4884,7 +4885,7 @@ function Dc(e, t = {}) {
     })
   );
 }
-const Hr = v([
+const Kr = v([
   "orca_real_bot",
   "builtin_local_perspective"
 ]), Xo = v([
@@ -4893,7 +4894,7 @@ const Hr = v([
   "needs_mcp_setup",
   "unrelated_hidden",
   "offline_builtin"
-]), Kr = g({
+]), zr = g({
   hasVideoStudioMcp: A(),
   installedOvsSkills: b(o().min(1)),
   soulCapabilityTag: A(),
@@ -4910,24 +4911,24 @@ const Hr = v([
   mentionHandle: o().min(1).optional(),
   role: o().min(1).optional(),
   agent: o().min(1),
-  origin: Hr,
+  origin: Kr,
   linkState: Xo,
   paused: A(),
   isDefaultLead: A(),
   specialtySummary: o().min(1),
-  signals: Kr,
+  signals: zr,
   hostLabel: o().min(1).optional(),
   isRemoteHost: A().optional(),
   server: Qo.optional(),
   chatsCount: p().int().min(0).optional(),
   hasHomeChat: A().optional()
-}).strict(), zr = g({
+}).strict(), jr = g({
   proposalId: o().min(1),
   titleZh: o().min(1),
   authorBotName: o().min(1),
   status: v(["pending", "applied", "rejected", "rolled_back"]),
   createdAtIso: o().min(1)
-}).strict(), Fc = g({
+}).strict(), Gc = g({
   activeProjectPath: o().min(1).nullable(),
   editorOpen: A(),
   mcpServerStatus: v(["running", "stopped", "error", "unknown"]),
@@ -4936,34 +4937,34 @@ const Hr = v([
   discoveredBots: b(Jo),
   defaultPermissionMode: Xe,
   defaultCostCapUsd: p().finite().min(0.1).max(100),
-  recentProposals: b(zr)
-}).strict(), jr = g({
+  recentProposals: b(jr)
+}).strict(), qr = g({
   command: o().regex(/^\/[a-z0-9][a-z0-9_-]*$/),
   labelZh: o().min(1),
   descriptionZh: o().min(1),
   available: A(),
   unavailableReasonZh: o().min(1).optional()
-}).strict(), qr = g({
+}).strict(), Wr = g({
   skillId: o().min(1),
   labelZh: o().min(1),
   descriptionZh: o().min(1),
   triggerPromptZh: o().min(1)
-}).strict(), Wr = g({
+}).strict(), Yr = g({
   serverId: o().min(1),
   labelZh: o().min(1),
   status: v(["ready", "offline", "setup_required"]),
   toolCount: p().int().min(0)
-}).strict(), Yr = g({
+}).strict(), Xr = g({
   harnessId: o().min(1),
   supportsMultimodalFiles: A(),
-  slashCommands: b(jr),
-  installedSkills: b(qr),
-  mcpServers: b(Wr),
+  slashCommands: b(qr),
+  installedSkills: b(Wr),
+  mcpServers: b(Yr),
   supportsThinkingStream: A(),
   supportsToolCallInspection: A(),
   supportsInterruptAndQueue: A(),
   supportsNativeSessionHandoff: A()
-}).strict(), Xr = v([
+}).strict(), Qr = v([
   "queued",
   "thinking",
   "working",
@@ -4971,24 +4972,24 @@ const Hr = v([
   "blocked",
   "done",
   "interrupted"
-]), Qr = g({
+]), Jr = g({
   callId: o().min(1),
   toolName: o().min(1),
   argsPreview: o(),
   durationMs: p().finite().min(0),
   status: v(["running", "succeeded", "failed", "interrupted"]),
   outputSummary: o()
-}).strict(), Jr = g({
+}).strict(), ed = g({
   workerId: o().min(1),
   labelZh: o().min(1),
   status: v(["running", "done", "blocked"]),
   targetAnchor: o().min(1).optional()
-}).strict(), ed = g({
+}).strict(), td = g({
   artifactId: o().min(1),
   kind: v(["video_mp4", "pr_diff", "project_ovs", "image_frame"]),
   labelZh: o().min(1),
   uriOrPath: o().min(1)
-}).strict(), td = g({
+}).strict(), ad = g({
   stepId: o().min(1),
   kind: v(["tool", "assistant_note", "status"]),
   label: o().min(1),
@@ -4997,14 +4998,14 @@ const Hr = v([
   detail: o().optional()
 }).strict(), en = g({
   turnId: o().min(1),
-  state: Xr,
+  state: Qr,
   thinkingSummary: o().optional(),
-  toolCalls: b(Qr),
-  workerLinks: b(Jr).optional(),
-  artifactLinks: b(ed).optional(),
+  toolCalls: b(Jr),
+  workerLinks: b(ed).optional(),
+  artifactLinks: b(td).optional(),
   orcaChatId: o().min(1).optional(),
   orcaChatEnvironment: o().min(1).optional(),
-  activitySteps: b(td).optional(),
+  activitySteps: b(ad).optional(),
   startedAtMs: p().int().min(0).optional(),
   completedAtMs: p().int().min(0).optional(),
   agentStatusDetail: o().min(1).optional(),
@@ -5017,14 +5018,14 @@ const Hr = v([
   mimeType: o().min(1).optional(),
   sizeBytes: p().int().min(0).optional()
 }).strict();
-function Uc(e) {
+function Hc(e) {
   return /\.(png|jpg|jpeg|webp|gif)$/i.test(e) ? "image" : /\.(mp4|mov|webm|mkv)$/i.test(e) ? "video" : /\.(mp3|wav|m4a|aac)$/i.test(e) ? "audio" : /\.(ovs\.json|ovs|otio)$/i.test(e) ? "project" : "file";
 }
 const tn = v([
   "user",
   "bot",
   "system"
-]), ad = g({
+]), od = g({
   messageId: o().min(1),
   senderType: tn,
   senderId: o().min(1),
@@ -5039,16 +5040,16 @@ const tn = v([
   linkedProposalId: o().min(1).optional(),
   linkedDecisionId: o().min(1).optional(),
   createdAtIso: o().min(1)
-}).strict(), od = v([
+}).strict(), nd = v([
   "orca_linked_group",
   "local_builtin_studio"
-]), nd = g({
-  roomMode: od,
+]), id = g({
+  roomMode: nd,
   defaultResponderBotId: o().min(1).nullable(),
   linkedBotIds: b(o().min(1)),
-  messages: b(ad),
+  messages: b(od),
   executedActionBatchKeys: b(o().min(1)).optional()
-}).strict(), id = Object.freeze([
+}).strict(), sd = Object.freeze([
   /(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9_]{6,}/,
   /github_pat_[A-Za-z0-9_]{6,}/,
   /\bfal_[A-Za-z0-9._:-]{4,}/i,
@@ -5062,19 +5063,19 @@ const tn = v([
   /(?:api[_-]?key|fal[_-]?key|access[_-]?token|refresh[_-]?token|bearer[_-]?token|auth[_-]?token|client[_-]?secret|private[_-]?key|access[_-]?key|secret|token|password|passwd|credential|authorization)\s*[:=]\s*[^\s,;'"}\]]+/i
 ]);
 function an(e) {
-  for (const t of id)
+  for (const t of sd)
     if (t.test(e))
       return !0;
   return !1;
 }
-const sd = v([
+const rd = v([
   "orca_custom_editor",
   "desktop_app"
-]), Lc = g({
+]), Kc = g({
   schemaVersion: O(1),
   activeProjectPath: o().min(1).nullable(),
   activeProjectRevision: B,
-  carrier: sd,
+  carrier: rd,
   defaultResponderBotId: o().min(1).nullable(),
   linkedStudioBots: b(o().min(1)),
   permissionMode: Xe,
@@ -5083,7 +5084,7 @@ const sd = v([
 }).strict().superRefine((e, t) => {
   const a = (n, r) => {
     typeof n == "string" && an(n) && t.addIssue({
-      code: X.custom,
+      code: Q.custom,
       path: r,
       message: "ActiveStudioSessionPointer must not contain plaintext credentials or API keys"
     });
@@ -5093,7 +5094,7 @@ const sd = v([
   ), e.pendingNeedsMeIds.forEach(
     (n, r) => a(n, ["pendingNeedsMeIds", r])
   );
-}), Bc = g({
+}), zc = g({
   status: mo,
   orcaAppInstalled: A(),
   orcaCliPath: o().min(1).nullable(),
@@ -5184,14 +5185,14 @@ function Za(e) {
     }
   }));
 }
-function Zc(e) {
+function jc(e) {
   return e.explicitProjectBinding ? e.hasVideoStudioMcp ? "linked_ready" : "needs_mcp_setup" : e.hasVideoStudioMcp || e.installedOvsSkills.length > 0 || e.soulCapabilityTag ? "capable_unbound" : "unrelated_hidden";
 }
 function Et(e) {
   return e.origin === "orca_real_bot" && (e.linkState === "linked_ready" || e.linkState === "needs_mcp_setup");
 }
-const Vc = "当前尚未绑定真实 Orca 团队，消息未发送。请点击下方「导入已有团队」绑定你的真实 Orca Bots 后即可实时双向对话。";
-function Gc(e = [], t = [], a) {
+const qc = "当前尚未绑定真实 Orca 团队，消息未发送。请点击下方「导入已有团队」绑定你的真实 Orca Bots 后即可实时双向对话。";
+function Wc(e = [], t = [], a) {
   const n = e.filter(Et);
   if (n.length > 0) {
     const s = n.filter((i) => !i.paused);
@@ -5209,9 +5210,9 @@ function Gc(e = [], t = [], a) {
     messages: [...t]
   };
 }
-function Hc(e) {
+function Yc(e) {
   const { roomMode: t, orcaConnected: a } = e, n = e.linkedBotCount ?? 0, r = t === "orca_linked_group" && a && n > 0;
-  return Yr.parse({
+  return Xr.parse({
     harnessId: r ? "orca-native-harness-v1" : "ovs-local-builtin-harness-v1",
     supportsMultimodalFiles: !0,
     slashCommands: [
@@ -5286,7 +5287,7 @@ function Hc(e) {
     supportsNativeSessionHandoff: a
   });
 }
-function rd(e) {
+function dd(e) {
   const t = [], a = /@(?:"([^"\r\n]+)"|'([^'\r\n]+)')/g;
   let n;
   for (; (n = a.exec(e)) !== null; ) {
@@ -5295,17 +5296,17 @@ function rd(e) {
   }
   return t;
 }
-function dd(e) {
+function cd(e) {
   return /^\s*(\/[a-z0-9][a-z0-9_-]*)\b/i.exec(e)?.[1]?.toLowerCase();
 }
-function Kc(e) {
+function Xc(e) {
   return e === "/grade" || e === "/beat-snap" || e === "/plan";
 }
 const dt = (e) => e.replace(/./gu, (t) => {
   const a = t.toLowerCase();
   return a.length === t.length ? a : t;
 }), on = ["everyone", "all", "所有人", "全体"], Va = new Set(on);
-function cd(e, t = []) {
+function ld(e, t = []) {
   const a = e.replace(/@(?:"[^"\r\n]+"|'[^'\r\n]+')/g, " "), n = dt(a), r = [...t, ...on].sort((i, c) => c.length - i.length), s = /* @__PURE__ */ new Set();
   let d = -1;
   for (const { index: i } of a.matchAll(/@/g)) {
@@ -5320,7 +5321,7 @@ function cd(e, t = []) {
   }
   return [...s];
 }
-function ld(e) {
+function md(e) {
   const t = new Map(e.map((a) => [dt(a.botId), a]));
   for (const a of e)
     for (const n of [
@@ -5336,8 +5337,8 @@ function ld(e) {
     }
   return t;
 }
-function zc(e, t, a) {
-  const n = a.content.trim(), r = rd(n), s = dd(n);
+function Qc(e, t, a) {
+  const n = a.content.trim(), r = dd(n), s = cd(n);
   if (n.length === 0 && (!a.attachments || a.attachments.length === 0))
     return {
       ok: !1,
@@ -5346,14 +5347,14 @@ function zc(e, t, a) {
       messageZh: "请输入消息内容或添加至少一个附件后再发送。",
       defaultResponderBotId: e.defaultResponderBotId
     };
-  const d = t.filter((m) => m.origin === "builtin_local_perspective"), i = e.roomMode === "local_builtin_studio" ? d.length > 0 ? d : Za(e.defaultResponderBotId) : t, c = ld(i), l = a.explicitMentions && a.explicitMentions.length > 0 ? Array.from(
+  const d = t.filter((m) => m.origin === "builtin_local_perspective"), i = e.roomMode === "local_builtin_studio" ? d.length > 0 ? d : Za(e.defaultResponderBotId) : t, c = md(i), l = a.explicitMentions && a.explicitMentions.length > 0 ? Array.from(
     new Set(
       a.explicitMentions.map((m) => m.replace(/^@/, "").trim()).filter(Boolean)
     )
-  ) : cd(n, [...c.keys()]);
+  ) : ld(n, [...c.keys()]);
   if (l.length > 0) {
-    const m = [], f = [], _ = [], T = [], C = l.some((k) => Va.has(dt(k)));
-    if (C && e.roomMode === "orca_linked_group") {
+    const m = [], f = [], _ = [], T = [], y = l.some((k) => Va.has(dt(k)));
+    if (y && e.roomMode === "orca_linked_group") {
       const k = i.filter(Et);
       m.push(...new Set(k.filter((R) => !R.paused).map(({ botId: R }) => R))), m.length || T.push(...new Set(k.map(({ botId: R }) => R)));
     }
@@ -5371,7 +5372,7 @@ function zc(e, t, a) {
           continue;
         }
         if (h.paused) {
-          if (C && m.length) continue;
+          if (y && m.length) continue;
           T.push(h.botId);
           continue;
         }
@@ -5546,24 +5547,66 @@ g({
   sourceCarrier: Ut.default("desktop-standalone"),
   createdAtIso: o().min(1).optional()
 }).strict();
-const md = g({
+const ud = o().regex(/^bot-group-member-[A-Za-z0-9_-]+$/).max(128), pd = g({
+  groupId: o().min(1),
+  groupTitle: o().min(1),
+  hostScope: o().min(1),
+  serverOn: o().min(1).optional(),
+  memberChatIdByBotId: G(o().min(1), ud)
+}).strict();
+g({
+  schemaVersion: O(1).default(1),
+  linkedBotIds: b(o().min(1)).default([]),
+  projectBindings: G(o().min(1), b(o().min(1))).default({}),
+  defaultResponderByProject: G(o().min(1), o().min(1)).default({}),
+  groupLabelByProject: G(o().min(1), o().min(1)).default({}),
+  groupBindingByProject: G(o().min(1), pd).optional(),
+  displayNameByBotId: G(o().min(1), o().min(1)).default({}),
+  updatedAtIso: o().min(1).optional()
+}).strict();
+const fd = /^You are responding in the shared group\b/i, hd = /(?:^|\r?\n)\s*Original human instruction(?:\s*\(\s*room message\s+([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\s*\))?\s*:\s*/i, gd = /^\[OVS-Turn:([^\]\r\n]+)\]/;
+function Id(e) {
+  const t = e.trim();
+  if (!fd.test(t)) return { content: t };
+  const a = /<quoted_room_history\b/i.test(t), n = /<\/quoted_room_history\s*>/i.exec(t);
+  if (a && !n) return null;
+  const r = n ? t.slice(n.index + n[0].length) : t, s = hd.exec(r);
+  if (!s) return null;
+  const d = s[1]?.toLowerCase();
+  return {
+    content: r.slice(s.index + s[0].length).trim(),
+    ...d ? { roomMessageId: d } : {}
+  };
+}
+function Jc(e, t) {
+  if (e !== "user" && e !== "assistant") return null;
+  const a = Id(t);
+  if (!a || gd.test(a.content)) return null;
+  const n = e === "assistant" ? Hr(a.content).displayText : a.content;
+  return n && n !== "NO_REPLY" ? { ...a, content: n } : null;
+}
+function el(e, t, a) {
+  const n = (r) => r.normalize("NFKC").trim().replace(/\s+/gu, " ");
+  return JSON.stringify([e, n(t).toLowerCase(), n(a)]);
+}
+const _d = g({
   width: p().int().positive(),
   height: p().int().positive(),
   fps: p().finite().positive().min(ze).max(st),
   sampleRate: p().int().positive().default(48e3),
   colorSpace: v(["rec709", "srgb", "p3"]).default("rec709")
 }), Te = g({
-  schemaVersion: O(Ce),
+  schemaVersion: O(ye),
   id: o().min(1),
   name: o().min(1),
   revision: B,
-  settings: md,
+  settings: _d,
   tracks: b(so),
   nodeGraphs: b(go),
   luts: b(ma),
   generationBatches: b(ii),
   exportManifests: b(ir),
-  playhead: z,
+  playhead: j,
   selectedClipId: o().min(1).nullable().optional(),
   createdAt: o().min(1),
   updatedAt: o().min(1),
@@ -5588,10 +5631,10 @@ const md = g({
   conflictSnapshots: b(Mo).optional(),
   rolledBackAuditIds: b(o().min(1)).optional(),
   permissionMode: Xe.optional(),
-  budgetGuard: ye.optional(),
+  budgetGuard: Ce.optional(),
   costLedger: b($o).optional(),
   stepFingerprintCache: b(wo).optional(),
-  pendingNeedsMeCards: b(ee).optional(),
+  pendingNeedsMeCards: b(te).optional(),
   // Phase 2.3 additive optional contracts (OVS-23 DaVinci Human-Editable Timeline & Bridge Proposals)
   pendingTimelineProposals: b(Bo).optional(),
   // Phase 2.4 additive optional contracts (OVS-24 Safe Non-Secret Model Pool & 3-Tier Cycle Spend — NEVER stores API keys!)
@@ -5600,11 +5643,11 @@ const md = g({
   // Phase 2.5 additive optional contracts (OVS-22 Dual-Carrier & Collaboration Room)
   linkedBotIds: b(o().min(1)).optional(),
   defaultResponderBotId: o().min(1).nullable().optional(),
-  collaborationRoom: nd.optional(),
+  collaborationRoom: id.optional(),
   // Phase 2.6 additive optional contracts (OVS-25 Team Provisioning)
   linkedGroupLabel: o().min(1).nullable().optional()
 });
-function jc(e = {}) {
+function tl(e = {}) {
   const { name: t = "未命名工程", fps: a = 30, width: n = 1920, height: r = 1080 } = e, s = (/* @__PURE__ */ new Date()).toISOString(), d = globalThis.crypto?.randomUUID?.(), i = ua("lut_rec709_clean", "Rec709 Clean Identity", 2), c = (l, u, I) => ({
     id: l,
     name: u,
@@ -5616,7 +5659,7 @@ function jc(e = {}) {
     locked: !1
   });
   return Te.parse({
-    schemaVersion: Ce,
+    schemaVersion: ye,
     id: `proj_${d ?? `${Date.now()}_${Math.random().toString(36).slice(2)}`}`,
     name: t,
     revision: 1,
@@ -5650,13 +5693,13 @@ function jc(e = {}) {
     updatedAt: s
   });
 }
-function qc(e = {}) {
+function al(e = {}) {
   const t = e.id ?? "proj_ovs_promo_01", a = e.name ?? "Orca Product Launch — 15s Promo", n = e.fps ?? 24, r = e.width ?? 1920, s = e.height ?? 1080, d = e.timestamp ?? "2026-11-30T00:00:00.000Z", i = Math.max(1, Math.round(n)), c = i * 4, l = i * 6, u = i * 5, I = c + l + u, m = ua(
     "lut_rec709_clean",
     "Rec709 Clean Identity",
     2
   ), f = "graph_hero_grade", _ = {
-    schemaVersion: Ce,
+    schemaVersion: ye,
     id: t,
     name: a,
     revision: 1,
@@ -6215,7 +6258,7 @@ function Oe(e) {
   }
   return a;
 }
-const Wc = "未检测到外挂引擎时，将继续使用内置 $0.00 离线动效引擎（Anime.js / Motion Canvas / Three.js）。", Yc = [
+const ol = "未检测到外挂引擎时，将继续使用内置 $0.00 离线动效引擎（Anime.js / Motion Canvas / Three.js）。", nl = [
   {
     engineId: "hyperframes",
     displayName: "HyperFrames",
@@ -6245,14 +6288,14 @@ function ta(e) {
     t[a] = ta(n);
   return t;
 }
-function ud(e) {
+function Sd(e) {
   const t = globalThis.structuredClone;
   return typeof t == "function" ? t(e) : ta(e);
 }
 function se(e) {
-  return ud(e);
+  return Sd(e);
 }
-class Xc {
+class il {
   _current;
   _undoStack = [];
   _redoStack = [];
@@ -6341,12 +6384,12 @@ class Kt extends Error {
     super(n), this.name = "BotPatchApplyError", this.statusCode = t, this.code = a, r !== void 0 && (this.trackId = r);
   }
 }
-function pd(e, t) {
+function bd(e, t) {
   const a = [], n = /* @__PURE__ */ new Set(), r = (i) => {
     !i || n.has(i.id) || (n.add(i.id), a.push(i));
   }, s = nn(e, t.trackId);
   r(s);
-  const d = t.clipId ?? G(t.payload.clipId);
+  const d = t.clipId ?? H(t.payload.clipId);
   if (d) {
     const i = e.find(
       (c) => c.clips.some((l) => l.id === d)
@@ -6359,7 +6402,7 @@ function pd(e, t) {
   }
   return a;
 }
-function Ca(e) {
+function ya(e) {
   return JSON.parse(JSON.stringify(e));
 }
 function nn(e, t) {
@@ -6379,10 +6422,10 @@ function nn(e, t) {
       return e.filter((i) => i.kind === "subtitle")[d - 1];
   }
 }
-function H(e) {
+function K(e) {
   return typeof e == "number" && Number.isFinite(e) ? e : void 0;
 }
-function G(e) {
+function H(e) {
   return typeof e == "string" && e.trim().length > 0 ? e.trim() : void 0;
 }
 function sn(e) {
@@ -6394,41 +6437,41 @@ function sn(e) {
     }
   }
 }
-function fd(e, t, a) {
-  const n = t.payload, r = t.clipId ?? G(n.clipId), s = r ? e.clips.find((l) => l.id === r) : e.clips[0];
+function vd(e, t, a) {
+  const n = t.payload, r = t.clipId ?? H(n.clipId), s = r ? e.clips.find((l) => l.id === r) : e.clips[0];
   if (!s)
     return;
-  const d = G(n.name);
+  const d = H(n.name);
   d && (s.name = d);
-  const i = G(n.activeTakeId) ?? G(n.takeId);
+  const i = H(n.activeTakeId) ?? H(n.takeId);
   if (i) {
     const l = s.takes.find((u) => u.id === i);
     if (l) {
       for (const u of s.takes)
         u.id === l.id ? u.status = "active" : u.status === "active" && (u.status = "candidate");
-      s.activeTakeId = l.id, s.mediaRef = Ca(l.mediaRef);
+      s.activeTakeId = l.id, s.mediaRef = ya(l.mediaRef);
     }
   }
   const c = n.mediaRef;
   if (c && typeof c == "object") {
-    const l = c, u = G(l.uri), I = l.kind;
+    const l = c, u = H(l.uri), I = l.kind;
     if (u && (I === "video" || I === "audio" || I === "image" || I === "generated" || I === "missing")) {
       const m = {
         uri: u,
         kind: I,
-        ...G(l.mimeType) ? { mimeType: G(l.mimeType) } : {}
+        ...H(l.mimeType) ? { mimeType: H(l.mimeType) } : {}
       };
       s.mediaRef = m;
     }
   } else {
-    const l = G(n.mediaUri) ?? G(n.uri);
+    const l = H(n.mediaUri) ?? H(n.uri);
     if (l) {
       const u = n.mediaKind, I = u === "video" || u === "audio" || u === "image" || u === "generated" || u === "missing" ? u : s.mediaRef.kind;
       s.mediaRef = {
         ...s.mediaRef,
         uri: l,
         kind: I,
-        ...G(n.mimeType) ? { mimeType: G(n.mimeType) } : {}
+        ...H(n.mimeType) ? { mimeType: H(n.mimeType) } : {}
       };
     }
   }
@@ -6438,11 +6481,11 @@ function fd(e, t, a) {
     lastBotPatchId: a.patchId
   };
 }
-function hd(e, t, a) {
-  const n = t.payload, r = t.clipId ?? G(n.clipId), s = r ? e.clips.find((m) => m.id === r) : e.clips[0];
+function kd(e, t, a) {
+  const n = t.payload, r = t.clipId ?? H(n.clipId), s = r ? e.clips.find((m) => m.id === r) : e.clips[0];
   if (!s)
     return;
-  const d = H(n.durationFrames), i = H(n.durationSec) ?? H(n.newDurationSec), c = H(n.sourceStartFrames), l = H(n.sourceStartSec), u = H(n.timelineStartFrames), I = H(n.timelineStartSec);
+  const d = K(n.durationFrames), i = K(n.durationSec) ?? K(n.newDurationSec), c = K(n.sourceStartFrames), l = K(n.sourceStartSec), u = K(n.timelineStartFrames), I = K(n.timelineStartSec);
   if (d !== void 0) {
     const m = Math.max(1, Math.round(d));
     s.sourceRange = U(
@@ -6492,7 +6535,7 @@ function hd(e, t, a) {
   }
   sn(e);
 }
-function gd(e, t) {
+function yd(e, t) {
   const a = e.settings.fps, n = t.payload, r = n.beatFrames;
   if (Array.isArray(r)) {
     const i = r.filter((c) => typeof c == "number" && Number.isFinite(c) && c >= 0).map((c) => Math.round(c));
@@ -6515,8 +6558,8 @@ function gd(e, t) {
         }
   return [...new Set(d)].sort((i, c) => i - c);
 }
-function Id(e, t, a, n) {
-  const r = e.settings.fps, s = gd(e, a), d = H(a.payload.toleranceSec), i = H(a.payload.maxSnapFrames) ?? (d !== void 0 ? Math.max(1, Math.round(d * r)) : Math.max(1, Math.round(r * 2)));
+function Cd(e, t, a, n) {
+  const r = e.settings.fps, s = yd(e, a), d = K(a.payload.toleranceSec), i = K(a.payload.maxSnapFrames) ?? (d !== void 0 ? Math.max(1, Math.round(d * r)) : Math.max(1, Math.round(r * 2)));
   if (s.length > 0 && t.clips.length > 0) {
     t.clips.sort((c, l) => c.timelineStart.value - l.timelineStart.value);
     for (let c = 1; c < t.clips.length; c += 1) {
@@ -6526,13 +6569,13 @@ function Id(e, t, a, n) {
       const I = u.timelineStart.value;
       let m, f = Number.POSITIVE_INFINITY;
       for (const N of s) {
-        const y = Math.abs(N - I);
-        y < f && y <= i && (f = y, m = N);
+        const C = Math.abs(N - I);
+        C < f && C <= i && (f = C, m = N);
       }
       if (m === void 0 || m === I)
         continue;
-      const _ = l.timelineStart.value + 1, T = u.timelineStart.value + u.sourceRange.duration.value, C = T - 1, k = Math.max(_, Math.min(C, m));
-      if (k < _ || k > C)
+      const _ = l.timelineStart.value + 1, T = u.timelineStart.value + u.sourceRange.duration.value, y = T - 1, k = Math.max(_, Math.min(y, m));
+      if (k < _ || k > y)
         continue;
       const R = k - l.timelineStart.value, h = T - k;
       R >= 1 && h >= 1 && (l.sourceRange = U(
@@ -6551,17 +6594,17 @@ function Id(e, t, a, n) {
     beatSnapCount: s.length
   };
 }
-function _d(e, t, a) {
-  const n = e.settings.fps, r = a.payload, s = t.kind === "subtitle" ? t : e.tracks.find((y) => y.kind === "subtitle") ?? t, d = a.clipId ?? G(r.clipId), i = d ? s.clips.find((y) => y.id === d) : s.clips[0];
+function Ad(e, t, a) {
+  const n = e.settings.fps, r = a.payload, s = t.kind === "subtitle" ? t : e.tracks.find((C) => C.kind === "subtitle") ?? t, d = a.clipId ?? H(r.clipId), i = d ? s.clips.find((C) => C.id === d) : s.clips[0];
   if (!i)
     return;
-  const c = G(r.cueId) ?? G(r.id) ?? `cue_bot_${i.subtitleCues.length + 1}`, l = G(r.text);
+  const c = H(r.cueId) ?? H(r.id) ?? `cue_bot_${i.subtitleCues.length + 1}`, l = H(r.text);
   if (!l)
     return;
-  const u = i.timelineStart.value, I = i.sourceRange.duration.value, m = u + I, f = H(r.startFrames) ?? (H(r.startSec) !== void 0 ? ge(H(r.startSec), n).value : u), _ = H(r.durationFrames) ?? (H(r.durationSec) !== void 0 ? ge(H(r.durationSec), n).value : H(r.endFrames) !== void 0 ? H(r.endFrames) - f : H(r.endSec) !== void 0 ? ge(H(r.endSec), n).value - f : Math.min(I, Math.max(1, Math.round(n * 2)))), T = Math.max(
+  const u = i.timelineStart.value, I = i.sourceRange.duration.value, m = u + I, f = K(r.startFrames) ?? (K(r.startSec) !== void 0 ? ge(K(r.startSec), n).value : u), _ = K(r.durationFrames) ?? (K(r.durationSec) !== void 0 ? ge(K(r.durationSec), n).value : K(r.endFrames) !== void 0 ? K(r.endFrames) - f : K(r.endSec) !== void 0 ? ge(K(r.endSec), n).value - f : Math.min(I, Math.max(1, Math.round(n * 2)))), T = Math.max(
     u,
     Math.min(m - 1, Math.round(f))
-  ), C = Math.max(1, m - T), k = Math.max(1, Math.min(C, Math.round(_))), R = G(r.speaker), h = {
+  ), y = Math.max(1, m - T), k = Math.max(1, Math.min(y, Math.round(_))), R = H(r.speaker), h = {
     id: c,
     range: U(
       M(T, n),
@@ -6569,12 +6612,12 @@ function _d(e, t, a) {
     ),
     text: l,
     ...R ? { speaker: R } : {}
-  }, N = i.subtitleCues.findIndex((y) => y.id === c);
+  }, N = i.subtitleCues.findIndex((C) => C.id === c);
   N >= 0 ? i.subtitleCues[N] = h : i.subtitleCues.push(h);
 }
-function Sd(e, t, a, n) {
-  const r = t.payload, s = t.clipId ?? G(r.clipId), d = s ? e.clips.find((c) => c.id === s) : e.clips[0], i = {
-    ...Ca(r),
+function Td(e, t, a, n) {
+  const r = t.payload, s = t.clipId ?? H(r.clipId), d = s ? e.clips.find((c) => c.id === s) : e.clips[0], i = {
+    ...ya(r),
     appliedByBotId: a.authorBotId,
     patchId: a.patchId,
     appliedAt: n
@@ -6587,7 +6630,7 @@ function Sd(e, t, a, n) {
     aeTemplate: i
   };
 }
-function ya(e, t, a = {}) {
+function Ca(e, t, a = {}) {
   const n = de.parse(t);
   if (n.mode !== "human_confirmed_apply")
     throw new Kt(
@@ -6603,7 +6646,7 @@ function ya(e, t, a = {}) {
     );
   if (n.timelineEdits && n.timelineEdits.length > 0)
     for (const i of n.timelineEdits) {
-      const c = pd(
+      const c = bd(
         e.tracks,
         i
       );
@@ -6616,7 +6659,7 @@ function ya(e, t, a = {}) {
             l.id
           );
     }
-  const r = B.parse(e.revision + 1), s = a.timestamp ?? (/* @__PURE__ */ new Date()).toISOString(), d = Ca(e);
+  const r = B.parse(e.revision + 1), s = a.timestamp ?? (/* @__PURE__ */ new Date()).toISOString(), d = ya(e);
   if (n.gradeParams) {
     const i = n.gradeParams, c = d.selectedClipId ? d.tracks.flatMap((u) => u.clips).find((u) => u.id === d.selectedClipId) : void 0, l = (c?.nodeGraphId ? d.nodeGraphs.find((u) => u.id === c.nodeGraphId) : void 0) ?? d.nodeGraphs[0];
     if (l) {
@@ -6678,19 +6721,19 @@ function ya(e, t, a = {}) {
       if (c)
         switch (i.action) {
           case "replace_clip":
-            fd(c, i, n);
+            vd(c, i, n);
             break;
           case "trim_clip":
-            hd(c, i, d.settings.fps);
+            kd(c, i, d.settings.fps);
             break;
           case "snap_to_beats":
-            Id(d, c, i, s);
+            Cd(d, c, i, s);
             break;
           case "upsert_subtitle":
-            _d(d, c, i);
+            Ad(d, c, i);
             break;
           case "apply_ae_template":
-            Sd(c, i, n, s);
+            Td(c, i, n, s);
             break;
         }
     }
@@ -6709,7 +6752,7 @@ function Ke(e) {
       Ke(e[t]);
   return e;
 }
-function bd(e) {
+function xd(e) {
   const t = (l) => Math.max(0, Math.min(100, Math.round(l))), a = t(e.avSyncAndBeatScore), n = t(e.assetConsistencyScore), r = t(e.broadcastAudioScore), s = t(e.narrativeIntegrityScore), d = [...new Set(e.hardViolations ?? [])], i = d.length > 0 ? 25 : 0, c = Math.max(
     0,
     Math.min(
@@ -6726,16 +6769,16 @@ function bd(e) {
     hardViolations: d
   });
 }
-function K(e) {
+function z(e) {
   return JSON.parse(JSON.stringify(e));
 }
-function vd(e, t) {
+function Ed(e, t) {
   if (t.targetAnchor?.startsWith("clip:"))
     return t.targetAnchor.slice(5);
   const a = t.timelineEdits?.find((n) => n.clipId)?.clipId;
   return a || (e.selectedClipId ?? e.tracks.find((n) => n.kind === "video")?.clips[0]?.id ?? "clip_hero");
 }
-function kd(e) {
+function Rd(e) {
   switch (e) {
     case "trim_clip":
     case "snap_to_beats":
@@ -6748,7 +6791,7 @@ function kd(e) {
   }
 }
 function ct(e, t) {
-  const a = [], n = vd(e, t), r = e.tracks.find((i) => i.kind === "video")?.id ?? "trk_v1", s = e.tracks.find((i) => i.kind === "audio")?.id ?? "trk_a1";
+  const a = [], n = Ed(e, t), r = e.tracks.find((i) => i.kind === "video")?.id ?? "trk_v1", s = e.tracks.find((i) => i.kind === "audio")?.id ?? "trk_a1";
   t.gradeParams && Object.keys(t.gradeParams).length > 0 && a.push({
     trackId: r,
     clipId: n,
@@ -6759,7 +6802,7 @@ function ct(e, t) {
     paramGroup: "audio"
   });
   for (const i of t.timelineEdits ?? []) {
-    const c = kd(i.action), l = i.clipId ?? (typeof i.payload.clipId == "string" ? i.payload.clipId : n);
+    const c = Rd(i.action), l = i.clipId ?? (typeof i.payload.clipId == "string" ? i.payload.clipId : n);
     a.push({
       trackId: i.trackId,
       clipId: l,
@@ -6771,7 +6814,7 @@ function ct(e, t) {
     d.set(`${i.trackId}:${i.clipId}:${i.paramGroup}`, i);
   return Array.from(d.values());
 }
-function Cd(e, t) {
+function Nd(e, t) {
   const a = /* @__PURE__ */ new Set();
   t && a.add("revision_stale");
   for (const n of e)
@@ -6794,7 +6837,7 @@ function Cd(e, t) {
     }
   return a.size === 0 && a.add("timeline_trim"), Array.from(a);
 }
-function yd(e, t) {
+function Md(e, t) {
   let a = !1, n = !1;
   for (const r of t.timelineEdits ?? []) {
     const s = r.payload;
@@ -6808,7 +6851,7 @@ function yd(e, t) {
   }
   return { hasDestructiveDelete: a, hasNarrativeRewrite: n };
 }
-function Ad(e, t) {
+function Od(e, t) {
   const a = new Set(e.map((s) => s.clipId));
   if (new Set(
     t.map((s) => s.clipId).filter((s) => a.has(s))
@@ -6821,25 +6864,25 @@ function Ad(e, t) {
   return !0;
 }
 function aa(e, t, a, n, r) {
-  const s = yd(e, t), d = s.hasDestructiveDelete || n?.hasDestructiveDelete === !0, i = s.hasNarrativeRewrite || n?.hasNarrativeRewrite === !0, c = [...n?.hardViolations ?? []];
+  const s = Md(e, t), d = s.hasDestructiveDelete || n?.hasDestructiveDelete === !0, i = s.hasNarrativeRewrite || n?.hasNarrativeRewrite === !0, c = [...n?.hardViolations ?? []];
   let l = 76, u = 78, I = 76, m = 80;
   if (t.gradeParams) {
     u += 12;
-    const y = t.gradeParams.exposure ?? 0, x = t.gradeParams.saturation ?? 1;
-    (Math.abs(y) > 1.5 || x > 1.8) && (u -= 14);
+    const C = t.gradeParams.exposure ?? 0, x = t.gradeParams.saturation ?? 1;
+    (Math.abs(C) > 1.5 || x > 1.8) && (u -= 14);
   }
   t.audioMixParams && (I += 14, (t.audioMixParams.targetLufs === -14 || t.audioMixParams.targetLufs === -16) && (I += 4), t.audioMixParams.duckingEnabled && (I += 4));
   let f = !1, _ = !1;
-  for (const y of t.timelineEdits ?? []) {
-    const x = y.payload;
-    if (x.avDriftFrames !== void 0 && Number(x.avDriftFrames) > 1 && c.push("AV_DRIFT_EXCEEDED"), (x.createsGap === !0 || Number(x.gapFrames ?? 0) > 0) && c.push("TIMELINE_GAP_DETECTED"), x.breaksAssetLock === !0 && c.push("ASSET_LOCK_BROKEN"), x.truePeakDbtp !== void 0 && Number(x.truePeakDbtp) > -1 && c.push("TRUE_PEAK_EXCEEDED"), y.action === "snap_to_beats" && (f = !0, l += 16), y.action === "trim_clip") {
+  for (const C of t.timelineEdits ?? []) {
+    const x = C.payload;
+    if (x.avDriftFrames !== void 0 && Number(x.avDriftFrames) > 1 && c.push("AV_DRIFT_EXCEEDED"), (x.createsGap === !0 || Number(x.gapFrames ?? 0) > 0) && c.push("TIMELINE_GAP_DETECTED"), x.breaksAssetLock === !0 && c.push("ASSET_LOCK_BROKEN"), x.truePeakDbtp !== void 0 && Number(x.truePeakDbtp) > -1 && c.push("TRUE_PEAK_EXCEEDED"), C.action === "snap_to_beats" && (f = !0, l += 16), C.action === "trim_clip") {
       const P = typeof x.durationSec == "number" ? x.durationSec : typeof x.durationFrames == "number" ? x.durationFrames / Math.max(1, e.settings.fps) : void 0;
       P !== void 0 && P > 0 ? (_ = !0, l += 10) : P !== void 0 && P <= 0 && c.push("TIMELINE_GAP_DETECTED");
     }
-    y.action === "upsert_subtitle" && (m += 10), y.action === "replace_clip" && (u += 6);
+    C.action === "upsert_subtitle" && (m += 10), C.action === "replace_clip" && (u += 6);
   }
   try {
-    const x = ya(e, {
+    const x = Ca(e, {
       ...t,
       mode: "human_confirmed_apply",
       expectedRevision: e.revision
@@ -6858,10 +6901,10 @@ function aa(e, t, a, n, r) {
   }
   const T = r?.allowHybridSynergy ?? !0;
   a === "hybrid_merged" && T && c.length === 0 && !d && !i && t.gradeParams && (f || _ || t.audioMixParams) && (l = Math.max(l, 94), u = Math.max(u, 94), I = Math.max(I, 92), m = Math.max(m, 91));
-  const C = n?.avSyncAndBeatScore ?? l, k = n?.assetConsistencyScore ?? u, R = n?.broadcastAudioScore ?? I;
+  const y = n?.avSyncAndBeatScore ?? l, k = n?.assetConsistencyScore ?? u, R = n?.broadcastAudioScore ?? I;
   let h = n?.narrativeIntegrityScore ?? m;
-  return d && (h = Math.min(h, 52)), i && (h = Math.min(h, 55)), { score: bd({
-    avSyncAndBeatScore: C,
+  return d && (h = Math.min(h, 52)), i && (h = Math.min(h, 55)), { score: xd({
+    avSyncAndBeatScore: y,
     assetConsistencyScore: k,
     broadcastAudioScore: R,
     narrativeIntegrityScore: h,
@@ -6870,7 +6913,7 @@ function aa(e, t, a, n, r) {
 }
 function Ha(e, t, a) {
   const n = ct(e, t), r = ct(e, a);
-  if (!Ad(n, r))
+  if (!Od(n, r))
     return null;
   const s = t.gradeParams || a.gradeParams ? {
     ...t.gradeParams ?? {},
@@ -6893,7 +6936,7 @@ function Ha(e, t, a) {
     targetAnchor: t.targetAnchor ?? a.targetAnchor
   });
   try {
-    return ya(e, {
+    return Ca(e, {
       ...c,
       mode: "human_confirmed_apply",
       expectedRevision: e.revision
@@ -6925,7 +6968,7 @@ function rn(e, t, a, n) {
     rationaleZh: `推荐「${r.summaryZh}」（${r.score.weightedTotal} 分${s ? `，领先次优 +${a} 分` : ""}）：音画卡点 ${r.score.avSyncAndBeatScore}、一致性 ${r.score.assetConsistencyScore}、混音 ${r.score.broadcastAudioScore}、叙事 ${r.score.narrativeIntegrityScore}。`
   };
 }
-function J(e, t = {}) {
+function ee(e, t = {}) {
   const a = t.pausedNodeId ?? e.touchedKeys[0]?.clipId ?? e.conflictId, n = t.createdAtIso ?? e.updatedAtIso, r = e.status === "all_fail_qc", s = t.extraWarningZh ? `${t.extraWarningZh} ${e.rationaleZh}` : e.rationaleZh;
   let d;
   if (r)
@@ -6974,7 +7017,7 @@ function J(e, t = {}) {
       }
     ];
   }
-  return ee.parse({
+  return te.parse({
     decisionId: `needs_conflict_${e.conflictId}`,
     triggerKind: "multi_bot_conflict_decision",
     pausedNodeId: a,
@@ -6987,70 +7030,70 @@ function J(e, t = {}) {
     createdAtIso: n
   });
 }
-function Td(e, t, a = {}) {
+function Pd(e, t, a = {}) {
   const n = Date.now();
   if (t.length < 2)
     throw new Error(
       "evaluateMultiBotConflict requires at least 2 concurrent Bot proposals"
     );
-  const r = t.map((y) => de.parse(y)), s = a.timestampIso ?? (/* @__PURE__ */ new Date()).toISOString(), d = wt.parse(
+  const r = t.map((C) => de.parse(C)), s = a.timestampIso ?? (/* @__PURE__ */ new Date()).toISOString(), d = wt.parse(
     e.autoApprovePolicy ?? Yt
   ), i = [];
   let c = !1;
-  for (const y of r)
-    i.push(...ct(e, y)), y.expectedRevision !== e.revision && (c = !0);
-  const l = Cd(i, c), u = [];
-  if (r.forEach((y, x) => {
-    const P = x === 0 ? "bot_a" : "bot_b", E = a.scoreHintsByPatchId?.[y.patchId], S = aa(e, y, P, E);
+  for (const C of r)
+    i.push(...ct(e, C)), C.expectedRevision !== e.revision && (c = !0);
+  const l = Nd(i, c), u = [];
+  if (r.forEach((C, x) => {
+    const P = x === 0 ? "bot_a" : "bot_b", E = a.scoreHintsByPatchId?.[C.patchId], S = aa(e, C, P, E);
     u.push(
       Rt.parse({
-        candidateId: `cand_${y.patchId}`,
+        candidateId: `cand_${C.patchId}`,
         origin: P,
-        authorBotIds: [y.authorBotId],
+        authorBotIds: [C.authorBotId],
         hasDestructiveDelete: S.hasDestructiveDelete,
         hasNarrativeRewrite: S.hasNarrativeRewrite,
         score: S.score,
-        summaryZh: y.summaryZh ?? `${Oe(y.authorBotId)} 提案`,
-        patchPayload: y
+        summaryZh: C.summaryZh ?? `${Oe(C.authorBotId)} 提案`,
+        patchPayload: C
       })
     );
   }), r.length >= 2) {
-    let y = Ha(e, r[0], r[1]);
-    if (y && r.length > 2)
+    let C = Ha(e, r[0], r[1]);
+    if (C && r.length > 2)
       for (let x = 2; x < r.length; x += 1) {
-        const P = Ha(e, y, r[x]);
-        P && (y = P);
+        const P = Ha(e, C, r[x]);
+        P && (C = P);
       }
-    if (y) {
+    if (C) {
       const x = aa(
         e,
-        y,
+        C,
         "hybrid_merged",
         a.hybridScoreHint
       );
       u.push(
         Rt.parse({
-          candidateId: `cand_${y.patchId}`,
+          candidateId: `cand_${C.patchId}`,
           origin: "hybrid_merged",
           authorBotIds: [...new Set(r.map((P) => P.authorBotId))],
           hasDestructiveDelete: x.hasDestructiveDelete,
           hasNarrativeRewrite: x.hasNarrativeRewrite,
           score: x.score,
-          summaryZh: y.summaryZh ?? "非破坏性双 Bot 融合最优方案",
-          patchPayload: y
+          summaryZh: C.summaryZh ?? "非破坏性双 Bot 融合最优方案",
+          patchPayload: C
         })
       );
     }
   }
-  u.sort((y, x) => x.score.weightedTotal !== y.score.weightedTotal ? x.score.weightedTotal - y.score.weightedTotal : y.origin === "hybrid_merged" && x.origin !== "hybrid_merged" ? -1 : x.origin === "hybrid_merged" && y.origin !== "hybrid_merged" ? 1 : y.candidateId.localeCompare(x.candidateId));
+  u.sort((C, x) => x.score.weightedTotal !== C.score.weightedTotal ? x.score.weightedTotal - C.score.weightedTotal : C.origin === "hybrid_merged" && x.origin !== "hybrid_merged" ? -1 : x.origin === "hybrid_merged" && C.origin !== "hybrid_merged" ? 1 : C.candidateId.localeCompare(x.candidateId));
   const I = u.every(
-    (y) => y.score.weightedTotal < 70 || y.score.hardViolations.length > 0
-  ), m = u[0], f = u[1], _ = f ? m.score.weightedTotal - f.score.weightedTotal : m.score.weightedTotal, { rationaleZh: T, failingQcItemsZh: C } = rn(
+    (C) => C.score.weightedTotal < 70 || C.score.hardViolations.length > 0
+  ), m = u[0], f = u[1], _ = f ? m.score.weightedTotal - f.score.weightedTotal : m.score.weightedTotal, { rationaleZh: T, failingQcItemsZh: y } = rn(
     u,
     I,
     _,
     d
-  ), k = a.conflictId ?? `conf_${ie(`${e.id}:${e.revision}:${r.map((y) => y.patchId).join("|")}`).slice(0, 10)}`, R = I ? "all_fail_qc" : _ < d.minLeadMargin ? "escalated_manual" : "open", h = He.parse({
+  ), k = a.conflictId ?? `conf_${ie(`${e.id}:${e.revision}:${r.map((C) => C.patchId).join("|")}`).slice(0, 10)}`, R = I ? "all_fail_qc" : _ < d.minLeadMargin ? "escalated_manual" : "open", h = He.parse({
     conflictId: k,
     domains: l,
     baseRevision: e.revision,
@@ -7061,14 +7104,14 @@ function Td(e, t, a = {}) {
     recommendedCandidateId: I ? null : m.candidateId,
     leadMargin: _,
     rationaleZh: T,
-    ...C ? { failingQcItemsZh: C } : {},
+    ...y ? { failingQcItemsZh: y } : {},
     ...a.cascadingEvents && a.cascadingEvents.length > 0 ? {
       cascadingConflict: !0,
       cascadingEvents: [...a.cascadingEvents]
     } : {},
     createdAtIso: s,
     updatedAtIso: s
-  }), N = J(h, {
+  }), N = ee(h, {
     createdAtIso: s
   });
   return {
@@ -7077,7 +7120,7 @@ function Td(e, t, a = {}) {
     elapsedMs: Date.now() - n
   };
 }
-function Qc(e, t, a, n = {}) {
+function sl(e, t, a, n = {}) {
   const r = de.parse(a), s = n.timestampIso ?? (/* @__PURE__ */ new Date()).toISOString(), d = /* @__PURE__ */ new Map();
   for (const c of t.sourcePatches)
     d.set(c.patchId, c);
@@ -7091,14 +7134,14 @@ function Qc(e, t, a, n = {}) {
       reasonCode: "CASCADING_CONFLICT"
     }
   ];
-  return Td(e, Array.from(d.values()), {
+  return Pd(e, Array.from(d.values()), {
     ...n,
     conflictId: t.conflictId,
     cascadingEvents: i,
     timestampIso: s
   });
 }
-const xd = g({
+const $d = g({
   conflictId: o().min(1),
   executionMode: v([
     "manual_apply",
@@ -7111,11 +7154,11 @@ const xd = g({
   arbiterActor: o().min(1).optional(),
   timestampIso: o().min(1).optional()
 });
-function Ed(e, t) {
+function wd(e, t) {
   return t.some((a) => e.has(a.clipId));
 }
-function Jc(e, t) {
-  const a = xd.safeParse(t);
+function rl(e, t) {
+  const a = $d.safeParse(t);
   if (!a.success)
     return {
       ok: !1,
@@ -7181,16 +7224,16 @@ function Jc(e, t) {
       statusCode: 403,
       code: "AUTO_APPROVE_POLICY_DISABLED",
       messageZh: "自动合入策略校验失败（禁止关闭破坏性修改或硬性违规红线），已拒绝自动合入并转交人工确认。",
-      needsMeCard: J(l, {
+      needsMeCard: ee(l, {
         extraWarningZh: "自动合入策略未通过安全校验，需创作者亲自确认。",
         createdAtIso: r
       })
     };
   const I = u.success ? u.data : Yt, m = l.candidates.map(
     ($) => {
-      const Y = de.parse($.patchPayload), Lt = $.origin === "hybrid_merged" && $.authorBotIds.length >= 2 && l.sourcePatches.length >= 2, Bt = aa(
+      const X = de.parse($.patchPayload), Lt = $.origin === "hybrid_merged" && $.authorBotIds.length >= 2 && l.sourcePatches.length >= 2, Bt = aa(
         e,
-        Y,
+        X,
         $.origin,
         void 0,
         { allowHybridSynergy: Lt }
@@ -7200,36 +7243,36 @@ function Jc(e, t) {
         hasDestructiveDelete: Bt.hasDestructiveDelete,
         hasNarrativeRewrite: Bt.hasNarrativeRewrite,
         score: Bt.score,
-        patchPayload: Y
+        patchPayload: X
       });
     }
   );
-  m.sort(($, Y) => Y.score.weightedTotal !== $.score.weightedTotal ? Y.score.weightedTotal - $.score.weightedTotal : $.origin === "hybrid_merged" && Y.origin !== "hybrid_merged" ? -1 : Y.origin === "hybrid_merged" && $.origin !== "hybrid_merged" ? 1 : $.candidateId.localeCompare(Y.candidateId));
+  m.sort(($, X) => X.score.weightedTotal !== $.score.weightedTotal ? X.score.weightedTotal - $.score.weightedTotal : $.origin === "hybrid_merged" && X.origin !== "hybrid_merged" ? -1 : X.origin === "hybrid_merged" && $.origin !== "hybrid_merged" ? 1 : $.candidateId.localeCompare(X.candidateId));
   const f = m.every(
     ($) => $.score.weightedTotal < 70 || $.score.hardViolations.length > 0
-  ), _ = m[0], T = m[1], C = T ? _.score.weightedTotal - T.score.weightedTotal : _.score.weightedTotal, { rationaleZh: k, failingQcItemsZh: R } = rn(
+  ), _ = m[0], T = m[1], y = T ? _.score.weightedTotal - T.score.weightedTotal : _.score.weightedTotal, { rationaleZh: k, failingQcItemsZh: R } = rn(
     m,
     f,
-    C,
+    y,
     I
   ), h = He.parse({
     ...l,
     candidates: m,
     recommendedCandidateId: f ? null : _.candidateId,
-    leadMargin: C,
+    leadMargin: y,
     rationaleZh: k,
     ...R ? { failingQcItemsZh: R } : {},
     status: f ? "all_fail_qc" : l.status
-  }), N = new Set(l.sourcePatches.map(($) => $.patchId)), y = new Set(
+  }), N = new Set(l.sourcePatches.map(($) => $.patchId)), C = new Set(
     l.touchedKeys.length > 0 ? l.touchedKeys.map(($) => $.clipId) : l.sourcePatches.flatMap(
-      ($) => ct(e, $).map((Y) => Y.clipId)
+      ($) => ct(e, $).map((X) => X.clipId)
     )
   ), x = (e.pendingBotPatches ?? []).find(($) => {
     if (N.has($.patchId)) return !1;
-    const Y = ct(e, $);
-    return Ed(y, Y);
+    const X = ct(e, $);
+    return wd(C, X);
   }), P = d.find(($) => $.conflictId === l.conflictId || !$.touchedKeys.some(
-    (Lt) => y.has(Lt.clipId)
+    (Lt) => C.has(Lt.clipId)
   ) ? !1 : $.status === "open" || $.status === "pending_decision" || $.status === "resolved" && $.baseRevision >= l.baseRevision);
   if (x || P)
     return {
@@ -7238,7 +7281,7 @@ function Jc(e, t) {
       code: "CASCADING_CONFLICT",
       currentRevision: e.revision,
       messageZh: "检测到新的重叠 Bot 提案或级联冲突会话，已拦截合入以防覆盖最新修改（CASCADING_CONFLICT），请先合并级联提案再决策。",
-      needsMeCard: J(
+      needsMeCard: ee(
         { ...h, cascadingConflict: !0, status: "escalated_manual" },
         {
           extraWarningZh: "存在未纳入当前评估的新重叠提案，需先刷新级联冲突。",
@@ -7254,7 +7297,7 @@ function Jc(e, t) {
         statusCode: 403,
         code: "AUTO_APPROVE_POLICY_DISABLED",
         messageZh: "当前处于默认「人工审批（manual_only）」策略，已禁止 Bot 自动合入（403 AUTO_APPROVE_POLICY_DISABLED），请由创作者确认。",
-        needsMeCard: J(h, {
+        needsMeCard: ee(h, {
           extraWarningZh: "自动合入已关闭（默认保护），需你亲自选择方案。",
           createdAtIso: r
         })
@@ -7265,7 +7308,7 @@ function Jc(e, t) {
         statusCode: 403,
         code: "UNAUTHORIZED_APPLY",
         messageZh: `仲裁角色「${n.arbiterActor ?? n.actor ?? "未知"}」不在自动审批白名单中，已拦截并转交创作者审批（UNAUTHORIZED_APPLY）。`,
-        needsMeCard: J(h, {
+        needsMeCard: ee(h, {
           extraWarningZh: "未授权仲裁 Bot 尝试自动合入，已拦截并转交人工。",
           createdAtIso: r
         })
@@ -7277,7 +7320,7 @@ function Jc(e, t) {
         code: "CASCADING_CONFLICT",
         currentRevision: e.revision,
         messageZh: "当前会话包含多 Bot 级联冲突（CASCADING_CONFLICT），已禁止自动合入并转交创作者确认。",
-        needsMeCard: J(
+        needsMeCard: ee(
           { ...h, status: "escalated_manual" },
           {
             extraWarningZh: "检测到多 Bot 级联冲突，需创作者亲自拍板。",
@@ -7291,7 +7334,7 @@ function Jc(e, t) {
         statusCode: 409,
         code: "ALL_CANDIDATES_FAILED_QC",
         messageZh: "所有候选方案均未通过质检红线（<70 分或存在硬性违规），拒绝自动合入，建议让 Bots 按质检要求重做。",
-        needsMeCard: J(
+        needsMeCard: ee(
           { ...h, status: "all_fail_qc" },
           { createdAtIso: r }
         )
@@ -7303,7 +7346,7 @@ function Jc(e, t) {
         code: "REVISION_CONFLICT",
         currentRevision: e.revision,
         messageZh: `冲突会话状态为「${l.status}」，已回滚会话禁止自动合入，请由创作者手动确认。`,
-        needsMeCard: J(h, {
+        needsMeCard: ee(h, {
           extraWarningZh: "当前冲突会话已回滚，禁止自动合入。",
           createdAtIso: r
         })
@@ -7314,7 +7357,7 @@ function Jc(e, t) {
         statusCode: 409,
         code: "ESCALATED_DESTRUCTIVE_CHANGE",
         messageZh: "最优候选包含破坏性删轨/大幅裁切或主线叙事重写，强制升级为人工确认（ESCALATED_DESTRUCTIVE_CHANGE）。",
-        needsMeCard: J(
+        needsMeCard: ee(
           { ...h, status: "escalated_manual" },
           {
             extraWarningZh: "涉及破坏性修改或主线叙事变动，已暂停自动合入。",
@@ -7328,7 +7371,7 @@ function Jc(e, t) {
         statusCode: 409,
         code: "HARD_QC_VIOLATION_BLOCKED",
         messageZh: `最优候选存在硬性质检违规（${_.score.hardViolations.join(", ")}），禁止自动合入。`,
-        needsMeCard: J(h, {
+        needsMeCard: ee(h, {
           extraWarningZh: "存在硬性质检违规，需人工确认。",
           createdAtIso: r
         })
@@ -7339,18 +7382,18 @@ function Jc(e, t) {
         statusCode: 409,
         code: "OUTCOME_SCORE_BELOW_THRESHOLD",
         messageZh: `最优候选得分 ${_.score.weightedTotal} 低于自动审批门槛 ${I.minOutcomeScore}，已转交人工确认。`,
-        needsMeCard: J(
+        needsMeCard: ee(
           { ...h, status: "escalated_manual" },
           { createdAtIso: r }
         )
       };
-    if (T && C < I.minLeadMargin)
+    if (T && y < I.minLeadMargin)
       return {
         ok: !1,
         statusCode: 409,
         code: "LOW_LEAD_MARGIN_TIE",
-        messageZh: `前两名候选分差仅 +${C}（低于门槛 +${I.minLeadMargin}），已自动升级为人工分屏对比决策。`,
-        needsMeCard: J(
+        messageZh: `前两名候选分差仅 +${y}（低于门槛 +${I.minLeadMargin}），已自动升级为人工分屏对比决策。`,
+        needsMeCard: ee(
           { ...h, status: "escalated_manual" },
           {
             extraWarningZh: "双方案评分接近（平局/低分差），请分屏对比拍板。",
@@ -7365,7 +7408,7 @@ function Jc(e, t) {
         code: "REVISION_CONFLICT",
         currentRevision: e.revision,
         messageZh: `冲突会话状态为「${l.status}」，仅待决策（open/pending_decision）会话允许自动合入，请由创作者手动确认。`,
-        needsMeCard: J(h, {
+        needsMeCard: ee(h, {
           extraWarningZh: "当前冲突会话已升级人工处理，禁止自动合入。",
           createdAtIso: r
         })
@@ -7374,7 +7417,7 @@ function Jc(e, t) {
   } else {
     const $ = n.chosenCandidateId ?? h.recommendedCandidateId;
     if (E = m.find(
-      (Y) => Y.candidateId === $
+      (X) => X.candidateId === $
     ), !E)
       return {
         ok: !1,
@@ -7398,14 +7441,14 @@ function Jc(e, t) {
     auditId: w,
     capturedAtIso: r,
     baseRevision: e.revision,
-    tracks: K(e.tracks),
-    nodeGraphs: K(e.nodeGraphs),
-    luts: K(e.luts),
-    ...e.audioMixSpec ? { audioMixSpec: K(e.audioMixSpec) } : {},
-    ...e.voiceProfiles ? { voiceProfiles: K(e.voiceProfiles) } : {},
-    pendingBotPatches: K(e.pendingBotPatches ?? []),
-    rolledBackProposals: K(l.sourcePatches)
-  }), L = ya(
+    tracks: z(e.tracks),
+    nodeGraphs: z(e.nodeGraphs),
+    luts: z(e.luts),
+    ...e.audioMixSpec ? { audioMixSpec: z(e.audioMixSpec) } : {},
+    ...e.voiceProfiles ? { voiceProfiles: z(e.voiceProfiles) } : {},
+    pendingBotPatches: z(e.pendingBotPatches ?? []),
+    rolledBackProposals: z(l.sourcePatches)
+  }), L = Ca(
     e,
     {
       ...E.patchPayload,
@@ -7427,7 +7470,7 @@ function Jc(e, t) {
     preMergeSnapshotId: D,
     resolvedAtIso: r,
     appliedRevision: L.revision,
-    policySnapshot: K(I)
+    policySnapshot: z(I)
   }), ft = d.map(
     ($) => $.conflictId === l.conflictId ? He.parse({
       ...h,
@@ -7459,14 +7502,14 @@ function Jc(e, t) {
     project: Je
   };
 }
-const Rd = g({
+const Dd = g({
   auditId: o().min(1),
   expectedRevision: B,
   actor: o().min(1).optional(),
   timestampIso: o().min(1).optional()
 });
-function el(e, t) {
-  const a = Date.now(), n = Rd.safeParse(t);
+function dl(e, t) {
+  const a = Date.now(), n = Dd.safeParse(t);
   if (!n.success)
     return {
       ok: !1,
@@ -7528,34 +7571,34 @@ function el(e, t) {
       currentRevision: e.revision,
       messageZh: `该冲突合入（r${_}）之后已有更新的工程编辑（当前 r${e.revision}），已拦截过期回滚以防覆盖最新修改（REVISION_CONFLICT）。`
     };
-  const C = B.parse(e.revision + 1), k = /* @__PURE__ */ new Map();
+  const y = B.parse(e.revision + 1), k = /* @__PURE__ */ new Map();
   for (const E of f.pendingBotPatches)
     k.set(E.patchId, {
-      ...K(E),
-      expectedRevision: C,
+      ...z(E),
+      expectedRevision: y,
       mode: "propose_only"
     });
   for (const E of f.rolledBackProposals)
     k.set(E.patchId, {
-      ...K(E),
-      expectedRevision: C,
+      ...z(E),
+      expectedRevision: y,
       mode: "propose_only"
     });
   const R = Array.from(k.values()), h = (e.conflictSessions ?? []).map(
     (E) => E.conflictId === u.conflictId ? He.parse({
       ...E,
       status: "rolled_back",
-      baseRevision: C,
+      baseRevision: y,
       sourcePatches: E.sourcePatches.map((S) => ({
-        ...K(S),
-        expectedRevision: C,
+        ...z(S),
+        expectedRevision: y,
         mode: "propose_only"
       })),
       candidates: E.candidates.map((S) => ({
-        ...K(S),
+        ...z(S),
         patchPayload: {
-          ...K(S.patchPayload),
-          expectedRevision: C,
+          ...z(S.patchPayload),
+          expectedRevision: y,
           mode: "propose_only"
         }
       })),
@@ -7563,23 +7606,23 @@ function el(e, t) {
     }) : E
   ), N = h.find(
     (E) => E.conflictId === u.conflictId
-  ), y = (e.pendingNeedsMeCards ?? []).filter(
+  ), C = (e.pendingNeedsMeCards ?? []).filter(
     (E) => E.conflictId !== u.conflictId
   ), x = N ? [
-    ...y,
-    J(N, {
+    ...C,
+    ee(N, {
       extraWarningZh: "已一键撤销上次合并，双 Bot 提案已退回待处理收件箱。",
       createdAtIso: i
     })
-  ] : y, P = Te.parse({
+  ] : C, P = Te.parse({
     ...e,
-    revision: C,
+    revision: y,
     updatedAt: i,
-    tracks: K(f.tracks),
-    nodeGraphs: K(f.nodeGraphs),
-    luts: K(f.luts),
-    audioMixSpec: f.audioMixSpec ? K(f.audioMixSpec) : void 0,
-    voiceProfiles: f.voiceProfiles ? K(f.voiceProfiles) : void 0,
+    tracks: z(f.tracks),
+    nodeGraphs: z(f.nodeGraphs),
+    luts: z(f.luts),
+    audioMixSpec: f.audioMixSpec ? z(f.audioMixSpec) : void 0,
+    voiceProfiles: f.voiceProfiles ? z(f.voiceProfiles) : void 0,
     pendingBotPatches: R,
     conflictSessions: h,
     pendingNeedsMeCards: x,
@@ -7610,7 +7653,7 @@ function De(e, t, a, n) {
     }), !0;
   }
 }
-function Nd(e) {
+function Fd(e) {
   const t = new Set(e.nodes.map((d) => d.id)), a = /* @__PURE__ */ new Map(), n = /* @__PURE__ */ new Map();
   for (const d of e.nodes)
     a.set(d.id, 0), n.set(d.id, []);
@@ -7648,23 +7691,23 @@ function Nd(e) {
     topologicalOrder: s
   };
 }
-function Md(e) {
+function Ud(e) {
   const t = [], a = Te.safeParse(e);
   if (!a.success) {
-    for (const C of a.error.issues)
+    for (const y of a.error.issues)
       t.push({
         code: "SCHEMA_INVALID",
-        path: C.path.join(".") || "project",
-        message: C.message
+        path: y.path.join(".") || "project",
+        message: y.message
       });
     return { valid: !1, issues: t };
   }
-  const n = (C, k, R, h) => {
-    C.has(k) ? t.push({
+  const n = (y, k, R, h) => {
+    y.has(k) ? t.push({
       code: "DUPLICATE_ID",
       path: R,
       message: `Duplicate ${h} id "${k}"`
-    }) : C.add(k);
+    }) : y.add(k);
   }, r = e.settings.fps;
   e.playhead.value < 0 && t.push({
     code: "NEGATIVE_TIMELINE_START",
@@ -7676,15 +7719,15 @@ function Md(e) {
     message: `Project playhead rate (${e.playhead.rate}) does not match project.settings.fps (${r})`
   });
   const s = /* @__PURE__ */ new Set();
-  e.luts.forEach((C, k) => {
-    n(s, C.id, `luts[${k}].id`, "CubeLut3D");
+  e.luts.forEach((y, k) => {
+    n(s, y.id, `luts[${k}].id`, "CubeLut3D");
   });
   const d = /* @__PURE__ */ new Set();
-  e.nodeGraphs.forEach((C, k) => {
-    n(d, C.id, `nodeGraphs[${k}].id`, "NodeGraph");
+  e.nodeGraphs.forEach((y, k) => {
+    n(d, y.id, `nodeGraphs[${k}].id`, "NodeGraph");
     const R = /* @__PURE__ */ new Set();
     let h = !1;
-    C.nodes.forEach((x, P) => {
+    y.nodes.forEach((x, P) => {
       n(
         R,
         x.id,
@@ -7698,10 +7741,10 @@ function Md(e) {
     }), h || t.push({
       code: "NODE_GRAPH_MISSING_OUTPUT",
       path: `nodeGraphs[${k}].nodes`,
-      message: `NodeGraph "${C.id}" must contain at least one output node`
+      message: `NodeGraph "${y.id}" must contain at least one output node`
     });
     const N = /* @__PURE__ */ new Set();
-    C.edges.forEach((x, P) => {
+    y.edges.forEach((x, P) => {
       n(
         N,
         x.id,
@@ -7721,16 +7764,16 @@ function Md(e) {
         message: `Edge "${x.id}" forms a self-loop on node "${x.fromNodeId}"`
       });
     });
-    const y = Nd(C);
-    y.hasCycle && t.push({
+    const C = Fd(y);
+    C.hasCycle && t.push({
       code: "NODE_GRAPH_CYCLE",
       path: `nodeGraphs[${k}].edges`,
-      message: `NodeGraph "${C.id}" contains a cycle involving nodes: ${y.cycleNodeIds.join(", ")}`
+      message: `NodeGraph "${y.id}" contains a cycle involving nodes: ${C.cycleNodeIds.join(", ")}`
     });
   });
   const i = /* @__PURE__ */ new Set(), c = /* @__PURE__ */ new Set(), l = /* @__PURE__ */ new Set(), u = /* @__PURE__ */ new Set(), I = /* @__PURE__ */ new Set(), m = /* @__PURE__ */ new Set();
-  e.tracks.forEach((C, k) => {
-    n(i, C.id, `tracks[${k}].id`, "Track"), C.markers.forEach((h, N) => {
+  e.tracks.forEach((y, k) => {
+    n(i, y.id, `tracks[${k}].id`, "Track"), y.markers.forEach((h, N) => {
       n(
         u,
         h.id,
@@ -7739,34 +7782,34 @@ function Md(e) {
       );
     });
     const R = [];
-    if (C.clips.forEach((h, N) => {
-      const y = `tracks[${k}].clips[${N}]`;
-      if (n(c, h.id, `${y}.id`, "Clip"), h.timelineStart.value < 0 && t.push({
+    if (y.clips.forEach((h, N) => {
+      const C = `tracks[${k}].clips[${N}]`;
+      if (n(c, h.id, `${C}.id`, "Clip"), h.timelineStart.value < 0 && t.push({
         code: "NEGATIVE_TIMELINE_START",
-        path: `${y}.timelineStart.value`,
+        path: `${C}.timelineStart.value`,
         message: `Clip "${h.id}" has negative timelineStart (${h.timelineStart.value})`
       }), De(
         h.timelineStart.rate,
         r,
-        `${y}.timelineStart.rate`,
+        `${C}.timelineStart.rate`,
         t
       ) || t.push({
         code: "RATE_MISMATCH",
-        path: `${y}.timelineStart.rate`,
+        path: `${C}.timelineStart.rate`,
         message: `Clip "${h.id}" timelineStart.rate (${h.timelineStart.rate}) does not match project.settings.fps (${r})`
       }), De(
         h.sourceRange.startTime.rate,
         h.sourceRange.duration.rate,
-        `${y}.sourceRange.duration.rate`,
+        `${C}.sourceRange.duration.rate`,
         t
       ) || t.push({
         code: "RATE_MISMATCH",
-        path: `${y}.sourceRange.duration.rate`,
+        path: `${C}.sourceRange.duration.rate`,
         message: `Clip "${h.id}" sourceRange startTime.rate (${h.sourceRange.startTime.rate}) differs from duration.rate (${h.sourceRange.duration.rate})`
       }), h.sourceRange.duration.value <= 0)
         t.push({
           code: "NON_POSITIVE_DURATION",
-          path: `${y}.sourceRange.duration.value`,
+          path: `${C}.sourceRange.duration.value`,
           message: `Clip "${h.id}" must have positive duration (received ${h.sourceRange.duration.value})`
         });
       else
@@ -7783,18 +7826,18 @@ function Md(e) {
         } catch (E) {
           t.push({
             code: "INVALID_TIME_RANGE",
-            path: `${y}.timelineStart`,
+            path: `${C}.timelineStart`,
             message: E instanceof Error ? E.message : String(E)
           });
         }
       h.nodeGraphId && !d.has(h.nodeGraphId) && t.push({
         code: "MISSING_NODE_GRAPH",
-        path: `${y}.nodeGraphId`,
+        path: `${C}.nodeGraphId`,
         message: `Clip "${h.id}" references unknown nodeGraphId "${h.nodeGraphId}"`
       });
       const x = [], P = /* @__PURE__ */ new Set();
       h.takes.forEach((E, S) => {
-        const w = `${y}.takes[${S}]`;
+        const w = `${C}.takes[${S}]`;
         n(l, E.id, `${w}.id`, "TakeCandidate"), P.add(E.id), E.clipId !== h.id && t.push({
           code: "TAKE_CLIP_MISMATCH",
           path: `${w}.clipId`,
@@ -7802,36 +7845,36 @@ function Md(e) {
         }), E.status === "active" && x.push(E.id);
       }), x.length > 1 && t.push({
         code: "MULTIPLE_ACTIVE_TAKES",
-        path: `${y}.takes`,
+        path: `${C}.takes`,
         message: `Clip "${h.id}" has multiple active takes: ${x.join(", ")}`
       }), h.activeTakeId ? P.has(h.activeTakeId) ? x.includes(h.activeTakeId) || t.push({
         code: "INVALID_ACTIVE_TAKE",
-        path: `${y}.activeTakeId`,
+        path: `${C}.activeTakeId`,
         message: `Clip "${h.id}" activeTakeId "${h.activeTakeId}" does not have status="active"`
       }) : t.push({
         code: "INVALID_ACTIVE_TAKE",
-        path: `${y}.activeTakeId`,
+        path: `${C}.activeTakeId`,
         message: `Clip "${h.id}" activeTakeId "${h.activeTakeId}" does not exist in clip.takes`
       }) : x.length > 0 && t.push({
         code: "INVALID_ACTIVE_TAKE",
-        path: `${y}.activeTakeId`,
+        path: `${C}.activeTakeId`,
         message: `Clip "${h.id}" has active take "${x[0]}" but activeTakeId is unset`
       }), h.markers.forEach((E, S) => {
         n(
           u,
           E.id,
-          `${y}.markers[${S}].id`,
+          `${C}.markers[${S}].id`,
           "Marker"
         );
       }), h.beatMarkers.forEach((E, S) => {
-        const w = `${y}.beatMarkers[${S}]`;
+        const w = `${C}.beatMarkers[${S}]`;
         n(m, E.id, `${w}.id`, "AudioBeatMarker"), De(E.time.rate, r, `${w}.time.rate`, t) || t.push({
           code: "RATE_MISMATCH",
           path: `${w}.time.rate`,
           message: `AudioBeatMarker "${E.id}" time.rate (${E.time.rate}) does not match project.settings.fps (${r})`
         });
       }), h.subtitleCues.forEach((E, S) => {
-        const w = `${y}.subtitleCues[${S}]`;
+        const w = `${C}.subtitleCues[${S}]`;
         if (n(I, E.id, `${w}.id`, "SubtitleCue"), E.range.startTime.value < 0 && t.push({
           code: "SUBTITLE_CUE_OUT_OF_RANGE",
           path: `${w}.range.startTime.value`,
@@ -7868,16 +7911,16 @@ function Md(e) {
           message: `SubtitleCue "${E.id}" range rate must match project.settings.fps (${r})`
         });
       });
-    }), C.kind === "video" || C.kind === "subtitle")
+    }), y.kind === "video" || y.kind === "subtitle")
       for (let h = 0; h < R.length; h++)
         for (let N = h + 1; N < R.length; N++) {
-          const y = R[h], x = R[N];
-          if (y && x)
+          const C = R[h], x = R[N];
+          if (C && x)
             try {
-              sa(y.range, x.range) && t.push({
+              sa(C.range, x.range) && t.push({
                 code: "OVERLAPPING_CLIPS",
                 path: `tracks[${k}].clips[${x.index}]`,
-                message: `Clip "${x.clipId}" overlaps clip "${y.clipId}" on ${C.kind} track "${C.id}"`
+                message: `Clip "${x.clipId}" overlaps clip "${C.clipId}" on ${y.kind} track "${y.id}"`
               });
             } catch (P) {
               t.push({
@@ -7889,13 +7932,13 @@ function Md(e) {
         }
   });
   const f = /* @__PURE__ */ new Set(), _ = /* @__PURE__ */ new Set();
-  e.generationBatches.forEach((C, k) => {
+  e.generationBatches.forEach((y, k) => {
     n(
       f,
-      C.id,
+      y.id,
       `generationBatches[${k}].id`,
       "GenerationBatch"
-    ), C.variants.forEach((R, h) => {
+    ), y.variants.forEach((R, h) => {
       n(
         _,
         R.id,
@@ -7905,10 +7948,10 @@ function Md(e) {
     });
   });
   const T = /* @__PURE__ */ new Set();
-  return e.exportManifests.forEach((C, k) => {
+  return e.exportManifests.forEach((y, k) => {
     n(
       T,
-      C.id,
+      y.id,
       `exportManifests[${k}].id`,
       "ExportManifest"
     );
@@ -7921,7 +7964,7 @@ function dn(e) {
   const t = Number.isFinite(e) && e > 0 ? e : 24;
   return Math.max(6, Math.round(0.25 * t));
 }
-function Od(e, t, a) {
+function Ld(e, t, a) {
   const n = Number.isFinite(e) && e > 0 ? e : 8, r = Number.isFinite(t) && t > 0 ? t : 60, s = Number.isFinite(a) && a > 0 ? a : 24;
   return Math.max(1, Math.round(n / r * s));
 }
@@ -7930,8 +7973,8 @@ const vt = Object.freeze({
   clip_edge: 1,
   downbeat: 2
 });
-function tl(e) {
-  const t = Math.max(0, Math.round(Number.isFinite(e.rawFrame) ? e.rawFrame : 0)), a = Od(
+function cl(e) {
+  const t = Math.max(0, Math.round(Number.isFinite(e.rawFrame) ? e.rawFrame : 0)), a = Ld(
     e.snapTolerancePx,
     e.zoomPxPerSec,
     e.fps
@@ -7989,7 +8032,7 @@ function tl(e) {
     toleranceFrames: a
   };
 }
-function al(e) {
+function ll(e) {
   const t = dn(e.fps), a = Math.max(
     e.mediaDurationFrames,
     e.currentSourceOutFrame,
@@ -7998,19 +8041,19 @@ function al(e) {
     Number.isFinite(e.requestedFrame) ? e.requestedFrame : e.edge === "in" ? e.currentStartFrame : e.currentEndFrame
   );
   if (e.edge === "in") {
-    const f = e.currentStartFrame - e.currentSourceInFrame, _ = 0, T = e.minStartFrame !== void 0 ? Math.max(0, Math.round(e.minStartFrame)) : 0, C = Math.max(
+    const f = e.currentStartFrame - e.currentSourceInFrame, _ = 0, T = e.minStartFrame !== void 0 ? Math.max(0, Math.round(e.minStartFrame)) : 0, y = Math.max(
       _,
       f,
       T
-    ), k = Math.max(C, e.currentEndFrame - t);
+    ), k = Math.max(y, e.currentEndFrame - t);
     let R = n, h = null;
-    n < C ? (R = C, C === T && T > _ && T >= f ? h = "neighbor_bound" : C === f && f > 0 ? h = "source_in_bound" : n < 0 ? h = "timeline_zero" : h = "source_in_bound") : n > k && (R = k, h = "min_duration");
-    const N = R - e.currentStartFrame, y = Math.max(0, e.currentSourceInFrame + N);
+    n < y ? (R = y, y === T && T > _ && T >= f ? h = "neighbor_bound" : y === f && f > 0 ? h = "source_in_bound" : n < 0 ? h = "timeline_zero" : h = "source_in_bound") : n > k && (R = k, h = "min_duration");
+    const N = R - e.currentStartFrame, C = Math.max(0, e.currentSourceInFrame + N);
     return {
       clampedFrame: R,
       nextStartFrame: R,
       nextEndFrame: e.currentEndFrame,
-      nextSourceInFrame: y,
+      nextSourceInFrame: C,
       nextSourceOutFrame: e.currentSourceOutFrame,
       clamped: R !== n,
       clampReason: h
@@ -8042,29 +8085,29 @@ function al(e) {
 function it(e) {
   return JSON.parse(JSON.stringify(e));
 }
-function Pd(e, t) {
+function Bd(e, t) {
   const a = re(e), n = re(t);
   return a.num === n.num && a.den === n.den;
 }
-function j(e, t) {
-  return Pd(e.rate, t) ? { value: e.value, rate: t } : Ja(e, t, "nearest");
+function q(e, t) {
+  return Bd(e.rate, t) ? { value: e.value, rate: t } : Ja(e, t, "nearest");
 }
 function oe(e, t) {
-  return Math.max(1, j(e.sourceRange.duration, t).value);
+  return Math.max(1, q(e.sourceRange.duration, t).value);
 }
 function Ge(e, t) {
-  return Math.max(0, j(e.sourceRange.startTime, t).value);
+  return Math.max(0, q(e.sourceRange.startTime, t).value);
 }
 function Ot(e, t) {
   const a = Ge(e, t) + oe(e, t);
   if (e.mediaRef.availableRange) {
-    const r = j(At(e.mediaRef.availableRange), t).value;
+    const r = q(At(e.mediaRef.availableRange), t).value;
     return Math.max(a, r);
   }
   const n = e.metadata?.mediaDurationFrames;
   return typeof n == "number" && Number.isFinite(n) && n > 0 ? Math.max(a, Math.round(n)) : a;
 }
-function $d(e) {
+function Zd(e) {
   return e === "take-candidates" ? "take" : e;
 }
 function Ee(e, t) {
@@ -8099,7 +8142,7 @@ function ve(e) {
 }
 function kt(e, t, a) {
   t !== 0 && (e.markers = e.markers.map((n) => {
-    const r = j(n.time, a);
+    const r = q(n.time, a);
     return {
       ...n,
       time: M(Math.max(0, r.value + t), a)
@@ -8108,7 +8151,7 @@ function kt(e, t, a) {
     ...n,
     range: U(
       M(
-        Math.max(0, j(n.range.startTime, a).value + t),
+        Math.max(0, q(n.range.startTime, a).value + t),
         a
       ),
       n.range.duration
@@ -8181,18 +8224,18 @@ function un(e, t = {}) {
   for (const I of e.tracks) {
     const m = [];
     for (const f of I.clips) {
-      const _ = Math.max(0, j(f.timelineStart, a).value), T = oe(f, a), C = _ + T, k = Ge(f, a), R = k + T;
-      C > r && (r = C), m.push({
+      const _ = Math.max(0, q(f.timelineStart, a).value), T = oe(f, a), y = _ + T, k = Ge(f, a), R = k + T;
+      y > r && (r = y), m.push({
         clipId: f.id,
         label: f.name,
         mediaAssetId: cn(f),
         startFrame: _,
-        endFrame: C,
+        endFrame: y,
         sourceInFrame: k,
         sourceOutFrame: R
       });
       for (const h of f.subtitleCues) {
-        const N = Math.max(0, j(h.range.startTime, a).value), y = Math.max(1, j(h.range.duration, a).value), x = N + y;
+        const N = Math.max(0, q(h.range.startTime, a).value), C = Math.max(1, q(h.range.duration, a).value), x = N + C;
         x > r && (r = x), d.push({
           cueId: h.id,
           startFrame: N,
@@ -8202,9 +8245,9 @@ function un(e, t = {}) {
       }
       if (I.kind === "audio" && f.enabled)
         for (const h of f.beatMarkers) {
-          const N = ia(f.timelineStart, h.time, a), y = Math.max(0, j(N, a).value);
+          const N = ia(f.timelineStart, h.time, a), C = Math.max(0, q(N, a).value);
           i.push({
-            frame: y,
+            frame: C,
             kind: h.isDownbeat ? "downbeat" : "beat",
             strength: h.strength
           });
@@ -8213,7 +8256,7 @@ function un(e, t = {}) {
     if (I.kind === "audio") {
       for (const f of I.markers)
         if (f.kind === "beat" && f.beat) {
-          const _ = Math.max(0, j(f.time, a).value);
+          const _ = Math.max(0, q(f.time, a).value);
           i.push({
             frame: _,
             kind: f.beat.isDownbeat ? "downbeat" : "beat",
@@ -8223,7 +8266,7 @@ function un(e, t = {}) {
     }
     s.push({
       trackId: I.id,
-      kind: $d(I.kind),
+      kind: Zd(I.kind),
       name: I.name,
       solo: I.solo,
       mute: I.muted,
@@ -8237,12 +8280,12 @@ function un(e, t = {}) {
     (I, m) => I.frame !== m.frame ? I.frame - m.frame : I.kind === m.kind ? m.strength - I.strength : I.kind === "downbeat" ? -1 : 1
   );
   const c = e.selectedClipId ? [e.selectedClipId] : [], l = ln(e), u = mn(e);
-  return yr.parse({
+  return Cr.parse({
     projectPath: t.projectPath !== void 0 ? t.projectPath : e.orcaConnection?.boundProjectPath ?? null,
     revision: e.revision,
     fps: a,
     durationFrames: Math.max(1, r),
-    playheadFrame: Math.max(0, j(e.playhead, a).value),
+    playheadFrame: Math.max(0, q(e.playhead, a).value),
     selectedClipIds: c,
     tracks: s,
     subtitles: d,
@@ -8311,7 +8354,7 @@ function qa(e, t) {
   const n = `${e}_part${a}`;
   return t.add(n), n;
 }
-function wd(e, t, a, n, r) {
+function Vd(e, t, a, n, r) {
   const s = e.settings.fps, d = dn(s);
   switch (t.op) {
     case "split_clip": {
@@ -8337,7 +8380,7 @@ function wd(e, t, a, n, r) {
           operationIndex: a,
           messageZh: "未找到需要切分的镜头片段，整批修改已回滚。"
         });
-      const u = j(l.timelineStart, s).value, I = oe(l, s), m = u + I, f = t.atFrame - u, _ = m - t.atFrame;
+      const u = q(l.timelineStart, s).value, I = oe(l, s), m = u + I, f = t.atFrame - u, _ = m - t.atFrame;
       if (f < d || _ < d)
         throw new Z({
           ok: !1,
@@ -8348,7 +8391,7 @@ function wd(e, t, a, n, r) {
           operationIndex: a,
           messageZh: `切分帧位置超出有效区间（切分后每段不少于 ${d} 帧），整批修改已原子回滚。`
         });
-      const T = ja(e), C = qa(`${l.id}_part2`, T), k = Ge(l, s), R = {
+      const T = ja(e), y = qa(`${l.id}_part2`, T), k = Ge(l, s), R = {
         ...it(l),
         sourceRange: U(
           M(k, s),
@@ -8356,15 +8399,15 @@ function wd(e, t, a, n, r) {
         ),
         timelineStart: M(u, s),
         markers: l.markers.filter(
-          (x) => j(x.time, s).value < t.atFrame
+          (x) => q(x.time, s).value < t.atFrame
         )
       }, h = l.takes.map((x) => ({
         ...it(x),
-        id: `${x.id}_${C}`,
-        clipId: C
-      })), N = l.activeTakeId ? `${l.activeTakeId}_${C}` : null, y = {
+        id: `${x.id}_${y}`,
+        clipId: y
+      })), N = l.activeTakeId ? `${l.activeTakeId}_${y}` : null, C = {
         ...it(l),
-        id: C,
+        id: y,
         name: `${l.name} (2)`,
         sourceRange: U(
           M(k + f, s),
@@ -8374,10 +8417,10 @@ function wd(e, t, a, n, r) {
         activeTakeId: N,
         takes: h,
         markers: l.markers.filter(
-          (x) => j(x.time, s).value >= t.atFrame
+          (x) => q(x.time, s).value >= t.atFrame
         )
       };
-      i.clips.splice(c, 1, R, y), ve(i.clips);
+      i.clips.splice(c, 1, R, C), ve(i.clips);
       return;
     }
     case "move_clip": {
@@ -8451,16 +8494,16 @@ function wd(e, t, a, n, r) {
           messageZh: "未找到要裁剪的镜头片段，整批修改已回滚。"
         });
       fe(i.track, a);
-      const c = i.clip, l = j(c.timelineStart, s).value, u = oe(c, s), I = l + u, m = Ge(c, s), f = m + u, _ = Ot(c, s);
-      let T = l, C = I, k = m, R = f;
+      const c = i.clip, l = q(c.timelineStart, s).value, u = oe(c, s), I = l + u, m = Ge(c, s), f = m + u, _ = Ot(c, s);
+      let T = l, y = I, k = m, R = f;
       if (t.edge === "in") {
-        const y = t.newFrame - l;
-        T = t.newFrame, k = m + y;
+        const C = t.newFrame - l;
+        T = t.newFrame, k = m + C;
       } else {
-        const y = t.newFrame - I;
-        C = t.newFrame, R = f + y;
+        const C = t.newFrame - I;
+        y = t.newFrame, R = f + C;
       }
-      const h = C - T;
+      const h = y - T;
       if (T < 0 || k < 0 || R > _ || h < d)
         throw new Z({
           ok: !1,
@@ -8510,7 +8553,7 @@ function wd(e, t, a, n, r) {
           operationIndex: a,
           messageZh: "未找到要波纹删除的片段，整批修改已回滚。"
         });
-      const u = oe(l, s), I = j(l.timelineStart, s).value + u;
+      const u = oe(l, s), I = q(l.timelineStart, s).value + u;
       i.clips.splice(c, 1);
       for (const m of i.clips)
         if (m.timelineStart.value >= I) {
@@ -8566,10 +8609,10 @@ function wd(e, t, a, n, r) {
       let l = t.atFrame;
       if (t.mode === "append") {
         let T = 0;
-        for (const C of i.clips)
+        for (const y of i.clips)
           T = Math.max(
             T,
-            C.timelineStart.value + oe(C, s)
+            y.timelineStart.value + oe(y, s)
           );
         l = T;
       } else if (i.kind === "video" || i.kind === "subtitle") {
@@ -8664,7 +8707,7 @@ function wd(e, t, a, n, r) {
           for (const f of m.clips)
             for (const _ of f.beatMarkers)
               c === "downbeat" && !_.isDownbeat || l.push(
-                Math.max(0, j(ia(f.timelineStart, _.time, s), s).value)
+                Math.max(0, q(ia(f.timelineStart, _.time, s), s).value)
               );
       if (l.sort((m, f) => m - f), l.length === 0) return;
       const u = t.clipIds ? new Set(t.clipIds) : null;
@@ -8673,15 +8716,15 @@ function wd(e, t, a, n, r) {
       for (let m = 0; m < i.clips.length; m += 1) {
         const f = i.clips[m];
         if (u && !u.has(f.id)) continue;
-        const _ = f.timelineStart.value, T = oe(f, s), C = _ + T;
+        const _ = f.timelineStart.value, T = oe(f, s), y = _ + T;
         let k = null, R = 1 / 0;
         for (const h of l) {
-          const N = Math.abs(h - C);
+          const N = Math.abs(h - y);
           N <= I && N < R && (R = N, k = h);
         }
-        if (k !== null && k !== C) {
-          const h = i.clips[m + 1], N = k - _, y = Ot(f, s), x = Ge(f, s);
-          if (N >= d && x + N <= y)
+        if (k !== null && k !== y) {
+          const h = i.clips[m + 1], N = k - _, C = Ot(f, s), x = Ge(f, s);
+          if (N >= d && x + N <= C)
             if (h) {
               const E = h.timelineStart.value + oe(h, s) - k, S = k - h.timelineStart.value, w = Ge(h, s) + S;
               E >= d && w >= 0 && (f.sourceRange = U(
@@ -8784,7 +8827,7 @@ function pn(e, t, a) {
   const n = it(e), r = mn(n);
   try {
     for (let l = 0; l < t.length; l += 1)
-      wd(
+      Vd(
         n,
         t[l],
         l,
@@ -8796,7 +8839,7 @@ function pn(e, t, a) {
       return l.failure;
     throw l;
   }
-  const s = Md(n), d = ln(n), i = s.issues.filter(
+  const s = Ud(n), d = ln(n), i = s.issues.filter(
     (l) => l.code.includes("OVERLAP")
   ).length, c = s.issues.filter(
     (l) => l.code.includes("NEGATIVE") || l.code.includes("BOUNDS") || l.code.includes("DURATION")
@@ -8817,12 +8860,12 @@ function pn(e, t, a) {
     messageZh: `时间线自检未通过（${s.issues[0]?.message ?? "边界异常"}），整批修改已原子回滚。`
   };
 }
-function Dd(e) {
+function Gd(e) {
   return e.some(
     (t) => t === "atFrame" || t === "newStartFrame" || t === "newFrame" || t === "durationFrames" || t === "startFrame" || t === "endFrame"
   );
 }
-function ol(e, t) {
+function ml(e, t) {
   const a = Date.now();
   if (!t || typeof t != "object" || Array.isArray(t))
     return {
@@ -8841,7 +8884,7 @@ function ol(e, t) {
   const r = Ar.safeParse(t);
   if (!r.success) {
     const h = r.error.issues.some(
-      (N) => Dd(N.path)
+      (N) => Gd(N.path)
     );
     return {
       ok: !1,
@@ -8874,11 +8917,11 @@ function ol(e, t) {
   ), I = u.length > 0;
   let m = null;
   if (I) {
-    const h = u.map((y) => {
-      const x = oa(e.tracks, y.clipId);
-      return x ? x.clip.name : Oe(y.clipId);
+    const h = u.map((C) => {
+      const x = oa(e.tracks, C.clipId);
+      return x ? x.clip.name : Oe(C.clipId);
     }), N = Re[s.role];
-    m = ee.parse({
+    m = te.parse({
       decisionId: `needsme_tl_${c}`,
       triggerKind: "destructive_edit_guard",
       pausedNodeId: l,
@@ -8929,7 +8972,7 @@ function ol(e, t) {
     progressPct: 100,
     updatedAtIso: i,
     ttlMs: 1e4
-  }, C = {
+  }, y = {
     id: `act_tl_${c}`,
     botId: s.botId,
     role: s.role,
@@ -8943,7 +8986,7 @@ function ol(e, t) {
       ...(e.botPresence ?? []).filter((h) => h.botId !== s.botId),
       T
     ],
-    botActions: [...e.botActions ?? [], C].slice(-50),
+    botActions: [...e.botActions ?? [], y].slice(-50),
     pendingTimelineProposals: [
       ...(e.pendingTimelineProposals ?? []).filter(
         (h) => h.proposalId !== l
@@ -8975,7 +9018,7 @@ function ol(e, t) {
     elapsedMs: Date.now() - a
   };
 }
-function nl(e, t) {
+function ul(e, t) {
   if (t.actor !== "human-workbench")
     return {
       ok: !1,
@@ -9055,7 +9098,7 @@ function nl(e, t) {
     selfQc: r.selfQc
   };
 }
-const Fd = g({
+const Hd = g({
   shotId: o().trim().min(1),
   shotTitle: o().default(""),
   prompt: o().default(""),
@@ -9082,11 +9125,11 @@ const Fd = g({
    * to `local_motion_graphic_ae` ($0.00).
    */
   explicitForceExternalAi: A().default(!1)
-}).strict(), Ud = /* @__PURE__ */ new Set([
+}).strict(), Kd = /* @__PURE__ */ new Set([
   "title_typography",
   "infographic_motion",
   "brand_endcard"
-]), Ld = [
+]), zd = [
   /endcard/i,
   /logo\s*lockup/i,
   /brand\s*(?:outro|card|closing|slate)/i,
@@ -9096,7 +9139,7 @@ const Fd = g({
   /落版/,
   /logo\s*定版/i,
   /定版/
-], Bd = [
+], jd = [
   /infographic/i,
   /data\s*(?:viz|motion|chart|bar|graph|counter)/i,
   /kpi/i,
@@ -9135,7 +9178,7 @@ const Fd = g({
   /程序化动效/,
   /workflow\s*(?:step|flow|diagram)/i,
   /terminal\s*reveal/i
-], Zd = [
+], qd = [
   /title\s*(?:card|sequence|intro|opener|slate)/i,
   /kinetic\s*typography/i,
   /typography/i,
@@ -9149,7 +9192,7 @@ const Fd = g({
   /片头字幕/,
   /花字/,
   /人名条/
-], Vd = [
+], Wd = [
   /keyframe/i,
   /still\s*(?:frame|image|reference|photo|poster)/i,
   /storyboard\s*frame/i,
@@ -9160,13 +9203,13 @@ const Fd = g({
   /海报图/,
   /商品静图/
 ];
-function Gd(e) {
+function Yd(e) {
   if (e.shotSemanticClass)
     return e.shotSemanticClass;
   const t = `${e.shotTitle ?? ""} ${e.prompt ?? ""}`.trim();
-  return t ? Ld.some((a) => a.test(t)) ? "brand_endcard" : Bd.some((a) => a.test(t)) ? "infographic_motion" : Zd.some((a) => a.test(t)) ? "title_typography" : Vd.some((a) => a.test(t)) ? "still_reference" : "live_video_hero" : "live_video_hero";
+  return t ? zd.some((a) => a.test(t)) ? "brand_endcard" : jd.some((a) => a.test(t)) ? "infographic_motion" : qd.some((a) => a.test(t)) ? "title_typography" : Wd.some((a) => a.test(t)) ? "still_reference" : "live_video_hero" : "live_video_hero";
 }
-function Hd(e, t, a) {
+function Xd(e, t, a) {
   if (a && a.length > 0)
     return a;
   const n = [];
@@ -9178,7 +9221,7 @@ function Wa(e, t, a, n) {
     e.strengthTags.includes(s) && (r += 20);
   return a && e.supportsImageToVideo && (r += 15), r -= Math.min(10, e.typicalLatencySec / 10), r -= Math.min(5, n * 2), r;
 }
-function Ct(e) {
+function yt(e) {
   switch (e) {
     case "title_typography":
       return "标题字卡 / 动态文字";
@@ -9192,20 +9235,20 @@ function Ct(e) {
       return "实拍感商业主镜视频";
   }
 }
-function il(e) {
-  const t = Fd.parse(e), a = t.modelPool ?? Br, n = Gd({
+function pl(e) {
+  const t = Hd.parse(e), a = t.modelPool ?? Br, n = Yd({
     shotTitle: t.shotTitle,
     prompt: t.prompt,
     shotSemanticClass: t.shotSemanticClass
   });
-  if (Ud.has(n) && a.preferMotionGraphicForGraphics && !t.explicitForceExternalAi)
+  if (Kd.has(n) && a.preferMotionGraphicForGraphics && !t.explicitForceExternalAi)
     return xe.parse({
       shotId: t.shotId,
       shotSemanticClass: n,
       chosenChannel: "local_motion_graphic_ae",
       selectedModelIds: [],
       estimatedCostUsd: 0,
-      rationaleZh: `识别为「${Ct(n)}」镜头，强制优先使用本地动效 / AE 引擎（$0.00 零成本、文字边缘锐利且支持实时修改）。`
+      rationaleZh: `识别为「${yt(n)}」镜头，强制优先使用本地动效 / AE 引擎（$0.00 零成本、文字边缘锐利且支持实时修改）。`
     });
   if (t.offlineMode)
     return xe.parse({
@@ -9214,7 +9257,7 @@ function il(e) {
       chosenChannel: "local_motion_graphic_ae",
       selectedModelIds: [],
       estimatedCostUsd: 0,
-      rationaleZh: `当前处于离线模式，已平滑降级至本地动效 / AE 引擎（$0.00）生成「${Ct(n)}」占位与包装画面。`
+      rationaleZh: `当前处于离线模式，已平滑降级至本地动效 / AE 引擎（$0.00）生成「${yt(n)}」占位与包装画面。`
     });
   if (!t.hasConfiguredFalKey)
     return xe.parse({
@@ -9256,8 +9299,8 @@ function il(e) {
   const m = I.flatMap((F) => {
     const L = Ur(F.modelId, { ...t, catalogEntry: F });
     return L === null ? [] : [{ entry: F, cost: L }];
-  }), f = m.length < I.length, _ = f ? "报价未知的 fal 模型已跳过。" : "", T = t.remainingBudgetUsd ?? 1 / 0, C = m.filter(({ cost: F }) => F <= T + 1e-12);
-  if (C.length === 0) {
+  }), f = m.length < I.length, _ = f ? "报价未知的 fal 模型已跳过。" : "", T = t.remainingBudgetUsd ?? 1 / 0, y = m.filter(({ cost: F }) => F <= T + 1e-12);
+  if (y.length === 0) {
     const F = m.length > 0 ? `当前剩余额度（$${T.toFixed(2)}）不足以调用已勾选的外部 fal 模型。` : "";
     return xe.parse({
       shotId: t.shotId,
@@ -9269,14 +9312,14 @@ function il(e) {
       rationaleZh: `${F}${_}已自动降级为本地动效 / AE 引擎（$0.00）。`
     });
   }
-  const k = `${t.shotTitle} ${t.prompt}`, R = Hd(
+  const k = `${t.shotTitle} ${t.prompt}`, R = Xd(
     n,
     k,
     t.preferredStrengthTags
-  ), h = C.sort((F, L) => {
+  ), h = y.sort((F, L) => {
     const le = Wa(L.entry, R, u, L.cost) - Wa(F.entry, R, u, F.cost);
     return le !== 0 ? le : F.entry.modelId.localeCompare(L.entry.modelId);
-  }), N = t.dispatchMode ?? a.defaultDispatchMode, y = Math.min(3, Math.max(1, a.maxConcurrentCompareModels)), x = N === "multi_model" ? y : 1, P = [];
+  }), N = t.dispatchMode ?? a.defaultDispatchMode, C = Math.min(3, Math.max(1, a.maxConcurrentCompareModels)), x = N === "multi_model" ? C : 1, P = [];
   let E = 0;
   for (const { entry: F, cost: L } of h) {
     if (P.length >= x) break;
@@ -9290,10 +9333,10 @@ function il(e) {
     selectedModelIds: P.map((F) => F.modelId),
     estimatedCostUsd: S,
     ...f ? { pricingUnknown: f } : {},
-    rationaleZh: (w === "fal_multi_model_compare" ? `识别为「${Ct(n)}」，从用户已勾选模型池中并发选择 ${P.length} 路模型对比（${D}），合计预估 $${S.toFixed(2)}。` : `识别为「${Ct(n)}」，从用户已勾选模型池中按需选用「${D}」，预估 $${S.toFixed(2)}。`) + _
+    rationaleZh: (w === "fal_multi_model_compare" ? `识别为「${yt(n)}」，从用户已勾选模型池中并发选择 ${P.length} 路模型对比（${D}），合计预估 $${S.toFixed(2)}。` : `识别为「${yt(n)}」，从用户已勾选模型池中按需选用「${D}」，预估 $${S.toFixed(2)}。`) + _
   });
 }
-const sl = Object.freeze([
+const fl = Object.freeze([
   "--offer",
   "Mode A",
   "Mode B",
@@ -9303,24 +9346,24 @@ const sl = Object.freeze([
   "~/.orca/bots/",
   "safe_bridge_guided",
   "native_host_cli"
-]), Kd = v([
+]), Qd = v([
   "bot_chat_handoff",
   "native_host_card"
-]), zd = v([
+]), Jd = v([
   "bot_chat_handoff",
   "native_host_card",
   "direct_bind"
 ]), fn = v([
   "native_host_cli",
   "safe_bridge_guided"
-]), jd = v([
+]), ec = v([
   "queued",
   "awaiting_bot_chat_handoff",
   "offered_pending_approval",
   "created_missing_mcp",
   "ready_linked",
   "declined_or_failed"
-]), qd = v(["orca_group", "custom_bots"]), Wd = g({
+]), tc = v(["orca_group", "custom_bots"]), ac = g({
   botId: o().min(1),
   displayName: o().min(1),
   agent: o().min(1),
@@ -9340,20 +9383,20 @@ const sl = Object.freeze([
 g({
   groupId: o().min(1),
   name: o().min(1),
-  groupKind: qd.optional(),
+  groupKind: tc.optional(),
   hostLabel: o().min(1).optional(),
   isRemoteHost: A().optional(),
   serverOn: o().min(1).optional(),
   sourceMode: fn,
   replyMode: o().min(1).optional(),
-  members: b(Wd),
+  members: b(ac),
   isVideoStudioCapable: A().optional()
 }).strict();
 const Aa = v([
   "ai-ad-4bot-crew",
   "short-form-2bot-duo",
   "brand-polish-3bot-trio"
-]), Yd = g({
+]), oc = g({
   roleKey: o().min(1),
   defaultName: o().min(1),
   isDefaultLead: A(),
@@ -9362,22 +9405,22 @@ const Aa = v([
   reportsSummary: o().min(1),
   requiredSkills: b(o().min(1)),
   recommendedAgent: o().min(1).optional()
-}).strict(), Xd = g({
+}).strict(), nc = g({
   perTask: p().finite().positive(),
   project: p().finite().positive()
-}).strict(), Qd = g({
+}).strict(), ic = g({
   templateId: Aa,
   titleZh: o().min(1),
   summaryZh: o().min(1),
   defaultGroupName: o().min(1),
-  recommendedBudgetCapUsd: Xd,
-  members: b(Yd).min(1)
-}).strict(), Jd = g({
+  recommendedBudgetCapUsd: nc,
+  members: b(oc).min(1)
+}).strict(), sc = g({
   roleKey: o().min(1),
   requestedName: o().min(1),
   displayName: o().min(1),
   botId: o().min(1).optional(),
-  state: jd,
+  state: ec,
   isDefaultLead: A(),
   hasVideoStudioMcp: A(),
   offerCommandPreview: o().min(1).optional(),
@@ -9387,9 +9430,9 @@ const Aa = v([
   suggestedGroupName: o().min(1),
   memberDisplayNames: b(o().min(1)),
   starterPromptZh: o().min(1)
-}).strict(), rl = g({
+}).strict(), hl = g({
   ok: A(),
-  mode: Kd,
+  mode: Qd,
   cardPoppedInOrca: A(),
   invokedOfferCli: A(),
   botPromptText: o().min(1),
@@ -9397,9 +9440,9 @@ const Aa = v([
   offerCommands: b(o().min(1)),
   offerCommandPreview: o().min(1),
   messageZh: o().min(1)
-}).strict(), dl = g({
+}).strict(), gl = g({
   ok: A().optional(),
-  mode: zd.optional(),
+  mode: Jd.optional(),
   cardPoppedInOrca: A().optional(),
   botPromptText: o().min(1).optional(),
   targetHintZh: o().min(1).optional(),
@@ -9408,7 +9451,7 @@ const Aa = v([
   groupName: o().min(1),
   linkedBotIds: b(o().min(1)),
   defaultResponderBotId: o().min(1).nullable(),
-  memberStatuses: b(Jd),
+  memberStatuses: b(sc),
   guidedGroupSetupPayload: hn.optional(),
   messageZh: o().min(1).optional()
 }).strict();
@@ -9424,14 +9467,14 @@ g({
   templateId: Aa,
   groupName: o().trim().min(1).max(128).optional(),
   selectedRoleKeys: b(o().min(1).max(80)).min(1).max(16).optional(),
-  memberNameOverrides: ae(o().min(1).max(80), o().min(1).max(128)).optional(),
+  memberNameOverrides: G(o().min(1).max(80), o().min(1).max(128)).optional(),
   defaultLeadRoleKey: o().min(1).max(80).optional(),
   worktreeSelector: o().max(240).optional(),
   attachMissingMcp: A().optional(),
   projectPath: o().min(1).nullable().optional(),
   retryRoleKeys: b(o().min(1).max(80)).max(16).optional()
 }).strict();
-const ec = g({
+const rc = g({
   roleKey: o().min(1).max(80),
   requestedName: o().min(1).max(128),
   isDefaultLead: A().optional()
@@ -9439,7 +9482,7 @@ const ec = g({
 g({
   templateId: Aa,
   groupName: o().trim().min(1).max(128).optional(),
-  memberRequests: b(ec).min(1).max(16).optional(),
+  memberRequests: b(rc).min(1).max(16).optional(),
   attachMissingMcp: A().optional(),
   projectPath: o().min(1).nullable().optional()
 }).strict();
@@ -9452,8 +9495,8 @@ class ue extends Error {
     super(`${t.code}: ${t.messageZh}`), this.name = "TeamProvisioningError", this.statusCode = t.statusCode, this.code = t.code, this.messageZh = t.messageZh, t.details !== void 0 && (this.details = t.details);
   }
 }
-const Ta = /[\u0000-\u001f\u007f]/, gn = /[;|&$`<>(){}[\]!*?~"']/, tc = /[/\\]|\.\./, Ya = 128, ac = "拒绝非法的 Bot 引用参数：不允许包含路径分隔符或遍历符（/、\\、..）";
-function oc(e) {
+const Ta = /[\u0000-\u001f\u007f]/, gn = /[;|&$`<>(){}[\]!*?~"']/, dc = /[/\\]|\.\./, Ya = 128, cc = "拒绝非法的 Bot 引用参数：不允许包含路径分隔符或遍历符（/、\\、..）";
+function lc(e) {
   if (typeof e != "string")
     return {
       ok: !1,
@@ -9479,11 +9522,11 @@ function oc(e) {
     statusCode: 400,
     code: "INVALID_CLI_BOT_REF",
     messageZh: `拒绝非法的 Bot 引用参数：长度不能超过 ${Ya} 个字符。`
-  } : tc.test(t) ? {
+  } : dc.test(t) ? {
     ok: !1,
     statusCode: 400,
     code: "INVALID_CLI_BOT_REF",
-    messageZh: ac
+    messageZh: cc
   } : t.startsWith("-") ? {
     ok: !1,
     statusCode: 400,
@@ -9497,7 +9540,7 @@ function oc(e) {
   } : { ok: !0, value: t };
 }
 function Ye(e) {
-  const t = oc(e);
+  const t = lc(e);
   if (!t.ok)
     throw new ue({
       statusCode: t.statusCode,
@@ -9546,7 +9589,7 @@ function xa(e) {
     });
   return t;
 }
-const nc = [
+const mc = [
   {
     templateId: "ai-ad-4bot-crew",
     titleZh: "AI 营销广告 4 人成片组",
@@ -9673,9 +9716,9 @@ const nc = [
       }
     ]
   }
-], ic = Object.freeze(
-  nc.map((e) => {
-    const t = Qd.parse(e);
+], uc = Object.freeze(
+  mc.map((e) => {
+    const t = ic.parse(e);
     for (const a of t.members)
       Ye(a.defaultName);
     return Object.freeze({
@@ -9694,10 +9737,10 @@ const nc = [
     });
   })
 );
-function cl(e) {
-  return ic.find((t) => t.templateId === e);
+function Il(e) {
+  return uc.find((t) => t.templateId === e);
 }
-function ll(e, t, a) {
+function _l(e, t, a) {
   const n = e.trim() || "Video Studio 创作团队", r = Array.from(
     new Set(
       t.map((l) => l.trim()).filter((l) => l.length > 0)
@@ -9722,8 +9765,8 @@ function ll(e, t, a) {
     starterPromptZh: c
   });
 }
-const ml = "已复制建队指令并打开 Orca：请粘贴发送给任意 Orca Bot（如 peter local bot），即可一次弹出全部原生创建确认卡";
-function ul(e) {
+const Sl = "已复制建队指令并打开 Orca：请粘贴发送给任意 Orca Bot（如 peter local bot），即可一次弹出全部原生创建确认卡";
+function bl(e) {
   return `已复制！请粘贴发送给任意 Orca Bot，Orca 将弹出「${Ye(e)}」原生创建确认卡；确认后点击右上角「刷新发现」即可绑定`;
 }
 function Ea(e) {
@@ -9742,11 +9785,11 @@ function Ea(e) {
     });
   return t;
 }
-function pl(e) {
+function vl(e) {
   const t = Ye(e.name), a = Ea(e.purpose), n = e.worktreeSelector && e.worktreeSelector.trim().length > 0 ? xa(e.worktreeSelector) : void 0;
   return `orca bot create --offer --name ${JSON.stringify(t)} --purpose ${JSON.stringify(a)}${n ? ` --worktree ${JSON.stringify(n)}` : ""}`;
 }
-function fl(e) {
+function kl(e) {
   const t = Ye(e.name), a = Ea(e.purpose), n = e.worktreeSelector && e.worktreeSelector.trim().length > 0 ? xa(e.worktreeSelector) : void 0;
   return [
     "请帮我在 Orca 中使用原生「创建 Bot 确认卡」能力，提议新建以下 Video Studio 专属 Bot（弹出确认卡由我点击同意后再创建）：",
@@ -9758,7 +9801,7 @@ function fl(e) {
   ].join(`
 `);
 }
-function hl(e) {
+function yl(e) {
   const t = Ye(e.groupName), a = e.worktreeSelector && e.worktreeSelector.trim().length > 0 ? xa(e.worktreeSelector) : void 0;
   if (e.members.length === 0)
     throw new ue({
@@ -9778,190 +9821,192 @@ function hl(e) {
   ].join(`
 `);
 }
-const sc = 65536;
+const pc = 65536;
 g({
-  text: o().min(1).max(sc)
+  text: o().min(1).max(pc)
 }).strict();
 g({
   ok: A(),
   error: o().optional()
 }).strict();
 export {
-  fc as $,
+  vc as $,
   co as A,
   re as B,
   on as BROADCAST_MENTION_ALIASES,
-  _c as C,
+  Ac as C,
   ra as D,
   We as E,
   ga as F,
-  Ic as G,
+  Cc as G,
   Pr as H,
-  gc as I,
+  yc as I,
   Ja as J,
   no as K,
   or as L,
   En as M,
   Vn as MATH_EXPLAINER_TEMPLATES,
   Fn as MATH_EXPLAINER_TEMPLATE_IDS,
-  mc as ManimConnectorProbeResultSchema,
+  _c as ManimConnectorProbeResultSchema,
   Ln as MathExplainerEdgeSchema,
   Un as MathExplainerNodeSchema,
   Le as MathExplainerSceneSchema,
   Xa as MathExplainerTemplateIdSchema,
   lo as N,
-  Ce as O,
+  ye as O,
   Yo as OvsChatActionSchema,
   lt as P,
   Te as ProjectDocumentSchema,
-  md as ProjectSettingsSchema,
-  bc as Q,
-  z as R,
+  _d as ProjectSettingsSchema,
+  xc as Q,
+  j as R,
   ei as S,
   Jn as T,
   ti as U,
   da as V,
-  Sc as W,
+  Tc as W,
   sa as X,
   ma as Y,
-  Nd as Z,
+  Fd as Z,
   jn as _,
-  Q as a,
-  Jc as a$,
+  J as a,
+  rl as a$,
   ir as a0,
-  Tc as a1,
-  xc as a2,
+  Pc as a1,
+  $c as a2,
   mn as a3,
-  tl as a4,
+  cl as a4,
   Re as a5,
   Oe as a6,
   dn as a7,
-  al as a8,
+  ll as a8,
   Yt as a9,
   ie as aA,
   vn as aB,
   so as aC,
   Ma as aD,
-  Gc as aE,
-  Xc as aF,
+  Wc as aE,
+  il as aF,
   Ki as aG,
   zi as aH,
   la as aI,
-  Ec as aJ,
+  wc as aJ,
   gi as aK,
   Ii as aL,
   Ai as aM,
   xi as aN,
   un as aO,
-  ol as aP,
-  nl as aQ,
+  ml as aP,
+  ul as aQ,
   Xe as aR,
   Ia as aS,
-  il as aT,
+  pl as aT,
   wt as aU,
   Ys as aV,
-  Nc as aW,
-  Mc as aX,
+  Fc as aW,
+  Uc as aX,
   zs as aY,
-  Qc as aZ,
-  Td as a_,
+  sl as aZ,
+  Pd as a_,
   Mt as aa,
   Et as ab,
   Za as ac,
-  Hc as ad,
+  Yc as ad,
   ut as ae,
-  Vc as af,
-  Uc as ag,
-  ya as ah,
+  qc as af,
+  Hc as ag,
+  Ca as ah,
   ho as ai,
-  vc as aj,
-  yc as ak,
+  Ec as aj,
+  Mc as ak,
   qo as al,
   va as am,
   $r as an,
-  $c as ao,
+  Zc as ao,
   Ft as ap,
   Fr as aq,
-  Yc as ar,
-  Wc as as,
+  nl as ar,
+  ol as as,
   Zr as at,
   Br as au,
-  Oc as av,
+  Lc as av,
   Er as aw,
   Dt as ax,
-  ye as ay,
-  ic as az,
+  Ce as ay,
+  uc as az,
   et as b,
-  el as b0,
-  ad as b1,
-  dd as b2,
-  Kc as b3,
-  Dc as b4,
-  fl as b5,
-  ul as b6,
-  cl as b7,
-  hl as b8,
-  pl as b9,
-  Zc as bA,
-  cc as bB,
-  Rc as bC,
-  hc as bD,
-  oc as bE,
-  ll as ba,
-  ml as bb,
-  Cc as bc,
-  Lc as bd,
-  sl as be,
-  ea as bf,
-  de as bg,
-  to as bh,
-  nd as bi,
-  dc as bj,
-  Ni as bk,
-  bn as bl,
-  ee as bm,
-  Qo as bn,
-  kc as bo,
-  Bc as bp,
-  Rn as bq,
-  Fc as br,
-  lc as bs,
-  rl as bt,
-  Jo as bu,
-  Ut as bv,
-  Ba as bw,
-  ue as bx,
-  dl as by,
-  Ye as bz,
+  dl as b0,
+  od as b1,
+  Jc as b2,
+  cd as b3,
+  Xc as b4,
+  Vc as b5,
+  kl as b6,
+  bl as b7,
+  Il as b8,
+  yl as b9,
+  Ye as bA,
+  jc as bB,
+  gc as bC,
+  Dc as bD,
+  kc as bE,
+  lc as bF,
+  vl as ba,
+  _l as bb,
+  Sl as bc,
+  Nc as bd,
+  Kc as be,
+  fl as bf,
+  ea as bg,
+  de as bh,
+  to as bi,
+  id as bj,
+  hc as bk,
+  Ni as bl,
+  bn as bm,
+  te as bn,
+  Qo as bo,
+  Rc as bp,
+  zc as bq,
+  Rn as br,
+  Gc as bs,
+  Ic as bt,
+  hl as bu,
+  Jo as bv,
+  Ut as bw,
+  Ba as bx,
+  ue as by,
+  gl as bz,
   Pt as c,
-  jc as createBlankStudioProject,
-  qc as createInitialProject,
+  tl as createBlankStudioProject,
+  al as createInitialProject,
   On as d,
   Dn as detectMathExplainerInjection,
   Nn as e,
-  cd as extractRawMentionHandles,
-  ud as f,
+  ld as extractRawMentionHandles,
+  Sd as f,
   zt as findForbiddenPrototypeKey,
   ii as g,
-  uc as getMathExplainerTemplate,
+  Sc as getMathExplainerTemplate,
   U as h,
   M as i,
   wr as j,
-  Pc as k,
+  Bc as k,
   ro as l,
   ca as m,
   po as n,
   fo as o,
+  el as orcaHistoryFingerprint,
   Zt as p,
-  wc as parseOvsActionsFromReply,
+  Hr as parseOvsActionsFromReply,
   uo as q,
-  Ac as r,
-  zc as routeRoomMessage,
+  Oc as r,
+  Qc as routeRoomMessage,
   ge as s,
   tr as t,
   zn as u,
-  Md as v,
-  pc as w,
+  Ud as v,
+  bc as w,
   At as x,
   ar as y,
   ia as z
