@@ -3,7 +3,7 @@
  * Reproducible offline bundler for `@ovs/workbench-ui` (`IcestoneTech/video-studio-core`).
  *
  * Reads `video-studio-core` strictly read-only at pinned commit
- * `308f5d7c812814c64d628b9722345726cf83ab7e`, bundles `@ovs/workbench-ui` and its
+ * `e5709bfb3cbdb4b5ba6ecb48a65ce0d3f7e61a98`, bundles `@ovs/workbench-ui` and its
  * pure browser dependencies into chunked production ESM files under `src/editor/vendor/`
  * with every single file strictly < 512 KiB (comfortably below Orca's 1 MiB hard limit),
  * zero `three` / `troika-three-text` / `postprocessing` library bytes,
@@ -22,7 +22,7 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { findForbiddenVendorPackage, forbiddenPackageModulePath, forbiddenPackageSpecifier } from './offline-vendor-license.mjs'
 
-const PINNED_CORE_SHA = '308f5d7c812814c64d628b9722345726cf83ab7e'
+const PINNED_CORE_SHA = 'e5709bfb3cbdb4b5ba6ecb48a65ce0d3f7e61a98'
 const DEFAULT_CORE_DIR = '/Users/mahao/orca/workspaces/video-studio-core/item-1019-core-live-collab-import'
 const MAX_CHUNK_BYTES = 512 * 1024 // 512 KiB strict budget (< 1 MiB Orca hard limit)
 const FORBIDDEN_RUNTIME_MODULE_RE = /\/node_modules\/(?:three|troika-three-text|troika-worker-utils|postprocessing)(?:\/|$)|\/(?:three|troika-three-text|postprocessing)@|\/packages\/connector-sdk\/src\/node\//i

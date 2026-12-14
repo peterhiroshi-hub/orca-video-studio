@@ -645,7 +645,7 @@ export function syncActiveSessionFromState(state, options = {}) {
 
 function assertSafeBotId(rawBotId) {
   const checked = assertSafeCliBotRef(rawBotId)
-  if (!SAFE_BOT_ID_REGEX.test(checked)) {
+  if (checked.startsWith('.') || !SAFE_BOT_ID_REGEX.test(checked)) {
     throw new TeamProvisioningError({
       statusCode: 400,
       code: 'INVALID_CLI_BOT_REF',
@@ -1602,9 +1602,10 @@ async function runBoundedPool(items, concurrency, worker) {
  */
 export async function discoverStudioCapableBots(options = {}) {
   const startedAt = Date.now()
-  const maxBudgetMs = options.forRoomRouting ? 4_500 : MAX_DISCOVERY_BUDGET_MS
-  const listTimeoutMs = options.forRoomRouting ? 3_000 : 700
-  const maxPerBotTimeoutMs = options.forRoomRouting ? 3_000 : PER_BOT_TOOLS_TIMEOUT_MS
+  const forRoomRouting = options.forRoomRouting === true
+  const maxBudgetMs = forRoomRouting ? 4_500 : MAX_DISCOVERY_BUDGET_MS
+  const listTimeoutMs = forRoomRouting ? 3_000 : 700
+  const maxPerBotTimeoutMs = forRoomRouting ? 3_000 : PER_BOT_TOOLS_TIMEOUT_MS
   const totalBudgetMs = Math.min(maxBudgetMs, Math.max(100, Math.round(options.totalBudgetMs ?? maxBudgetMs)))
   const deadline = startedAt + totalBudgetMs
   const remainingMs = () => Math.max(0, deadline - Date.now())
@@ -1664,10 +1665,10 @@ export async function discoverStudioCapableBots(options = {}) {
     options.runCliCommand ||
     ((bin, args, timeoutMs) => execFileWithHardKill(bin, args, timeoutMs))
 
-  // Leave time for local capability probes even if the all-host command never settles.
-  const listBudgetMs = localBots.length
-    ? Math.min(700, remainingMs() - 100)
-    : Math.min(listTimeoutMs, remainingMs())
+  // Reserve time for local probes on the fast listing path. Routing must give paired hosts
+  // the full list allowance even when the local roster is populated.
+  const localProbeReserveMs = !forRoomRouting && localBots.length > 0 ? 100 : 0
+  const listBudgetMs = Math.min(listTimeoutMs, remainingMs() - localProbeReserveMs)
   const listDeadline = Date.now() + listBudgetMs
   const listStdout = cliAvailable && listBudgetMs > 0
     ? await withBudgetDeadline(

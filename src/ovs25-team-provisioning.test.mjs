@@ -1,13 +1,14 @@
 // OVS-25 Stage 2 (Plugin) comprehensive tests: TC-38, TC-39, TC-40 (Mode A/B + 0 SQLite + 0 ~/.orca/bots/ write),
 // and TC-41 / #654 P2 (displayName in authorizeStudioBot & 400 INVALID_CLI_BOT_REF on /, \, ..).
 import assert from 'node:assert/strict'
+import { setTimeout as delay } from 'node:timers/promises'
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { createBuiltinLocalPerspectiveBots } from './wave3-bridge-core.mjs'
+import { createBuiltinLocalPerspectiveBots, routeRoomMessageState } from './wave3-bridge-core.mjs'
 import {
   assertSafeCliBotRef,
   assertSafeWorktreeSelector,
@@ -105,6 +106,82 @@ test('Item #1019 AC-5: a stalled all-host list still discovers and imports the l
   assert.equal(saved.groupBindingByProject[projectPath].nativeGroupId, 'native-creator')
   assert.deepEqual(saved.groupBindingByProject[projectPath].memberChatIdByBotId, Object.fromEntries(chats))
   assert.deepEqual(saved.futureMetadata, { keep: true })
+})
+
+test('1019-P1-P1: room routing waits for a healthy paired lead despite an unrelated local bot', async (t) => {
+  const sandbox = makeTempSandbox()
+  t.after(sandbox.cleanup)
+  const local = writeLocalBot(sandbox.orcaBotsDir, 'local-unrelated', 'local-unrelated')
+  fs.unlinkSync(path.join(local, 'SOUL.md'))
+  const lead = 'paired-editor'
+  const room = { roomMode: 'orca_linked_group', defaultResponderBotId: lead, linkedBotIds: [lead] }
+  let listTimeout
+  const options = {
+    ...sandbox,
+    homeDir: sandbox.root,
+    cliPath: 'fixture-orca',
+    forRoomRouting: true,
+    cacheTtlMs: 0,
+    projectLinkedBotIds: room.linkedBotIds,
+    projectDefaultResponderBotId: lead
+  }
+  const result = await discoverStudioCapableBots({
+    ...options,
+    runCliCommand: async (_bin, args, timeoutMs) => {
+      if (args[1] === 'tools') return 'video-studio'
+      assert.deepEqual(args, ['bot', 'list', '--json'])
+      listTimeout = timeoutMs
+      await delay(900)
+      return JSON.stringify([{ id: lead, name: 'Paired Editor', hostLabel: 'Paired Mac', isRemoteHost: true }])
+    }
+  })
+  const routing = routeRoomMessageState(room, result.discoveredBots, { content: 'Review the opening shot' })
+  assert.equal(routing.ok, true, JSON.stringify(routing))
+  assert.ok(result.discoveredBots.some((bot) => bot.botId === lead))
+  assert.deepEqual(routing.routedToBotIds, [lead])
+  assert.equal(listTimeout, 3000)
+})
+
+test('1019-P1-P1: room routing falls back to local bots when the all-host list stalls', async (t) => {
+  const sandbox = makeTempSandbox()
+  t.after(sandbox.cleanup)
+  const lead = 'local-editor'
+  writeLocalBot(sandbox.orcaBotsDir, lead, lead)
+  let listTimeout
+  const result = await discoverStudioCapableBots({
+    ...sandbox,
+    homeDir: sandbox.root,
+    cliPath: 'fixture-orca',
+    forRoomRouting: true,
+    projectLinkedBotIds: [lead],
+    projectDefaultResponderBotId: lead,
+    runCliCommand: async (_bin, args, timeoutMs) => {
+      if (args[1] === 'list') {
+        listTimeout = timeoutMs
+        return new Promise(() => {})
+      }
+      return 'video-studio'
+    }
+  })
+  assert.equal(listTimeout, 3000)
+  assert.deepEqual(result.discoveredBots.map((bot) => bot.botId), [lead])
+  assert.equal(result.discoveredBots[0].isRemoteHost, false)
+  assert.equal(result.discoveredBots[0].linkState, 'linked_ready')
+})
+
+test('1019-P2-P1: local roster rejects hidden directory names and leading-dot bot IDs', async (t) => {
+  const sandbox = makeTempSandbox()
+  t.after(sandbox.cleanup)
+  writeLocalBot(sandbox.orcaBotsDir, '.qa-hidden', 'hidden-directory-bot')
+  writeLocalBot(sandbox.orcaBotsDir, 'visible-directory', '.qa-hidden')
+  writeLocalBot(sandbox.orcaBotsDir, 'valid', 'qa.valid')
+  const result = await discoverStudioCapableBots({
+    ...sandbox,
+    homeDir: sandbox.root,
+    cliPath: 'fixture-orca',
+    runCliCommand: async () => null
+  })
+  assert.deepEqual(result.discoveredBots.map((bot) => bot.botId), ['qa.valid'])
 })
 
 test('Item #1019 AC-5: local roster rejects unsafe metadata and supplements CLI by ID', async (t) => {

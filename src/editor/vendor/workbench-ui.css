@@ -1,4 +1,4 @@
-/* Bundled offline from IcestoneTech/video-studio-core@308f5d7c812814c64d628b9722345726cf83ab7e (@ovs/workbench-ui) */
+/* Bundled offline from IcestoneTech/video-studio-core@e5709bfb3cbdb4b5ba6ecb48a65ce0d3f7e61a98 (@ovs/workbench-ui) */
 :root {
   color-scheme: dark;
   --bg-app: #0c0e13;
@@ -2280,6 +2280,17 @@ body,
   display: flex;
   gap: 6px;
   align-items: center;
+}
+
+.aio-btn-pair {
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.aio-btn-pair > button {
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
 }
 
 .aio-checkbox-row {
@@ -5036,8 +5047,8 @@ body,
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
-  padding: 8px;
+  gap: 3px 6px;
+  padding: 5px 8px;
   box-sizing: border-box;
   border: 1px solid #3b5181;
   border-radius: 8px;
@@ -5058,14 +5069,14 @@ body,
   overflow: auto;
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 12px;
-  padding: 5px 12px;
+  gap: 2px 8px;
+  padding: 3px 12px;
   font-size: 11px;
   background: #101624;
 }
 
 .ovs-team-live-strip > div {
-  flex: 1 0 min(140px, 100%);
+  flex: 1 0 min(118px, 100%);
   max-width: 100%;
   overflow-wrap: anywhere;
 }
