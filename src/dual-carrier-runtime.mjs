@@ -968,6 +968,8 @@ export function parseBotListJson(stdout) {
  * Group member chats (`id.startsWith('bot-group-member-') && closed !== true &&
  * home !== true && title.trim().length > 0`).
  */
+const ORCA_GROUP_AMBIGUITY_ZH = '发现同名的 Orca 协作群成员会话，无法唯一确认所属群，请在 Orca 中核对后刷新列表。'
+
 export function parseOrcaBotChatsJson(stdout) {
   if (!stdout) return []
   let parsed
@@ -1009,7 +1011,9 @@ export function parseOrcaBotChatsJson(stdout) {
       continue
     }
     seenChatIds.add(id)
-    out.push({ chatId: id, title: trimmedTitle })
+    const nativeGroupId = (typeof raw.groupId === 'string' && raw.groupId.trim()) ||
+      (typeof raw.roomId === 'string' && raw.roomId.trim())
+    out.push({ chatId: id, title: trimmedTitle, ...(nativeGroupId ? { nativeGroupId } : {}) })
   }
   return out
 }
@@ -1080,11 +1084,11 @@ export async function discoverRealOrcaGroups(options = {}) {
     const hostSlug = toAsciiHostSlug(hostScope)
 
     for (const chat of chats) {
-      const key = `${hostScope}\0${chat.title}`
+      const key = JSON.stringify([hostScope, chat.nativeGroupId ?? null, chat.nativeGroupId ? null : chat.title])
       let acc = groupsByKey.get(key)
       if (!acc) {
         const hash = createHash('sha256')
-          .update(`${hostScope}:${chat.title}`, 'utf8')
+          .update(key, 'utf8')
           .digest('hex')
           .slice(0, 10)
         const groupId = assertSafeCliBotRef(`orca-group-${hostSlug}-${hash}`)
@@ -1092,13 +1096,20 @@ export async function discoverRealOrcaGroups(options = {}) {
           groupId,
           name: chat.title,
           hostLabel,
+          hostScope,
           isRemoteHost: isRemote,
           ...(serverOn !== undefined ? { serverOn } : {}),
+          nativeGroupId: chat.nativeGroupId,
+          ambiguous: false,
           membersByBotId: new Map()
         }
         groupsByKey.set(key, acc)
       }
-      if (!acc.membersByBotId.has(bot.botId)) {
+      const previous = acc.membersByBotId.get(bot.botId)
+      if (previous && previous.groupMemberChatId !== chat.chatId) {
+        acc.ambiguous = true
+        previous.groupMemberChatId = undefined
+      } else if (!previous) {
         acc.membersByBotId.set(bot.botId, {
           ...mapBotRecordToGroupMember(bot),
           hostLabel,
@@ -1173,6 +1184,10 @@ export async function discoverRealOrcaGroups(options = {}) {
   }
 
   const groups = []
+  const titleKey = (group) => JSON.stringify([group.hostScope, group.name])
+  const titlesWithNativeId = new Set(
+    [...groupsByKey.values()].filter((group) => group.nativeGroupId).map(titleKey)
+  )
   for (const acc of groupsByKey.values()) {
     const members = Array.from(acc.membersByBotId.values())
     if (members.length === 0) continue
@@ -1184,6 +1199,10 @@ export async function discoverRealOrcaGroups(options = {}) {
       hostLabel: acc.hostLabel,
       isRemoteHost: acc.isRemoteHost,
       ...(acc.serverOn !== undefined ? { serverOn: acc.serverOn } : {}),
+      ...(acc.nativeGroupId ? { nativeGroupId: acc.nativeGroupId } : {}),
+      ...(acc.ambiguous || (!acc.nativeGroupId && titlesWithNativeId.has(titleKey(acc)))
+        ? { ambiguityZh: ORCA_GROUP_AMBIGUITY_ZH }
+        : {}),
       sourceMode: 'safe_bridge_guided',
       replyMode: isVideoStudioCapable ? 'default_lead' : 'mentions_only',
       members,
@@ -3789,7 +3808,11 @@ export function createTeamProvisioningAdapter(options = {}) {
     assertPlainObjectNoProtoKeys(input, 'importGroup')
     assertValidOptionalTeamGroupName(input.groupName)
 
-    const safeGroupId = assertSafeCliBotRef(input.groupId)
+    const requestedName = typeof input.groupName === 'string' ? input.groupName.trim() : ''
+    const safeGroupId = input.groupId === undefined && requestedName
+      ? undefined
+      : assertSafeCliBotRef(input.groupId)
+    const hostScope = input.hostScope === undefined ? 'local' : assertSafeCliBotRef(input.hostScope)
     let explicitMemberIds
     if (input.memberBotIds !== undefined) {
       if (!Array.isArray(input.memberBotIds)) {
@@ -3820,7 +3843,27 @@ export function createTeamProvisioningAdapter(options = {}) {
       runDiscovery(false, input.projectPath)
     ])
 
-    const matchedGroup = groups.find((g) => g.groupId === safeGroupId)
+    const matches = safeGroupId === undefined
+      ? groups.filter((group) =>
+          group.groupKind === 'orca_group' && group.name === requestedName &&
+          (group.serverOn ?? 'local') === hostScope
+        )
+      : groups.filter((group) => group.groupId === safeGroupId)
+    const [matchedGroup] = matches
+    if (matchedGroup?.ambiguityZh || matches.length > 1) {
+      throw new TeamProvisioningError({
+        statusCode: 409,
+        code: 'ORCA_GROUP_AMBIGUOUS',
+        messageZh: matchedGroup?.ambiguityZh ?? ORCA_GROUP_AMBIGUITY_ZH
+      })
+    }
+    if (!matchedGroup && (safeGroupId === undefined || safeGroupId.startsWith('orca-group-'))) {
+      throw new TeamProvisioningError({
+        statusCode: 404,
+        code: 'GROUP_NOT_FOUND',
+        messageZh: '该 Orca 协作群已关闭或不可用，请刷新列表。'
+      })
+    }
     const discovered = Array.isArray(probe?.discoveredBots) ? probe.discoveredBots : []
     const realBotsById = new Map(
       discovered.filter((b) => b && b.origin === 'orca_real_bot').map((b) => [b.botId, b])
@@ -3838,7 +3881,7 @@ export function createTeamProvisioningAdapter(options = {}) {
           targetMembers.push(fromGroup)
           continue
         }
-        const fromDiscovered = realBotsById.get(checkedId)
+        const fromDiscovered = matchedGroup?.groupKind === 'orca_group' ? undefined : realBotsById.get(checkedId)
         if (fromDiscovered) {
           targetMembers.push(mapBotRecordToGroupMember(fromDiscovered))
         }
@@ -3860,7 +3903,7 @@ export function createTeamProvisioningAdapter(options = {}) {
     }
 
     const groupName =
-      (typeof input.groupName === 'string' && input.groupName.trim()) ||
+      requestedName ||
       matchedGroup?.name ||
       'Orca 协作团队'
     const attachMissingMcp = Boolean(input.attachMissingMcp)
@@ -3909,6 +3952,7 @@ export function createTeamProvisioningAdapter(options = {}) {
       ? {
           groupId: matchedGroup.groupId,
           groupTitle: matchedGroup.name,
+          ...(matchedGroup.nativeGroupId ? { nativeGroupId: matchedGroup.nativeGroupId } : {}),
           hostScope: matchedGroup.serverOn ?? 'local',
           ...(matchedGroup.serverOn ? { serverOn: matchedGroup.serverOn } : {}),
           memberChatIdByBotId: Object.fromEntries(
