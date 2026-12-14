@@ -1636,11 +1636,26 @@ function mergeCollaborationRoom<T extends object>(
       const baseExecution = baselineTrace?.actionExecution
       if (isPlainObject(outsideExecution) && isPlainObject(mineExecution) &&
           outsideExecution.batchKey === mineExecution.batchKey) {
-        applyOptionalField(trace, 'actionExecution', mergeOptionalRecord(
-          isPlainObject(baseExecution) && baseExecution.batchKey === mineExecution.batchKey ? baseExecution : undefined,
-          outsideExecution,
-          mineExecution
-        ))
+        const baselineExecution = isPlainObject(baseExecution) && baseExecution.batchKey === mineExecution.batchKey
+          ? baseExecution : undefined
+        const execution = mergeOptionalRecord(baselineExecution, outsideExecution, mineExecution) ?? { ...mineExecution }
+        const beforeMedia = baselineExecution?.pendingMediaAuthorizations
+        const outsideMedia = outsideExecution.pendingMediaAuthorizations
+        const mineMedia = mineExecution.pendingMediaAuthorizations
+        if (Array.isArray(outsideMedia) && Array.isArray(mineMedia) && stableJson(outsideMedia) !== stableJson(mineMedia)) {
+          // Merge individual authorization requests without exceeding Core's schema limit.
+          const pendingMedia = mergeById(
+            Array.isArray(beforeMedia) ? beforeMedia : undefined,
+            outsideMedia,
+            mineMedia,
+            (request: unknown) => isPlainObject(request) ? request.requestId : undefined
+          ).slice(-64)
+          const proposalCount = pendingMedia.length + (Array.isArray(execution.pendingActions) ? execution.pendingActions.length : 0)
+          execution.pendingMediaAuthorizations = pendingMedia
+          execution.proposalCount = proposalCount
+          if (proposalCount > 0) execution.status = 'proposed'
+        }
+        applyOptionalField(trace, 'actionExecution', execution)
       }
       applyOptionalField(message, 'turnTrace', trace)
       return message

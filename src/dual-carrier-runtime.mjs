@@ -645,7 +645,7 @@ export function syncActiveSessionFromState(state, options = {}) {
 
 function assertSafeBotId(rawBotId) {
   const checked = assertSafeCliBotRef(rawBotId)
-  if (!SAFE_BOT_ID_REGEX.test(checked)) {
+  if (checked.startsWith('.') || !SAFE_BOT_ID_REGEX.test(checked)) {
     throw new TeamProvisioningError({
       statusCode: 400,
       code: 'INVALID_CLI_BOT_REF',
@@ -1368,16 +1368,25 @@ function readRegularFileNoFollowSafe(filePath, maxBytes, expectedCanonicalParent
     if (!stat || stat.isSymbolicLink() || !stat.isFile() || stat.size > maxBytes) {
       return null
     }
-    const openFlags = fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0)
+    const openFlags = fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0) | (fs.constants.O_NONBLOCK ?? 0)
     const fd = fs.openSync(filePath, openFlags)
     try {
       const fdStat = fs.fstatSync(fd)
-      if (!fdStat.isFile() || fdStat.size > maxBytes) return null
+      if (!fdStat.isFile() || fdStat.size > maxBytes || fdStat.dev !== stat.dev || fdStat.ino !== stat.ino) {
+        return null
+      }
       const canonicalFile = fs.realpathSync(filePath)
       if (!isStrictlyInsideDir(canonicalFile, expectedCanonicalParent, platform)) {
         return null
       }
-      return fs.readFileSync(fd, 'utf8')
+      const buffer = Buffer.allocUnsafe(maxBytes + 1)
+      let length = 0
+      while (length < buffer.length) {
+        const count = fs.readSync(fd, buffer, length, buffer.length - length, null)
+        if (count === 0) return buffer.toString('utf8', 0, length)
+        length += count
+      }
+      return null
     } finally {
       fs.closeSync(fd)
     }
@@ -1386,15 +1395,38 @@ function readRegularFileNoFollowSafe(filePath, maxBytes, expectedCanonicalParent
   }
 }
 
+function summarizeBotSoul(soul) {
+  if (!soul) return undefined
+  const paragraph = []
+  let inComment = false
+  for (const line of soul.split(/\r?\n/)) {
+    const text = line.trim()
+    if (inComment || text.startsWith('<!--')) {
+      inComment = !text.includes('-->')
+      continue
+    }
+    if (!text || /^#{1,6}(?:\s|$)/.test(text)) {
+      if (paragraph.length) break
+      continue
+    }
+    paragraph.push(text)
+  }
+  return paragraph.length ? paragraph.join(' ').slice(0, 240) : undefined
+}
+
 export function buildLocalBotDirectoryIndex(orcaBotsDir, options = {}) {
   const platform = options.platform || process.platform
   const byId = new Map()
   const byNameLower = new Map()
   const bySlugLower = new Map()
   const displayNameById = new Map()
+  const localBots = []
+  const localBotIds = new Set()
+  const soulCapabilityByDir = new Map()
+  const index = { canonicalBotsDir: null, byId, byNameLower, bySlugLower, displayNameById, localBots, soulCapabilityByDir }
 
   if (!orcaBotsDir || typeof orcaBotsDir !== 'string') {
-    return { canonicalBotsDir: null, byId, byNameLower, bySlugLower, displayNameById }
+    return index
   }
 
   let canonicalBotsDir = null
@@ -1402,18 +1434,19 @@ export function buildLocalBotDirectoryIndex(orcaBotsDir, options = {}) {
     const resolvedDir = path.resolve(orcaBotsDir)
     const rootStat = lstatSafeOrNull(resolvedDir, 'orcaBotsDir')
     if (!rootStat || rootStat.isSymbolicLink() || !rootStat.isDirectory()) {
-      return { canonicalBotsDir: null, byId, byNameLower, bySlugLower, displayNameById }
+      return index
     }
     canonicalBotsDir = fs.realpathSync(resolvedDir)
+    index.canonicalBotsDir = canonicalBotsDir
   } catch {
-    return { canonicalBotsDir: null, byId, byNameLower, bySlugLower, displayNameById }
+    return index
   }
 
   let entries = []
   try {
     entries = fs.readdirSync(canonicalBotsDir)
   } catch {
-    return { canonicalBotsDir, byId, byNameLower, bySlugLower, displayNameById }
+    return index
   }
 
   for (const slug of entries) {
@@ -1435,35 +1468,43 @@ export function buildLocalBotDirectoryIndex(orcaBotsDir, options = {}) {
         canonicalChild,
         platform
       )
-      if (botJsonText) {
-        try {
-          const parsed = JSON.parse(botJsonText)
-          if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-            const parsedId = typeof parsed.id === 'string' ? parsed.id.trim() : ''
-            const parsedDisplay =
-              (typeof parsed.displayName === 'string' && parsed.displayName.trim()) ||
-              (typeof parsed.name === 'string' && parsed.name.trim()) ||
-              ''
-            if (parsedId) {
-              byId.set(parsedId.toLowerCase(), canonicalChild)
-              if (parsedDisplay) {
-                displayNameById.set(parsedId.toLowerCase(), parsedDisplay)
-              }
-            }
-            if (typeof parsed.name === 'string' && parsed.name.trim()) {
-              byNameLower.set(parsed.name.trim().toLowerCase(), canonicalChild)
-            }
-          }
-        } catch {
-          // ignore malformed bot.json
-        }
-      }
+      if (!botJsonText) continue
+      const parsed = JSON.parse(botJsonText)
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) continue
+      const botId = assertSafeBotId(parsed.id ?? parsed.botId)
+      if (localBotIds.has(botId)) continue
+      localBotIds.add(botId)
+
+      const name = typeof parsed.name === 'string' ? parsed.name.trim() : ''
+      const displayName = (typeof parsed.displayName === 'string' && parsed.displayName.trim()) || name
+      const idLower = botId.toLowerCase()
+      byId.set(idLower, canonicalChild)
+      if (displayName) displayNameById.set(idLower, displayName)
+      if (name) byNameLower.set(name.toLowerCase(), canonicalChild)
+
+      const soul = readRegularFileNoFollowSafe(
+        path.join(canonicalChild, 'SOUL.md'), MAX_LOCAL_BOT_FILE_BYTES, canonicalChild, platform
+      )
+      soulCapabilityByDir.set(canonicalChild, SOUL_CAPABILITY_MARKER_REGEX.test(soul ?? ''))
+      localBots.push({
+        botId,
+        name,
+        displayName: displayName || botId,
+        agent: (typeof parsed.agent === 'string' && parsed.agent.trim()) || 'orca-agent',
+        paused: parsed.paused === true || parsed.status === 'paused' || parsed.state === 'paused',
+        specialtySummary: summarizeBotSoul(soul) ?? 'Orca 智能体成员',
+        rawSpecialty: parsed.specialty,
+        rawPurpose: parsed.purpose,
+        rawDescription: parsed.description,
+        hostLabel: '本机',
+        isRemoteHost: false
+      })
     } catch {
       // skip unsafe or unreadable subdirectory
     }
   }
 
-  return { canonicalBotsDir, byId, byNameLower, bySlugLower, displayNameById }
+  return index
 }
 
 function inspectBotLocalSignalsReadOnly(orcaBotsDir, botRecordOrId, dirIndex, options = {}) {
@@ -1490,10 +1531,9 @@ function inspectBotLocalSignalsReadOnly(orcaBotsDir, botRecordOrId, dirIndex, op
     null
 
   const installedOvsSkills = []
-  let soulCapabilityTag = false
 
   if (!botDir || !index.canonicalBotsDir || !isStrictlyInsideDir(botDir, index.canonicalBotsDir, platform)) {
-    return { installedOvsSkills, soulCapabilityTag, resolvedBotDir: null }
+    return { installedOvsSkills, soulCapabilityTag: false, resolvedBotDir: null }
   }
 
   try {
@@ -1511,15 +1551,9 @@ function inspectBotLocalSignalsReadOnly(orcaBotsDir, botRecordOrId, dirIndex, op
     // read-only fallback
   }
 
-  const soulContent = readRegularFileNoFollowSafe(
-    path.join(botDir, 'SOUL.md'),
-    MAX_LOCAL_BOT_FILE_BYTES,
-    botDir,
-    platform
+  const soulCapabilityTag = index.soulCapabilityByDir.get(botDir) ?? SOUL_CAPABILITY_MARKER_REGEX.test(
+    readRegularFileNoFollowSafe(path.join(botDir, 'SOUL.md'), MAX_LOCAL_BOT_FILE_BYTES, botDir, platform) ?? ''
   )
-  if (soulContent !== null) {
-    soulCapabilityTag = SOUL_CAPABILITY_MARKER_REGEX.test(soulContent)
-  }
 
   return { installedOvsSkills, soulCapabilityTag, resolvedBotDir: botDir }
 }
@@ -1568,9 +1602,10 @@ async function runBoundedPool(items, concurrency, worker) {
  */
 export async function discoverStudioCapableBots(options = {}) {
   const startedAt = Date.now()
-  const maxBudgetMs = options.forRoomRouting ? 4_500 : MAX_DISCOVERY_BUDGET_MS
-  const listTimeoutMs = options.forRoomRouting ? 3_000 : 700
-  const maxPerBotTimeoutMs = options.forRoomRouting ? 3_000 : PER_BOT_TOOLS_TIMEOUT_MS
+  const forRoomRouting = options.forRoomRouting === true
+  const maxBudgetMs = forRoomRouting ? 4_500 : MAX_DISCOVERY_BUDGET_MS
+  const listTimeoutMs = forRoomRouting ? 3_000 : 700
+  const maxPerBotTimeoutMs = forRoomRouting ? 3_000 : PER_BOT_TOOLS_TIMEOUT_MS
   const totalBudgetMs = Math.min(maxBudgetMs, Math.max(100, Math.round(options.totalBudgetMs ?? maxBudgetMs)))
   const deadline = startedAt + totalBudgetMs
   const remainingMs = () => Math.max(0, deadline - Date.now())
@@ -1621,25 +1656,30 @@ export async function discoverStudioCapableBots(options = {}) {
     return result
   }
 
+  const localBotDirIndex = buildLocalBotDirectoryIndex(orcaBotsDir, { platform: options.platform })
+  const { localBots } = localBotDirIndex
   const cliPath = await resolveOrcaCliPath(options, remainingMs)
-  if (!cliPath && !options.runCliCommand) {
-    return makeOfflineResult(null)
-  }
+  const cliAvailable = Boolean(cliPath || options.runCliCommand)
 
   const runCli =
     options.runCliCommand ||
     ((bin, args, timeoutMs) => execFileWithHardKill(bin, args, timeoutMs))
 
-  const listStdout = await withBudgetDeadline(
-    runCli(cliPath || 'orca', ['bot', 'list', '--json'], Math.min(listTimeoutMs, remainingMs())),
-    remainingMs,
-    null
-  )
-  if (!listStdout) {
-    return makeOfflineResult(cliPath)
-  }
-
-  const rawBots = parseBotListJson(listStdout)
+  // Reserve time for local probes on the fast listing path. Routing must give paired hosts
+  // the full list allowance even when the local roster is populated.
+  const localProbeReserveMs = !forRoomRouting && localBots.length > 0 ? 100 : 0
+  const listBudgetMs = Math.min(listTimeoutMs, remainingMs() - localProbeReserveMs)
+  const listDeadline = Date.now() + listBudgetMs
+  const listStdout = cliAvailable && listBudgetMs > 0
+    ? await withBudgetDeadline(
+        Promise.resolve().then(() => runCli(cliPath || 'orca', ['bot', 'list', '--json'], listBudgetMs)),
+        () => listDeadline - Date.now(),
+        null
+      )
+    : null
+  const cliBots = listStdout ? parseBotListJson(listStdout) : []
+  const cliBotIds = new Set(cliBots.map((bot) => bot.botId))
+  const rawBots = [...cliBots, ...localBots.filter((bot) => !cliBotIds.has(bot.botId))]
   if (rawBots.length === 0) {
     return makeOfflineResult(cliPath)
   }
@@ -1674,7 +1714,6 @@ export async function discoverStudioCapableBots(options = {}) {
     Math.max(40, Math.round(options.perBotTimeoutMs ?? maxPerBotTimeoutMs))
   )
 
-  const localBotDirIndex = buildLocalBotDirectoryIndex(orcaBotsDir, { platform: options.platform })
   const preparedCandidates = rawBots
     .map((rawBot, originalIndex) => {
       const localSignals = inspectBotLocalSignalsReadOnly(orcaBotsDir, rawBot, localBotDirIndex, {
@@ -1703,15 +1742,15 @@ export async function discoverStudioCapableBots(options = {}) {
 
   const probeTargets = preparedCandidates.filter((c) => c.shouldProbeTools)
   const probedMcpByBotId = new Map()
-  if (probeTargets.length > 0 && remainingMs() > 10) {
+  let runtimeReachable = cliBots.length > 0
+  if (cliAvailable && probeTargets.length > 0 && remainingMs() > 10) {
     await runBoundedPool(probeTargets, maxConcurrency, async (candidate) => {
       const { rawBot } = candidate
       let hasVideoStudioMcp = false
       const left = remainingMs()
-      const safeBotRef =
-        sanitizeCliBotRef(rawBot.name) ||
-        sanitizeCliBotRef(rawBot.displayName) ||
-        sanitizeCliBotRef(rawBot.botId)
+      const safeBotRef = cliBotIds.has(rawBot.botId)
+        ? sanitizeCliBotRef(rawBot.name) || sanitizeCliBotRef(rawBot.displayName) || sanitizeCliBotRef(rawBot.botId)
+        : rawBot.botId
       if (left > 10 && safeBotRef) {
         const probeStarted = Date.now()
         let toolsStdout = await withBudgetDeadline(
@@ -1739,6 +1778,7 @@ export async function discoverStudioCapableBots(options = {}) {
             null
           )
         }
+        if (toolsStdout !== null) runtimeReachable = true
         hasVideoStudioMcp = parseBotToolsHasVideoStudioMcp(toolsStdout)
       }
       probedMcpByBotId.set(rawBot.botId, hasVideoStudioMcp)
@@ -1794,15 +1834,17 @@ export async function discoverStudioCapableBots(options = {}) {
   const unrelatedHiddenCount = finalBots.filter((b) => b.linkState === 'unrelated_hidden').length
 
   const result = {
-    status: 'ready',
-    orcaAppInstalled: true,
-    orcaCliPath: cliPath || 'orca',
-    runtimeReachable: true,
-    pluginInstalled: true,
+    status: runtimeReachable ? 'ready' : cliAvailable ? 'installed_not_running' : 'not_installed',
+    orcaAppInstalled: cliAvailable,
+    orcaCliPath: cliAvailable ? cliPath || 'orca' : null,
+    runtimeReachable,
+    pluginInstalled: runtimeReachable,
     recommendedActionZh:
       linkedCount > 0
         ? `已发现 ${linkedCount} 位就绪联动 Bot（${capableUnboundCount} 位可授权，${unrelatedHiddenCount} 位无关已折叠）。`
-        : 'Orca 已连接，请在配置栏中授权至少 1 位可联动 Bot。',
+        : runtimeReachable
+          ? 'Orca 已连接，请在配置栏中授权至少 1 位可联动 Bot。'
+          : '已从本机读取 Bot，尚未确认 Orca 联动状态。',
     installPluginCommand: 'orca plugin install peterhiroshi-hub/orca-video-studio',
     checkedAtIso: new Date().toISOString(),
     roomMode: linkedCount > 0 ? 'orca_linked_group' : 'local_builtin_studio',

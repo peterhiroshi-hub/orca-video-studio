@@ -328,7 +328,7 @@ esac
     { encoding: 'utf8', mode: 0o755 }
   )
 
-  const client = startMcpClient(stateFile, stateDir, { OVS_ORCA_CLI_PATH: mockOrcaCli })
+  const client = startMcpClient(stateFile, stateDir, { HOME: tempDir, OVS_ORCA_CLI_PATH: mockOrcaCli })
   try {
     await client.request('initialize', {
       protocolVersion: '2024-11-05',
