@@ -5,7 +5,7 @@ import test from 'node:test'
 
 const editorDir = new URL('./editor/', import.meta.url)
 const vendorDir = new URL('vendor/', editorDir)
-const pinnedCore = '60627ccf001a7e5f176e3e93ad3652fc53a3a5f0'
+const pinnedCore = 'b344ec75decb81e2c16ea193c558ff8511089d7d'
 const chunks = [
   'anime-vendor.js',
   'core-schema.js',
@@ -30,6 +30,36 @@ test('Item #924 ships all nine pinned Core chunks with exact offline provenance'
     assert.ok(content.length < 524_288, file)
     assert.equal(createHash('sha256').update(content).digest('hex'), sha256, file)
   }
+})
+
+test('Item #1029 strict export rejects unbound video and audio beyond a bound primary track', async () => {
+  const { createInitialProject, WorkbenchStore } = await import('./editor/vendor/workbench-ui.js')
+  const project = createInitialProject()
+  const primary = project.tracks.find(t => t.kind === 'video')
+  const audio = project.tracks.find(t => t.kind === 'audio').clips[0]
+  const [bound, overlay] = primary.clips
+  primary.clips = [bound]
+  project.tracks.push({ ...primary, id: 'trk_v2', clips: [overlay] })
+  audio.mediaRef = { kind: 'missing', uri: 'ovs://missing/voice' }
+  const provider = new WorkbenchStore(project).exportProvider
+  const spec = provider.createDefaultLocalRenderSpec(project)
+  assert.throws(() => provider.planFfmpegRender(project, spec, {
+    outputDir: '/tmp',
+    allowSyntheticFallback: false,
+    mediaPathMap: { [bound.mediaRef.uri]: '/media/real.mp4' }
+  }), {
+    code: 'UNBOUND_MEDIA_CLIPS',
+    unboundClipIds: [overlay.id, audio.id],
+    unboundClipNames: [overlay.name, audio.name]
+  })
+})
+
+test('Item #1029 headless director context distinguishes real footage from storyboard placeholders', async () => {
+  const { createBlankStudioProject, formatOvsChatContext } = await import('./editor/vendor/core-schema.js')
+  const context = formatOvsChatContext({ project: createBlankStudioProject() })
+  assert.match(context, /HyperFrames.*import_local_media.*替换 trk_v1/)
+  assert.match(context, /不得以 add_shot_clip.*禁大幅 glass_lower_third.*MP4.*字幕/)
+  assert.ok(Buffer.byteLength(context) <= 3072)
 })
 
 test('Item #924 editor and vendor ship no external URLs or browser network APIs', () => {

@@ -1,4 +1,4 @@
-/* Bundled offline from IcestoneTech/video-studio-core@60627ccf001a7e5f176e3e93ad3652fc53a3a5f0 (@ovs/workbench-ui) */
+/* Bundled offline from IcestoneTech/video-studio-core@b344ec75decb81e2c16ea193c558ff8511089d7d (@ovs/workbench-ui) */
 :root {
   color-scheme: dark;
   --bg-app: #0c0e13;
@@ -2000,6 +2000,7 @@ body,
 }
 
 .aio-viewport-frame {
+  container-type: size;
   position: relative;
   width: 100%;
   max-width: 100%;
@@ -2029,37 +2030,40 @@ body,
   object-fit: cover;
 }
 
+.aio-unbound-badge {
+  align-self: center;
+  background: #28221c;
+  color: #edbd82;
+  border: 0;
+  border-radius: 6px;
+  font-size: 11px;
+  cursor: pointer;
+}
+
 .aio-preview-subtitle-overlay {
   position: absolute;
-  left: 50%;
-  bottom: 8%;
-  transform: translateX(-50%);
-  max-width: 88%;
+  inset: 80% 6% 4%;
+  overflow: hidden;
   z-index: 6;
   pointer-events: none;
   display: flex;
-  flex-direction: column;
   align-items: center;
-  gap: 4px;
+  justify-content: center;
   text-align: center;
 }
 
-.aio-preview-subtitle-line {
-  display: inline-block;
-  padding: 4px 12px;
-  border-radius: 6px;
+.aio-preview-subtitle-text {
+  text-wrap: balance;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  padding: 1cqh 2.4cqh;
+  border-radius: 1.5cqh;
   background: rgba(6, 10, 18, 0.8);
-  border: 1px solid rgba(255, 255, 255, 0.14);
   color: #f8fafc;
-  font-size: 12.5px;
-  font-weight: 600;
-  line-height: 1.35;
-  letter-spacing: 0.01em;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
-  white-space: normal;
-  word-break: break-word;
-  overflow: visible;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+  font: 600 4.6cqh/1.3 system-ui;
 }
 
 .aio-split-compare-overlay {
@@ -6286,6 +6290,15 @@ body,
   color: #fef3c7;
   background: rgba(245, 158, 11, 0.22);
   border-color: rgba(251, 191, 36, 0.55);
+}
+
+.aio-preview-canvas[data-storyboard] ~ .aio-preview-transition-pill {
+  top: 1cqh;
+  left: auto;
+  right: 1cqw;
+  font-size: min(11px, 5cqh);
+  padding: 0 1cqw;
+  line-height: 1.2;
 }
 
 .aio-clip-transition-badge {

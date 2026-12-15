@@ -5,7 +5,9 @@ export const forbiddenPackageModulePath = new RegExp(
   `/(?:node_modules|\\.pnpm)/${packages.replace('@remotion/', '@remotion[/+]')}(?:[\\/@]|$)`, 'i'
 )
 const forbiddenPackageText = new RegExp(`\\b${packages}\\b`, 'i')
-const externalEngineMetadata = new Set([
+const allowedSchemaLines = new Set([
+  // Director protocol text only; package specifiers and module paths stay forbidden.
+  '真实录屏/HyperFrames 落盘用 import_local_media 绝对路径替换 trk_v1 占位或插入。不得以 add_shot_clip 冒充实片，禁大幅 glass_lower_third 遮挡全屏产品 MP4 的 UI/字幕。多 Bot 说明分工和后台交付。`;',
   'engineId: "hyperframes"',
   'displayName: "HyperFrames"',
   'installHintCommand: "npx skills add heygen-com/hyperframes"',
@@ -17,9 +19,9 @@ const externalEngineMetadata = new Set([
 export function findForbiddenVendorPackage(text, file) {
   const found = text.match(forbiddenPackageText)
   if (!found || file !== 'core-schema.js') return found?.[0]
-  // These are the exact generated lines backing Settings' optional BYO engine guidance.
+  // Match whole generated lines for director and Settings guidance.
   for (const line of text.split('\n')) {
     const match = line.match(forbiddenPackageText)
-    if (match && !externalEngineMetadata.has(line.trim().replace(/,$/, ''))) return match[0]
+    if (match && !allowedSchemaLines.has(line.trim().replace(/,$/, ''))) return match[0]
   }
 }

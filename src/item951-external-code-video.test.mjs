@@ -16,7 +16,7 @@ import { findForbiddenVendorPackage } from '../scripts/offline-vendor-license.mj
 const server = fileURLToPath(new URL('./mcp-server.mjs', import.meta.url))
 const probeTool = 'ovs_probe_external_video_engines'
 const importTool = 'ovs_import_rendered_clip'
-const pin = '60627ccf001a7e5f176e3e93ad3652fc53a3a5f0'
+const pin = 'b344ec75decb81e2c16ea193c558ff8511089d7d'
 
 function fixture(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ovs-951-'))
@@ -315,14 +315,20 @@ test('Item #951: nine pinned offline chunks, clean dependencies and sandbox sett
   }
 })
 
-test('Item #951: vendor license guard allows only the exact engine metadata in its schema chunk', () => {
+test('Item #951: vendor license guard allows only exact engine guidance in its schema chunk', () => {
   const allowed = [
     'engineId: "remotion",',
     'displayName: "Remotion (BYO)",',
     'installHintCommand: "npx skills add remotion-dev/skills"'
   ].join('\n')
   assert.equal(findForbiddenVendorPackage(allowed, 'core-schema.js'), undefined)
+  const guidance = fs.readFileSync(new URL('./editor/vendor/core-schema.js', import.meta.url), 'utf8')
+    .split('\n').find(line => line.includes('真实录屏/HyperFrames'))
+  assert.ok(guidance)
+  assert.equal(findForbiddenVendorPackage(guidance, 'core-schema.js'), undefined)
   for (const [text, file] of [
+    [guidance, 'workbench-components.js'],
+    [`${guidance} import("hyperframes")`, 'core-schema.js'],
     [allowed, 'workbench-components.js'],
     [`${allowed}\nconst leaked = "remotion";`, 'core-schema.js'],
     ['installHintCommand: "npx skills add remotion-dev/other"', 'core-schema.js'],
