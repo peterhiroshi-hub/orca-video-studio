@@ -1,4 +1,4 @@
-/* Bundled offline from IcestoneTech/video-studio-core@7678dc0a5fcf6e188cfbd789913f610fa9b5c72f (@ovs/workbench-ui) */
+/* Bundled offline from IcestoneTech/video-studio-core@77bbf1bb7e2bbf2753e5fad94456cf94ff970a98 (@ovs/workbench-ui) */
 import { r as R, j as q, c as $i, R as Ko } from "./react-vendor.js";
 import { aE as Xt, K as io, h as se, Y as nt, U as Oi, J as Ve, aF as Di, M as gs, i as F, aG as fs, aH as vs, v as Ie, aI as Se, u as bs, x as Li, aJ as ji, createBlankStudioProject as Fi, ProjectDocumentSchema as Ge, n as Gi, o as Ui, aK as Hi, aL as Zi, aM as Vi, MathExplainerSceneSchema as zi, e as Ki, d as Wi, aN as qi, a7 as ne, ak as Qi, aO as Ji, aP as Xi, aQ as Yi, aR as en, a as tn, aS as on, aT as sn, aU as nn, aV as an, ac as Wo, aC as rn, ag as cn, aW as ln, ay as Yt, aX as dn, aY as un, ab as pn, aZ as hn, a_ as qo, a$ as mn, b0 as Zt, b1 as gn, b2 as fn, b3 as vn, b4 as bn, ae as Ze, b5 as Ue, b6 as yn, b7 as kn, parseOvsActionsFromReply as In, b8 as ys, routeRoomMessage as Sn, ah as Cn, orcaHistoryFingerprint as Pn, b9 as eo, ba as Rn, ad as Qo, an as xn, af as Tn, bb as _n, bc as Mn, bd as An, be as En, bf as Bn, bg as Jo, ax as wn, bh as vt, O as Nn } from "./core-schema.js";
 import { bi as hr, bj as mr, bk as gr, bl as fr, bm as vr, a0 as br, bn as yr, bo as kr, at as Ir, bp as Sr, bq as Cr, MATH_EXPLAINER_TEMPLATES as Pr, MATH_EXPLAINER_TEMPLATE_IDS as Rr, D as xr, br as Tr, bs as _r, bt as Mr, bu as Ar, bv as Er, aD as Br, bw as wr, bx as Nr, c as $r, by as Or, bz as Dr, bA as Lr, bB as jr, bC as Fr, bD as Gr, bE as Ur, bF as Hr, ao as Zr, bG as Vr, bH as zr, createInitialProject as Kr, bI as Wr, N as qr, bJ as Qr, bK as Jr, as as Xr, a3 as Yr } from "./core-schema.js";
@@ -5842,7 +5842,7 @@ function ms({
 }
 const lr = Object.freeze({
   coreRepo: "IcestoneTech/video-studio-core",
-  coreCommit: "7678dc0a5fcf6e188cfbd789913f610fa9b5c72f",
+  coreCommit: "77bbf1bb7e2bbf2753e5fad94456cf94ff970a98",
   packageName: "@ovs/workbench-ui",
   coreSchemaVersion: Nn
 });
