@@ -5,7 +5,7 @@ import test from 'node:test'
 import { findForbiddenVendorPackage } from '../scripts/offline-vendor-license.mjs'
 
 const vendor = new URL('./editor/vendor/', import.meta.url)
-const pinnedCore = '7c3a81e45148ee3790e2f6e7fc440e006552b5b6'
+const pinnedCore = 'b344ec75decb81e2c16ea193c558ff8511089d7d'
 
 test('Item #882 ships exactly nine pinned, offline vendor files under 512 KiB', () => {
   const provenance = JSON.parse(fs.readFileSync(new URL('provenance.json', vendor), 'utf8'))
