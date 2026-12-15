@@ -312,6 +312,8 @@ export function createEditorLaunchTestEnv(prefix = 'ovs-hotfix654-') {
   fs.mkdirSync(stateDir, { recursive: true })
   fs.mkdirSync(outsideDir, { recursive: true })
 
+  const prevHome = process.env.HOME
+  process.env.HOME = tempRoot
   const prevStateDir = process.env.OVS_STATE_DIR
   const prevCliPath = process.env.OVS_ORCA_CLI_PATH
   process.env.OVS_STATE_DIR = stateDir
@@ -344,6 +346,8 @@ export function createEditorLaunchTestEnv(prefix = 'ovs-hotfix654-') {
       delete process.env.OVS_ORCA_CLI_PATH
     },
     cleanup: () => {
+      if (prevHome === undefined) delete process.env.HOME
+      else process.env.HOME = prevHome
       if (prevStateDir === undefined) delete process.env.OVS_STATE_DIR
       else process.env.OVS_STATE_DIR = prevStateDir
       if (prevCliPath === undefined) delete process.env.OVS_ORCA_CLI_PATH

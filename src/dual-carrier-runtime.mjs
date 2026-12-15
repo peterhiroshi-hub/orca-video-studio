@@ -4,8 +4,7 @@
 // Security & Reliability Invariants:
 // - Atomic sibling temp-file + `fs.renameSync` for `~/.orca/video-studio/active-session.json` & `studio-bots.json`
 // - Corrupt JSON auto-recovery (`*.bak` backup + clean fallback)
-// - Read-only 3-signal discovery: `shell: false`, bounded concurrency `<= 3`, `350ms` per-bot timeout,
-//   `2,000ms` TTL cache, hard overall budget `<= 1,200ms`, `SIGKILL` on hung children, selective probing
+// - Read-only discovery: bounded concurrency, successful probes cached for 2s, hard CLI deadlines.
 // - ZERO silent bot creation: `proposeNewStudioBot()` and `provisionTeamFromTemplate()` return honest
 //   `bot_chat_handoff` payloads (`cardPoppedInOrca: false`, ZERO `--offer` spawns outside bot chat)
 //   and NEVER write to `~/.orca/bots/`!
@@ -28,17 +27,17 @@ export const STUDIO_BOTS_REGISTRY_FILENAME = 'studio-bots.json'
 export const ORCA_PLUGIN_KEY = 'peterhiroshi-hub.video-studio'
 export const EDITOR_OPEN_CLI_TIMEOUT_MS = 8000
 export const MAX_LOCAL_BOT_FILE_BYTES = 64 * 1024
-export const MAX_DISCOVERY_BUDGET_MS = 1200
+export const MAX_DISCOVERY_BUDGET_MS = 3000
 export const MAX_BOT_TOOLS_CONCURRENCY = 3
-export const PER_BOT_TOOLS_TIMEOUT_MS = 350
+export const PER_BOT_TOOLS_TIMEOUT_MS = 2500
 export const BOT_DISCOVERY_CACHE_TTL_MS = 2000
-export const MAX_NATIVE_GROUP_PROBE_TIMEOUT_MS = 500
+export const MAX_NATIVE_GROUP_PROBE_TIMEOUT_MS = 2500
 export const DEFAULT_TEAM_MODE_CACHE_TTL_MS = 5000
 export const MAX_CLIPBOARD_TEXT_LENGTH = 65536
 export const CLIPBOARD_WRITE_TIMEOUT_MS = 2000
 export const MAX_BOT_CHATS_CONCURRENCY = 4
-export const PER_BOT_CHATS_TIMEOUT_MS = 800
-export const MAX_GROUP_DISCOVERY_BUDGET_MS = 1500
+export const PER_BOT_CHATS_TIMEOUT_MS = 2500
+export const MAX_GROUP_DISCOVERY_BUDGET_MS = 6000
 
 export const BANNED_TEAM_JARGON_TOKENS = Object.freeze([
   '--offer',
@@ -970,7 +969,7 @@ export function parseBotListJson(stdout) {
  */
 const ORCA_GROUP_AMBIGUITY_ZH = '发现同名的 Orca 协作群成员会话，无法唯一确认所属群，请在 Orca 中核对后刷新列表。'
 
-export function parseOrcaBotChatsJson(stdout) {
+function chatRows(stdout) {
   if (!stdout) return []
   let parsed
   try {
@@ -992,6 +991,149 @@ export function parseOrcaBotChatsJson(stdout) {
     }
   }
 
+  return parsed?.ok === false ? [] : items
+}
+
+export function readGroupRoute(projectId) {
+  const registry = readStudioBotsRegistrySafe()
+  const binding = registry.groupBindingByProject?.[projectId]
+  const members = registry.projectBindings[projectId]
+  if (!binding?.memberChatIdByBotId || !Array.isArray(members)) return null
+  return { binding, members, names: registry.displayNameByBotId }
+}
+
+// The editor can echo a receipt, never choose a CLI session. Keep the actual
+// destination in the worker and scope cached decisions to a host and member.
+export function createGroupChatRouter({ getRoute = readGroupRoute, run = execFileWithHardKillJson } = {}) {
+  const sessions = new Map()
+  const refused = new Set()
+  const receipts = new Map()
+  const routeFor = (project, botId) => {
+    const route = getRoute(project)
+    const proxy = route?.binding.memberChatIdByBotId[botId]
+    if (!route?.members.includes(botId) || !/^bot-group-member-/i.test(proxy)) {
+      throw new Error('Orca group route unavailable')
+    }
+    const { serverOn, groupId } = route.binding
+    const env = serverOn ? ['--environment', assertSafeCliBotRef(serverOn)] : []
+    const signature = JSON.stringify([project, groupId, serverOn, botId, proxy])
+    return { env, signature, serverOn, botName: route.names?.[botId] || botId }
+  }
+  const check = ({ project, botId, signature, key, chatId }) => {
+    if (routeFor(project, botId).signature !== signature || sessions.get(key) !== chatId ||
+        refused.has(`${key}:${chatId}`)) {
+      throw new Error('Orca group route changed')
+    }
+  }
+  const resolve = async (cli, botId, env, key) => {
+    const cached = sessions.get(key)
+    if (cached) return cached
+    const list = await run(cli, ['bot', 'chats', ...env, '--bot', botId, '--json'], PER_BOT_CHATS_TIMEOUT_MS)
+    const chats = list.exitCode === 0 ? chatRows(list.stdout).filter(c =>
+      typeof c?.id === 'string' && SAFE_BOT_ID_REGEX.test(c.id) && !/^[-.]|^bot-group-member-/i.test(c.id) &&
+      !c.closed && !c.groupId && !c.roomId && !c.parentSessionId && (!c.botId || c.botId === botId) &&
+      !refused.has(`${key}:${c.id}`)
+    ) : []
+    const chat = chats.find(c => /^(?:Orca )?Video Studio\b/i.test(c.title)) ?? chats.find(c => c.home) ?? chats[0]
+    if (!chat) throw new Error('该成员没有可用的 Orca 直连会话。')
+    const id = assertSafeBotId(chat.id)
+    sessions.set(key, id)
+    return id
+  }
+  const dispatch = async (project, cli, botId, content) => {
+    assertSafeBotId(botId)
+    const { env, signature, serverOn, botName } = routeFor(project, botId)
+    const key = JSON.stringify([cli, serverOn, botId])
+    const turnTag = randomBytes(16).toString('hex')
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const chatId = await resolve(cli, botId, env, key)
+      const route = { project, botId, signature, key, chatId }
+      check(route)
+      const sessionRef = `orca_session_id:${chatId}`
+      const out = await run(cli, [
+        'agent', 'send', ...env, '--id', sessionRef, '--text', `[OVS-Turn:${turnTag}] ${content.replace(/\0/g, '')}`, '--json'
+      ], 8000)
+      let json
+      try { json = JSON.parse(out.stdout) } catch { /* CLI refusals may be plain stderr. */ }
+      if (out.exitCode || json?.ok !== true) {
+        if (!out.timedOut && /belongs to a bot group/i.test(`${out.stderr} ${out.stdout}`)) {
+          refused.add(`${key}:${chatId}`)
+          if (sessions.get(key) === chatId) sessions.delete(key)
+          continue
+        }
+        throw new Error('无法确认 Orca 发送回执。')
+      }
+      const result = json.result
+      const requestId = assertSafeCliBotRef(result.receipt?.requestId ?? result.mutation?.requestId ?? result.requestId)
+      const target = { botId, botName, chatId, sessionRef, requestId, turnTag, environment: serverOn }
+      receipts.set(turnTag, { ...route, cli, env, target, expires: Date.now() + 600_000 })
+      return target
+    }
+    throw new Error('Orca 拒绝向群成员代理会话发送。')
+  }
+  const send = async (project, cli, ids, content) => {
+    for (const [tag, record] of receipts) if (record.expires <= Date.now()) receipts.delete(tag)
+    const results = await Promise.allSettled(ids.map(id => dispatch(project, cli, id, content)))
+    const dispatchedTargets = []
+    const failedTargets = []
+    results.forEach((result, i) => {
+      if (result.status === 'fulfilled') dispatchedTargets.push(result.value)
+      else failedTargets.push({ botId: ids[i], error: result.reason.message })
+    })
+    return { dispatchedTargets, failedTargets }
+  }
+  const poll = async (project, targets) => Promise.all(targets.map(async input => {
+    const record = receipts.get(input.turnTag)
+    if (!record || record.project !== project || record.expires <= Date.now() ||
+        record.target.requestId !== input.requestId || record.chatId !== input.chatId || record.botId !== input.botId) {
+      throw new Error('Invalid Orca receipt route')
+    }
+    check(record)
+    const { cli, env, target } = record
+    const reply = { ...target, toolCalls: [] }
+    const wait = await run(cli, ['agent', 'wait', ...env, target.requestId, '--timeout', '1', '--json'], 3000)
+    if (wait.exitCode === 2) return { ...reply, status: 'working' }
+    const status = JSON.parse(wait.stdout).result
+    if (status?.status === 'timed_out') return { ...reply, status: 'working' }
+    if (wait.exitCode || status?.status !== 'done' || status.outcome !== 'success') {
+      return { ...reply, status: 'failed', error: 'Orca 任务未完成。' }
+    }
+    check(record)
+    const read = await run(cli, ['agent', 'read', ...env, target.sessionRef, '--limit', '250', '--json'], 3000)
+    check(record)
+    const entries = JSON.parse(read.stdout).result?.entries
+    const start = entries?.findIndex(e => e.role === 'user' && e.text?.startsWith(`[OVS-Turn:${target.turnTag}]`))
+    if (read.exitCode || !(start >= 0)) throw new Error('Orca turn missing from history')
+    let replyText
+    for (const entry of entries.slice(start + 1)) {
+      if (entry.role === 'user') break
+      if (entry.kind === 'message' && entry.role === 'assistant' && entry.text) replyText = entry.text
+    }
+    if (replyText && !record.message) {
+      record.message = {
+        messageId: `msg_orca_${target.turnTag}`, senderType: 'bot', senderId: target.botId,
+        senderName: target.botName, content: replyText, mentions: [], routedToBotIds: [target.botId],
+        createdAtIso: new Date().toISOString(), sourceCarrier: 'orca-plugin'
+      }
+    }
+    return { ...reply, status: 'done', replyText, completionChatId: target.chatId }
+  }))
+  // Sync only verified turns. Never import unrelated private history from a
+  // member's home chat or replay a completion after a rebind.
+  const history = project => {
+    const messages = []
+    for (const record of receipts.values()) {
+      if (record.project !== project || !record.message || record.expires <= Date.now()) continue
+      try { check(record) } catch { continue }
+      messages.push(record.message)
+    }
+    return messages
+  }
+  return { send, poll, history }
+}
+
+export function parseOrcaBotChatsJson(stdout) {
+  const items = chatRows(stdout)
   const out = []
   const seenChatIds = new Set()
   for (const raw of items) {
@@ -1595,7 +1737,7 @@ async function runBoundedPool(items, concurrency, worker) {
 
 /**
  * 3-Signal Studio Bot Discovery (`ovs_list_studio_bots`, `Standard PRD v1.4` §4.8, TC-26).
- * Bounded concurrency `<= 4`, `400ms` per-bot timeout, `2s` TTL cache, `<= 1.2s` hard budget,
+ * Bounded concurrency, successful probes cached for 2s, 3s discovery budget.
  * `shell: false`, `SIGKILL`.
  * Room routing needs fresh signals before it can conclude that the lead is unavailable,
  * so it gives slow CLI startup more headroom while retaining a hard deadline.
@@ -1604,7 +1746,6 @@ export async function discoverStudioCapableBots(options = {}) {
   const startedAt = Date.now()
   const forRoomRouting = options.forRoomRouting === true
   const maxBudgetMs = forRoomRouting ? 4_500 : MAX_DISCOVERY_BUDGET_MS
-  const listTimeoutMs = forRoomRouting ? 3_000 : 700
   const maxPerBotTimeoutMs = forRoomRouting ? 3_000 : PER_BOT_TOOLS_TIMEOUT_MS
   const totalBudgetMs = Math.min(maxBudgetMs, Math.max(100, Math.round(options.totalBudgetMs ?? maxBudgetMs)))
   const deadline = startedAt + totalBudgetMs
@@ -1614,6 +1755,7 @@ export async function discoverStudioCapableBots(options = {}) {
   const orcaBotsDir = options.orcaBotsDir || path.join(homeDir, '.orca', 'bots')
 
   const cacheKey = JSON.stringify({
+    forRoomRouting,
     stateDir: options.stateDir || '',
     homeDir,
     orcaBotsDir,
@@ -1650,9 +1792,7 @@ export async function discoverStudioCapableBots(options = {}) {
       unrelatedHiddenCount: 0,
       probeDurationMs: Date.now() - startedAt
     }
-    if (cacheTtlMs > 0) {
-      discoveryCache.set(cacheKey, { expiresAtMs: Date.now() + cacheTtlMs, result })
-    }
+    discoveryCache.delete(cacheKey)
     return result
   }
 
@@ -1665,10 +1805,14 @@ export async function discoverStudioCapableBots(options = {}) {
     options.runCliCommand ||
     ((bin, args, timeoutMs) => execFileWithHardKill(bin, args, timeoutMs))
 
-  // Reserve time for local probes on the fast listing path. Routing must give paired hosts
-  // the full list allowance even when the local roster is populated.
-  const localProbeReserveMs = !forRoomRouting && localBots.length > 0 ? 100 : 0
-  const listBudgetMs = Math.min(listTimeoutMs, remainingMs() - localProbeReserveMs)
+  const registry = readStudioBotsRegistrySafe({ stateDir: options.stateDir, homeDir })
+  // Retain the fast fallback for an entirely local linked roster (#1019).
+  // An unrelated local bot must not shorten discovery of a paired team.
+  const localIds = new Set(localBots.map(bot => bot.botId))
+  const linked = [...registry.linkedBotIds, ...(options.projectLinkedBotIds || [])]
+  const allLocal = linked.length > 0 && linked.every(id => localIds.has(id))
+  const listTimeoutMs = forRoomRouting ? 3_000 : allLocal ? 650 : 2_500
+  const listBudgetMs = Math.min(listTimeoutMs, remainingMs())
   const listDeadline = Date.now() + listBudgetMs
   const listStdout = cliAvailable && listBudgetMs > 0
     ? await withBudgetDeadline(
@@ -1684,10 +1828,6 @@ export async function discoverStudioCapableBots(options = {}) {
     return makeOfflineResult(cliPath)
   }
 
-  const registry = readStudioBotsRegistrySafe({
-    stateDir: options.stateDir,
-    homeDir
-  })
   const explicitBindingSet = new Set(registry.linkedBotIds)
   if (options.activeProjectPath && Array.isArray(registry.projectBindings[options.activeProjectPath])) {
     for (const id of registry.projectBindings[options.activeProjectPath]) {
@@ -1742,6 +1882,7 @@ export async function discoverStudioCapableBots(options = {}) {
 
   const probeTargets = preparedCandidates.filter((c) => c.shouldProbeTools)
   const probedMcpByBotId = new Map()
+  let complete = cliBots.length > 0
   let runtimeReachable = cliBots.length > 0
   if (cliAvailable && probeTargets.length > 0 && remainingMs() > 10) {
     await runBoundedPool(probeTargets, maxConcurrency, async (candidate) => {
@@ -1779,8 +1920,9 @@ export async function discoverStudioCapableBots(options = {}) {
           )
         }
         if (toolsStdout !== null) runtimeReachable = true
+        if (!toolsStdout) complete = false
         hasVideoStudioMcp = parseBotToolsHasVideoStudioMcp(toolsStdout)
-      }
+      } else complete = false
       probedMcpByBotId.set(rawBot.botId, hasVideoStudioMcp)
       return hasVideoStudioMcp
     })
@@ -1857,9 +1999,9 @@ export async function discoverStudioCapableBots(options = {}) {
     probeDurationMs: Date.now() - startedAt
   }
 
-  if (cacheTtlMs > 0) {
+  if (cacheTtlMs > 0 && complete && probedMcpByBotId.size === probeTargets.length && remainingMs() > 0) {
     discoveryCache.set(cacheKey, { expiresAtMs: Date.now() + cacheTtlMs, result })
-  }
+  } else discoveryCache.delete(cacheKey)
   return result
 }
 
@@ -3479,7 +3621,7 @@ export function createTeamProvisioningAdapter(options = {}) {
 
     const cliPath =
       options.cliPath ||
-      (await resolveOrcaCliPath(options, () => Math.min(300, MAX_NATIVE_GROUP_PROBE_TIMEOUT_MS))) ||
+      (await resolveOrcaCliPath(options, () => MAX_NATIVE_GROUP_PROBE_TIMEOUT_MS)) ||
       (options.runCliCommand ? 'orca' : null)
 
     let detected = 'safe_bridge_guided'
@@ -3487,7 +3629,7 @@ export function createTeamProvisioningAdapter(options = {}) {
       const helpOut = await runCli(
         cliPath,
         ['bot', 'group', '--help'],
-        Math.min(450, MAX_NATIVE_GROUP_PROBE_TIMEOUT_MS)
+        MAX_NATIVE_GROUP_PROBE_TIMEOUT_MS
       )
       if (helpOut) {
         const lower = String(helpOut).toLowerCase()
@@ -3503,7 +3645,7 @@ export function createTeamProvisioningAdapter(options = {}) {
       }
     }
 
-    if (modeCacheTtlMs > 0) {
+    if (modeCacheTtlMs > 0 && detected === 'native_host_cli') {
       cachedMode = {
         mode: detected,
         expiresAtMs: Date.now() + modeCacheTtlMs
@@ -3538,7 +3680,8 @@ export function createTeamProvisioningAdapter(options = {}) {
       }
     }
 
-    const projectKey = typeof projectPath === 'string' && projectPath.trim() ? projectPath.trim() : null
+    const projectKey = typeof projectPath === 'string' && projectPath.trim()
+      ? projectPath.trim() : readNonEmptyStringField(activeCtx?.state?.projectId)
     let groupBindingByProject = registry.groupBindingByProject
     if (projectKey) {
       const projectBotIds = Array.from(new Set(linkedBotIds))
@@ -3618,7 +3761,7 @@ export function createTeamProvisioningAdapter(options = {}) {
   }
 
   const listExistingGroups = async () => {
-    const [mode, probe] = await Promise.all([detectProvisioningMode(), runDiscovery(false)])
+    const [mode, probe] = await Promise.all([detectProvisioningMode(), runDiscovery(true)])
 
     const discovered = Array.isArray(probe?.discoveredBots) ? probe.discoveredBots : []
     const realBots = discovered.filter((b) => b && b.origin === 'orca_real_bot')
@@ -3650,7 +3793,7 @@ export function createTeamProvisioningAdapter(options = {}) {
         const stdout = await runCli(
           probe?.orcaCliPath || options.cliPath || 'orca',
           ['bot', 'group', 'list', '--json'],
-          800
+          MAX_NATIVE_GROUP_PROBE_TIMEOUT_MS
         )
         if (stdout) {
           nativeGroups = parseNativeGroupListJson(stdout)
@@ -3676,7 +3819,8 @@ export function createTeamProvisioningAdapter(options = {}) {
       enriched.sort(
         (a, b) => Number(Boolean(b.isVideoStudioCapable)) - Number(Boolean(a.isVideoStudioCapable))
       )
-      return enriched
+      if (enriched.length > 0) return enriched
+      cachedMode = null
     }
 
     // Mode B (`safe_bridge_guided`): ZERO SQLite access.
@@ -3984,8 +4128,7 @@ export function createTeamProvisioningAdapter(options = {}) {
     const effectiveProjectPath =
       input.projectPath !== undefined ? input.projectPath : activeCtx?.activeProjectPath ?? null
 
-    // Match Core's session-binding shape. A label or a native listing without
-    // verified member chat IDs is not enough to route group history.
+    // Identity only: member proxies are never writable agent-send destinations.
     const groupBinding = matchedGroup?.groupKind === 'orca_group' &&
       matchedGroup.members.length > 0 &&
       matchedGroup.members.every(({ groupMemberChatId }) =>

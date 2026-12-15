@@ -2193,6 +2193,62 @@ esac
   }
 })
 
+test('1044 worker: a group refusal redirects the same tagged turn and reads only the accepted session', async () => {
+  const env = createEditorLaunchTestEnv('ovs-1044-')
+  env.writeMockOrcaCli(`#!/usr/bin/env node
+import fs from 'node:fs'
+const args = process.argv.slice(2)
+const opt = key => args[args.indexOf(key) + 1]
+const ok = result => console.log(JSON.stringify({ ok: true, result }))
+const record = process.env.HOME + '/turn'
+switch (args.slice(0, 2).join(' ')) {
+  case 'bot list': ok({ bots: [{ id: 'lead', name: 'Video Studio Lead' }] }); break
+  case 'bot tools': ok({ tools: ['video-studio:ovs_timeline_inspect'] }); break
+  case 'bot chats': ok({ chats: [
+    { id: 'bot-group-member-a1111111-1111-4111-8111-111111111111', title: 'Film' },
+    { id: 'old', title: 'Video Studio' }, { id: 'direct', home: true }
+  ] }); break
+  case 'agent send':
+    if (opt('--id') === 'orca_session_id:old') {
+      fs.writeFileSync(record, opt('--text'))
+      console.error('Agent belongs to a bot group.')
+      process.exit(1)
+    }
+    if (opt('--id') !== 'orca_session_id:direct' || fs.readFileSync(record, 'utf8') !== opt('--text')) process.exit(2)
+    ok({ receipt: { requestId: 'req1' } }); break
+  case 'agent wait': ok({ status: 'done', outcome: 'success' }); break
+  case 'agent read':
+    if (args[2] !== 'orca_session_id:direct') process.exit(2)
+    ok({ entries: [
+      { kind: 'message', role: 'user', text: fs.readFileSync(record, 'utf8') },
+      { kind: 'message', role: 'assistant', text: 'Cut ready' }
+    ] }); break
+  default: process.exit(1)
+}
+`)
+  const host = mockHost({ capabilities: ['storage:own', 'settings:own', 'workspace:read', 'workspace:write'] })
+  const worker = await mountWorker(main, { host })
+  try {
+    const actor = 'orca-plugin'
+    const { groups } = await worker.request('studio.team.listGroups', { actor })
+    await worker.request('studio.team.importGroup', { actor, groupId: groups[0].groupId })
+    const sent = await worker.request('studio.send_room_message', {
+      actor, content: 'Review cut', requireOrca: true, explicitMentions: ['lead']
+    })
+    const targets = sent.dispatchedTargets as { chatId: string }[]
+    assert.equal(targets?.[0]?.chatId, 'direct', JSON.stringify(sent))
+    const result = await worker.request('studio.poll_room_replies', { actor, targets })
+    assert.equal(result.replies[0].replyText, 'Cut ready')
+    const { projectId } = await worker.request('studio.get_state', { actor, refreshBridge: false })
+    const history = await worker.request('studio.sync_group_history', { actor, projectId })
+    assert.equal(history.groupTitle, 'Film')
+    assert.equal(history.messages.length, 1)
+  } finally {
+    await worker.deactivate()
+    env.cleanup()
+  }
+})
+
 test('Item #809 R1 P1-P1: worker surfaces pendingMotionProposals from shared MCP state file in studio.get_cockpit_state and applies/rejects via strict studio.review_motion_proposal RPC', async () => {
   const { readSharedMcpStateFileSafe, writeSharedMcpStateFileAtomicSafe } = await import(
     './dual-carrier-runtime.mjs'

@@ -290,6 +290,18 @@ export declare function syncActiveSessionFromState(
 export declare function discoverStudioCapableBots(
   options?: Record<string, unknown>
 ): Promise<Record<string, unknown>>
+export declare function readGroupRoute(project: string): {
+  binding: { groupTitle: string; groupId: string; serverOn?: string }
+  members: string[]
+} | null
+export declare function createGroupChatRouter(): {
+  send(project: string, cli: string, ids: string[], content: string): Promise<{
+    dispatchedTargets: Record<string, unknown>[]
+    failedTargets: { botId: string; error: string }[]
+  }>
+  poll(project: string, targets: unknown[]): Promise<Record<string, unknown>[]>
+  history(project: string): Record<string, unknown>[]
+}
 export declare function authorizeStudioBot(
   input?: Record<string, unknown>,
   options?: {

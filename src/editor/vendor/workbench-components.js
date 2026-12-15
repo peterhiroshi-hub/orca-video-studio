@@ -1,4 +1,4 @@
-/* Bundled offline from IcestoneTech/video-studio-core@b344ec75decb81e2c16ea193c558ff8511089d7d (@ovs/workbench-ui) */
+/* Bundled offline from IcestoneTech/video-studio-core@2c149ae9e1d4aa565337b328c38e2f9efe970111 (@ovs/workbench-ui) */
 import { a1 as ca, J as Le, a2 as Ma, E as La, u as ln, z as dn, i as At, K as $s, B as ya, a3 as cn, a4 as un, a5 as mn, a6 as pn, h as es, a7 as ea, a8 as Qt, a9 as ts, aa as as, ab as hn, ac as Fs, ad as ss, ae as bn, BROADCAST_MENTION_ALIASES as fn, af as xn, ag as Ds, ah as vn, ai as gn, I as Ut, N as ns, aj as Nn, ak as yn, al as jn, getMathExplainerTemplate as ja, e as kn, d as Cn, MATH_EXPLAINER_TEMPLATES as is, am as wn, D as Sn, an as In, ao as Mn, ap as _n, aq as Za, ar as En, as as _a, at as Rs, au as Tn, av as $n, aw as Fn, ax as As, ay as Os, az as Dn, aA as Rn, aB as An, aC as On, aD as fa, H as os, k as rs } from "./core-schema.js";
 import { r, j as e } from "./react-vendor.js";
 import { c as Pn, a as zn, e as Ps, N as Ln, r as Ea, C as Bn, b as Ta, W as Hn, p as Wn, d as Un, g as zs, f as Vn, h as Zn, i as xa, j as Kn, k as Gn, l as qn, m as ka, n as Ls, o as $a, M as ls, P as ds } from "./ovs-engines.js";
@@ -4394,6 +4394,7 @@ function To({
             },
             onClick: be,
             children: [
+              O && /* @__PURE__ */ e.jsx("small", { role: "note", children: "受 Orca CLI 限制，指令通过各成员直连会话协同驱动" }),
               E && /* @__PURE__ */ e.jsx(
                 "div",
                 {

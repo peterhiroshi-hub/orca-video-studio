@@ -123,7 +123,7 @@ jobs:
 
       - name: Run MCP server stdio, lock-fence, OVS-20 security & Wave 3 8-tool test suites
         if: steps.changes.outputs.docs_only != 'true'
-        run: node --test src/mcp-server.test.mjs src/wave3-mcp-tools.test.mjs src/github-sync-security.test.mjs
+        run: node --test src/mcp-server.test.mjs src/wave3-mcp-tools.test.mjs src/github-sync-security.test.mjs src/item1044-routing.test.mjs
 
       - name: Run skills, host boundary, team provisioning, editor, motion and offline vendor regressions
         if: steps.changes.outputs.docs_only != 'true'
@@ -270,7 +270,7 @@ jobs:
               throw new Error("Missing src/editor/vendor/provenance.json");
             }
             const prov = JSON.parse(fs.readFileSync(provPath, "utf8"));
-            const EXPECTED_CORE_SHA = "b344ec75decb81e2c16ea193c558ff8511089d7d";
+            const EXPECTED_CORE_SHA = "2c149ae9e1d4aa565337b328c38e2f9efe970111";
             if (prov.pinnedCommit !== EXPECTED_CORE_SHA || prov.sourceCommit !== EXPECTED_CORE_SHA) {
               throw new Error(`Unexpected vendor commit: pinned=${prov.pinnedCommit} source=${prov.sourceCommit}`);
             }
