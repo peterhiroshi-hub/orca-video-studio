@@ -6,6 +6,86 @@ import * as runtime from './dual-carrier-runtime.mjs'
 const proxy = 'bot-group-member-a1111111-1111-4111-8111-111111111111'
 const bot = { id: 'director', name: 'Video Studio director' }
 
+test('1044-P2-P1: unreachable hosts recover before cache expiry', async () => {
+  let probes = 0
+  const options = {
+    cliPath: 'partial-roster', homeDir: '/nonexistent/1044',
+    runCliCommand: async (_, args) => {
+      if (args[1] !== 'list') return 'video-studio'
+      const partial = ++probes === 1
+      return JSON.stringify({ result: {
+        bots: partial ? [bot] : [bot, { id: 'editor', name: 'Video Studio editor' }],
+        unreachable: partial ? ['paired'] : []
+      } })
+    }
+  }
+  const count = async () => (await runtime.discoverStudioCapableBots(options)).discoveredBots.length
+  assert.equal(await count(), 1)
+  assert.equal(await count(), 2)
+  assert.equal(await count(), 2)
+  assert.equal(probes, 2)
+})
+
+async function pollFixture(windows, cap = 100) {
+  const members = Object.keys(windows)
+  const binding = { groupTitle: 'Studio', serverOn: 'paired',
+    memberChatIdByBotId: { director: proxy, editor: proxy.replace('a111', 'b111') } }
+  const turns = new Map()
+  const limits = []
+  const router = runtime.createGroupChatRouter({
+    getRoute: () => ({ binding, members }),
+    run: async (_, args) => {
+      const ok = result => ({ exitCode: 0, stdout: JSON.stringify({ ok: true, result }) })
+      const flag = name => args[args.indexOf(name) + 1]
+      if (args[1] === 'chats') return ok({ chats: [{ id: flag('--bot'), home: true }] })
+      if (args[1] === 'send') {
+        turns.set(flag('--id'), flag('--text'))
+        return ok({ requestId: `request-${turns.size}` })
+      }
+      if (args[1] === 'wait') return ok({ status: 'done', outcome: 'success' })
+      const ref = args.find(arg => arg.startsWith('orca_session_id:'))
+      const id = ref.split(':')[1]
+      const limit = Number(flag('--limit'))
+      limits.push(limit)
+      if (limit > cap) return { exitCode: 1, stdout: '', stderr: 'invalid_argument: --limit can be at most 100.' }
+      if (!windows[id]) return ok({ entries: [] })
+      if (limit < windows[id]) return ok({ limited: true, entries: [{ role: 'assistant', kind: 'message', text: 'Unrelated' }] })
+      return ok({ entries: [
+        { role: 'user', kind: 'message', text: turns.get(ref) },
+        { role: 'assistant', kind: 'message', text: `Ready ${id}` }
+      ] })
+    }
+  })
+  const { dispatchedTargets } = await router.send('project', 'fixture', members, 'Review')
+  assert.equal(dispatchedTargets.length, members.length)
+  return { replies: await router.poll('project', dispatchedTargets), limits }
+}
+
+test('1044-P1-P1: capped Orca reads stop at the first matching window', async () => {
+  for (const size of [100, 30]) {
+    const { replies, limits } = await pollFixture({ director: size })
+    assert.equal(replies[0].replyText, 'Ready director')
+    assert.deepEqual(limits, size === 30 ? [30] : [30, 100])
+  }
+})
+
+test('1044-P1-P1: a rejected 250 window keeps the verified 100 reply and excludes unrelated history', async () => {
+  const { replies, limits } = await pollFixture({ director: 250, editor: 100 })
+  assert.ok(limits.includes(250))
+  assert.equal(replies[1].status, 'done')
+  assert.equal(replies[1].replyText, 'Ready editor')
+  assert.equal(replies[0].status, 'failed')
+  assert.match(replies[0].error, /missing from history/)
+  assert.equal(replies[0].replyText, undefined)
+})
+
+test('1044-P1-P2: missing transcript fails only its member', async () => {
+  const { replies } = await pollFixture({ director: null, editor: 30 }, 250)
+  assert.deepEqual(replies.map(r => [r.botId, r.status, r.replyText]), [
+    ['director', 'failed', undefined], ['editor', 'done', 'Ready editor']
+  ])
+})
+
 test('1044: a failed forced probe invalidates the prior successful cache entry', async () => {
   let list = JSON.stringify([bot])
   const options = {

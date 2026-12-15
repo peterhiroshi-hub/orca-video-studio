@@ -1089,6 +1089,11 @@ export function createGroupChatRouter({ getRoute = readGroupRoute, run = execFil
       throw new Error('Invalid Orca receipt route')
     }
     check(record)
+    return pollRecord(record).catch(() => ({
+      ...record.target, toolCalls: [], status: 'failed', error: '无法读取 Orca 任务回复。'
+    }))
+  }))
+  const pollRecord = async record => {
     const { cli, env, target } = record
     const reply = { ...target, toolCalls: [] }
     const wait = await run(cli, ['agent', 'wait', ...env, target.requestId, '--timeout', '1', '--json'], 3000)
@@ -1098,12 +1103,23 @@ export function createGroupChatRouter({ getRoute = readGroupRoute, run = execFil
     if (wait.exitCode || status?.status !== 'done' || status.outcome !== 'success') {
       return { ...reply, status: 'failed', error: 'Orca 任务未完成。' }
     }
-    check(record)
-    const read = await run(cli, ['agent', 'read', ...env, target.sessionRef, '--limit', '250', '--json'], 3000)
-    check(record)
-    const entries = JSON.parse(read.stdout).result?.entries
-    const start = entries?.findIndex(e => e.role === 'user' && e.text?.startsWith(`[OVS-Turn:${target.turnTag}]`))
-    if (read.exitCode || !(start >= 0)) throw new Error('Orca turn missing from history')
+    let entries = []
+    let start = -1
+    for (const limit of [30, 100, 250]) {
+      check(record)
+      const read = await run(cli, ['agent', 'read', ...env, target.sessionRef, '--limit', String(limit), '--json'], 3000)
+      check(record)
+      if (read.exitCode) {
+        // Orca 1.4.309 caps history at 100. Keep the prior window, never an untagged reply.
+        if (limit === 250 && /--limit can be at most 100\b/i.test(`${read.stderr} ${read.stdout}`)) break
+        throw new Error('Orca history read failed')
+      }
+      const transcript = JSON.parse(read.stdout).result
+      entries = transcript.entries
+      start = entries.findLastIndex(e => e.role === 'user' && e.text?.startsWith(`[OVS-Turn:${target.turnTag}]`))
+      if (start >= 0 || !(transcript.limited ?? entries.length >= limit)) break
+    }
+    if (start < 0) return { ...reply, status: 'failed', error: 'Orca turn missing from history' }
     let replyText
     for (const entry of entries.slice(start + 1)) {
       if (entry.role === 'user') break
@@ -1117,7 +1133,7 @@ export function createGroupChatRouter({ getRoute = readGroupRoute, run = execFil
       }
     }
     return { ...reply, status: 'done', replyText, completionChatId: target.chatId }
-  }))
+  }
   // Sync only verified turns. Never import unrelated private history from a
   // member's home chat or replay a completion after a rebind.
   const history = project => {
@@ -1883,6 +1899,10 @@ export async function discoverStudioCapableBots(options = {}) {
   const probeTargets = preparedCandidates.filter((c) => c.shouldProbeTools)
   const probedMcpByBotId = new Map()
   let complete = cliBots.length > 0
+  if (complete) {
+    const roster = JSON.parse(listStdout)
+    complete = roster.ok !== false && !(roster.result ?? roster).unreachable?.length
+  }
   let runtimeReachable = cliBots.length > 0
   if (cliAvailable && probeTargets.length > 0 && remainingMs() > 10) {
     await runBoundedPool(probeTargets, maxConcurrency, async (candidate) => {
