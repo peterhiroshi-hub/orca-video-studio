@@ -14,6 +14,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { parseOrcaCreatorTurn } from './editor/vendor/core-schema.js'
 import {
   buildActiveSessionPointerFromState,
   classifyStudioBotLinkState,
@@ -1116,7 +1117,8 @@ export function createGroupChatRouter({ getRoute = readGroupRoute, run = execFil
       }
       const transcript = JSON.parse(read.stdout).result
       entries = transcript.entries
-      start = entries.findLastIndex(e => e.role === 'user' && e.text?.startsWith(`[OVS-Turn:${target.turnTag}]`))
+      start = entries.findLastIndex(e => e.role === 'user' && typeof e.text === 'string' &&
+        parseOrcaCreatorTurn(e.text)?.turnTag === target.turnTag)
       if (start >= 0 || !(transcript.limited ?? entries.length >= limit)) break
     }
     if (start < 0) return { ...reply, status: 'failed', error: 'Orca turn missing from history' }

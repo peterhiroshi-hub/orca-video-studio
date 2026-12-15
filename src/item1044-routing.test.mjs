@@ -26,7 +26,7 @@ test('1044-P2-P1: unreachable hosts recover before cache expiry', async () => {
   assert.equal(probes, 2)
 })
 
-async function pollFixture(windows, cap = 100) {
+async function pollFixture(windows, cap = 100, transcript) {
   const members = Object.keys(windows)
   const binding = { groupTitle: 'Studio', serverOn: 'paired',
     memberChatIdByBotId: { director: proxy, editor: proxy.replace('a111', 'b111') } }
@@ -50,6 +50,7 @@ async function pollFixture(windows, cap = 100) {
       if (limit > cap) return { exitCode: 1, stdout: '', stderr: 'invalid_argument: --limit can be at most 100.' }
       if (!windows[id]) return ok({ entries: [] })
       if (limit < windows[id]) return ok({ limited: true, entries: [{ role: 'assistant', kind: 'message', text: 'Unrelated' }] })
+      if (transcript) return ok({ entries: transcript(turns.get(ref).split(' ')[0]) })
       return ok({ entries: [
         { role: 'user', kind: 'message', text: turns.get(ref) },
         { role: 'assistant', kind: 'message', text: `Ready ${id}` }
@@ -58,8 +59,27 @@ async function pollFixture(windows, cap = 100) {
   })
   const { dispatchedTargets } = await router.send('project', 'fixture', members, 'Review')
   assert.equal(dispatchedTargets.length, members.length)
-  return { replies: await router.poll('project', dispatchedTargets), limits }
+  const replies = await router.poll('project', dispatchedTargets)
+  return { replies, limits, history: router.history('project') }
 }
+
+test('1044-R2-P1-P1: routed creator reply ends before quoted agent mail', async () => {
+  const user = text => ({ kind: 'message', role: 'user', text })
+  const assistant = text => ({ kind: 'message', role: 'assistant', text })
+  const { replies: [reply], history } = await pollFixture({ director: 30 }, 100, marker => [
+    user(`[Payload: routed]\n${marker} real`), assistant('exact A'),
+    user(`──── From: worker\n[Payload: internal]\n${marker} quoted request`), assistant('internal answer')
+  ])
+  assert.deepEqual([reply.status, reply.replyText, reply.error], ['done', 'exact A', undefined])
+  assert.deepEqual(history.map(message => message.content), ['exact A'])
+  for (const prefix of ['ordinary prose ', 'ordinary prose\n', '[Payload: internal]\n', '──── From: worker\n']) {
+    const result = await pollFixture({ director: 30 }, 100, marker => [
+      user(`${prefix}${marker} quoted request`), assistant('internal answer')
+    ])
+    assert.equal(result.replies[0].error, 'Orca turn missing from history')
+    assert.deepEqual(result.history, [])
+  }
+})
 
 test('1044-P1-P1: capped Orca reads stop at the first matching window', async () => {
   for (const size of [100, 30]) {
