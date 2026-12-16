@@ -1,4 +1,4 @@
-/* Bundled offline from IcestoneTech/video-studio-core@77bbf1bb7e2bbf2753e5fad94456cf94ff970a98 (@ovs/workbench-ui) */
+/* Bundled offline from IcestoneTech/video-studio-core@d29f928c5301eaf4e7a45f69837e99385edcdd90 (@ovs/workbench-ui) */
 :root {
   color-scheme: dark;
   --bg-app: #0c0e13;
@@ -2985,8 +2985,38 @@ body,
 }
 
 /* First-Class Multi-Bot Live Cursor Layer */
+.multi-bot-cursor-layer,
+.bot-cursor-node,
+.bot-cursor-pill,
+.bot-cursor-name,
+.bot-cursor-bubble {
+  pointer-events: none;
+}
+
 .bot-cursor-node {
   width: max-content;
+}
+
+.bot-cursor-status-idle {
+  opacity: 0.25;
+}
+
+.ovs-choreo-enter {
+  animation: ovs-choreo-drop 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: calc(var(--stagger-index, 0) * 220ms);
+}
+
+@keyframes ovs-choreo-drop {
+  0% {
+    opacity: 0.28;
+    transform: translateY(-6px) scale(0.96);
+    box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.72);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    box-shadow: 0 0 0 0 rgba(99, 102, 241, 0);
+  }
 }
 
 .bot-cursor-pill {
@@ -3001,6 +3031,18 @@ body,
   min-width: 140px;
   max-width: 300px;
   width: max-content;
+  animation: ovs-cursor-pill-in 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes ovs-cursor-pill-in {
+  0% {
+    opacity: 0.25;
+    transform: translateY(-4px) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
 }
 
 .bot-cursor-name {
@@ -4904,6 +4946,9 @@ body,
 
 @media (prefers-reduced-motion: reduce) {
   .ovs-chat-live-dot, .ovs-step-running { animation: none; }
+  .multi-bot-cursor-layer .bot-cursor-node { transition: none !important; }
+  .bot-cursor-pill { animation: none !important; }
+  .ovs-choreo-enter { animation: none !important; }
 }
 
 .ovs-chat-markdown { white-space: normal; min-width: 0; }

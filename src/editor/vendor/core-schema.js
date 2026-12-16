@@ -1,4 +1,4 @@
-/* Bundled offline from IcestoneTech/video-studio-core@77bbf1bb7e2bbf2753e5fad94456cf94ff970a98 (@ovs/workbench-ui) */
+/* Bundled offline from IcestoneTech/video-studio-core@d29f928c5301eaf4e7a45f69837e99385edcdd90 (@ovs/workbench-ui) */
 import { s as o, e as v, o as g, n as p, b as T, a as b, c as Fn, Z as Q, r as G, u as Se, d as be, l as O, t as Dn, f as Pe } from "./zod-vendor.js";
 const Tt = o().trim().regex(/^#[0-9a-fA-F]{6}$/, "Color must be a 6-digit hex color like #38BDF8"), Ln = [
   "hero_kinetic_3d_bloom",
@@ -10054,9 +10054,9 @@ export {
   Cr as a2,
   al as a3,
   ol as a4,
-  En as a5,
-  $l as a6,
-  Ne as a7,
+  Ne as a5,
+  En as a6,
+  $l as a7,
   $e as a8,
   Tn as a9,
   jr as aA,

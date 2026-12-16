@@ -779,6 +779,7 @@ export async function mountCustomEditor(options?: {
       unsubSessionReplace()
       mediaImportNotice?.remove()
       mounted.unmount()
+      store.dispose?.()
       session.dispose()
     }
   }
