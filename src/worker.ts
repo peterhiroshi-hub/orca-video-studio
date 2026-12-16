@@ -79,6 +79,7 @@ import {
 import {
   applyApprovedMotionProposalToProjectFileAtomic,
   authorizeStudioBot,
+  createGroupChatRouter,
   createTeamProvisioningAdapter,
   discoverStudioCapableBots,
   launchProjectInNativeEditor,
@@ -86,6 +87,7 @@ import {
   PRESET_VIDEO_TEAM_TEMPLATES,
   proposeNewStudioBot,
   readActiveStudioSessionPointer,
+  readGroupRoute,
   readSharedMcpStateFileSafe,
   readStudioBotsRegistrySafe,
   resolveActiveWorkspaceRoot,
@@ -1446,6 +1448,30 @@ export default function activate(orca: OrcaWorkerApi): void {
     })
   )
 
+  const groupChat = createGroupChatRouter()
+  hostAdapter.panelMessaging.handle<Record<string, unknown>, Record<string, unknown>>(
+    'studio.poll_room_replies', async input => {
+      assertProtocolVersion(input)
+      resolveActorAndApplyMode(input, { surface: 'Plugin RPC' })
+      if (!Array.isArray(input.targets) || input.targets.length > 5) throw createInvalidParamsError('Invalid targets')
+      const current = await loadLocalProjectState(orca, await readStudioSettings(orca), { refreshBridge: false })
+      return { ok: true, replies: await groupChat.poll(current.projectId, input.targets) }
+    }
+  )
+  hostAdapter.panelMessaging.handle<Record<string, unknown>, Record<string, unknown>>(
+    'studio.sync_group_history', async input => {
+      assertProtocolVersion(input)
+      resolveActorAndApplyMode(input, { surface: 'Plugin RPC' })
+      const current = await loadLocalProjectState(orca, await readStudioSettings(orca), { refreshBridge: false })
+      if (input.projectId !== current.projectId) return { stale: true, messages: [] }
+      const route = readGroupRoute(current.projectId)
+      return {
+        groupTitle: route?.binding.groupTitle,
+        bindingSignature: JSON.stringify([route?.binding, route?.members]),
+        messages: route ? groupChat.history(current.projectId) : []
+      }
+    }
+  )
   hostAdapter.panelMessaging.handle<Record<string, unknown>, Record<string, unknown>>(
     'studio.send_room_message',
     (input) =>
@@ -1454,20 +1480,39 @@ export default function activate(orca: OrcaWorkerApi): void {
         resolveActorAndApplyMode(input, { surface: 'Plugin RPC' })
         const settings = await readStudioSettings(orca)
         const current = await loadLocalProjectState(orca, settings, { refreshBridge: false })
-        const discovered = (
-          await discoverStudioCapableBots({
-            activeProjectPath: current.activeProjectPath ?? null,
-            projectLinkedBotIds: current.linkedBotIds ?? [],
-            projectDefaultResponderBotId: current.defaultResponderBotId ?? null
-          })
-        ).discoveredBots as Array<Record<string, unknown>>
+        const route = input.requireOrca === true ? readGroupRoute(current.projectId) : null
+        const discovery = await discoverStudioCapableBots({
+          forceRefresh: true, forRoomRouting: true,
+          activeProjectPath: current.activeProjectPath ?? null,
+          projectLinkedBotIds: route?.members ?? current.linkedBotIds ?? [],
+          projectDefaultResponderBotId: current.defaultResponderBotId ?? null
+        })
+        const discovered = discovery.discoveredBots as Array<Record<string, unknown>>
+        const room = route ? {
+          ...current.collaborationRoom, roomMode: 'orca_linked_group',
+          linkedBotIds: route.members, defaultResponderBotId: current.defaultResponderBotId
+        } : current.collaborationRoom
         const outcome = sendRoomMessageState(
-          current as unknown as Record<string, unknown>,
-          discovered,
+          { ...current, collaborationRoom: room },
+          route ? discovered.filter(b => route.members.includes(String(b.botId)) &&
+            (b.serverOn ?? undefined) === route.binding.serverOn) : discovered,
           input,
           { enforceBotSender: false }
         )
         if (outcome.ok && outcome.state) {
+          if (input.requireOrca === true) {
+            if (!route || typeof discovery.orcaCliPath !== 'string') {
+              return { ok: false, statusCode: 409, messageZh: '请先绑定可用的 Orca 协作群。' }
+            }
+            const message = outcome.message as { routedToBotIds: string[]; content: string; messageId: string }
+            const delivery = await groupChat.send(current.projectId, discovery.orcaCliPath, message.routedToBotIds, message.content)
+            const ok = delivery.dispatchedTargets.length > 0
+            Object.assign(outcome, delivery, {
+              ok, dispatchedViaOrca: ok, messageId: message.messageId,
+              statusCode: ok ? 200 : 409, messageZh: delivery.failedTargets[0]?.error ?? '已发送至成员直连会话。'
+            })
+            if (!ok) return outcome
+          }
           await persistAndBroadcast(
             orca,
             outcome.state as unknown as StudioProjectState,

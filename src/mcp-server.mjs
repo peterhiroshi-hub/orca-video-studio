@@ -492,7 +492,17 @@ function readStateSnapshot(filePath, options) {
 async function readOrInitializeStateLocked(filePath, lockContext, workbenchUrl) {
   const options = standaloneStateOptions(workbenchUrl)
   const current = readStateSnapshot(filePath, options)
-  if (current) return current
+  // A successor may have published its own snapshot between linkSync and
+  // readStateSnapshot. The read-only path would otherwise bypass the rename fence.
+  if (current) {
+    if (!verifyLockOwnership(lockContext.lockPath, lockContext.token)) {
+      throw new BridgeContractError('REVISION_CONFLICT', 'lock_lost: displaced while reading state.', {
+        reason: 'lock_lost',
+        currentRevision: readCurrentRevisionFromDisk(filePath)
+      })
+    }
+    return current
+  }
   const fresh = createBlankTrialProject(options)
   await writeStateAtomic(filePath, fresh, lockContext)
   return fresh

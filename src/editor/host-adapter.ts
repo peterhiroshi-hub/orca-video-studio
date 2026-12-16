@@ -421,12 +421,18 @@ export function createWorkbenchUiHostAdapter(options: {
       }
     },
 
+    async syncGroupHistory(input) {
+      return hostBridge.panelMessaging.request('studio.sync_group_history', { ...input, actor: LOCKED_HOST_ACTOR })
+    },
+    async pollRoomReplies(input) {
+      return hostBridge.panelMessaging.request('studio.poll_room_replies', { ...input, actor: LOCKED_HOST_ACTOR })
+    },
     async sendRoomMessage(input) {
       return hostBridge.panelMessaging.request('studio.send_room_message', {
         ...input,
         sourceCarrier: input.sourceCarrier ?? 'orca-plugin',
         actor: LOCKED_HOST_ACTOR
-      })
+      }, 30_000)
     }
   }
 }

@@ -196,6 +196,14 @@ declare module 'orca' {
       input: Record<string, unknown>
       output: Record<string, unknown>
     }
+    'studio.poll_room_replies': {
+      input: { actor: string; targets: unknown[] }
+      output: { ok: boolean; replies: { replyText?: string }[] }
+    }
+    'studio.sync_group_history': {
+      input: { actor: string; projectId: string }
+      output: { groupTitle?: string; bindingSignature?: string; messages: unknown[] }
+    }
     /** v1.4: Appends a Bot/System reply + HarnessTurnTrace into the collaboration room stream. */
     'studio.post_room_message': {
       input: Record<string, unknown>

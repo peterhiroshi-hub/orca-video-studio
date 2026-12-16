@@ -642,6 +642,16 @@ declare module "*/vendor/workbench-ui.js" {
       readonly writeDurationMs?: number
     }>
     getActiveSession?: () => Promise<ActiveStudioSessionPointer | null>
+    syncGroupHistory?: (input: { projectId: string }) => Promise<{
+      groupTitle?: string
+      bindingSignature?: string
+      stale?: boolean
+      messages: readonly CollaborationRoomMessage[]
+    }>
+    pollRoomReplies?: (input: { targets: readonly Record<string, unknown>[] }) => Promise<{
+      ok: boolean
+      replies: readonly Record<string, unknown>[]
+    }>
     sendRoomMessage?: (input: {
       readonly content: string
       readonly explicitMentions?: readonly string[]
