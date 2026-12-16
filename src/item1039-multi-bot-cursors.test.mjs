@@ -10,13 +10,16 @@ import {
 import { WORKBENCH_UI_CSS } from './editor/vendor/workbench-ui-styles.js'
 
 const VENDOR_DIR = new URL('./editor/vendor/', import.meta.url)
-const PINNED_CORE_SHA = 'd29f928c5301eaf4e7a45f69837e99385edcdd90'
+const PINNED_CORE_SHA = '9cb122ec300f37320f00ffb2f34a7adc286d039c'
 
 test('Item #1039 pins all nine offline vendor chunks < 524,288 B with choreography CSS rules', () => {
   const provenance = JSON.parse(fs.readFileSync(new URL('provenance.json', VENDOR_DIR), 'utf8'))
   assert.equal(provenance.sourceCommit, PINNED_CORE_SHA)
   assert.equal(provenance.pinnedCommit, PINNED_CORE_SHA)
   assert.equal(provenance.files.length, 9)
+  assert.deepEqual(fs.readdirSync(VENDOR_DIR).sort(),
+    [...provenance.files.map(({ file }) => file), 'provenance.json'].sort())
+  assert.ok(fs.statSync(new URL('workbench-components.js', VENDOR_DIR)).size < 518 * 1024)
 
   for (const { file, bytes, sha256 } of provenance.files) {
     const buf = fs.readFileSync(new URL(file, VENDOR_DIR))
@@ -28,6 +31,16 @@ test('Item #1039 pins all nine offline vendor chunks < 524,288 B with choreograp
   assert.match(WORKBENCH_UI_CSS, /\.ovs-choreo-enter\b/)
   assert.match(WORKBENCH_UI_CSS, /\.bot-cursor-status-idle\b/)
   assert.match(WORKBENCH_UI_CSS, /prefers-reduced-motion:\s*reduce/)
+})
+
+test('Item #1066 renews working turns, tolerates transient failures and clears completed turns on history sync', () => {
+  const ui = fs.readFileSync(new URL('workbench-ui.js', VENDOR_DIR), 'utf8').replace(/\s+/g, '')
+  // Match stable properties rather than minified local names.
+  assert.ok(/\.failures=0,\w+&&\((\w+)\.expiresAt=Math\.min\(\1\.maxWallClockAt,Date\.now\(\)\+\w+\)/.test(ui))
+  assert.ok(/\+\+(\w+)\.failures<3\)return;\1\.blocked=!0/.test(ui))
+  const history = ui.slice(0, ui.lastIndexOf('.mergeOrcaGroupHistory(')).slice(-600)
+  assert.match(history, /\.turnTrace\.state!=="done"\)continue/)
+  assert.match(history, /\.target\.botId!==\w+\.senderId\|\|\(\w+\.delete\((\w+)\),\w+\.updateCollaborationMessageTurnState\(\1,"done"/)
 })
 
 test('Item #1039 WorkbenchStore synthesizes ephemeral multi-bot cursors and staggered choreography without polluting persisted botPresence or revision', () => {
