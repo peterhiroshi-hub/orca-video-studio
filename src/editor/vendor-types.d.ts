@@ -849,6 +849,8 @@ declare module "*/vendor/workbench-ui.js" {
       readonly notice: string
       readonly coveredCapabilities: readonly string[]
     }
+    readonly ephemeralBotPresence?: readonly BotPresenceState[]
+    readonly choreoEnteringTargets?: Readonly<Record<string, number>>
   }
 
   export interface FourBotDemoResult {
@@ -896,6 +898,8 @@ declare module "*/vendor/workbench-ui.js" {
     clearProgrammaticMotionTemplate(clipId: string): boolean
     undo(): boolean
     redo(): boolean
+    cancelChoreography?(): void
+    dispose?(): void
   }
 
   export interface WorkbenchAppProps {
@@ -1354,9 +1358,10 @@ declare module "*/vendor/workbench-ui.js" {
 
   export function MultiBotCursorLayer(props: {
     readonly presence: readonly BotPresenceState[]
-    readonly containerRef: { current: HTMLElement | null }
+    readonly containerRef?: { current: HTMLElement | null }
     readonly hidden?: boolean
     readonly nowMs?: number
+    readonly reducedMotion?: boolean
   }): unknown
 
   export function mountWorkbenchUi(
