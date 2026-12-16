@@ -10,7 +10,7 @@ import {
 import { WORKBENCH_UI_CSS } from './editor/vendor/workbench-ui-styles.js'
 
 const VENDOR_DIR = new URL('./editor/vendor/', import.meta.url)
-const PINNED_CORE_SHA = 'f39e65f5c4cc86e9de0073a8b37b047ab09aeec4'
+const PINNED_CORE_SHA = '5b838d3a6eb0a95b253b61e996879e11f3b34bec'
 
 test('Item #1039 pins all nine offline vendor chunks < 524,288 B with choreography CSS rules', () => {
   const provenance = JSON.parse(fs.readFileSync(new URL('provenance.json', VENDOR_DIR), 'utf8'))
@@ -71,5 +71,38 @@ test('Item #1039 WorkbenchStore synthesizes ephemeral multi-bot cursors and stag
     assert.deepEqual(store.getSnapshot().choreoEnteringTargets, {})
   } finally {
     store.dispose()
+  }
+})
+
+test('Item #1039 R1 synced vendor bundle preserves distinct custom-bot cursors, pause toggle, project switch reset, and safe dispose', () => {
+  const projectA = createBlankStudioProject({ id: 'proj_r1_a', fps: 24 })
+  const store = new WorkbenchStore(projectA)
+
+  try {
+    // 1. Two bots sharing a role still get distinct botIds, display names, and colors
+    store.setTeamLiveStatus([
+      { botId: 'custom-director-alpha', role: 'director', state: 'working', activeSummary: '分镜 A' },
+      { botId: 'custom-director-beta', role: 'director', state: 'working', activeSummary: '分镜 B' }
+    ])
+    const snap = store.getSnapshot()
+    assert.equal(snap.ephemeralBotPresence.length, 2)
+    assert.equal(new Set(snap.ephemeralBotPresence.map((entry) => entry.botId)).size, 2)
+    assert.equal(new Set(snap.ephemeralBotPresence.map((entry) => entry.displayNameZh)).size, 2)
+    assert.equal(new Set(snap.ephemeralBotPresence.map((entry) => entry.colorHex)).size, 2)
+
+    // 2. setCursorsPaused(true) freezes choreography timers while preserving active cursors, then resumes cleanly
+    store.setCursorsPaused(true)
+    assert.equal(store.getSnapshot().ephemeralBotPresence.length, 2)
+    store.setCursorsPaused(false)
+    assert.equal(store.getSnapshot().ephemeralBotPresence.length, 2)
+
+    // 3. Switching project ID clears stale team live cursors
+    const projectB = createInitialProject({ id: 'proj_r1_b', fps: 24 })
+    store.applyExternalProjectDocument(projectB)
+    assert.deepEqual(store.getSnapshot().ephemeralBotPresence, [])
+  } finally {
+    store.dispose()
+    store.cancelChoreography()
+    store.setCursorsPaused(true)
   }
 })

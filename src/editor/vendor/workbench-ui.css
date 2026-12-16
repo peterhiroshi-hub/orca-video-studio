@@ -1,4 +1,4 @@
-/* Bundled offline from IcestoneTech/video-studio-core@f39e65f5c4cc86e9de0073a8b37b047ab09aeec4 (@ovs/workbench-ui) */
+/* Bundled offline from IcestoneTech/video-studio-core@5b838d3a6eb0a95b253b61e996879e11f3b34bec (@ovs/workbench-ui) */
 :root {
   color-scheme: dark;
   --bg-app: #0c0e13;
@@ -3003,7 +3003,7 @@ body,
 
 .ovs-choreo-enter {
   animation: ovs-choreo-drop 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
-  animation-delay: calc(var(--stagger-index, 0) * 85ms);
+  animation-delay: calc(var(--stagger-index, 0) * 220ms);
 }
 
 @keyframes ovs-choreo-drop {
@@ -3031,6 +3031,18 @@ body,
   min-width: 140px;
   max-width: 300px;
   width: max-content;
+  animation: ovs-cursor-pill-in 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes ovs-cursor-pill-in {
+  0% {
+    opacity: 0.25;
+    transform: translateY(-4px) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
 }
 
 .bot-cursor-name {
@@ -4935,6 +4947,7 @@ body,
 @media (prefers-reduced-motion: reduce) {
   .ovs-chat-live-dot, .ovs-step-running { animation: none; }
   .multi-bot-cursor-layer .bot-cursor-node { transition: none !important; }
+  .bot-cursor-pill { animation: none !important; }
   .ovs-choreo-enter { animation: none !important; }
 }
 
