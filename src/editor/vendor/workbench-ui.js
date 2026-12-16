@@ -1,5 +1,5 @@
-/* Bundled offline from IcestoneTech/video-studio-core@5b838d3a6eb0a95b253b61e996879e11f3b34bec (@ovs/workbench-ui) */
-import { r as R, j as q, c as Oi, R as Wo } from "./react-vendor.js";
+/* Bundled offline from IcestoneTech/video-studio-core@d29f928c5301eaf4e7a45f69837e99385edcdd90 (@ovs/workbench-ui) */
+import { r as x, j as q, c as Oi, R as Wo } from "./react-vendor.js";
 import { aE as eo, K as no, h as se, Y as nt, U as Di, J as ze, aF as Li, M as fs, i as F, aG as vs, aH as bs, v as Ce, aI as Se, u as ys, x as ji, aJ as Fi, createBlankStudioProject as Gi, ProjectDocumentSchema as Ue, n as Ui, o as Hi, aK as Zi, aL as Vi, aM as zi, MathExplainerSceneSchema as Ki, e as Wi, d as qi, aN as Qi, a5 as ae, ak as Ji, aO as Xi, aP as Yi, aQ as ea, aR as ta, a as oa, aS as sa, aT as ia, aU as aa, aV as na, ac as qo, aC as ra, ag as ca, aW as la, ay as to, aX as da, aY as ua, ab as pa, aZ as ha, a_ as Qo, a$ as ma, b0 as Vt, b1 as ga, b2 as fa, b3 as va, b4 as ba, ae as Ve, b5 as He, b6 as ya, b7 as ka, parseOvsActionsFromReply as Ca, b8 as ks, routeRoomMessage as Sa, ah as Ia, orcaHistoryFingerprint as Pa, b9 as oo, ba as Ra, ad as Jo, an as xa, af as Ta, bb as _a, bc as Ma, bd as Aa, be as Ba, bf as Ea, bg as Xo, ax as wa, bh as bt, O as Na } from "./core-schema.js";
 import { bi as fr, bj as vr, bk as br, bl as yr, bm as kr, a0 as Cr, bn as Sr, bo as Ir, at as Pr, bp as Rr, bq as xr, MATH_EXPLAINER_TEMPLATES as Tr, MATH_EXPLAINER_TEMPLATE_IDS as _r, D as Mr, br as Ar, bs as Br, bt as Er, bu as wr, bv as Nr, aD as $r, bw as Or, bx as Dr, c as Lr, by as jr, bz as Fr, bA as Gr, bB as Ur, bC as Hr, bD as Zr, bE as Vr, bF as zr, ao as Kr, bG as Wr, bH as qr, createInitialProject as Qr, bI as Jr, N as Xr, bJ as Yr, bK as ec, as as tc, a3 as oc } from "./core-schema.js";
 import { D as $a, q as Oa, s as Da, v as La, t as ja, u as Fa, w as Ga, x as Ua, y as Ha, A as Za, B as Va, z as za, E as Ka, F as Wa, G as Cs, H as Pt, I as so, J as Ss, K as Ct, m as qa, d as Is, f as Ps, g as Rs, T as Ze, L as xs, O as Qa, Q as Yo, R as es, S as Ja, U as St, V as ts, X as os, Y as ss, Z as is, _ as Xa, $ as Ya, a0 as en, a1 as tn, a2 as on, a3 as sn, a4 as an, a5 as zt, a6 as nn, a7 as rn, a8 as cn, a9 as ln, n as dn } from "./ovs-engines.js";
@@ -271,18 +271,18 @@ function zn(m, e) {
   }
 }
 function Kn(m, { action: e, media: o }, t) {
-  const a = m.settings.fps, i = (g) => F(g, a), n = (g) => Math.round(ze(g) * a), r = (g, C, x = 0) => g ?? (C === void 0 ? x : Math.round(C * a)), c = (g, C) => {
-    const x = As(m, g, C);
-    if (x) return { track: x, project: m };
+  const a = m.settings.fps, i = (g) => F(g, a), n = (g) => Math.round(ze(g) * a), r = (g, C, R = 0) => g ?? (C === void 0 ? R : Math.round(C * a)), c = (g, C) => {
+    const R = As(m, g, C);
+    if (R) return { track: R, project: m };
     const E = vs.parse({ kind: g, id: `${t}_track`, name: g === "subtitle" ? "S1 字幕" : g });
     return { track: E, project: { ...m, tracks: [...m.tracks, E] } };
   };
   if (e.type === "set_project_meta") {
-    const { title: g, width: C = m.settings.width, height: x = m.settings.height, fps: E = a } = e, w = E === a ? m : Ms(m, E);
-    return { project: { ...w, name: g ?? m.name, settings: { ...w.settings, width: C, height: x, fps: E } } };
+    const { title: g, width: C = m.settings.width, height: R = m.settings.height, fps: E = a } = e, w = E === a ? m : Ms(m, E);
+    return { project: { ...w, name: g ?? m.name, settings: { ...w.settings, width: C, height: R, fps: E } } };
   }
   if (e.type === "add_shot_clip" || e.type === "import_local_media" && o) {
-    const g = e.type === "add_shot_clip" ? e : void 0, C = g?.trackId ?? (e.type === "import_local_media" ? e.targetTrack : void 0), x = g?.trackKind ?? (C && g ? m.tracks.find(($) => $.id === C)?.kind : void 0) ?? (o?.kind === "audio" ? "audio" : "video"), E = c(x, C), w = E.track.clips.reduce(($, M) => Math.max($, n(M.timelineStart) + n(M.sourceRange.duration)), 0), N = o ? Math.floor(o.durationSeconds * a + 1e-6) : r(g?.durationFrames, g?.durationSec, 3 * a), D = se(i(0), i(Math.max(1, Math.round(N)))), p = nt.parse({
+    const g = e.type === "add_shot_clip" ? e : void 0, C = g?.trackId ?? (e.type === "import_local_media" ? e.targetTrack : void 0), R = g?.trackKind ?? (C && g ? m.tracks.find(($) => $.id === C)?.kind : void 0) ?? (o?.kind === "audio" ? "audio" : "video"), E = c(R, C), w = E.track.clips.reduce(($, M) => Math.max($, n(M.timelineStart) + n(M.sourceRange.duration)), 0), N = o ? Math.floor(o.durationSeconds * a + 1e-6) : r(g?.durationFrames, g?.durationSec, 3 * a), D = se(i(0), i(Math.max(1, Math.round(N)))), p = nt.parse({
       id: t,
       name: e.title ?? g?.label ?? o?.name ?? "分镜",
       timelineStart: i(r(e.startFrame, e.startSec, w)),
@@ -301,9 +301,9 @@ function Kn(m, { action: e, media: o }, t) {
     return { project: Pt(E.project, E.track.id, p), primary: p };
   }
   if (e.type === "upsert_subtitle") {
-    const g = c("subtitle"), C = e.subtitleId ?? `${t}_cue`, x = g.track.clips.find((O) => O.subtitleCues.some((L) => L.id === C)), E = x?.subtitleCues.find((O) => O.id === C), w = r(e.startFrame, e.startSec, n(E ? E.range.startTime : m.playhead)), N = r(e.endFrame, e.endSec, E ? w + n(E.range.duration) : w + Math.round(2 * a));
+    const g = c("subtitle"), C = e.subtitleId ?? `${t}_cue`, R = g.track.clips.find((O) => O.subtitleCues.some((L) => L.id === C)), E = R?.subtitleCues.find((O) => O.id === C), w = r(e.startFrame, e.startSec, n(E ? E.range.startTime : m.playhead)), N = r(e.endFrame, e.endSec, E ? w + n(E.range.duration) : w + Math.round(2 * a));
     if (N <= w) throw new Error("字幕结束时间必须晚于开始时间。");
-    const D = Di.parse({ id: C, text: e.text, range: se(i(w), i(N - w)), style: e.style ?? E?.style }), p = x ?? g.track.clips.find((O) => O.metadata?.chatSubtitleCarrier === !0), $ = p ?? nt.parse({
+    const D = Di.parse({ id: C, text: e.text, range: se(i(w), i(N - w)), style: e.style ?? E?.style }), p = R ?? g.track.clips.find((O) => O.metadata?.chatSubtitleCarrier === !0), $ = p ?? nt.parse({
       id: t,
       name: "字幕",
       timelineStart: i(0),
@@ -320,20 +320,20 @@ function Kn(m, { action: e, media: o }, t) {
   if (e.type === "update_color_grade") {
     const g = m.nodeGraphs.find((M) => M.nodes.some((O) => O.kind === "color_grade"));
     if (!g) throw new Error("未找到调色节点。");
-    const C = e.lutPreset === "warm" ? "lut_preset_film_matte" : e.lutPreset, x = C && hn(m.luts).find((M) => M.id === C || M.title === C), E = e.lutPreset === "warm" ? 35 : e.lutPreset === "cool" ? -35 : void 0;
-    if (e.lutPreset && !x && E === void 0) throw new Error("未找到调色预设。");
+    const C = e.lutPreset === "warm" ? "lut_preset_film_matte" : e.lutPreset, R = C && hn(m.luts).find((M) => M.id === C || M.title === C), E = e.lutPreset === "warm" ? 35 : e.lutPreset === "cool" ? -35 : void 0;
+    if (e.lutPreset && !R && E === void 0) throw new Error("未找到调色预设。");
     const { warmth: w } = e;
     let N = e.temperature;
     N === void 0 && w !== void 0 && (N = Math.abs(w) <= 1 ? w * 100 : w);
     const D = N === void 0 ? E : Math.max(-100, Math.min(100, N)), p = g.nodes.map((M) => {
-      if (M.kind === "lut_3d" && x) return { ...M, params: { ...M.params, lutId: x.id } };
+      if (M.kind === "lut_3d" && R) return { ...M, params: { ...M.params, lutId: R.id } };
       if (M.kind !== "color_grade") return M;
       const { exposure: O = M.params.exposure, contrast: L = M.params.contrast, saturation: K = M.params.saturation } = e, X = D ?? M.params.temperature;
       return { ...M, params: { ...M.params, exposure: O, contrast: L, saturation: K, temperature: X } };
-    }), $ = x && p.some((M) => M.kind === "lut_3d") && !m.luts.some((M) => M.id === x.id);
+    }), $ = R && p.some((M) => M.kind === "lut_3d") && !m.luts.some((M) => M.id === R.id);
     return { project: {
       ...m,
-      luts: $ ? [...m.luts, x] : m.luts,
+      luts: $ ? [...m.luts, R] : m.luts,
       nodeGraphs: m.nodeGraphs.map((M) => M.id === g.id ? { ...g, nodes: p } : M)
     } };
   }
@@ -343,18 +343,18 @@ function Kn(m, { action: e, media: o }, t) {
   if (v.locked) throw new Error("轨道已锁定。");
   if (e.type === "delete_clip") return { project: Qt(m, v, v.clips.filter((g) => g.id !== f.id)) };
   if (e.type === "split_clip") {
-    const g = i(r(e.atFrame, e.atSec, n(m.playhead))), C = so(m, f.id, g), x = C.tracks.find((E) => E.id === v.id)?.clips.find((E) => n(E.timelineStart) === g.value);
-    return { project: C, primary: x };
+    const g = i(r(e.atFrame, e.atSec, n(m.playhead))), C = so(m, f.id, g), R = C.tracks.find((E) => E.id === v.id)?.clips.find((E) => n(E.timelineStart) === g.value);
+    return { project: C, primary: R };
   }
   if (e.type === "move_clip") {
     const g = i(r(e.startFrame, e.startSec, n(f.timelineStart)));
     return { project: Ss(m, f.id, e.targetTrackId ?? v.id, g), primary: { ...f, timelineStart: g } };
   }
   if (e.type === "trim_clip") {
-    const g = n(f.sourceRange.startTime), C = e.inFrame ?? g, x = g + n(f.sourceRange.duration), E = e.outFrame ?? r(e.durationFrames, e.durationSec, x - C) + C;
+    const g = n(f.sourceRange.startTime), C = e.inFrame ?? g, R = g + n(f.sourceRange.duration), E = e.outFrame ?? r(e.durationFrames, e.durationSec, R - C) + C;
     if (E <= C) throw new Error("修剪后的片段必须大于零帧。");
     let w = m;
-    return E > x && (w = Ct(w, f.id, "out", i(E - x))), C !== g && (w = Ct(w, f.id, "in", i(C - g))), E < x && (w = Ct(w, f.id, "out", i(E - x))), { project: w, primary: w.tracks.find((N) => N.id === v.id)?.clips.find((N) => N.id === f.id) };
+    return E > R && (w = Ct(w, f.id, "out", i(E - R))), C !== g && (w = Ct(w, f.id, "in", i(C - g))), E < R && (w = Ct(w, f.id, "out", i(E - R))), { project: w, primary: w.tracks.find((N) => N.id === v.id)?.clips.find((N) => N.id === f.id) };
   }
   let y;
   if (e.type === "set_transition") {
@@ -929,12 +929,12 @@ class nr {
         referenceUris: [`ovs://assets/${A}.png`],
         framingAnchor: "product_hero"
       });
-    const C = [...y.values()], x = /* @__PURE__ */ new Map();
+    const C = [...y.values()], R = /* @__PURE__ */ new Map();
     for (const A of i.consistencyLocks ?? [])
-      x.set(A.id, A);
+      R.set(A.id, A);
     for (const A of a.targetAssetIds) {
       const V = `lock_brand_${A}`;
-      x.set(V, {
+      R.set(V, {
         id: V,
         assetId: A,
         scope: "project",
@@ -943,7 +943,7 @@ class nr {
         enabled: !0
       });
     }
-    t.dominantPaletteHex.length > 0 && x.set(`lock_${g}`, {
+    t.dominantPaletteHex.length > 0 && R.set(`lock_${g}`, {
       id: `lock_${g}`,
       assetId: g,
       scope: "project",
@@ -951,7 +951,7 @@ class nr {
       weight: 0.85,
       enabled: !0
     });
-    const E = [...x.values()], w = ts({
+    const E = [...R.values()], w = ts({
       id: a.targetVoiceProfileId,
       displayName: `${a.targetBrandName} Voice (Built-in)`,
       locked: !0
@@ -1129,7 +1129,7 @@ class nr {
       v
     ], y = St(a, {
       sampleRateHz: 48e3
-    }), g = e.lutId ?? o.luts[0]?.id ?? null, C = g !== null ? Wt.find((_) => _.id === g) : void 0, x = C && !o.luts.some((_) => _.id === C.id) ? [...o.luts, C] : [...o.luts], E = g !== null && x.some((_) => _.id === g) ? o.nodeGraphs.map((_) => ({
+    }), g = e.lutId ?? o.luts[0]?.id ?? null, C = g !== null ? Wt.find((_) => _.id === g) : void 0, R = C && !o.luts.some((_) => _.id === C.id) ? [...o.luts, C] : [...o.luts], E = g !== null && R.some((_) => _.id === g) ? o.nodeGraphs.map((_) => ({
       ..._,
       nodes: _.nodes.map(
         (A) => A.kind === "lut_3d" ? { ...A, params: { ...A.params, lutId: g } } : A
@@ -1158,7 +1158,7 @@ class nr {
     }), M = e.creativeBrief.trim() || o.name;
     let O = {
       ...o,
-      luts: x,
+      luts: R,
       nodeGraphs: E,
       tracks: $,
       assetReferences: d,
@@ -1280,14 +1280,14 @@ class nr {
       maxSnapDistanceFrames: Math.max(6, Math.round(t)),
       tier: "builtin_baseline"
     }));
-    const x = this.allocateNextRevision(), E = {
+    const R = this.allocateNextRevision(), E = {
       ...u,
-      revision: x
+      revision: R
     };
     this.history.execute({
       label: `Snap ${C} cuts to ${f} BPM beats`,
       apply: () => E
-    }), this.publishedRevision = x;
+    }), this.publishedRevision = R;
     const w = {
       detectedBeats: v,
       estimatedBpm: f,
@@ -1796,8 +1796,8 @@ ${r.pack.promptConstraintBlock}` : c, h = `take_locked_${t.id}_${this.publishedR
             );
           r = y;
         } else (i.kind === "video" || i.kind === "subtitle") && i.clips.some((g) => {
-          const C = g.timelineStart.value, x = C + g.sourceRange.duration.value;
-          return C < r + n && x > r;
+          const C = g.timelineStart.value, R = C + g.sourceRange.duration.value;
+          return C < r + n && R > r;
         }) && (c = {
           ...t,
           tracks: t.tracks.map(
@@ -2855,10 +2855,10 @@ ${r.pack.promptConstraintBlock}` : c, h = `take_locked_${t.id}_${this.publishedR
     for (const f of e.pendingNeedsMeCards ?? [])
       c.set(f.decisionId, f);
     const d = o.preserveLocalTracks ? t.tracks : e.tracks.map((f) => {
-      const y = t.tracks.find((x) => x.id === f.id);
+      const y = t.tracks.find((R) => R.id === f.id);
       if (!y) return f;
-      const g = new Set(f.clips.map((x) => x.id)), C = y.clips.filter(
-        (x) => !g.has(x.id)
+      const g = new Set(f.clips.map((R) => R.id)), C = y.clips.filter(
+        (R) => !g.has(R.id)
       );
       return C.length === 0 ? f : {
         ...f,
@@ -3693,11 +3693,11 @@ ${r.pack.promptConstraintBlock}` : c, h = `take_locked_${t.id}_${this.publishedR
           })];
         }
       }
-      const x = ka(C, g.content);
-      return x ? [He.parse({ ...g, ...x })] : [];
+      const R = ka(C, g.content);
+      return R ? [He.parse({ ...g, ...R })] : [];
     });
     if (t.length === 0) return;
-    const a = ({ senderType: y, senderId: g, content: C, turnTrace: x }) => Pa(y, g, x?.actionExecution?.pendingActions?.length ? JSON.stringify([C, x.actionExecution.pendingActions]) : C), i = ({ senderType: y, senderId: g, roomMessageId: C }) => C && `${y}:${g}:${C.toLowerCase()}`, n = this.getCollaborationRoom(), r = new Set(n.messages.map(({ messageId: y }) => y)), c = new Set(n.messages.map(i)), d = new Set(n.messages.map(a)), h = t.filter((y) => {
+    const a = ({ senderType: y, senderId: g, content: C, turnTrace: R }) => Pa(y, g, R?.actionExecution?.pendingActions?.length ? JSON.stringify([C, R.actionExecution.pendingActions]) : C), i = ({ senderType: y, senderId: g, roomMessageId: C }) => C && `${y}:${g}:${C.toLowerCase()}`, n = this.getCollaborationRoom(), r = new Set(n.messages.map(({ messageId: y }) => y)), c = new Set(n.messages.map(i)), d = new Set(n.messages.map(a)), h = t.filter((y) => {
       const g = i(y), C = a(y);
       return r.has(y.messageId) || (g ? c.has(g) : d.has(C)) ? !1 : (r.add(y.messageId), c.add(g), d.add(C), !0);
     }), u = this.getAuthoritativeProject().id, v = this.projectLoadEpoch;
@@ -3705,11 +3705,11 @@ ${r.pack.promptConstraintBlock}` : c, h = `take_locked_${t.id}_${this.publishedR
       const y = this.allocateNextRevision(), g = (/* @__PURE__ */ new Date()).toISOString();
       this.history.patchSnapshots((C) => {
         if (C.id !== u) return C;
-        const x = C.collaborationRoom ?? Se(
+        const R = C.collaborationRoom ?? Se(
           Ve(C.defaultResponderBotId),
           [],
           C.defaultResponderBotId
-        ), E = [...x.messages, ...h].map((w) => ({
+        ), E = [...R.messages, ...h].map((w) => ({
           message: w,
           timestamp: Date.parse(w.createdAtIso) || 0
         }));
@@ -3717,7 +3717,7 @@ ${r.pack.promptConstraintBlock}` : c, h = `take_locked_${t.id}_${this.publishedR
           ...C,
           revision: y,
           updatedAt: g,
-          collaborationRoom: { ...x, messages: E.map(({ message: w }) => w) }
+          collaborationRoom: { ...R, messages: E.map(({ message: w }) => w) }
         };
       }), this.publishedRevision = y, this.syncChoreographerLiveState(), this.emit();
     }
@@ -3726,10 +3726,10 @@ ${r.pack.promptConstraintBlock}` : c, h = `take_locked_${t.id}_${this.publishedR
     for (const { messageId: y, turnTrace: g } of t) {
       if (!f()) break;
       if (!g?.actionExecution?.pendingActions?.some(({ type: w }) => w === "import_local_media")) continue;
-      const C = this.getCollaborationRoom(), x = C.messages.find((w) => w.messageId === y);
-      if (!x) continue;
-      const E = x.turnTrace?.actionExecution;
-      !E?.pendingActions?.some(({ type: w }) => w === "import_local_media") || C.executedActionBatchKeys?.includes(E.batchKey) || await this.applyChatActions(x, E, E.pendingActions, void 0, o.prepareMedia, !0, f);
+      const C = this.getCollaborationRoom(), R = C.messages.find((w) => w.messageId === y);
+      if (!R) continue;
+      const E = R.turnTrace?.actionExecution;
+      !E?.pendingActions?.some(({ type: w }) => w === "import_local_media") || C.executedActionBatchKeys?.includes(E.batchKey) || await this.applyChatActions(R, E, E.pendingActions, void 0, o.prepareMedia, !0, f);
     }
   }
   async receiveChatActionReply(e, o, t) {
@@ -3766,7 +3766,7 @@ ${r.pack.promptConstraintBlock}` : c, h = `take_locked_${t.id}_${this.publishedR
     const v = JSON.stringify([r.id, h.batchKey]);
     if (this.chatBatchesInFlight.has(v)) return;
     this.chatBatchesInFlight.add(v);
-    const { filePath: f, targetTrack: y, startFrame: g, startSec: C, title: x } = u, E = { type: "import_local_media", filePath: f, targetTrack: y, startFrame: g, startSec: C, title: x }, w = () => this.isCurrentChatSession(r.id, c), N = async (D, p) => {
+    const { filePath: f, targetTrack: y, startFrame: g, startSec: C, title: R } = u, E = { type: "import_local_media", filePath: f, targetTrack: y, startFrame: g, startSec: C, title: R }, w = () => this.isCurrentChatSession(r.id, c), N = async (D, p) => {
       const $ = p ? await us([E], i, h.batchKey) : void 0;
       if (!w()) return;
       const M = $ ? h.pendingMediaAuthorizations.filter((K) => K.requestId !== o).concat($.pending) : h.pendingMediaAuthorizations, O = [...h.pendingActions ?? [], ...$?.ready ?? []], L = O.length + (M?.length ?? 0);
@@ -3822,17 +3822,17 @@ ${r.pack.promptConstraintBlock}` : c, h = `take_locked_${t.id}_${this.publishedR
       if (!r()) return !1;
       const { edits: y, warnings: g } = n ? { edits: [], warnings: [] } : await Vn(u, a);
       if (!r() || !this.isCurrentChatSession(c.id, d)) return !1;
-      const C = this.getAuthoritativeProject(), x = hs(C, y, o.batchKey), E = n ? u : u.filter((D) => D.type === "propose_ai_generation"), w = [...o.pendingMediaAuthorizations ?? [], ...v], N = E.length + w.length;
-      return this.commitChatActions(x.project, e, {
+      const C = this.getAuthoritativeProject(), R = hs(C, y, o.batchKey), E = n ? u : u.filter((D) => D.type === "propose_ai_generation"), w = [...o.pendingMediaAuthorizations ?? [], ...v], N = E.length + w.length;
+      return this.commitChatActions(R.project, e, {
         ...o,
-        appliedCount: o.appliedCount + x.appliedCount,
+        appliedCount: o.appliedCount + R.appliedCount,
         proposalCount: N,
         pendingActions: E,
         pendingMediaAuthorizations: w,
-        skippedCount: o.skippedCount + f.length + g.length + x.warnings.length,
-        warnings: [...o.warnings ?? [], ...f, ...g, ...x.warnings],
-        summaryZh: x.appliedCount ? x.summaryZh : N ? "待确认提案" : "未应用时间轴动作",
-        status: x.appliedCount ? "applied" : N ? "proposed" : "skipped"
+        skippedCount: o.skippedCount + f.length + g.length + R.warnings.length,
+        warnings: [...o.warnings ?? [], ...f, ...g, ...R.warnings],
+        summaryZh: R.appliedCount ? R.summaryZh : N ? "待确认提案" : "未应用时间轴动作",
+        status: R.appliedCount ? "applied" : N ? "proposed" : "skipped"
       }), !0;
     } finally {
       this.chatBatchesInFlight.delete(h);
@@ -3861,7 +3861,7 @@ ${r.pack.promptConstraintBlock}` : c, h = `take_locked_${t.id}_${this.publishedR
         collaborationRoom: {
           ...g,
           executedActionBatchKeys: [.../* @__PURE__ */ new Set([...g.executedActionBatchKeys ?? [], t.batchKey])],
-          messages: g.messages.some((x) => x.messageId === o.messageId) ? g.messages.map((x) => x.messageId === o.messageId ? C : x) : [...g.messages, C]
+          messages: g.messages.some((R) => R.messageId === o.messageId) ? g.messages.map((R) => R.messageId === o.messageId ? C : R) : [...g.messages, C]
         }
       };
     }, h = t.status === "applied" ? { ...t, status: "undone", summaryZh: "已撤销时间轴编辑" } : t, u = d(i, h), v = Ue.parse(d(e, t));
@@ -3958,13 +3958,13 @@ ${r.pack.promptConstraintBlock}` : c, h = `take_locked_${t.id}_${this.publishedR
       };
     }
     const f = c.routedToBotIds[0], g = t.find((O) => O.botId === f)?.displayName ?? "分镜导演", C = Date.now();
-    let x, E = "", w = "ovs.timeline.inspect", N = "已完成当前工程时间线与参数检查";
+    let R, E = "", w = "ovs.timeline.inspect", N = "已完成当前工程时间线与参数检查";
     if (c.slashCommand === "/plan") {
       const O = this.runDemoCostApprovalScenario();
       w = "ovs_plan_execution", N = `缓存复用 3 步 ($0.00)，精修 1 步预估 $${O.proposal.totalEstimatedCostUsd.toFixed(2)}`, E = `已生成预估执行计划：3 步命中缓存 $0.00，仅 1 步精修预估 $${O.proposal.totalEstimatedCostUsd.toFixed(2)}，等待你的确认。`;
     } else {
       const O = e.content.replace(/^\/(grade|beat-snap)\s*/i, "").trim(), L = c.slashCommand === "/grade" ? O || "把画面调暖一点" : c.slashCommand === "/beat-snap" ? O || "副歌重拍再卡紧一点" : O || "优化当前片段节奏与画面表现", K = this.dispatchNaturalLanguageInstruction(L);
-      x = K.patch?.patchId, w = K.kind === "github_action" ? "ovs_github_sync_action" : "ovs_apply_bot_patch", N = K.summaryZh, E = K.summaryZh;
+      R = K.patch?.patchId, w = K.kind === "github_action" ? "ovs_github_sync_action" : "ovs_apply_bot_patch", N = K.summaryZh, E = K.summaryZh;
     }
     const D = Math.max(4, Date.now() - C), p = `msg_b_${eo(`${u}:${f}:${d}`).slice(0, 10)}`, $ = (e.attachments?.length ?? 0) + c.extractedFilePaths.length, M = He.parse({
       messageId: p,
@@ -3975,7 +3975,7 @@ ${r.pack.promptConstraintBlock}` : c, h = `take_locked_${t.id}_${this.publishedR
       mentions: [],
       routedToBotIds: [...c.routedToBotIds],
       sourceCarrier: h,
-      ...x ? { linkedProposalId: x } : {},
+      ...R ? { linkedProposalId: R } : {},
       turnTrace: {
         turnId: `turn_${p}`,
         state: "done",
@@ -4005,7 +4005,7 @@ ${r.pack.promptConstraintBlock}` : c, h = `take_locked_${t.id}_${this.publishedR
       routedToBotIds: c.routedToBotIds,
       ...c.slashCommand ? { slashCommand: c.slashCommand } : {},
       summaryZh: E,
-      ...x ? { linkedPatchId: x } : {}
+      ...R ? { linkedPatchId: R } : {}
     };
   }
   // ---------------------------------------------------------------------------
@@ -4131,40 +4131,40 @@ function gs({
   initialExistingGroups: y,
   initialPluginProposalsPopoverOpen: g = !1,
   initialOrcaHostProbe: C = null,
-  initialDiscoveredBots: x = null,
+  initialDiscoveredBots: R = null,
   initialRoomMessages: E,
   initialTheme: w = "dark",
   botClockNowMs: N
 } = {}) {
-  const D = R.useMemo(
+  const D = x.useMemo(
     () => Ra(o),
     [o]
-  ), p = R.useMemo(
+  ), p = x.useMemo(
     () => m ?? new nr(),
     [m]
-  ), $ = R.useRef(null), [M, O] = R.useState(
+  ), $ = x.useRef(null), [M, O] = x.useState(
     () => p.getSnapshot()
-  ), [L, K] = R.useState(t), [X, te] = R.useState(w), [ge, fe] = R.useState(
+  ), [L, K] = x.useState(t), [X, te] = x.useState(w), [ge, fe] = x.useState(
     n
-  ), [Ie, we] = R.useState(0), _ = yn($, {
+  ), [Ie, we] = x.useState(0), _ = yn($, {
     leftHubActive: D.embedBotChat,
     rightDrawerOpen: ge
-  }), [A, V] = R.useState(
+  }), [A, V] = x.useState(
     r
-  ), [Pe, Ke] = R.useState(
+  ), [Pe, Ke] = x.useState(
     c
-  ), [rt, We] = R.useState(!1), [ct, qe] = R.useState(
+  ), [rt, We] = x.useState(!1), [ct, qe] = x.useState(
     g
-  ), [Rt, uo] = R.useState(
+  ), [Rt, uo] = x.useState(
     h
-  ), [$s, ne] = R.useState(null), [Os, ue] = R.useState("info"), [Ds, Re] = R.useState(null), [xt, po] = R.useState(
+  ), [$s, ne] = x.useState(null), [Os, ue] = x.useState("info"), [Ds, Re] = x.useState(null), [xt, po] = x.useState(
     u
-  ), [Ls, js] = R.useState(v), [ve, Tt] = R.useState(f), [ho, mo] = R.useState(() => y ?? []), [Fs, go] = R.useState(!1), [Gs, Ne] = R.useState(!1), [_t, Us] = R.useState(null), Qe = R.useRef(0), lt = (s) => {
+  ), [Ls, js] = x.useState(v), [ve, Tt] = x.useState(f), [ho, mo] = x.useState(() => y ?? []), [Fs, go] = x.useState(!1), [Gs, Ne] = x.useState(!1), [_t, Us] = x.useState(null), Qe = x.useRef(0), lt = (s) => {
     Qe.current++, Us(s);
-  }, [Hs, re] = R.useState(null), [Zs, pe] = R.useState("info"), [Vs, Mt] = R.useState(!1), [zs, At] = R.useState(!1), [Ks, ce] = R.useState(null), [fo, Bt] = R.useState(() => p.getSnapshot().project.linkedGroupLabel ?? null), [Ws, vo] = R.useState(), $e = R.useRef(), [qs, Qs] = R.useState(
+  }, [Hs, re] = x.useState(null), [Zs, pe] = x.useState("info"), [Vs, Mt] = x.useState(!1), [zs, At] = x.useState(!1), [Ks, ce] = x.useState(null), [fo, Bt] = x.useState(() => p.getSnapshot().project.linkedGroupLabel ?? null), [Ws, vo] = x.useState(), $e = x.useRef(), [qs, Qs] = x.useState(
     null
   );
-  R.useEffect(() => {
+  x.useEffect(() => {
     let s = !1;
     if (e?.probeManimConnector)
       return e.probeManimConnector().then((l) => {
@@ -4174,28 +4174,28 @@ function gs({
         s = !0;
       };
   }, [e]);
-  const [Js, Xs] = R.useState(null), [bo, yo] = R.useState({}), be = R.useRef(/* @__PURE__ */ new Map()), dt = R.useRef(() => {
+  const [Js, Xs] = x.useState(null), [bo, yo] = x.useState({}), be = x.useRef(/* @__PURE__ */ new Map()), dt = x.useRef(() => {
   });
-  R.useEffect(() => {
+  x.useEffect(() => {
     const s = be.current;
     return () => {
       s.clear(), be.current = /* @__PURE__ */ new Map();
     };
   }, [M.project.id, M.projectChatEpoch, p]);
-  const [Ys, ei] = R.useState([]), [J, ut] = R.useState(
-    () => x && x.length > 0 ? x : Ve(
+  const [Ys, ei] = x.useState([]), [J, ut] = x.useState(
+    () => R && R.length > 0 ? R : Ve(
       p.getSnapshot().project.defaultResponderBotId
     )
-  ), [ti, ko] = R.useState(
+  ), [ti, ko] = x.useState(
     void 0
-  ), [Et, Co] = R.useState(
+  ), [Et, Co] = x.useState(
     a
-  ), [Je, pt] = R.useState(
+  ), [Je, pt] = x.useState(
     i
-  ), [oi, si] = R.useState(null), [ii, ai] = R.useState("otio"), [Oe, ni] = R.useState(!1), [le, ie] = R.useState(
+  ), [oi, si] = x.useState(null), [ii, ai] = x.useState("otio"), [Oe, ni] = x.useState(!1), [le, ie] = x.useState(
     d
-  ), [ri, ci] = R.useState(50), [xe, he] = R.useState(null), [Xe, Te] = R.useState(null), [wt, ht] = R.useState(!1), [Nt, So] = R.useState(!1), [Io, Po] = R.useState(!1), [li, $t] = R.useState({}), [Ro, xo] = R.useState(), De = R.useRef(!1);
-  R.useEffect(() => {
+  ), [ri, ci] = x.useState(50), [xe, he] = x.useState(null), [Xe, Te] = x.useState(null), [wt, ht] = x.useState(!1), [Nt, So] = x.useState(!1), [Io, Po] = x.useState(!1), [li, $t] = x.useState({}), [Ro, xo] = x.useState(), De = x.useRef(!1);
+  x.useEffect(() => {
     if (Je) return;
     let s = !0;
     return e?.hasConfiguredFalKey?.().then((l) => {
@@ -4206,19 +4206,19 @@ function gs({
       s = !1;
     };
   }, [e, Je]);
-  const [di, To] = R.useState(!1), [ui, G] = R.useState(null), [pi, Q] = R.useState(null), [Ye, _e] = R.useState(
+  const [di, To] = x.useState(!1), [ui, G] = x.useState(null), [pi, Q] = x.useState(null), [Ye, _e] = x.useState(
     C
-  ), [_o, ye] = R.useState(!1), [W, Me] = R.useState(
+  ), [_o, ye] = x.useState(!1), [W, Me] = x.useState(
     () => p.getSnapshot().project.orcaConnection?.boundProjectPath ?? null
-  ), [hi, mi] = R.useState(null), [gi, Le] = R.useState(null), [fi, mt] = R.useState(!1), [vi, Ae] = R.useState(
+  ), [hi, mi] = x.useState(null), [gi, Le] = x.useState(null), [fi, mt] = x.useState(!1), [vi, Ae] = x.useState(
     null
   );
-  R.useEffect(() => (O(p.getSnapshot()), p.subscribe(() => {
+  x.useEffect(() => (O(p.getSnapshot()), p.subscribe(() => {
     const s = p.getSnapshot();
     O(s);
     const l = s.project.orcaConnection?.boundProjectPath ?? null;
     l && Me((b) => b === l ? b : l);
-  })), [p]), R.useEffect(() => {
+  })), [p]), x.useEffect(() => {
     if (!e) return;
     let s = !0;
     const l = e.subscribeProjectSync((k) => {
@@ -4231,7 +4231,7 @@ function gs({
     }), S = e.onThemeChange((k) => {
       te(k);
     });
-    return e.discoverStudioBots && !x ? (ye(!0), e.discoverStudioBots({ activeProjectPath: W }).then((k) => {
+    return e.discoverStudioBots && !R ? (ye(!0), e.discoverStudioBots({ activeProjectPath: W }).then((k) => {
       if (!s) return;
       $e.current = k.groupBindingSignature;
       const P = Array.isArray(k?.discoveredBots) ? k.discoveredBots : [];
@@ -4259,14 +4259,14 @@ function gs({
     }), () => {
       s = !1, l(), b?.(), S();
     };
-  }, [e, p, C]), R.useEffect(() => {
+  }, [e, p, C]), x.useEffect(() => {
     if (typeof window > "u") return;
     const s = (l) => {
       const b = l.target;
       b && (b.tagName === "INPUT" || b.tagName === "TEXTAREA" || b.isContentEditable) || ((l.metaKey || l.ctrlKey) && l.key.toLowerCase() === "z" ? (l.preventDefault(), l.shiftKey ? p.redo() : p.undo()) : (l.metaKey || l.ctrlKey) && l.key.toLowerCase() === "y" && (l.preventDefault(), p.redo()));
     };
     return window.addEventListener("keydown", s), () => window.removeEventListener("keydown", s);
-  }, [p]), R.useEffect(() => {
+  }, [p]), x.useEffect(() => {
     if (typeof window > "u" || _.expandedZone === "none") return;
     const s = '[role="dialog"], [role="alertdialog"], [role="menu"], [role="menubar"], [role="menuitem"], [role="listbox"], [role="option"], [role="combobox"], [aria-modal="true"], [data-overlay-open="true"]', l = '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [aria-modal="true"], [data-overlay-open="true"]', b = (I) => {
       if (!I || typeof HTMLElement > "u" || !(I instanceof HTMLElement)) return !1;
@@ -4310,7 +4310,7 @@ function gs({
     Pe,
     rt,
     ct
-  ]), R.useEffect(() => {
+  ]), x.useEffect(() => {
     if (!wt) return;
     const s = M.project.settings.fps, l = kn(M.project, 15), b = setInterval(() => {
       const S = p.getSnapshot().project.playhead.value, k = S + 2 >= l ? 0 : S + 2;
@@ -4401,22 +4401,20 @@ function gs({
     } finally {
       De.current = !1;
     }
-  }, Be = B.pendingNeedsMeCards ?? [], Eo = B.conflictSessions ?? [], wo = B.conflictAuditLog ?? [], tt = R.useMemo(
+  }, Be = B.pendingNeedsMeCards ?? [], Eo = B.conflictSessions ?? [], wo = B.conflictAuditLog ?? [], tt = x.useMemo(
     () => Cn(
       B.botPresence,
       M.ephemeralBotPresence
     ),
     [B.botPresence, M.ephemeralBotPresence]
   ), Ci = B.botActions ?? [];
-  R.useEffect(() => () => {
-    p.dispose();
-  }, [p]), R.useEffect(() => {
-    p.setCursorsPaused(Oe);
-  }, [p, Oe]);
-  const [Si, No] = R.useState(
+  x.useEffect(() => (p.setCursorsPaused(Oe), () => {
+    p.setCursorsPaused(!0);
+  }), [p, Oe]);
+  const [Si, No] = x.useState(
     () => N ?? Date.now()
   ), Dt = N ?? Si;
-  R.useEffect(() => {
+  x.useEffect(() => {
     if (N !== void 0 || Oe || tt.length === 0) return;
     No(Date.now());
     const s = setInterval(() => {
@@ -4427,12 +4425,12 @@ function gs({
   const Ii = tt.filter(
     (s) => Sn(s, Dt)
   ).length, Lt = Xe?.patch ?? (xe ? et.find((s) => s.patchId === xe) : et.find((s) => !!s.gradeParams)) ?? null;
-  R.useEffect(() => {
+  x.useEffect(() => {
     if (e?.syncNeedsMeDecision)
       for (const s of Be)
         s.orcaNativeNeedsYouSync && e.syncNeedsMeDecision(s);
   }, [e, Be]);
-  const $o = R.useMemo(() => {
+  const $o = x.useMemo(() => {
     const s = B.collaborationRoom ?? Se(
       J,
       E ?? [],
@@ -4444,11 +4442,11 @@ function gs({
     B.defaultResponderBotId,
     J,
     E
-  ]), Ee = $o.defaultResponderBotId ?? B.defaultResponderBotId ?? J.find((s) => s.isDefaultLead)?.botId ?? J[0]?.botId ?? null, Pi = J.find((s) => s.botId === Ee) ?? null, ee = R.useMemo(
+  ]), Ee = $o.defaultResponderBotId ?? B.defaultResponderBotId ?? J.find((s) => s.isDefaultLead)?.botId ?? J[0]?.botId ?? null, Pi = J.find((s) => s.botId === Ee) ?? null, ee = x.useMemo(
     () => J.filter(Jo),
     [J]
   );
-  R.useEffect(() => {
+  x.useEffect(() => {
     if (!e?.syncGroupHistory) return;
     const s = e.syncGroupHistory, l = B.id;
     return vo(void 0), ms(async (b) => {
@@ -4461,7 +4459,7 @@ function gs({
     }, 3e3);
   }, [e, p, B.id, M.projectChatEpoch, _t]);
   const Oo = ee.length > 0;
-  R.useEffect(() => {
+  x.useEffect(() => {
     p.setTeamLiveStatus([]);
     const s = e?.getTeamLiveStatus;
     if (!(!s || !Oo))
@@ -4469,7 +4467,7 @@ function gs({
         const b = p.getSnapshot().projectLoadEpoch, S = Qe.current, k = await s({ projectId: B.id });
         l() && !k.stale && S === Qe.current && p.isCurrentProject(B.id, b) && p.setTeamLiveStatus(k.members);
       }, 2e3);
-  }, [e, p, B.id, M.projectChatEpoch, Oo, _t]), R.useEffect(() => {
+  }, [e, p, B.id, M.projectChatEpoch, Oo, _t]), x.useEffect(() => {
     if (!e?.pollRoomReplies) return;
     const s = e.pollRoomReplies, l = be.current;
     let b = !1, S = !1, k, P = 1 / 0;
@@ -4543,7 +4541,7 @@ function gs({
       };
     };
   }, [e, B.id, M.projectChatEpoch, p]);
-  const Ri = R.useMemo(
+  const Ri = x.useMemo(
     () => Ta({
       roomMode: ee.length > 0 ? "orca_linked_group" : "local_builtin_studio",
       orcaConnected: !!Ye?.runtimeReachable,
@@ -4551,7 +4549,7 @@ function gs({
     }),
     [ee.length, Ye?.runtimeReachable]
   );
-  R.useEffect(() => {
+  x.useEffect(() => {
     e?.syncActiveSession && e.syncActiveSession({
       schemaVersion: 1,
       activeProjectPath: W,
@@ -5912,7 +5910,7 @@ function gs({
 }
 const pr = Object.freeze({
   coreRepo: "IcestoneTech/video-studio-core",
-  coreCommit: "5b838d3a6eb0a95b253b61e996879e11f3b34bec",
+  coreCommit: "d29f928c5301eaf4e7a45f69837e99385edcdd90",
   packageName: "@ovs/workbench-ui",
   coreSchemaVersion: Na
 });

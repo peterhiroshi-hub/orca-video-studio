@@ -10,7 +10,7 @@ import {
 import { WORKBENCH_UI_CSS } from './editor/vendor/workbench-ui-styles.js'
 
 const VENDOR_DIR = new URL('./editor/vendor/', import.meta.url)
-const PINNED_CORE_SHA = '5b838d3a6eb0a95b253b61e996879e11f3b34bec'
+const PINNED_CORE_SHA = 'd29f928c5301eaf4e7a45f69837e99385edcdd90'
 
 test('Item #1039 pins all nine offline vendor chunks < 524,288 B with choreography CSS rules', () => {
   const provenance = JSON.parse(fs.readFileSync(new URL('provenance.json', VENDOR_DIR), 'utf8'))
