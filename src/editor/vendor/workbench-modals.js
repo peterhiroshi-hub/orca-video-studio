@@ -1,4 +1,4 @@
-/* Bundled offline from IcestoneTech/video-studio-core@e0c0dd6a294051e983c555079727534be8aac969 (@ovs/workbench-ui) */
+/* Bundled offline from IcestoneTech/video-studio-core@c40f20e52d73e9434c3722e76c3987d998444e8d (@ovs/workbench-ui) */
 import { r as n, j as e } from "./react-vendor.js";
 import { ap as ht, aq as bt, ar as vt, as as Ue, at as xt, au as Ae, av as Ye, aw as gt, ax as jt, ay as Nt, ag as yt, ao as ft, an as Ct, ac as kt, az as wt, aA as It, aB as St, aC as _t, aD as Me, a5 as Et } from "./core-schema.js";
 import { u as Ot, b as Mt, a as $t, S as Tt, N as Rt } from "./workbench-components.js";

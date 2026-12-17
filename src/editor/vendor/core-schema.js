@@ -1,4 +1,4 @@
-/* Bundled offline from IcestoneTech/video-studio-core@e0c0dd6a294051e983c555079727534be8aac969 (@ovs/workbench-ui) */
+/* Bundled offline from IcestoneTech/video-studio-core@c40f20e52d73e9434c3722e76c3987d998444e8d (@ovs/workbench-ui) */
 import { s as o, e as v, o as g, n as p, b as T, a as b, c as Fn, Z as Q, r as G, u as Se, d as be, l as O, t as Dn, f as Pe } from "./zod-vendor.js";
 const Tt = o().trim().regex(/^#[0-9a-fA-F]{6}$/, "Color must be a 6-digit hex color like #38BDF8"), Ln = [
   "hero_kinetic_3d_bloom",
@@ -5123,6 +5123,7 @@ const gn = v([
   routedToBotIds: b(o().min(1)),
   sourceCarrier: Vt,
   orcaChatId: o().min(1).optional(),
+  readOnlySideChat: T().optional(),
   turnTrace: hn.optional(),
   linkedProposalId: o().min(1).optional(),
   linkedDecisionId: o().min(1).optional(),
