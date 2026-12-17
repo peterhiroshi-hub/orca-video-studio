@@ -65,6 +65,13 @@ import { parseDotLottieArchiveSafe } from './dotlottie-guard.mjs'
 import { probeManimConnector } from './manim-probe.mjs'
 import { probeExternalCodeVideoEngines, verifyRenderedMedia } from './external-code-video.mjs'
 import {
+  AestheticMcpError,
+  extractAestheticContactSheet,
+  manageAestheticSim,
+  MAX_SIM_MUTATIONS_PER_CYCLE,
+  SIM_RETRIEVAL_TOP_K
+} from './aesthetic-mcp-core.mjs'
+import {
   applyAeTemplateState,
   applyMathExplainerState,
   applyMotion3DState,
@@ -1579,6 +1586,99 @@ export const TOOLS = [
       },
       additionalProperties: false
     }
+  },
+  {
+    name: 'ovs_extract_aesthetic_contact_sheet',
+    description: 'Extract a 4x3 (1920x1080, 12 tiles) PNG contact sheet and deterministic blackdetect/signalstats/ebur128 objective telemetry via local FFmpeg/FFprobe ($0.00, shell: false).',
+    inputSchema: {
+      type: 'object',
+      required: ['videoPath'],
+      properties: {
+        videoPath: { type: 'string' },
+        outputPngPath: { type: 'string' },
+        includePreviewDataUrl: { type: 'boolean' },
+        timeoutMs: { type: 'integer', minimum: 1000, maximum: 60000 },
+        metadata: {
+          type: 'object',
+          additionalProperties: false,
+          properties: {
+            clips: {
+              type: 'array',
+              maxItems: 500,
+              items: {
+                type: 'object',
+                required: ['clipId', 'startSec', 'endSec'],
+                additionalProperties: false,
+                properties: {
+                  clipId: { type: 'string' },
+                  startSec: { type: 'number', minimum: 0 },
+                  endSec: { type: 'number', minimum: 0 },
+                  isSyntheticOrColorbar: { type: 'boolean' },
+                  isTestsrc2: { type: 'boolean' },
+                  isMissing: { type: 'boolean' }
+                }
+              }
+            },
+            subtitleTimestampsSec: { type: 'array', items: { type: 'number', minimum: 0 } },
+            overlayTimestampsSec: { type: 'array', items: { type: 'number', minimum: 0 } },
+            beatTimesSec: { type: 'array', items: { type: 'number', minimum: 0 } },
+            cutTimesSec: { type: 'array', items: { type: 'number', minimum: 0 } },
+            visibleCaptions: { type: 'array', items: { type: 'string' } },
+            colorbarOrSyntheticDetected: { type: 'boolean' },
+            testsrc2Detected: { type: 'boolean' },
+            missingClipDetected: { type: 'boolean' },
+            overlayCollisionCount: { type: 'integer', minimum: 0 },
+            rawPromptLeakDetected: { type: 'boolean' },
+            meanBeatOffsetFrames: { type: 'number', minimum: 0 }
+          }
+        }
+      },
+      additionalProperties: false
+    }
+  },
+  {
+    name: 'ovs_manage_aesthetic_sim',
+    description: 'Query, adopt (<= 3 rules/cycle, RRSI soft 20 / hard 50, secret-rejected), or deterministically rollback bounded creative taste rules in ~/.orca/video-studio/aesthetic-sim.json.',
+    inputSchema: {
+      type: 'object',
+      required: ['action'],
+      properties: {
+        action: { type: 'string', enum: ['query', 'adopt', 'rollback'] },
+        scopeTag: { type: 'string' },
+        limit: { type: 'integer', minimum: 1, maximum: SIM_RETRIEVAL_TOP_K, default: SIM_RETRIEVAL_TOP_K },
+        rules: {
+          type: 'array',
+          minItems: 1,
+          maxItems: MAX_SIM_MUTATIONS_PER_CYCLE,
+          items: {
+            type: 'object',
+            required: [
+              'ruleId',
+              'scopeTag',
+              'problemClass',
+              'hypothesisZh',
+              'actionableDirectiveZh',
+              'beforeScore',
+              'afterScore'
+            ],
+            additionalProperties: false,
+            properties: {
+              ruleId: { type: 'string' },
+              createdAtIso: { type: 'string' },
+              scopeTag: { type: 'string' },
+              problemClass: { type: 'string' },
+              hypothesisZh: { type: 'string' },
+              actionableDirectiveZh: { type: 'string', maxLength: 140 },
+              beforeScore: { type: 'number', minimum: 0, maximum: 100 },
+              afterScore: { type: 'number', minimum: 0, maximum: 100 }
+            }
+          }
+        },
+        rollbackSnapshotHash: { type: 'string', pattern: '^[a-f0-9]{64}$' },
+        ruleId: { type: 'string' }
+      },
+      additionalProperties: false
+    }
   }
 ]
 
@@ -1606,6 +1706,97 @@ function validateExternalVideoArgs(schema, args) {
       }
     } else if (typeof value !== 'string' || (rule.enum && !rule.enum.includes(value))) {
       return invalid(`${field} 参数不符合要求。`)
+    }
+  }
+  return null
+}
+
+const AESTHETIC_CONTACT_SHEET_ALLOWED_KEYS = new Set([
+  'videoPath',
+  'outputPngPath',
+  'includePreviewDataUrl',
+  'timeoutMs',
+  'metadata'
+])
+const AESTHETIC_METADATA_ALLOWED_KEYS = new Set([
+  'clips',
+  'subtitleTimestampsSec',
+  'overlayTimestampsSec',
+  'beatTimesSec',
+  'cutTimesSec',
+  'visibleCaptions',
+  'colorbarOrSyntheticDetected',
+  'testsrc2Detected',
+  'missingClipDetected',
+  'overlayCollisionCount',
+  'rawPromptLeakDetected',
+  'meanBeatOffsetFrames'
+])
+const AESTHETIC_CLIP_ALLOWED_KEYS = new Set([
+  'clipId',
+  'startSec',
+  'endSec',
+  'isSyntheticOrColorbar',
+  'isTestsrc2',
+  'isMissing'
+])
+
+function validateAestheticContactSheetArgs(args) {
+  const invalid = (messageZh) => ({ ok: false, statusCode: 400, code: 'INVALID_SCHEMA', messageZh })
+  if (!isPlainObjectStrict(args)) return invalid('请求参数必须为 JSON 对象。')
+  const reservedErr = assertNoReservedKeysRecursive(args, 'ovs_extract_aesthetic_contact_sheet', 'INVALID_SCHEMA')
+  if (reservedErr) return reservedErr
+  for (const key of Object.keys(args)) {
+    if (!AESTHETIC_CONTACT_SHEET_ALLOWED_KEYS.has(key)) {
+      return invalid(`拒绝未声明字段 ${key}。`)
+    }
+  }
+  if (typeof args.videoPath !== 'string' || !args.videoPath.trim()) {
+    return invalid('缺少必填字段 videoPath。')
+  }
+  if (args.outputPngPath !== undefined && (typeof args.outputPngPath !== 'string' || !args.outputPngPath.trim())) {
+    return invalid('outputPngPath 必须为非空字符串。')
+  }
+  if (args.includePreviewDataUrl !== undefined && typeof args.includePreviewDataUrl !== 'boolean') {
+    return invalid('includePreviewDataUrl 必须为布尔值。')
+  }
+  if (
+    args.timeoutMs !== undefined &&
+    (!Number.isInteger(args.timeoutMs) || args.timeoutMs < 1000 || args.timeoutMs > 60000)
+  ) {
+    return invalid('timeoutMs 必须为 1000..60000 之间的整数。')
+  }
+  if (args.metadata !== undefined) {
+    if (!isPlainObjectStrict(args.metadata)) return invalid('metadata 必须为 JSON 对象。')
+    for (const key of Object.keys(args.metadata)) {
+      if (!AESTHETIC_METADATA_ALLOWED_KEYS.has(key)) {
+        return invalid(`metadata 拒绝未声明字段 ${key}。`)
+      }
+    }
+    if (args.metadata.clips !== undefined) {
+      if (!Array.isArray(args.metadata.clips) || args.metadata.clips.length > 500) {
+        return invalid('metadata.clips 必须为长度 <= 500 的数组。')
+      }
+      for (const clip of args.metadata.clips) {
+        if (!isPlainObjectStrict(clip)) return invalid('metadata.clips 元素必须为对象。')
+        for (const ck of Object.keys(clip)) {
+          if (!AESTHETIC_CLIP_ALLOWED_KEYS.has(ck)) {
+            return invalid(`metadata.clips 拒绝未声明字段 ${ck}。`)
+          }
+        }
+        if (
+          typeof clip.clipId !== 'string' ||
+          !clip.clipId.trim() ||
+          typeof clip.startSec !== 'number' ||
+          !Number.isFinite(clip.startSec) ||
+          clip.startSec < 0 ||
+          typeof clip.endSec !== 'number' ||
+          !Number.isFinite(clip.endSec) ||
+          clip.endSec < 0
+        ) {
+          return invalid('metadata.clips 元素缺少合法的 clipId/startSec/endSec。')
+        }
+      }
     }
   }
   return null
@@ -2357,6 +2548,30 @@ async function handleToolCall(name, args) {
     { actor: LOCKED_HOST_ACTOR, applyMode: args?.applyMode },
     { surface: 'MCP' }
   )
+  if (name === 'ovs_extract_aesthetic_contact_sheet') {
+    const schemaErr = validateAestheticContactSheetArgs(args)
+    if (schemaErr) return { ok: true, isToolError: true, result: schemaErr }
+    try {
+      const result = await extractAestheticContactSheet(args)
+      return { ok: true, result }
+    } catch (err) {
+      if (err instanceof AestheticMcpError) {
+        return { ok: true, isToolError: true, result: err.toPayload() }
+      }
+      throw err
+    }
+  }
+  if (name === 'ovs_manage_aesthetic_sim') {
+    try {
+      const result = manageAestheticSim(args)
+      return { ok: true, result }
+    } catch (err) {
+      if (err instanceof AestheticMcpError) {
+        return { ok: true, isToolError: true, result: err.toPayload() }
+      }
+      throw err
+    }
+  }
   if (externalSchema) {
     const workspaceRoot = resolveWorkspaceRoot()
     if (name === 'ovs_probe_external_video_engines') {

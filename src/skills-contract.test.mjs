@@ -8,13 +8,14 @@ import fs from 'node:fs'
 import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { BANNED_TEAM_JARGON_TOKENS } from './dual-carrier-runtime.mjs'
 import { MCP_TOOL_NAMES, TOOLS } from './mcp-server.mjs'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(__dirname, '..')
 const SKILLS_DIR = path.join(REPO_ROOT, 'skills')
 
-const EXPECTED_SKILLS = [
+const EXPECTED_WORKFLOW_SKILLS = [
   'ovs-asset-consistency',
   'ovs-audio-voice-lock',
   'ovs-av-sync-cut',
@@ -23,6 +24,9 @@ const EXPECTED_SKILLS = [
   'ovs-timeline-edit',
   'ovs-external-code-video'
 ]
+const EXPECTED_AESTHETIC_SKILLS = ['ovs-cinematic-taste']
+const EXPECTED_SKILLS = [...EXPECTED_WORKFLOW_SKILLS, ...EXPECTED_AESTHETIC_SKILLS]
+const AESTHETIC_STORE_ONLY_TOOLS = new Set(['ovs_manage_aesthetic_sim'])
 
 function parseFrontmatter(markdown, filePath) {
   const match = markdown.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n/)
@@ -42,7 +46,7 @@ function parseFrontmatter(markdown, filePath) {
   return fields
 }
 
-test('Video Studio skills contract: all seven skills exist and cover all 34 MCP tools', () => {
+test('Video Studio skills contract: all eight skills exist and cover all 36 MCP tools', () => {
   assert.ok(fs.existsSync(SKILLS_DIR), 'skills/ directory must exist')
   const actualDirs = fs
     .readdirSync(SKILLS_DIR, { withFileTypes: true })
@@ -64,13 +68,13 @@ test('Video Studio skills contract: all seven skills exist and cover all 34 MCP 
   )
   assert.equal(
     exportedToolSet.size,
-    34,
-    'Expected 32 existing tools plus two external code video bridge tools'
+    36,
+    'Expected 34 existing tools plus two aesthetic quality & SIM MCP tools'
   )
 
   const coveredTools = new Set()
 
-  for (const skillName of EXPECTED_SKILLS) {
+  for (const skillName of EXPECTED_WORKFLOW_SKILLS) {
     const skillPath = path.join(SKILLS_DIR, skillName, 'SKILL.md')
     assert.ok(fs.existsSync(skillPath), `Missing ${skillPath}`)
     const content = fs.readFileSync(skillPath, 'utf8')
@@ -105,8 +109,36 @@ test('Video Studio skills contract: all seven skills exist and cover all 34 MCP 
     assert.doesNotMatch(content, /\borca\s*\./, `${skillPath} must not reference direct orca.* globals`)
   }
 
-  // Ensure every single one of the 21 exported MCP tools is exercised across the 6 workflow skills
+  for (const skillName of EXPECTED_AESTHETIC_SKILLS) {
+    const skillPath = path.join(SKILLS_DIR, skillName, 'SKILL.md')
+    assert.ok(fs.existsSync(skillPath), `Missing ${skillPath}`)
+    const content = fs.readFileSync(skillPath, 'utf8')
+    const fm = parseFrontmatter(content, skillPath)
+    assert.equal(fm.name, skillName, `${skillPath} frontmatter name must equal "${skillName}"`)
+    assert.ok(
+      typeof fm.description === 'string' && fm.description.length >= 24,
+      `${skillPath} frontmatter must include a meaningful description`
+    )
+    assert.ok(content.trimEnd().split(/\r?\n/).length <= 80, `${skillPath} must be <= 80 lines`)
+    for (const token of BANNED_TEAM_JARGON_TOKENS) {
+      assert.equal(content.includes(token), false, `${skillPath} must not contain banned token "${token}"`)
+    }
+    const matches = content.match(/\bovs_[a-z0-9_]+\b/g) ?? []
+    assert.ok(matches.length > 0, `${skillPath} must reference at least one ovs_* MCP tool`)
+    for (const ref of new Set(matches)) {
+      assert.ok(exportedToolSet.has(ref), `${skillPath} references unknown MCP tool "${ref}"`)
+      coveredTools.add(ref)
+    }
+    assert.match(content, /Director Taste Ten Commandments/)
+    assert.match(content, />=\s*85/)
+    assert.match(content, /\bD6_visual_purity\b/)
+    assert.match(content, /\bovs_extract_aesthetic_contact_sheet\b/)
+    assert.doesNotMatch(content, /\borca\s*\./, `${skillPath} must not reference direct orca.* globals`)
+  }
+
+  // Ensure every workflow/aesthetic MCP tool is referenced by at least one bundled skill
   for (const toolName of exportedToolSet) {
+    if (AESTHETIC_STORE_ONLY_TOOLS.has(toolName)) continue
     assert.ok(
       coveredTools.has(toolName),
       `Exported MCP tool "${toolName}" is not referenced by any workflow skill`

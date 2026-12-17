@@ -1,0 +1,1781 @@
+// Pure-Node ESM implementation of OVS Aesthetic Contact Sheet & Bounded Creative SIM Store (`BO-210`).
+// Mirrors `video-studio-core` `aestheticContactSheet.ts`, `aestheticSimStore.ts`, and `aestheticRubric.ts`
+// with zero external dependencies (`node:*` built-ins only), `shell: false`, symlink/traversal guards,
+// credential fail-closed rejection, `0700`/`0600` atomic state writes, and deterministic SHA-256 rollback.
+
+import { execFile } from 'node:child_process'
+import { createHash, randomBytes } from 'node:crypto'
+import fs, { existsSync } from 'node:fs'
+import { lstat, mkdir, readFile, realpath } from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
+
+export const CONTACT_SHEET_COLUMNS = 4
+export const CONTACT_SHEET_ROWS = 3
+export const CONTACT_SHEET_TILE_COUNT = 12
+export const CONTACT_SHEET_TILE_WIDTH = 480
+export const CONTACT_SHEET_TILE_HEIGHT = 360
+export const CONTACT_SHEET_WIDTH = 1920
+export const CONTACT_SHEET_HEIGHT = 1080
+
+export const MAX_SIM_MUTATIONS_PER_CYCLE = 3
+export const SIM_ACTIVE_RULE_SOFT_PRUNE_THRESHOLD = 20
+export const SIM_ACTIVE_RULE_HARD_CAP = 50
+export const SIM_RETRIEVAL_TOP_K = 5
+export const AESTHETIC_SIM_FILENAME = 'aesthetic-sim.json'
+export const AESTHETIC_SIM_ROLLBACK_FILENAME = 'aesthetic-sim.rollback.json'
+export const MAX_CONTACT_SHEET_PREVIEW_BYTES = 8 * 1024 * 1024
+
+const MAX_STORED_ROLLBACK_SNAPSHOTS = 10
+const PNG_MAGIC = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+const ALLOWED_VIDEO_DEMUXERS = 'mov,mp4,m4a,3gp,3g2,mj2,matroska,webm,avi'
+const ALLOWED_VIDEO_EXTENSIONS = new Set(['.mp4', '.mov', '.m4v', '.mkv', '.webm', '.avi'])
+const FRAME_PLACEHOLDER_PATTERN = /%(?:0?\d*d|\*)/
+const RAW_PROMPT_LEAK_REGEX =
+  /\b(?:negative\s*prompt|cfg\s*scale|sampler|seed\s*:|--ar\s+\d+:\d+|prompt\s*:)\b/i
+const PEM_PRIVATE_KEY_PATTERN = /-----BEGIN\s+[A-Z0-9 ]*PRIVATE KEY-----/i
+const FORBIDDEN_PROTO_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
+
+const CREDENTIAL_PATTERNS = Object.freeze([
+  /(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9_]{6,}/,
+  /github_pat_[A-Za-z0-9_]{6,}/,
+  /\bfal_[A-Za-z0-9._:-]{4,}/i,
+  /\bKey\s+[A-Za-z0-9._~+/:=-]{4,}/,
+  /\bBearer\s+[A-Za-z0-9._~+/:=-]{4,}/i,
+  /\bsk-[A-Za-z0-9_-]{6,}/,
+  /\bxox[baprs]-[A-Za-z0-9-]{6,}/,
+  /\bAIza[0-9A-Za-z_-]{8,}/,
+  /\bya29\.[0-9A-Za-z._-]{8,}/,
+  /\bAKIA[0-9A-Z]{16}\b/,
+  /(?:api[_-]?key|fal[_-]?key|access[_-]?token|refresh[_-]?token|bearer[_-]?token|auth[_-]?token|client[_-]?secret|private[_-]?key|access[_-]?key|secret|token|password|passwd|credential|authorization)\s*[:=]\s*[^\s,;'"}\]]+/i
+])
+
+const CANDIDATE_DRAWTEXT_FONTS = Object.freeze([
+  '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',
+  '/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf',
+  '/usr/share/fonts/truetype/freefont/FreeSans.ttf',
+  '/usr/share/fonts/TTF/DejaVuSans.ttf',
+  '/System/Library/Fonts/Supplemental/Arial.ttf',
+  '/System/Library/Fonts/Helvetica.ttc',
+  '/Library/Fonts/Arial.ttf'
+])
+
+export class AestheticMcpError extends Error {
+  constructor(code, message, statusCode = 400) {
+    super(message)
+    this.name = 'AestheticMcpError'
+    this.code = code
+    this.statusCode = statusCode
+  }
+
+  toPayload() {
+    return {
+      ok: false,
+      statusCode: this.statusCode,
+      code: this.code,
+      messageZh: this.message
+    }
+  }
+}
+
+export function containsPlaintextCredential(value) {
+  if (typeof value !== 'string') return false
+  if (PEM_PRIVATE_KEY_PATTERN.test(value)) return true
+  return CREDENTIAL_PATTERNS.some((pattern) => pattern.test(value))
+}
+
+function assertTextContainsNoSecrets(text, label = 'aesthetic-sim.json') {
+  if (containsPlaintextCredential(text)) {
+    throw new AestheticMcpError(
+      'STATE_SECRET_REJECTED',
+      `STATE_SECRET_REJECTED: refused to persist plaintext API credential or private key in ${label}`,
+      403
+    )
+  }
+}
+
+function isPlainObjectStrict(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false
+  const proto = Object.getPrototypeOf(value)
+  return proto === Object.prototype || proto === null
+}
+
+function assertNoForbiddenKeys(obj, label) {
+  for (const key of FORBIDDEN_PROTO_KEYS) {
+    if (Object.prototype.hasOwnProperty.call(obj, key)) {
+      throw new AestheticMcpError(
+        'INVALID_SCHEMA',
+        `拒绝非法保留字段 ${key}（${label}）。`,
+        400
+      )
+    }
+  }
+}
+
+function normalizePathForComparison(targetPath, platform = process.platform) {
+  let normalized = path.resolve(targetPath).replace(/\\/g, '/')
+  if (normalized.length > 1 && normalized.endsWith('/')) {
+    normalized = normalized.slice(0, -1)
+  }
+  if (platform === 'darwin' || platform === 'win32') {
+    normalized = normalized.toLowerCase()
+  }
+  return normalized
+}
+
+export function assertBaseSafePath(rawPath, label) {
+  if (typeof rawPath !== 'string') {
+    throw new AestheticMcpError('INVALID_FILE_PATH', `${label} must be a string path`, 400)
+  }
+  if (rawPath.includes('\0')) {
+    throw new AestheticMcpError('INVALID_FILE_PATH', `${label} must not contain NUL bytes`, 400)
+  }
+  const trimmed = rawPath.trim()
+  if (!trimmed) {
+    throw new AestheticMcpError('INVALID_FILE_PATH', `${label} must be a non-empty file path`, 400)
+  }
+  if (trimmed.startsWith('-')) {
+    throw new AestheticMcpError(
+      'INVALID_FILE_PATH',
+      `${label} cannot start with "-" (CLI flag injection guard)`,
+      400
+    )
+  }
+  const rawSegments = trimmed.split(/[\\/]+/)
+  if (rawSegments.some((seg) => seg === '..')) {
+    throw new AestheticMcpError(
+      'SANDBOX_VIOLATION',
+      `SANDBOX_VIOLATION: ${label} must not contain ".." path traversal segments`,
+      403
+    )
+  }
+  const resolved = path.resolve(trimmed)
+  if (path.basename(resolved).startsWith('-')) {
+    throw new AestheticMcpError(
+      'INVALID_FILE_PATH',
+      `${label} basename cannot start with "-" (CLI flag injection guard)`,
+      400
+    )
+  }
+  return resolved
+}
+
+export async function assertNoUserSymlinkAncestors(absPath) {
+  const resolved = path.resolve(absPath)
+  const parsed = path.parse(resolved)
+  const rel = resolved.slice(parsed.root.length)
+  const parts = rel.split(path.sep).filter(Boolean)
+
+  let current = parsed.root
+  for (const part of parts) {
+    current = path.join(current, part)
+    let st
+    try {
+      st = await lstat(current)
+    } catch (err) {
+      if (err && err.code === 'ENOENT') {
+        break
+      }
+      throw err
+    }
+    if (st.isSymbolicLink()) {
+      let isAllowedOsRootSymlink = false
+      if (process.platform === 'darwin' && (current === '/tmp' || current === '/var')) {
+        const canonicalRoot = await realpath(current)
+        isAllowedOsRootSymlink =
+          (current === '/tmp' && canonicalRoot === '/private/tmp') ||
+          (current === '/var' && canonicalRoot === '/private/var')
+      }
+      if (!isAllowedOsRootSymlink) {
+        throw new AestheticMcpError(
+          'SANDBOX_VIOLATION',
+          `Symlinked ancestor or target path is not allowed: "${current}"`,
+          403
+        )
+      }
+    }
+  }
+}
+
+function assertNoUserSymlinkAncestorsSync(absPath) {
+  const resolved = path.resolve(absPath)
+  const parsed = path.parse(resolved)
+  const rel = resolved.slice(parsed.root.length)
+  const parts = rel.split(path.sep).filter(Boolean)
+
+  let current = parsed.root
+  for (const part of parts) {
+    current = path.join(current, part)
+    let st
+    try {
+      st = fs.lstatSync(current)
+    } catch (err) {
+      if (err && err.code === 'ENOENT') {
+        break
+      }
+      if (err && (err.code === 'ELOOP' || err.code === 'ENOTDIR')) {
+        throw new AestheticMcpError(
+          'STATE_SYMLINK_BLOCKED',
+          `STATE_SYMLINK_BLOCKED: unsafe ancestor path "${current}" (${err.code})`,
+          403
+        )
+      }
+      throw err
+    }
+    if (st.isSymbolicLink()) {
+      let isAllowedOsRootSymlink = false
+      if (process.platform === 'darwin' && (current === '/tmp' || current === '/var')) {
+        const canonicalRoot = fs.realpathSync(current)
+        isAllowedOsRootSymlink =
+          (current === '/tmp' && canonicalRoot === '/private/tmp') ||
+          (current === '/var' && canonicalRoot === '/private/var')
+      }
+      if (!isAllowedOsRootSymlink) {
+        throw new AestheticMcpError(
+          'STATE_SYMLINK_BLOCKED',
+          `STATE_SYMLINK_BLOCKED: symlinked ancestor path is not allowed: "${current}"`,
+          403
+        )
+      }
+    }
+  }
+}
+
+function resolveMediaBinary(name, override) {
+  if (override !== undefined) {
+    const trimmed = String(override).trim()
+    if (
+      !trimmed ||
+      trimmed.startsWith('-') ||
+      /[\u0000-\u001f;|&$`<>(){}[\]!*?~"']/.test(trimmed)
+    ) {
+      throw new AestheticMcpError('INVALID_FILE_PATH', `Invalid ${name} binary path`, 400)
+    }
+    return trimmed
+  }
+  const searchDirs = [
+    ...(process.env.PATH ?? '').split(path.delimiter),
+    '/opt/homebrew/bin',
+    '/usr/local/bin'
+  ]
+  for (const dir of searchDirs) {
+    if (!path.isAbsolute(dir)) continue
+    const candidate = path.join(dir, name)
+    if (existsSync(candidate)) {
+      return candidate
+    }
+  }
+  return name
+}
+
+function execFileNoShell(binary, args, timeoutMs) {
+  return new Promise((resolvePromise, rejectPromise) => {
+    execFile(
+      binary,
+      [...args],
+      {
+        shell: false,
+        timeout: timeoutMs,
+        maxBuffer: 16 * 1024 * 1024,
+        windowsHide: true
+      },
+      (error, stdout, stderr) => {
+        if (error) {
+          rejectPromise(
+            new AestheticMcpError(
+              'FFMPEG_FAILED',
+              `${path.basename(binary)} failed: ${error.message}${stderr ? ` | ${stderr.slice(-500)}` : ''}`,
+              500
+            )
+          )
+          return
+        }
+        resolvePromise({ stdout, stderr })
+      }
+    )
+  })
+}
+
+async function probeMediaWithFfprobe(filePath, ffprobeBinary, timeoutMs) {
+  const args = [
+    '-v',
+    'error',
+    '-print_format',
+    'json',
+    '-show_format',
+    '-show_streams',
+    '-protocol_whitelist',
+    'file',
+    '-format_whitelist',
+    ALLOWED_VIDEO_DEMUXERS,
+    path.resolve(filePath)
+  ]
+  const { stdout } = await execFileNoShell(ffprobeBinary, args, timeoutMs)
+  let parsed
+  try {
+    parsed = JSON.parse(stdout)
+  } catch {
+    throw new AestheticMcpError('FFPROBE_FAILED', 'ffprobe returned invalid JSON output', 422)
+  }
+  const streams = Array.isArray(parsed.streams) ? parsed.streams : []
+  const videoStreams = streams.filter((s) => s.codec_type === 'video')
+  const audioStreams = streams.filter((s) => s.codec_type === 'audio')
+  const durationSeconds = Number.parseFloat(parsed.format?.duration ?? '0') || 0
+  return {
+    durationSeconds,
+    videoStreams,
+    audioStreams
+  }
+}
+
+async function assertSafeInputVideoFile(rawPath) {
+  if (typeof rawPath !== 'string' || !path.isAbsolute(rawPath.trim())) {
+    throw new AestheticMcpError(
+      'INVALID_FILE_PATH',
+      'videoPath must be a valid absolute file path',
+      400
+    )
+  }
+  const safePath = assertBaseSafePath(rawPath, 'contactSheetVideo')
+  const ext = path.extname(safePath).toLowerCase()
+  if (!ALLOWED_VIDEO_EXTENSIONS.has(ext)) {
+    throw new AestheticMcpError(
+      'UNSUPPORTED_EXTENSION',
+      `Unsupported contact sheet video extension: "${ext}"`,
+      400
+    )
+  }
+  if (FRAME_PLACEHOLDER_PATTERN.test(path.basename(safePath))) {
+    throw new AestheticMcpError(
+      'INVALID_FILE_PATH',
+      'videoPath must not contain frame-sequence placeholders',
+      400
+    )
+  }
+  await assertNoUserSymlinkAncestors(safePath)
+  let st
+  try {
+    st = await lstat(safePath)
+  } catch (err) {
+    if (err && err.code === 'ENOENT') {
+      throw new AestheticMcpError(
+        'INVALID_FILE_PATH',
+        `videoPath does not exist: "${safePath}"`,
+        404
+      )
+    }
+    throw err
+  }
+  if (st.isSymbolicLink() || !st.isFile()) {
+    throw new AestheticMcpError(
+      'SANDBOX_VIOLATION',
+      'videoPath must be a regular file, not a symlink',
+      403
+    )
+  }
+  const parentDir = path.dirname(safePath)
+  const parentStat = await lstat(parentDir)
+  if (parentStat.isSymbolicLink() || !parentStat.isDirectory()) {
+    throw new AestheticMcpError(
+      'SANDBOX_VIOLATION',
+      'videoPath parent directory must not be a symlink',
+      403
+    )
+  }
+  const canonicalParent = await realpath(parentDir)
+  const canonical = await realpath(safePath)
+  if (canonical !== path.join(canonicalParent, path.basename(safePath))) {
+    throw new AestheticMcpError(
+      'SANDBOX_VIOLATION',
+      'videoPath resolves outside its canonical parent directory',
+      403
+    )
+  }
+  return canonical
+}
+
+async function assertSafeOutputPngPath(rawPath) {
+  if (typeof rawPath !== 'string' || !path.isAbsolute(rawPath.trim())) {
+    throw new AestheticMcpError(
+      'INVALID_FILE_PATH',
+      'outputPngPath must be a valid absolute file path',
+      400
+    )
+  }
+  const safePath = assertBaseSafePath(rawPath, 'contactSheetOutput')
+  if (path.extname(safePath).toLowerCase() !== '.png') {
+    throw new AestheticMcpError(
+      'UNSUPPORTED_EXTENSION',
+      'outputPngPath must use .png extension',
+      400
+    )
+  }
+  if (FRAME_PLACEHOLDER_PATTERN.test(safePath)) {
+    throw new AestheticMcpError(
+      'INVALID_FILE_PATH',
+      'outputPngPath must not contain frame-sequence placeholders',
+      400
+    )
+  }
+  await assertNoUserSymlinkAncestors(safePath)
+  const parentDir = path.dirname(safePath)
+  await mkdir(parentDir, { recursive: true })
+  const parentStat = await lstat(parentDir)
+  if (parentStat.isSymbolicLink() || !parentStat.isDirectory()) {
+    throw new AestheticMcpError(
+      'SANDBOX_VIOLATION',
+      'outputPngPath parent directory must not be a symlink',
+      403
+    )
+  }
+  const canonicalParent = await realpath(parentDir)
+  const canonicalTarget = path.join(canonicalParent, path.basename(safePath))
+  try {
+    const existing = await lstat(canonicalTarget)
+    if (existing.isSymbolicLink() || !existing.isFile()) {
+      throw new AestheticMcpError(
+        'SANDBOX_VIOLATION',
+        'outputPngPath exists and is not a regular file',
+        403
+      )
+    }
+  } catch (err) {
+    if (!err || err.code !== 'ENOENT') {
+      throw err
+    }
+  }
+  return canonicalTarget
+}
+
+export async function readPngDimensions(pngPathOrBuffer) {
+  const buf = typeof pngPathOrBuffer === 'string' ? await readFile(pngPathOrBuffer) : pngPathOrBuffer
+  if (buf.length < 24 || !PNG_MAGIC.every((byte, idx) => buf[idx] === byte)) {
+    throw new AestheticMcpError('INVALID_FILE_PATH', 'Invalid PNG header signature', 422)
+  }
+  const ihdrType = buf.subarray(12, 16).toString('ascii')
+  if (ihdrType !== 'IHDR') {
+    throw new AestheticMcpError('INVALID_FILE_PATH', `Expected IHDR chunk, found "${ihdrType}"`, 422)
+  }
+  return {
+    width: buf.readUInt32BE(16),
+    height: buf.readUInt32BE(20)
+  }
+}
+
+function resolveDrawtextFontFile() {
+  for (const candidate of CANDIDATE_DRAWTEXT_FONTS) {
+    if (existsSync(candidate) && !/[':\\\n\r]/.test(candidate)) {
+      return candidate
+    }
+  }
+  return null
+}
+
+function sanitizeDrawtextLabel(raw) {
+  return String(raw)
+    .replace(/[\u0000-\u001f\u007f:'"\\%;[\],]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 48)
+}
+
+function formatShortTc(sec) {
+  const clamped = Math.max(0, sec)
+  const mins = Math.floor(clamped / 60)
+  const rem = clamped - mins * 60
+  return `${String(mins).padStart(2, '0')}m${rem.toFixed(2).padStart(5, '0')}s`
+}
+
+export function selectContactSheetTimestamps(durationSec, metadata, fps = 24) {
+  const safeEndMargin = Math.max(0.1, 2 / Math.max(1, fps))
+  const maxSeek = Math.max(0, durationSec - safeEndMargin)
+  const clampTime = (t) => Math.round(Math.max(0, Math.min(maxSeek, t)) * 1000) / 1000
+
+  const priorityCandidates = [clampTime(0.5), clampTime(2.5), clampTime(maxSeek)]
+
+  for (const clip of metadata?.clips ?? []) {
+    if (
+      Number.isFinite(clip.startSec) &&
+      Number.isFinite(clip.endSec) &&
+      clip.endSec > clip.startSec
+    ) {
+      priorityCandidates.push(clampTime((clip.startSec + clip.endSec) / 2))
+      priorityCandidates.push(clampTime(clip.endSec - 0.08))
+    }
+  }
+  for (const t of metadata?.subtitleTimestampsSec ?? []) {
+    if (Number.isFinite(t)) priorityCandidates.push(clampTime(t))
+  }
+  for (const t of metadata?.overlayTimestampsSec ?? []) {
+    if (Number.isFinite(t)) priorityCandidates.push(clampTime(t))
+  }
+
+  const minSpacing = durationSec >= 0.8 ? 0.05 : 0
+  const unique = []
+  const tryPush = (t) => {
+    if (minSpacing > 0 && unique.some((u) => Math.abs(u - t) < minSpacing)) {
+      return false
+    }
+    unique.push(t)
+    return true
+  }
+
+  for (const cand of priorityCandidates) {
+    if (unique.length >= CONTACT_SHEET_TILE_COUNT) break
+    tryPush(cand)
+  }
+
+  const slotsNeeded = CONTACT_SHEET_TILE_COUNT - unique.length
+  if (slotsNeeded > 0) {
+    for (let k = 1; k <= slotsNeeded; k++) {
+      const t = clampTime((maxSeek * k) / (slotsNeeded + 1))
+      tryPush(t)
+    }
+  }
+
+  while (unique.length < CONTACT_SHEET_TILE_COUNT && minSpacing > 0) {
+    const sorted = [...unique].sort((a, b) => a - b)
+    const anchors = [0, ...sorted, maxSeek]
+    let bestMid = -1
+    let bestGap = 0
+    for (let i = 1; i < anchors.length; i++) {
+      const gap = anchors[i] - anchors[i - 1]
+      if (gap > bestGap) {
+        bestGap = gap
+        bestMid = clampTime((anchors[i - 1] + anchors[i]) / 2)
+      }
+    }
+    if (bestGap < minSpacing * 2 || bestMid < 0 || !tryPush(bestMid)) {
+      break
+    }
+  }
+
+  while (unique.length < CONTACT_SHEET_TILE_COUNT) {
+    const idx = unique.length
+    unique.push(clampTime((maxSeek * idx) / Math.max(1, CONTACT_SHEET_TILE_COUNT - 1)))
+  }
+
+  unique.sort((a, b) => a - b)
+  return unique.slice(0, CONTACT_SHEET_TILE_COUNT)
+}
+
+function resolveClipIdAtTime(timeSec, clips) {
+  if (!clips || clips.length === 0) return 'master'
+  const matched = clips.find((c) => timeSec >= c.startSec - 0.02 && timeSec <= c.endSec + 0.02)
+  return matched?.clipId ?? clips[0].clipId
+}
+
+function parseTelemetryFromFfmpegStderr(stderr, durationSec, hasAudio, fps, metadata) {
+  let totalBlackSec = 0
+  for (const match of stderr.matchAll(/black_duration:([0-9]+(?:\.[0-9]+)?)/g)) {
+    const dur = Number.parseFloat(match[1] ?? '0')
+    if (Number.isFinite(dur) && dur > 0) {
+      totalBlackSec += dur
+    }
+  }
+  const blackFrameRatio = Math.min(1, Math.max(0, totalBlackSec / Math.max(durationSec, 0.001)))
+
+  const yavgs = []
+  for (const match of stderr.matchAll(/lavfi\.signalstats\.YAVG=([0-9]+(?:\.[0-9]+)?)/g)) {
+    const v = Number.parseFloat(match[1] ?? '')
+    if (Number.isFinite(v)) yavgs.push(v)
+  }
+
+  const yhighs = []
+  for (const match of stderr.matchAll(/lavfi\.signalstats\.YHIGH=([0-9]+(?:\.[0-9]+)?)/g)) {
+    const v = Number.parseFloat(match[1] ?? '')
+    if (Number.isFinite(v)) yhighs.push(v)
+  }
+
+  const ymaxs = []
+  for (const match of stderr.matchAll(/lavfi\.signalstats\.YMAX=([0-9]+(?:\.[0-9]+)?)/g)) {
+    const v = Number.parseFloat(match[1] ?? '')
+    if (Number.isFinite(v)) ymaxs.push(v)
+  }
+
+  const meanYavg =
+    yavgs.length > 0
+      ? Math.min(255, Math.max(0, yavgs.reduce((acc, v) => acc + v, 0) / yavgs.length))
+      : 0
+
+  let clippedFrames = 0
+  const statCount = Math.max(yhighs.length, ymaxs.length)
+  for (let i = 0; i < statCount; i++) {
+    const yh = yhighs[i] ?? 0
+    const ym = ymaxs[i] ?? 0
+    if (yh >= 246 || (ym >= 254 && yh >= 238)) {
+      clippedFrames += 1
+    }
+  }
+  const clipHighRatio = statCount > 0 ? clippedFrames / statCount : 0
+
+  let maxSceneLumaJump = 0
+  for (let i = 1; i < yavgs.length; i++) {
+    const jump = Math.abs(yavgs[i] - yavgs[i - 1])
+    if (jump > maxSceneLumaJump) maxSceneLumaJump = jump
+  }
+
+  let integratedLufs = -70
+  let truePeakDbtp = -70
+  if (hasAudio) {
+    const summaryLufs = /Integrated loudness:\s*I:\s*([+-]?\d+(?:\.\d+)?)\s*LUFS/i.exec(stderr)
+    if (summaryLufs?.[1]) {
+      integratedLufs = Number.parseFloat(summaryLufs[1])
+    } else {
+      const allI = [...stderr.matchAll(/\bI:\s*([+-]?\d+(?:\.\d+)?)\s*LUFS/g)]
+      const last = allI[allI.length - 1]?.[1]
+      if (last) integratedLufs = Number.parseFloat(last)
+    }
+
+    const summaryPeak =
+      /True peak:\s*Peak:\s*([+-]?\d+(?:\.\d+)?)\s*dBFS/i.exec(stderr) ??
+      /\bPeak:\s*([+-]?\d+(?:\.\d+)?)\s*dBFS/i.exec(stderr)
+    if (summaryPeak?.[1]) {
+      truePeakDbtp = Number.parseFloat(summaryPeak[1])
+    } else {
+      const allTpk = [...stderr.matchAll(/\bTPK:\s*([+-]?\d+(?:\.\d+)?)\s*dBFS/g)]
+      const last = allTpk[allTpk.length - 1]?.[1]
+      if (last) truePeakDbtp = Number.parseFloat(last)
+    }
+  }
+
+  let meanBeatOffsetFrames = metadata?.meanBeatOffsetFrames ?? 0
+  if (
+    metadata?.meanBeatOffsetFrames === undefined &&
+    metadata?.beatTimesSec &&
+    metadata.beatTimesSec.length > 0 &&
+    metadata?.cutTimesSec &&
+    metadata.cutTimesSec.length > 0
+  ) {
+    let totalSecOffset = 0
+    for (const cut of metadata.cutTimesSec) {
+      let minDist = Number.POSITIVE_INFINITY
+      for (const beat of metadata.beatTimesSec) {
+        const d = Math.abs(cut - beat)
+        if (d < minDist) minDist = d
+      }
+      totalSecOffset += Number.isFinite(minDist) ? minDist : 0
+    }
+    const meanSec = totalSecOffset / metadata.cutTimesSec.length
+    meanBeatOffsetFrames = Math.round(meanSec * fps * 100) / 100
+  }
+
+  const colorbarOrSyntheticDetected =
+    Boolean(metadata?.colorbarOrSyntheticDetected) ||
+    Boolean(metadata?.clips?.some((c) => c.isSyntheticOrColorbar))
+  const testsrc2Detected =
+    Boolean(metadata?.testsrc2Detected) || Boolean(metadata?.clips?.some((c) => c.isTestsrc2))
+  const missingClipDetected =
+    Boolean(metadata?.missingClipDetected) || Boolean(metadata?.clips?.some((c) => c.isMissing))
+  const rawPromptLeakDetected =
+    Boolean(metadata?.rawPromptLeakDetected) ||
+    Boolean(metadata?.visibleCaptions?.some((cap) => RAW_PROMPT_LEAK_REGEX.test(cap)))
+  const overlayCollisionCount = Math.max(0, Math.trunc(metadata?.overlayCollisionCount ?? 0))
+
+  return {
+    blackFrameRatio: Math.round(blackFrameRatio * 10000) / 10000,
+    colorbarOrSyntheticDetected,
+    overlayCollisionCount,
+    rawPromptLeakDetected,
+    missingClipDetected,
+    testsrc2Detected,
+    lumaStats: {
+      meanYavg: Math.round(meanYavg * 100) / 100,
+      clipHighRatio: Math.round(clipHighRatio * 10000) / 10000,
+      maxSceneLumaJump: Math.round(maxSceneLumaJump * 100) / 100
+    },
+    audioStats: {
+      integratedLufs,
+      truePeakDbtp,
+      meanBeatOffsetFrames
+    }
+  }
+}
+
+export async function extractAestheticContactSheet(input) {
+  if (!isPlainObjectStrict(input)) {
+    throw new AestheticMcpError('INVALID_SCHEMA', 'extractAestheticContactSheet input must be an object', 400)
+  }
+  assertNoForbiddenKeys(input, 'ovs_extract_aesthetic_contact_sheet')
+
+  const startedAt = Date.now()
+  const timeoutMs = Math.max(1000, Math.min(60_000, Math.trunc(input.timeoutMs ?? 20_000)))
+  const ffmpegBin = resolveMediaBinary('ffmpeg', input.ffmpegBinary ?? process.env.OVS_FFMPEG_BINARY)
+  const ffprobeBin = resolveMediaBinary('ffprobe', input.ffprobeBinary ?? process.env.OVS_FFPROBE_BINARY)
+
+  const canonicalVideo = await assertSafeInputVideoFile(input.videoPath)
+  const rawOutputPngPath =
+    input.outputPngPath ??
+    path.join(
+      os.tmpdir(),
+      'ovs-mcp-contact-sheets',
+      `sheet_${createHash('sha256').update(`${canonicalVideo}:${Date.now()}`).digest('hex').slice(0, 12)}.png`
+    )
+  const outputPngPath = await assertSafeOutputPngPath(rawOutputPngPath)
+
+  const info = await probeMediaWithFfprobe(canonicalVideo, ffprobeBin, timeoutMs)
+  const videoStream = info.videoStreams[0]
+  if (!videoStream || !(info.durationSeconds > 0)) {
+    throw new AestheticMcpError(
+      'FFPROBE_FAILED',
+      `Cannot extract contact sheet: video stream or duration missing in "${path.basename(canonicalVideo)}"`,
+      422
+    )
+  }
+  const [fpsNum = 24, fpsDen = 1] = String(videoStream.avg_frame_rate ?? '24/1')
+    .split('/')
+    .map(Number)
+  const fps = Number.isFinite(fpsNum / fpsDen) && fpsNum / fpsDen > 0 ? fpsNum / fpsDen : 24
+  const hasAudio = info.audioStreams.length > 0
+
+  const sampleTimestampsSec = selectContactSheetTimestamps(info.durationSeconds, input.metadata, fps)
+  const tileLabels = sampleTimestampsSec.map((t) => {
+    const clipId = resolveClipIdAtTime(t, input.metadata?.clips)
+    return sanitizeDrawtextLabel(`${formatShortTc(t)} ${clipId}`)
+  })
+
+  const fontFile = resolveDrawtextFontFile()
+  const buildSheetArgs = (includeDrawtext) => {
+    const seekInputArgs = ['-hide_banner', '-y']
+    const filterParts = []
+    const stackInputs = []
+    const layoutCoords = []
+    const fontArg = fontFile ? `fontfile='${fontFile}':` : ''
+
+    for (let i = 0; i < CONTACT_SHEET_TILE_COUNT; i++) {
+      const ts = sampleTimestampsSec[i] ?? 0
+      const label = tileLabels[i] ?? `tile_${i + 1}`
+      seekInputArgs.push('-ss', ts.toFixed(3), '-i', canonicalVideo)
+
+      const drawtextClause = includeDrawtext
+        ? `,drawtext=${fontArg}text='${label}':x=10:y=336:fontsize=15:fontcolor=white`
+        : ''
+      filterParts.push(
+        `[${i}:v]trim=end_frame=1,setpts=PTS-STARTPTS,` +
+          `scale=${CONTACT_SHEET_TILE_WIDTH}:${CONTACT_SHEET_TILE_HEIGHT}:force_original_aspect_ratio=decrease:flags=fast_bilinear,` +
+          `pad=${CONTACT_SHEET_TILE_WIDTH}:${CONTACT_SHEET_TILE_HEIGHT}:(ow-iw)/2:(oh-ih)/2:color=0x0b0f19,` +
+          `setsar=1,drawbox=x=0:y=328:w=${CONTACT_SHEET_TILE_WIDTH}:h=32:color=black@0.65:t=fill` +
+          `${drawtextClause}[t${i}]`
+      )
+      stackInputs.push(`[t${i}]`)
+      const col = i % CONTACT_SHEET_COLUMNS
+      const row = Math.floor(i / CONTACT_SHEET_COLUMNS)
+      layoutCoords.push(`${col * CONTACT_SHEET_TILE_WIDTH}_${row * CONTACT_SHEET_TILE_HEIGHT}`)
+    }
+
+    filterParts.push(
+      `${stackInputs.join('')}xstack=inputs=${CONTACT_SHEET_TILE_COUNT}:layout=${layoutCoords.join('|')}[out]`
+    )
+
+    return [
+      ...seekInputArgs,
+      '-filter_complex',
+      filterParts.join(';'),
+      '-map',
+      '[out]',
+      '-frames:v',
+      '1',
+      '-update',
+      '1',
+      outputPngPath
+    ]
+  }
+
+  const videoTelemetryArgs = [
+    '-hide_banner',
+    '-nostats',
+    '-an',
+    '-i',
+    canonicalVideo,
+    '-vf',
+    'fps=4,scale=320:-2:flags=fast_bilinear,blackdetect=d=0.04:pix_th=0.10,signalstats,metadata=mode=print',
+    '-f',
+    'null',
+    '-'
+  ]
+
+  const audioTelemetryArgs = [
+    '-hide_banner',
+    '-nostats',
+    '-vn',
+    '-i',
+    canonicalVideo,
+    '-af',
+    'ebur128=peak=true',
+    '-f',
+    'null',
+    '-'
+  ]
+
+  const runContactSheetWithFontFallback = async () => {
+    try {
+      await execFileNoShell(ffmpegBin, buildSheetArgs(true), timeoutMs)
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err)
+      if (/drawtext|font|fontconfig|freetype|No such filter/i.test(msg)) {
+        await execFileNoShell(ffmpegBin, buildSheetArgs(false), timeoutMs)
+        return
+      }
+      throw err
+    }
+  }
+
+  const [, videoTelemetryRes, audioTelemetryRes] = await Promise.all([
+    runContactSheetWithFontFallback(),
+    execFileNoShell(ffmpegBin, videoTelemetryArgs, timeoutMs),
+    hasAudio
+      ? execFileNoShell(ffmpegBin, audioTelemetryArgs, timeoutMs)
+      : Promise.resolve({ stdout: '', stderr: '' })
+  ])
+
+  const dims = await readPngDimensions(outputPngPath)
+  if (dims.width !== CONTACT_SHEET_WIDTH || dims.height !== CONTACT_SHEET_HEIGHT) {
+    throw new AestheticMcpError(
+      'FFMPEG_FAILED',
+      `Expected ${CONTACT_SHEET_WIDTH}x${CONTACT_SHEET_HEIGHT} contact sheet PNG, got ${dims.width}x${dims.height}`,
+      500
+    )
+  }
+
+  const combinedTelemetryStderr = hasAudio
+    ? `${videoTelemetryRes.stderr}\n${audioTelemetryRes.stderr}`
+    : videoTelemetryRes.stderr
+
+  const telemetry = parseTelemetryFromFfmpegStderr(
+    combinedTelemetryStderr,
+    info.durationSeconds,
+    hasAudio,
+    fps,
+    input.metadata
+  )
+
+  let previewDataUrl
+  if (input.includePreviewDataUrl === true) {
+    const pngBytes = await readFile(outputPngPath)
+    if (pngBytes.byteLength > MAX_CONTACT_SHEET_PREVIEW_BYTES) {
+      throw new AestheticMcpError(
+        'PAYLOAD_TOO_LARGE',
+        `Contact sheet PNG (${pngBytes.byteLength} bytes) exceeds preview limit (${MAX_CONTACT_SHEET_PREVIEW_BYTES} bytes)`,
+        400
+      )
+    }
+    previewDataUrl = `data:image/png;base64,${pngBytes.toString('base64')}`
+  }
+
+  return {
+    ok: true,
+    contactSheetPngPath: outputPngPath,
+    width: dims.width,
+    height: dims.height,
+    durationSec: info.durationSeconds,
+    fps,
+    sampleTimestampsSec,
+    tileLabels,
+    elapsedMs: Date.now() - startedAt,
+    telemetry,
+    ...(previewDataUrl ? { previewDataUrl } : {})
+  }
+}
+
+// ============================================================================
+// Bounded Creative SIM Store (`~/.orca/video-studio/aesthetic-sim.json`)
+// ============================================================================
+
+export function canonicalJsonStringify(value) {
+  if (typeof value === 'number' && !Number.isFinite(value)) {
+    throw new RangeError(`canonicalJsonStringify cannot serialize non-finite number: ${String(value)}`)
+  }
+  if (value === null || typeof value !== 'object') {
+    return JSON.stringify(value)
+  }
+  if (Array.isArray(value)) {
+    return `[${value.map((item) => (item === undefined ? 'null' : canonicalJsonStringify(item))).join(',')}]`
+  }
+  const keys = Object.keys(value)
+    .filter((k) => value[k] !== undefined)
+    .sort()
+  return `{${keys.map((k) => `${JSON.stringify(k)}:${canonicalJsonStringify(value[k])}`).join(',')}}`
+}
+
+export function sha256Hex(input) {
+  return createHash('sha256').update(input, 'utf8').digest('hex')
+}
+
+export function normalizeSimDirective(directive) {
+  return String(directive)
+    .trim()
+    .toLowerCase()
+    .replace(/[\s\u3000]+/g, ' ')
+    .replace(/[，。！？、；：""''（）【】,.!?;:"'()[\]]/g, '')
+}
+
+export function computeSimRuleDedupKey(rule) {
+  return [
+    String(rule.scopeTag).trim().toLowerCase(),
+    String(rule.problemClass).trim().toLowerCase(),
+    normalizeSimDirective(rule.actionableDirectiveZh)
+  ].join('::')
+}
+
+export function computeSimRuleWeight(rule) {
+  const delta = rule.afterScore - rule.beforeScore
+  return delta * 2 + rule.afterScore * 0.05
+}
+
+export function computeSimSnapshotHash(rules) {
+  return sha256Hex(canonicalJsonStringify(rules))
+}
+
+function validateCreativeSimRule(raw) {
+  if (!isPlainObjectStrict(raw)) {
+    throw new AestheticMcpError('INVALID_SCHEMA', 'CreativeSimRule must be an object', 400)
+  }
+  assertNoForbiddenKeys(raw, 'CreativeSimRule')
+  const allowed = new Set([
+    'ruleId',
+    'createdAtIso',
+    'scopeTag',
+    'problemClass',
+    'hypothesisZh',
+    'actionableDirectiveZh',
+    'beforeScore',
+    'afterScore',
+    'rollbackSnapshotHash',
+    'status'
+  ])
+  for (const key of Object.keys(raw)) {
+    if (!allowed.has(key)) {
+      throw new AestheticMcpError('INVALID_SCHEMA', `CreativeSimRule rejects unknown field "${key}"`, 400)
+    }
+  }
+  for (const field of ['ruleId', 'createdAtIso', 'scopeTag', 'problemClass', 'hypothesisZh', 'rollbackSnapshotHash']) {
+    if (typeof raw[field] !== 'string' || !raw[field].trim()) {
+      throw new AestheticMcpError('INVALID_SCHEMA', `CreativeSimRule.${field} must be a non-empty string`, 400)
+    }
+  }
+  if (typeof raw.actionableDirectiveZh !== 'string') {
+    throw new AestheticMcpError('INVALID_SCHEMA', 'CreativeSimRule.actionableDirectiveZh must be a string', 400)
+  }
+  const directive = raw.actionableDirectiveZh.trim()
+  if (!directive || directive.length > 140) {
+    throw new AestheticMcpError(
+      'INVALID_SCHEMA',
+      'CreativeSimRule.actionableDirectiveZh must be 1..140 characters',
+      400
+    )
+  }
+  for (const scoreField of ['beforeScore', 'afterScore']) {
+    const val = raw[scoreField]
+    if (typeof val !== 'number' || !Number.isFinite(val) || val < 0 || val > 100) {
+      throw new AestheticMcpError(
+        'INVALID_SCHEMA',
+        `CreativeSimRule.${scoreField} must be a finite number in [0, 100]`,
+        400
+      )
+    }
+  }
+  if (raw.status !== 'ADOPTED' && raw.status !== 'ROLLED_BACK') {
+    throw new AestheticMcpError('INVALID_SCHEMA', 'CreativeSimRule.status must be ADOPTED or ROLLED_BACK', 400)
+  }
+  return {
+    ruleId: raw.ruleId,
+    createdAtIso: raw.createdAtIso,
+    scopeTag: raw.scopeTag,
+    problemClass: raw.problemClass,
+    hypothesisZh: raw.hypothesisZh,
+    actionableDirectiveZh: directive,
+    beforeScore: raw.beforeScore,
+    afterScore: raw.afterScore,
+    rollbackSnapshotHash: raw.rollbackSnapshotHash,
+    status: raw.status
+  }
+}
+
+function validateSnapshotObject(raw) {
+  if (!isPlainObjectStrict(raw)) return null
+  if (raw.schemaVersion !== 1) return null
+  if (typeof raw.updatedAtIso !== 'string' || !raw.updatedAtIso.trim()) return null
+  if (typeof raw.snapshotHash !== 'string' || !raw.snapshotHash.trim()) return null
+  if (!Array.isArray(raw.rules)) return null
+  try {
+    const rules = raw.rules.map(validateCreativeSimRule)
+    return {
+      schemaVersion: 1,
+      updatedAtIso: raw.updatedAtIso,
+      snapshotHash: raw.snapshotHash,
+      rules
+    }
+  } catch {
+    return null
+  }
+}
+
+export function pruneActiveCreativeSimRules(rules, options = {}) {
+  const hardCapRaw = options.hardCap ?? SIM_ACTIVE_RULE_HARD_CAP
+  const softRaw = options.softThreshold ?? SIM_ACTIVE_RULE_SOFT_PRUNE_THRESHOLD
+  const softThreshold = Math.max(1, Math.min(hardCapRaw, softRaw))
+  const hardCap = Math.max(softThreshold, hardCapRaw)
+
+  const rolledBack = []
+  const dedupedActive = new Map()
+  const prunedRuleIds = []
+  let mergedDuplicateCount = 0
+
+  for (const raw of rules) {
+    const rule = validateCreativeSimRule(raw)
+    if (rule.status !== 'ADOPTED') {
+      rolledBack.push(rule)
+      continue
+    }
+    const key = computeSimRuleDedupKey(rule)
+    const existing = dedupedActive.get(key)
+    if (!existing) {
+      dedupedActive.set(key, rule)
+      continue
+    }
+    mergedDuplicateCount += 1
+    const wNew = computeSimRuleWeight(rule)
+    const wOld = computeSimRuleWeight(existing)
+    if (wNew > wOld || (wNew === wOld && rule.createdAtIso > existing.createdAtIso)) {
+      prunedRuleIds.push(existing.ruleId)
+      dedupedActive.set(key, rule)
+    } else {
+      prunedRuleIds.push(rule.ruleId)
+    }
+  }
+
+  let active = Array.from(dedupedActive.values())
+  if (active.length > softThreshold || active.length > hardCap) {
+    const targetLimit = Math.min(softThreshold, hardCap)
+    active.sort((a, b) => {
+      const dw = computeSimRuleWeight(b) - computeSimRuleWeight(a)
+      if (dw !== 0) return dw
+      if (b.createdAtIso !== a.createdAtIso) return b.createdAtIso.localeCompare(a.createdAtIso)
+      return a.ruleId.localeCompare(b.ruleId)
+    })
+    const dropped = active.slice(targetLimit)
+    for (const d of dropped) {
+      prunedRuleIds.push(d.ruleId)
+    }
+    active = active.slice(0, targetLimit)
+  }
+
+  return {
+    rules: [...active, ...rolledBack],
+    activeCount: active.length,
+    prunedRuleIds,
+    mergedDuplicateCount
+  }
+}
+
+export function retrieveTopCreativeSimRules(rules, scopeTag, topK = SIM_RETRIEVAL_TOP_K) {
+  const limit = Math.max(0, Math.min(SIM_RETRIEVAL_TOP_K, Math.floor(topK)))
+  if (limit === 0) return []
+  const normScope = String(scopeTag).trim().toLowerCase()
+
+  const candidates = rules.filter((r) => {
+    if (r.status !== 'ADOPTED') return false
+    const rs = r.scopeTag.trim().toLowerCase()
+    return rs === normScope || rs === 'global'
+  })
+
+  candidates.sort((a, b) => {
+    const aExact = a.scopeTag.trim().toLowerCase() === normScope ? 1 : 0
+    const bExact = b.scopeTag.trim().toLowerCase() === normScope ? 1 : 0
+    const aScore = computeSimRuleWeight(a) + aExact * 10
+    const bScore = computeSimRuleWeight(b) + bExact * 10
+    if (bScore !== aScore) return bScore - aScore
+    if (b.afterScore !== a.afterScore) return b.afterScore - a.afterScore
+    if (b.createdAtIso !== a.createdAtIso) return b.createdAtIso.localeCompare(a.createdAtIso)
+    return a.ruleId.localeCompare(b.ruleId)
+  })
+
+  return candidates.slice(0, limit)
+}
+
+function resolveVideoStudioStateDir(options = {}) {
+  if (typeof options.stateDir === 'string' && options.stateDir.trim()) {
+    return path.resolve(options.stateDir.trim())
+  }
+  const envDir = (process.env.OVS_STATE_DIR || '').trim()
+  if (envDir) {
+    return path.resolve(envDir)
+  }
+  const envHome = typeof process.env?.HOME === 'string' ? process.env.HOME.trim() : ''
+  const home = options.homeDir || envHome || os.homedir()
+  let canonicalHome = home
+  try {
+    canonicalHome = fs.realpathSync(home)
+  } catch {
+    // Keep lexical home if home doesn't exist yet
+  }
+  return path.join(canonicalHome, '.orca', 'video-studio')
+}
+
+function resolveStoreAccess(options = {}) {
+  const rawStorePath =
+    (typeof options.storePath === 'string' && options.storePath.trim()) ||
+    (typeof process.env.OVS_AESTHETIC_SIM_FILE === 'string' && process.env.OVS_AESTHETIC_SIM_FILE.trim()) ||
+    ''
+
+  if (rawStorePath) {
+    const abs = assertBaseSafePath(rawStorePath, 'aestheticSimStorePath')
+    const fileName = path.basename(abs)
+    const rollbackFileName =
+      fileName === AESTHETIC_SIM_FILENAME
+        ? AESTHETIC_SIM_ROLLBACK_FILENAME
+        : `${fileName}.rollback.json`
+    return {
+      fileName,
+      rollbackFileName,
+      stateDir: path.dirname(abs),
+      isCustomPath: true,
+      platform: options.platform ?? process.platform
+    }
+  }
+
+  return {
+    fileName: AESTHETIC_SIM_FILENAME,
+    rollbackFileName: AESTHETIC_SIM_ROLLBACK_FILENAME,
+    stateDir: resolveVideoStudioStateDir(options),
+    isCustomPath: Boolean(options.stateDir || (process.env.OVS_STATE_DIR || '').trim()),
+    platform: options.platform ?? process.platform
+  }
+}
+
+export function resolveAestheticSimFilePath(options = {}) {
+  const access = resolveStoreAccess(options)
+  return path.join(access.stateDir, access.fileName)
+}
+
+function lstatSafeOrNull(targetPath, label) {
+  try {
+    return fs.lstatSync(targetPath)
+  } catch (err) {
+    const code = err?.code
+    if (code === 'ENOENT') return null
+    if (code === 'ELOOP' || code === 'ENOTDIR') {
+      throw new AestheticMcpError(
+        'STATE_SYMLINK_BLOCKED',
+        `STATE_SYMLINK_BLOCKED: unsafe path detected for ${label} ("${targetPath}"): ${code}`,
+        403
+      )
+    }
+    throw err
+  }
+}
+
+function isStrictlyInsideDir(targetPath, rootDir, platform) {
+  const normTarget = normalizePathForComparison(targetPath, platform)
+  const normRoot = normalizePathForComparison(rootDir, platform)
+  if (normTarget === normRoot) return false
+  const prefix = normRoot.endsWith('/') ? normRoot : `${normRoot}/`
+  return normTarget.startsWith(prefix)
+}
+
+function assertSafeStateStorePaths(stateDir, targetFileName, opts = {}) {
+  const platform = opts.platform ?? process.platform
+  const resolvedStateDir = path.resolve(stateDir)
+  if (
+    !targetFileName ||
+    targetFileName.includes('/') ||
+    targetFileName.includes('\\') ||
+    targetFileName.includes('\0') ||
+    targetFileName === '.' ||
+    targetFileName === '..'
+  ) {
+    throw new AestheticMcpError(
+      'STATE_SYMLINK_BLOCKED',
+      `STATE_SYMLINK_BLOCKED: invalid state store file name "${String(targetFileName)}"`,
+      403
+    )
+  }
+
+  assertNoUserSymlinkAncestorsSync(resolvedStateDir)
+  const targetPath = path.join(resolvedStateDir, targetFileName)
+
+  if (opts.checkParentOrcaDir) {
+    const orcaParent = path.dirname(resolvedStateDir)
+    const parentStat = lstatSafeOrNull(orcaParent, 'orcaParentDir')
+    if (parentStat !== null && (parentStat.isSymbolicLink() || !parentStat.isDirectory())) {
+      throw new AestheticMcpError(
+        'STATE_SYMLINK_BLOCKED',
+        `STATE_SYMLINK_BLOCKED: parent directory "${orcaParent}" must be a real directory, not a symlink`,
+        403
+      )
+    }
+  }
+
+  let stateDirStat = lstatSafeOrNull(resolvedStateDir, 'videoStudioStateDir')
+  if (stateDirStat === null) {
+    if (!opts.createDir) {
+      return { stateDirExists: false, canonicalStateDir: null, targetPath }
+    }
+    fs.mkdirSync(resolvedStateDir, { recursive: true, mode: 0o700 })
+    stateDirStat = lstatSafeOrNull(resolvedStateDir, 'videoStudioStateDir')
+    if (stateDirStat === null) {
+      throw new AestheticMcpError(
+        'STATE_SYMLINK_BLOCKED',
+        `STATE_SYMLINK_BLOCKED: unable to verify state directory "${resolvedStateDir}"`,
+        403
+      )
+    }
+  }
+  if (stateDirStat.isSymbolicLink() || !stateDirStat.isDirectory()) {
+    throw new AestheticMcpError(
+      'STATE_SYMLINK_BLOCKED',
+      `STATE_SYMLINK_BLOCKED: state directory "${resolvedStateDir}" must be a real directory, not a symlink`,
+      403
+    )
+  }
+
+  const canonicalStateDir = fs.realpathSync(resolvedStateDir)
+  const expectedTargetInCanonical = path.join(canonicalStateDir, targetFileName)
+
+  const targetStat = lstatSafeOrNull(targetPath, targetFileName)
+  if (targetStat !== null) {
+    if (targetStat.isSymbolicLink() || !targetStat.isFile()) {
+      throw new AestheticMcpError(
+        'STATE_SYMLINK_BLOCKED',
+        `STATE_SYMLINK_BLOCKED: state file "${targetPath}" must be a regular file, not a symlink`,
+        403
+      )
+    }
+    const canonicalTarget = fs.realpathSync(targetPath)
+    if (
+      !isStrictlyInsideDir(canonicalTarget, canonicalStateDir, platform) ||
+      normalizePathForComparison(canonicalTarget, platform) !==
+        normalizePathForComparison(expectedTargetInCanonical, platform)
+    ) {
+      throw new AestheticMcpError(
+        'STATE_SYMLINK_BLOCKED',
+        `STATE_SYMLINK_BLOCKED: state file "${targetPath}" resolves outside canonical state directory`,
+        403
+      )
+    }
+  }
+
+  if (opts.tempPath !== undefined) {
+    const resolvedTemp = path.resolve(opts.tempPath)
+    if (
+      normalizePathForComparison(path.dirname(resolvedTemp), platform) !==
+      normalizePathForComparison(resolvedStateDir, platform)
+    ) {
+      throw new AestheticMcpError(
+        'STATE_SYMLINK_BLOCKED',
+        `STATE_SYMLINK_BLOCKED: temp file "${resolvedTemp}" must stay inside state directory`,
+        403
+      )
+    }
+    const tempStat = lstatSafeOrNull(resolvedTemp, 'stateTempPath')
+    if (tempStat !== null && (tempStat.isSymbolicLink() || !tempStat.isFile())) {
+      throw new AestheticMcpError(
+        'STATE_SYMLINK_BLOCKED',
+        `STATE_SYMLINK_BLOCKED: temp file "${resolvedTemp}" must not be a symlink`,
+        403
+      )
+    }
+  }
+
+  return { stateDirExists: true, canonicalStateDir, targetPath }
+}
+
+function readStateStoreFileStrict(targetFileName, access) {
+  const verified = assertSafeStateStorePaths(access.stateDir, targetFileName, {
+    createDir: false,
+    checkParentOrcaDir: !access.isCustomPath,
+    platform: access.platform
+  })
+  if (!verified.stateDirExists) return null
+
+  const openFlags = fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0)
+  let fd
+  try {
+    fd = fs.openSync(verified.targetPath, openFlags)
+  } catch (err) {
+    const code = err?.code
+    if (code === 'ENOENT') return null
+    if (code === 'ELOOP' || code === 'EMLINK' || code === 'ENOTDIR') {
+      throw new AestheticMcpError(
+        'STATE_SYMLINK_BLOCKED',
+        `STATE_SYMLINK_BLOCKED: refused to follow symlink while reading "${verified.targetPath}"`,
+        403
+      )
+    }
+    throw err
+  }
+
+  try {
+    const fdStat = fs.fstatSync(fd)
+    if (!fdStat.isFile()) {
+      throw new AestheticMcpError(
+        'STATE_SYMLINK_BLOCKED',
+        `STATE_SYMLINK_BLOCKED: opened descriptor for "${verified.targetPath}" is not a regular file`,
+        403
+      )
+    }
+    return fs.readFileSync(fd, 'utf8')
+  } finally {
+    fs.closeSync(fd)
+  }
+}
+
+function writeStateStoreFileAtomicStrict(targetFileName, serializedContent, access) {
+  const checkParentOrcaDir = !access.isCustomPath
+  assertSafeStateStorePaths(access.stateDir, targetFileName, {
+    createDir: false,
+    checkParentOrcaDir,
+    platform: access.platform
+  })
+  const verified = assertSafeStateStorePaths(access.stateDir, targetFileName, {
+    createDir: true,
+    checkParentOrcaDir,
+    platform: access.platform
+  })
+  try {
+    fs.chmodSync(access.stateDir, 0o700)
+  } catch {
+    // Best effort on non-POSIX filesystems
+  }
+
+  const tmpName = `${targetFileName}.${process.pid}.${randomBytes(6).toString('hex')}.tmp`
+  const tmpPath = path.join(access.stateDir, tmpName)
+  assertSafeStateStorePaths(access.stateDir, targetFileName, {
+    createDir: false,
+    tempPath: tmpPath,
+    checkParentOrcaDir,
+    platform: access.platform
+  })
+
+  const writeFlags =
+    fs.constants.O_WRONLY |
+    fs.constants.O_CREAT |
+    fs.constants.O_EXCL |
+    (fs.constants.O_NOFOLLOW ?? 0)
+
+  let fd = null
+  let tempCreated = false
+  try {
+    try {
+      fd = fs.openSync(tmpPath, writeFlags, 0o600)
+      tempCreated = true
+    } catch (err) {
+      const code = err?.code
+      if (code === 'ELOOP' || code === 'EMLINK' || code === 'ENOTDIR') {
+        throw new AestheticMcpError(
+          'STATE_SYMLINK_BLOCKED',
+          `STATE_SYMLINK_BLOCKED: refused to follow symlink while creating temp file "${tmpPath}"`,
+          403
+        )
+      }
+      throw err
+    }
+
+    try {
+      fs.fchmodSync(fd, 0o600)
+    } catch {
+      // Best effort on non-POSIX filesystems
+    }
+    fs.writeFileSync(fd, serializedContent, 'utf8')
+    fs.closeSync(fd)
+    fd = null
+
+    assertSafeStateStorePaths(access.stateDir, targetFileName, {
+      createDir: false,
+      tempPath: tmpPath,
+      checkParentOrcaDir,
+      platform: access.platform
+    })
+    fs.renameSync(tmpPath, verified.targetPath)
+    tempCreated = false
+
+    try {
+      fs.chmodSync(verified.targetPath, 0o600)
+    } catch {
+      // Best effort
+    }
+    return verified.targetPath
+  } finally {
+    if (fd !== null) {
+      try {
+        fs.closeSync(fd)
+      } catch {
+        // Ignore
+      }
+    }
+    if (tempCreated) {
+      try {
+        fs.unlinkSync(tmpPath)
+      } catch {
+        // Ignore
+      }
+    }
+  }
+}
+
+function backupCorruptJsonFile(targetPath) {
+  try {
+    const st = lstatSafeOrNull(targetPath, 'corruptTarget')
+    if (!st || st.isSymbolicLink() || !st.isFile()) return null
+    const bakPath = `${targetPath}.bak`
+    const bakSt = lstatSafeOrNull(bakPath, 'corruptBackup')
+    if (bakSt && (bakSt.isSymbolicLink() || !bakSt.isFile())) return null
+    fs.renameSync(targetPath, bakPath)
+    return bakPath
+  } catch {
+    return null
+  }
+}
+
+function createEmptySnapshot(nowIso) {
+  return {
+    schemaVersion: 1,
+    updatedAtIso: nowIso,
+    snapshotHash: computeSimSnapshotHash([]),
+    rules: []
+  }
+}
+
+export function readAestheticSimSnapshot(options = {}) {
+  const access = resolveStoreAccess(options)
+  const raw = readStateStoreFileStrict(access.fileName, access)
+  if (raw === null) {
+    return createEmptySnapshot(new Date().toISOString())
+  }
+  const targetPath = path.join(access.stateDir, access.fileName)
+  try {
+    const parsed = JSON.parse(raw)
+    const validated = validateSnapshotObject(parsed)
+    if (validated) return validated
+    backupCorruptJsonFile(targetPath)
+    return createEmptySnapshot(new Date().toISOString())
+  } catch (err) {
+    if (err instanceof AestheticMcpError) throw err
+    backupCorruptJsonFile(targetPath)
+    return createEmptySnapshot(new Date().toISOString())
+  }
+}
+
+function readRollbackLedger(access) {
+  const raw = readStateStoreFileStrict(access.rollbackFileName, access)
+  if (raw === null) return []
+  try {
+    const parsed = JSON.parse(raw)
+    if (!Array.isArray(parsed)) return []
+    const valid = []
+    for (const item of parsed) {
+      if (!isPlainObjectStrict(item)) continue
+      if (
+        typeof item.snapshotHash !== 'string' ||
+        typeof item.savedAtIso !== 'string' ||
+        !Array.isArray(item.rules)
+      ) {
+        continue
+      }
+      try {
+        const rules = item.rules.map(validateCreativeSimRule)
+        valid.push({
+          snapshotHash: item.snapshotHash,
+          savedAtIso: item.savedAtIso,
+          rules
+        })
+      } catch {
+        continue
+      }
+    }
+    return valid
+  } catch (err) {
+    if (err instanceof AestheticMcpError) throw err
+    return []
+  }
+}
+
+function writeRollbackLedger(entries, access) {
+  const bounded = entries.slice(-MAX_STORED_ROLLBACK_SNAPSHOTS)
+  writeStateStoreFileAtomicStrict(
+    access.rollbackFileName,
+    `${JSON.stringify(bounded, null, 2)}\n`,
+    access
+  )
+}
+
+export function queryCreativeSimRules(scopeTag, options = {}) {
+  const snapshot = readAestheticSimSnapshot(options)
+  return retrieveTopCreativeSimRules(snapshot.rules, scopeTag, options.topK ?? SIM_RETRIEVAL_TOP_K)
+}
+
+export function appendCreativeSimRules(mutations, options = {}) {
+  if (!Array.isArray(mutations) || mutations.length === 0) {
+    throw new AestheticMcpError('INVALID_SCHEMA', 'adopt requires 1..3 rule mutations', 400)
+  }
+  if (mutations.length > MAX_SIM_MUTATIONS_PER_CYCLE) {
+    throw new AestheticMcpError(
+      'INVALID_SCHEMA',
+      `RRSI single-cycle mutation cap exceeded: received ${mutations.length}, max allowed is ${MAX_SIM_MUTATIONS_PER_CYCLE}`,
+      400
+    )
+  }
+
+  const nowIso = (options.nowIso ?? (() => new Date().toISOString()))()
+  const access = resolveStoreAccess(options)
+  const current = readAestheticSimSnapshot(options)
+  const previousSnapshotHash = computeSimSnapshotHash(current.rules)
+
+  const ledger = readRollbackLedger(access)
+  if (!ledger.some((entry) => entry.snapshotHash === previousSnapshotHash)) {
+    ledger.push({
+      snapshotHash: previousSnapshotHash,
+      savedAtIso: nowIso,
+      rules: current.rules
+    })
+  }
+
+  const nextRules = [...current.rules]
+  const byDedupKey = new Map()
+  nextRules.forEach((rule, idx) => {
+    if (rule.status === 'ADOPTED') {
+      byDedupKey.set(computeSimRuleDedupKey(rule), idx)
+    }
+  })
+
+  const addedOrUpdatedRuleIds = []
+  let inPlaceMergedDuplicates = 0
+  for (const mut of mutations) {
+    const candidate = validateCreativeSimRule({
+      ruleId: mut.ruleId,
+      createdAtIso: mut.createdAtIso ?? nowIso,
+      scopeTag: mut.scopeTag,
+      problemClass: mut.problemClass,
+      hypothesisZh: mut.hypothesisZh,
+      actionableDirectiveZh: mut.actionableDirectiveZh,
+      beforeScore: mut.beforeScore,
+      afterScore: mut.afterScore,
+      rollbackSnapshotHash: previousSnapshotHash,
+      status: 'ADOPTED'
+    })
+    assertTextContainsNoSecrets(candidate.ruleId)
+    assertTextContainsNoSecrets(candidate.scopeTag)
+    assertTextContainsNoSecrets(candidate.problemClass)
+    assertTextContainsNoSecrets(candidate.hypothesisZh)
+    assertTextContainsNoSecrets(candidate.actionableDirectiveZh)
+
+    const dedupKey = computeSimRuleDedupKey(candidate)
+    const existingIdx = byDedupKey.get(dedupKey)
+    if (existingIdx !== undefined) {
+      inPlaceMergedDuplicates += 1
+      const existing = nextRules[existingIdx]
+      if (computeSimRuleWeight(candidate) >= computeSimRuleWeight(existing)) {
+        nextRules[existingIdx] = candidate
+        addedOrUpdatedRuleIds.push(candidate.ruleId)
+      }
+    } else {
+      byDedupKey.set(dedupKey, nextRules.length)
+      nextRules.push(candidate)
+      addedOrUpdatedRuleIds.push(candidate.ruleId)
+    }
+  }
+
+  const pruned = pruneActiveCreativeSimRules(nextRules, {
+    softThreshold: options.softThreshold ?? SIM_ACTIVE_RULE_SOFT_PRUNE_THRESHOLD,
+    hardCap: options.hardCap ?? SIM_ACTIVE_RULE_HARD_CAP
+  })
+
+  const nextSnapshot = {
+    schemaVersion: 1,
+    updatedAtIso: nowIso,
+    snapshotHash: computeSimSnapshotHash(pruned.rules),
+    rules: pruned.rules
+  }
+
+  const serialized = `${JSON.stringify(nextSnapshot, null, 2)}\n`
+  assertTextContainsNoSecrets(serialized)
+
+  writeRollbackLedger(ledger, access)
+  writeStateStoreFileAtomicStrict(access.fileName, serialized, access)
+
+  return {
+    snapshot: nextSnapshot,
+    previousSnapshotHash,
+    addedOrUpdatedRuleIds,
+    prunedRuleIds: pruned.prunedRuleIds,
+    mergedDuplicateCount: inPlaceMergedDuplicates + pruned.mergedDuplicateCount
+  }
+}
+
+export function rollbackAestheticSimSnapshot(targetRollbackHash, options = {}) {
+  const nowIso = (options.nowIso ?? (() => new Date().toISOString()))()
+  const access = resolveStoreAccess(options)
+  const current = readAestheticSimSnapshot(options)
+  const ledger = readRollbackLedger(access)
+  const matchedEntry = ledger.find((entry) => entry.snapshotHash === targetRollbackHash)
+
+  const rolledBackRuleIds = []
+  let nextRules
+
+  if (matchedEntry) {
+    const restoredIdSet = new Set(matchedEntry.rules.map((r) => r.ruleId))
+    const newlyRejected = current.rules
+      .filter((r) => !restoredIdSet.has(r.ruleId))
+      .map((r) => {
+        if (r.status === 'ADOPTED') {
+          rolledBackRuleIds.push(r.ruleId)
+        }
+        return { ...r, status: 'ROLLED_BACK' }
+      })
+    nextRules = [...matchedEntry.rules, ...newlyRejected]
+  } else {
+    let changed = false
+    nextRules = current.rules.map((r) => {
+      if (r.status === 'ADOPTED' && r.rollbackSnapshotHash === targetRollbackHash) {
+        changed = true
+        rolledBackRuleIds.push(r.ruleId)
+        return { ...r, status: 'ROLLED_BACK' }
+      }
+      return r
+    })
+    if (!changed) {
+      return {
+        restored: false,
+        snapshot: current,
+        rolledBackRuleIds: []
+      }
+    }
+  }
+
+  const nextSnapshot = {
+    schemaVersion: 1,
+    updatedAtIso: nowIso,
+    snapshotHash: computeSimSnapshotHash(nextRules),
+    rules: nextRules
+  }
+
+  writeStateStoreFileAtomicStrict(
+    access.fileName,
+    `${JSON.stringify(nextSnapshot, null, 2)}\n`,
+    access
+  )
+
+  return {
+    restored: true,
+    snapshot: nextSnapshot,
+    rolledBackRuleIds
+  }
+}
+
+export function manageAestheticSim(rawPayload, options = {}) {
+  if (!isPlainObjectStrict(rawPayload)) {
+    throw new AestheticMcpError('INVALID_SCHEMA', 'ovs_manage_aesthetic_sim input must be a plain object', 400)
+  }
+  assertNoForbiddenKeys(rawPayload, 'ovs_manage_aesthetic_sim')
+
+  const action = rawPayload.action
+  if (action === 'query') {
+    for (const key of Object.keys(rawPayload)) {
+      if (!['action', 'scopeTag', 'limit'].includes(key)) {
+        throw new AestheticMcpError('INVALID_SCHEMA', `query action rejects unknown field "${key}"`, 400)
+      }
+    }
+    const scopeTag = typeof rawPayload.scopeTag === 'string' && rawPayload.scopeTag.trim()
+      ? rawPayload.scopeTag.trim()
+      : 'global'
+    const limit = rawPayload.limit ?? SIM_RETRIEVAL_TOP_K
+    if (!Number.isInteger(limit) || limit < 1 || limit > SIM_RETRIEVAL_TOP_K) {
+      throw new AestheticMcpError(
+        'INVALID_SCHEMA',
+        `query limit must be an integer in [1, ${SIM_RETRIEVAL_TOP_K}]`,
+        400
+      )
+    }
+    const snapshot = readAestheticSimSnapshot(options)
+    const rules = queryCreativeSimRules(scopeTag, { ...options, topK: limit })
+    return {
+      ok: true,
+      action: 'query',
+      rules,
+      snapshotHash: snapshot.snapshotHash,
+      activeCount: snapshot.rules.filter((r) => r.status === 'ADOPTED').length
+    }
+  }
+
+  if (action === 'adopt') {
+    for (const key of Object.keys(rawPayload)) {
+      if (!['action', 'rules'].includes(key)) {
+        throw new AestheticMcpError('INVALID_SCHEMA', `adopt action rejects unknown field "${key}"`, 400)
+      }
+    }
+    const appended = appendCreativeSimRules(rawPayload.rules, options)
+    const addedIdSet = new Set(appended.addedOrUpdatedRuleIds)
+    const adoptedRules = appended.snapshot.rules.filter(
+      (r) => r.status === 'ADOPTED' && addedIdSet.has(r.ruleId)
+    )
+    return {
+      ok: true,
+      action: 'adopt',
+      rules: adoptedRules,
+      adoptedRules,
+      snapshotHash: appended.snapshot.snapshotHash,
+      rollbackSnapshotHash: appended.previousSnapshotHash,
+      activeCount: appended.snapshot.rules.filter((r) => r.status === 'ADOPTED').length,
+      prunedRuleIds: appended.prunedRuleIds,
+      mergedDuplicateCount: appended.mergedDuplicateCount
+    }
+  }
+
+  if (action === 'rollback') {
+    for (const key of Object.keys(rawPayload)) {
+      if (!['action', 'rollbackSnapshotHash', 'ruleId'].includes(key)) {
+        throw new AestheticMcpError('INVALID_SCHEMA', `rollback action rejects unknown field "${key}"`, 400)
+      }
+    }
+    let targetHash = rawPayload.rollbackSnapshotHash
+    if (targetHash !== undefined) {
+      if (typeof targetHash !== 'string' || !/^[a-f0-9]{64}$/.test(targetHash)) {
+        throw new AestheticMcpError(
+          'INVALID_SCHEMA',
+          'rollbackSnapshotHash must be a 64-character lowercase SHA-256 hex digest',
+          400
+        )
+      }
+    }
+    const ruleId = typeof rawPayload.ruleId === 'string' ? rawPayload.ruleId.trim() : ''
+    if (!targetHash && !ruleId) {
+      throw new AestheticMcpError(
+        'INVALID_SCHEMA',
+        'rollback action requires rollbackSnapshotHash or ruleId',
+        400
+      )
+    }
+
+    if (!targetHash && ruleId) {
+      const current = readAestheticSimSnapshot(options)
+      const matched = current.rules.find((r) => r.ruleId === ruleId && r.status === 'ADOPTED')
+      if (!matched) {
+        return {
+          ok: true,
+          action: 'rollback',
+          restored: false,
+          rules: current.rules.filter((r) => r.status === 'ADOPTED'),
+          snapshotHash: current.snapshotHash,
+          rolledBackRuleIds: []
+        }
+      }
+      targetHash = matched.rollbackSnapshotHash
+    }
+
+    const rolledBack = rollbackAestheticSimSnapshot(targetHash, options)
+    return {
+      ok: true,
+      action: 'rollback',
+      restored: rolledBack.restored,
+      rules: rolledBack.snapshot.rules.filter((r) => r.status === 'ADOPTED'),
+      snapshotHash: rolledBack.snapshot.snapshotHash,
+      rolledBackRuleIds: rolledBack.rolledBackRuleIds
+    }
+  }
+
+  throw new AestheticMcpError(
+    'INVALID_SCHEMA',
+    'ovs_manage_aesthetic_sim action must be "query", "adopt", or "rollback"',
+    400
+  )
+}
