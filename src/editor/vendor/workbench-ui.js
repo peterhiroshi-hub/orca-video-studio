@@ -1,4 +1,4 @@
-/* Bundled offline from IcestoneTech/video-studio-core@272a7f045fb79d6d7fb5fb0fc5697a95b13aa8bf (@ovs/workbench-ui) */
+/* Bundled offline from IcestoneTech/video-studio-core@60be825403cb2dbb44aafaf380bba91adc8bda16 (@ovs/workbench-ui) */
 import { r as S, j as X, c as Rn, R as Cs } from "./react-vendor.js";
 import { aE as Po, K as Bo, h as ie, Y as vt, U as xn, J as ot, aF as Mn, M as Ks, i as Z, aG as Ws, aH as qs, v as Te, aI as _e, u as Qs, x as Tn, aJ as _n, createBlankStudioProject as En, ProjectDocumentSchema as et, n as Bn, o as An, aK as wn, aL as On, aM as Nn, MathExplainerSceneSchema as $n, e as Dn, d as Ln, aN as jn, a3 as ce, ai as Fn, aO as Gn, aP as Un, aQ as Hn, aR as Zn, a as Vn, aS as zn, aT as Kn, aU as Wn, aV as qn, aa as Ps, aC as Qn, ae as Jn, aW as Xn, ak as Ro, aX as Yn, aY as ea, a9 as ta, aZ as oa, a_ as Rs, a$ as sa, b0 as mo, b1 as ia, b2 as na, b3 as aa, b4 as ra, ac as Fe, b5 as je, b6 as xs, b7 as ca, parseOvsActionsFromReply as la, b8 as xo, routeRoomMessage as da, af as ua, orcaHistoryFingerprint as Ms, b9 as Mo, ba as pa, ab as Ts, ap as ha, ad as ma, bb as ga, bc as fa, bd as va, be as ba, bf as ya, bg as _s, al as Ia, extractRawMentionHandles as Sa, bh as Bt, O as ka } from "./core-schema.js";
 import { bi as ac, bj as rc, bk as cc, bl as lc, bm as dc, a0 as uc, bn as pc, bo as hc, av as mc, bp as gc, bq as fc, MATH_EXPLAINER_TEMPLATES as vc, MATH_EXPLAINER_TEMPLATE_IDS as bc, D as yc, br as Ic, bs as Sc, bt as kc, bu as Cc, bv as Pc, aD as Rc, bw as xc, bx as Mc, c as Tc, by as _c, bz as Ec, bA as Bc, bB as Ac, bC as wc, bD as Oc, bE as Nc, bF as $c, aq as Dc, bG as Lc, bH as jc, createInitialProject as Fc, bI as Gc, N as Uc, bJ as Hc, bK as Zc, au as Vc, am as zc } from "./core-schema.js";
@@ -6190,7 +6190,7 @@ function zs({
 }
 const oc = Object.freeze({
   coreRepo: "IcestoneTech/video-studio-core",
-  coreCommit: "272a7f045fb79d6d7fb5fb0fc5697a95b13aa8bf",
+  coreCommit: "60be825403cb2dbb44aafaf380bba91adc8bda16",
   packageName: "@ovs/workbench-ui",
   coreSchemaVersion: ka
 });
