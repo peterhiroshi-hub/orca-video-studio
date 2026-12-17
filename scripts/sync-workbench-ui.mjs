@@ -3,7 +3,7 @@
  * Reproducible offline bundler for `@ovs/workbench-ui` (`IcestoneTech/video-studio-core`).
  *
  * Reads `video-studio-core` strictly read-only at pinned commit
- * `c40f20e52d73e9434c3722e76c3987d998444e8d`, bundles `@ovs/workbench-ui` and its
+ * `f26877ac9f617f7d5aea3d3386ddf18370beb142`, bundles `@ovs/workbench-ui` and its
  * pure browser dependencies into chunked production ESM files under `src/editor/vendor/`
  * with every single file strictly < 505 KiB (target < 500 KiB for UI component/modal chunks,
  * comfortably below the 512 KiB strict cap and Orca's 1 MiB hard limit),
@@ -23,16 +23,22 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { findForbiddenVendorPackage, forbiddenPackageModulePath, forbiddenPackageSpecifier } from './offline-vendor-license.mjs'
 
-const PINNED_CORE_SHA = 'c40f20e52d73e9434c3722e76c3987d998444e8d'
-const DEFAULT_CORE_DIR = '/Users/mahao/orca/workspaces/video-studio-core/item-1068-core-sidechat-cursors'
+const PINNED_CORE_SHA = 'f26877ac9f617f7d5aea3d3386ddf18370beb142'
+const DEFAULT_CORE_DIR = '/Users/mahao/orca/workspaces/video-studio-core/item-1035-1018-core-passthrough'
 const MAX_CHUNK_BYTES = 512 * 1024 // 512 KiB strict budget (< 1 MiB Orca hard limit)
 const PROACTIVE_CHUNK_BYTES = 505 * 1024 // 517,120 B proactive safety ceiling for every vendor file
 const COMPONENT_CHUNK_TARGET_BYTES = 500 * 1024 // 512,000 B target for workbench-components & workbench-modals
 const SECONDARY_MODAL_COMPONENTS = new Set([
   'TeamSetupWizardModal.tsx',
+  'TeamRoleSoulEditorModal.tsx',
   'ModelGatewaySettingsModal.tsx',
   'ExportModal.tsx',
   'ManageStudioBotsDrawer.tsx',
+  'ComposerGuardrailPopover.tsx',
+  'ComposerModelPopover.tsx',
+  'ComposerPlusPopover.tsx',
+  'ComposerRepliesPopover.tsx',
+  'MemberSessionPopover.tsx',
   'GitHubSyncPopover.tsx',
   'OrcaBotsPopover.tsx',
   'PluginProposalsPopover.tsx',
@@ -40,6 +46,7 @@ const SECONDARY_MODAL_COMPONENTS = new Set([
   'ExternalCodeVideoSettings.tsx',
   'FalModelSearchSection.tsx'
 ])
+const SECONDARY_MODAL_COMPONENT_RE = /(?:Modal|Drawer|Popover)\.tsx$/
 const FORBIDDEN_RUNTIME_MODULE_RE = /\/node_modules\/(?:three|troika-three-text|troika-worker-utils|postprocessing)(?:\/|$)|\/(?:three|troika-three-text|postprocessing)@|\/packages\/connector-sdk\/src\/node\//i
 const REQUIRED_HEADLESS_EXPORTS = [
   'BROADCAST_MENTION_ALIASES',
@@ -54,7 +61,11 @@ const REQUIRED_HEADLESS_EXPORTS = [
   'createBlankStudioProject',
   'createInitialProject',
   'routeRoomMessage',
-  'extractRawMentionHandles'
+  'extractRawMentionHandles',
+  'createStandaloneProvider',
+  'DEFAULT_BUILTIN_OVS_SKILLS',
+  'buildOvsContextHeader',
+  'splitRoleSoulSections'
 ]
 
 const __filename = fileURLToPath(import.meta.url)
@@ -490,6 +501,7 @@ export type {
               export { OvsChatActionSchema, formatOvsChatContext, parseOvsActionsFromReply } from "./ovsChatActions.js";
               export { orcaHistoryFingerprint, parseOrcaCreatorTurn } from "./orcaGroupHistory.js";
               export { BROADCAST_MENTION_ALIASES, routeRoomMessage, extractRawMentionHandles } from "./dualCarrierCollab.js";
+              export * from "./orchestrationProvider.js";
             `
           }
         },
@@ -619,7 +631,7 @@ export type {
                 !normalized.endsWith('/WorkbenchApp.tsx')
               ) {
                 const base = path.posix.basename(normalized)
-                if (SECONDARY_MODAL_COMPONENTS.has(base)) {
+                if (SECONDARY_MODAL_COMPONENTS.has(base) || SECONDARY_MODAL_COMPONENT_RE.test(base)) {
                   return 'workbench-modals'
                 }
                 return 'workbench-components'

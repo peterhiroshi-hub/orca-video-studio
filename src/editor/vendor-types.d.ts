@@ -1418,4 +1418,80 @@ declare module "*/vendor/core-schema.js" {
     width?: number
     height?: number
   }): import("*/vendor/workbench-ui.js").CoreProjectDocument
+
+  export type ReasoningEffortLevel = 'low' | 'medium' | 'high' | 'xhigh'
+  export interface OrchestrationHostEnvironment {
+    id: string
+    label: string
+    isLocal: boolean
+    reachable: boolean
+    appVersion?: string
+  }
+  export interface InstalledAgentEngine {
+    agentId: string
+    displayName: string
+    isDefault: boolean
+    supportsExplicitModelFlag: boolean
+  }
+  export interface AgentModelOption {
+    modelId: string
+    label: string
+    isDefault: boolean
+    efforts: ReasoningEffortLevel[]
+    defaultEffort?: ReasoningEffortLevel
+    effortsKnown?: boolean
+  }
+  export interface MemberSessionSummary {
+    sessionId: string
+    title: string
+    isHome: boolean
+    isGroupReadonlyProxy: boolean
+    agentId?: string
+    modelId?: string
+    effort?: ReasoningEffortLevel
+    state: 'working' | 'waiting' | 'blocked' | 'idle' | 'done' | 'closed'
+    lastActivityAtIso: string
+  }
+  export interface HostSkillDescriptor {
+    skillId: string
+    name: string
+    description?: string
+    source: 'orca_host' | 'builtin' | 'project'
+  }
+  export interface AgentOrchestrationProvider {
+    readonly providerId: 'orca' | 'standalone'
+    listEnvironments(): Promise<OrchestrationHostEnvironment[]>
+    listInstalledEngines(environmentId: string): Promise<InstalledAgentEngine[]>
+    listEngineModels(environmentId: string, agentId: string): Promise<AgentModelOption[]>
+    listMemberSessions(environmentId: string, memberId: string): Promise<MemberSessionSummary[]>
+    ensureMemberSession(input: Record<string, unknown>): Promise<Record<string, unknown>>
+    renameSession(environmentId: string, sessionId: string, title: string): Promise<Record<string, unknown>>
+    sendTurn(input: Record<string, unknown>): Promise<Record<string, unknown>>
+    resolveRuntimeApproval(input: Record<string, unknown>): Promise<Record<string, unknown>>
+    listSkills(environmentId: string): Promise<HostSkillDescriptor[]>
+  }
+  export interface StandaloneProviderOptions {
+    readonly environments?: readonly OrchestrationHostEnvironment[]
+    readonly engines?: readonly InstalledAgentEngine[]
+    readonly modelsByAgent?: Readonly<Record<string, readonly AgentModelOption[]>>
+    readonly skills?: readonly HostSkillDescriptor[]
+    readonly onSendTurn?: (input: {
+      readonly session: MemberSessionSummary
+      readonly text: string
+      readonly deliveryMode: 'queue' | 'steer_now'
+    }) => Promise<{ readonly replyText?: string }> | { readonly replyText?: string }
+  }
+  export const DEFAULT_BUILTIN_OVS_SKILLS: readonly HostSkillDescriptor[]
+  export function createStandaloneProvider(options?: StandaloneProviderOptions): AgentOrchestrationProvider
+  export function buildOvsContextHeader(input: {
+    readonly projectPath?: string | null
+    readonly projectId?: string | null
+    readonly revision: number
+    readonly carrier?: string
+  }): string
+  export function splitRoleSoulSections(markdown: string): {
+    readonly editableBody: string
+    readonly lockedRedLines: string
+    readonly redLinesSha256: string
+  }
 }
