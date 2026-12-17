@@ -1,4 +1,4 @@
-/* Bundled offline from IcestoneTech/video-studio-core@f26877ac9f617f7d5aea3d3386ddf18370beb142 (@ovs/workbench-ui) */
+/* Bundled offline from IcestoneTech/video-studio-core@272a7f045fb79d6d7fb5fb0fc5697a95b13aa8bf (@ovs/workbench-ui) */
 :root {
   color-scheme: dark;
   --bg-app: #0c0e13;
@@ -3259,6 +3259,11 @@ body,
   font-size: 11px;
 }
 
+.aio-path-row > .aio-muted-text {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
 .aio-path-code {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 10.5px;
@@ -4728,6 +4733,7 @@ body,
   flex-direction: column;
   align-items: flex-start;
   gap: 2px;
+  flex-shrink: 0;
   width: 100%;
   text-align: left;
   padding: 6px 8px;
@@ -6057,13 +6063,25 @@ body,
   box-sizing: border-box;
 }
 
-.ovs-composer-upward-popover {
+.ovs-composer-upward-popover,
+.ovs-harness-menu-popover.ovs-composer-upward-popover {
   position: absolute;
   left: 10px;
   right: 10px;
   bottom: calc(100% + 4px);
   z-index: 35;
   box-shadow: 0 -10px 28px rgba(0, 0, 0, 0.5);
+  max-height: clamp(190px, calc(100vh - 450px), 340px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.ovs-mention-popover.ovs-composer-upward-popover,
+.ovs-guardrail-popover.ovs-composer-upward-popover,
+[data-testid="slash-command-popover"].ovs-composer-upward-popover,
+[data-testid="skills-picker-popover"].ovs-composer-upward-popover {
+  overflow-y: auto;
 }
 
 .ovs-composer-card {
@@ -6335,16 +6353,32 @@ body,
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
-  margin: 4px 0 6px;
+  margin: 2px 0 4px;
+}
+
+.ovs-composer-upward-popover .ovs-mention-heading,
+.ovs-model-engine-tabs,
+.ovs-model-effort-section,
+.ovs-model-rotation-hint,
+.ovs-session-popover-head,
+.ovs-session-env-bar,
+.ovs-composer-upward-popover .ovs-header-menu-divider {
+  flex-shrink: 0;
 }
 
 .ovs-model-options-list,
-.ovs-session-list {
+.ovs-session-list,
+.ovs-replies-list {
   display: flex;
   flex-direction: column;
   gap: 3px;
-  max-height: 180px;
+  flex: 1 1 auto;
+  min-height: 0;
   overflow-y: auto;
+}
+
+.ovs-model-options-list .ovs-harness-menu-item {
+  min-height: 30px;
 }
 
 .ovs-menu-item-selected {
@@ -6366,7 +6400,10 @@ body,
 }
 
 .ovs-model-rotation-hint {
-  margin-top: 6px;
+  margin-top: 2px;
+  padding: 5px 8px;
+  font-size: 10.5px;
+  line-height: 1.3;
   color: #fde68a;
   border: 1px solid rgba(251, 191, 36, 0.3);
 }
@@ -6376,13 +6413,22 @@ body,
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin-bottom: 6px;
+  margin-bottom: 4px;
+}
+
+.ovs-session-popover-head > strong {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
 }
 
 .ovs-session-popover-head-actions {
   display: flex;
   align-items: center;
   gap: 6px;
+  flex-shrink: 0;
 }
 
 .ovs-session-row {
@@ -6391,6 +6437,7 @@ body,
   gap: 6px;
   padding: 4px 6px;
   border-radius: 8px;
+  flex-shrink: 0;
 }
 
 .ovs-session-select-btn {

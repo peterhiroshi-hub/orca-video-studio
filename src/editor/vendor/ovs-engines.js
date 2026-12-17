@@ -1,4 +1,4 @@
-/* Bundled offline from IcestoneTech/video-studio-core@f26877ac9f617f7d5aea3d3386ddf18370beb142 (@ovs/workbench-ui) */
+/* Bundled offline from IcestoneTech/video-studio-core@272a7f045fb79d6d7fb5fb0fc5697a95b13aa8bf (@ovs/workbench-ui) */
 import { C as hi, P as ba, O as pi, a as gi, b as go, M as Bt, c as dn, d as zt, e as bo, MathExplainerSceneSchema as vo, f as ce, v as va, G as Sn, g as yo, h as be, s as Zt, i as ne, T as Mo, H as xo, j as ko, k as Io, F as _o, V as ya, A as bi, l as vi, m as So, n as wo, o as To, r as Eo, p as Jt, q as yi, ProjectDocumentSchema as wn, t as Ao, u as oe, w as Ae, x as Pe, y as Co, z as je, B as et, D as Mi, L as xi, E as Ro, I as Zn, J as Le, K as $e, N as ki, R as Tn, Q as Oo, S as yn, W as Cn, U as Jn, X as No, Y as $o, Z as Po, _ as Fo, $ as Lo, a0 as Do } from "./core-schema.js";
 import { e as Re, d as rn, s as U, n as q, b as xe, g as Ii, r as En, o as de, a as le, l as Ye, f as Uo, Z as qt, u as _i } from "./zod-vendor.js";
 import { c as Bo } from "./anime-vendor.js";

@@ -273,7 +273,7 @@ jobs:
               throw new Error("Missing src/editor/vendor/provenance.json");
             }
             const prov = JSON.parse(fs.readFileSync(provPath, "utf8"));
-            const EXPECTED_CORE_SHA = "f26877ac9f617f7d5aea3d3386ddf18370beb142";
+            const EXPECTED_CORE_SHA = "272a7f045fb79d6d7fb5fb0fc5697a95b13aa8bf";
             if (prov.pinnedCommit !== EXPECTED_CORE_SHA || prov.sourceCommit !== EXPECTED_CORE_SHA) {
               throw new Error(`Unexpected vendor commit: pinned=${prov.pinnedCommit} source=${prov.sourceCommit}`);
             }

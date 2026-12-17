@@ -657,6 +657,7 @@ declare module "*/vendor/workbench-ui.js" {
       readonly explicitMentions?: readonly string[]
       readonly attachments?: readonly CollaborationAttachment[]
       readonly sourceCarrier?: StudioCarrierMode
+      readonly environmentId?: string
     }) => Promise<{
       readonly ok: boolean
       readonly statusCode: 200 | 400 | 409
@@ -1475,6 +1476,7 @@ declare module "*/vendor/core-schema.js" {
     readonly engines?: readonly InstalledAgentEngine[]
     readonly modelsByAgent?: Readonly<Record<string, readonly AgentModelOption[]>>
     readonly skills?: readonly HostSkillDescriptor[]
+    readonly knownApprovalIds?: readonly string[]
     readonly onSendTurn?: (input: {
       readonly session: MemberSessionSummary
       readonly text: string
