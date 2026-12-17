@@ -20,7 +20,7 @@ const graphRoots = ['./worker.ts', './mcp-server.mjs'].map(
   entry => fileURLToPath(new URL(entry, import.meta.url))
 )
 const forbiddenFiles = [
-  'workbench-ui.js', 'workbench-components.js', 'react-vendor.js', 'anime-vendor.js',
+  'workbench-ui.js', 'workbench-components.js', 'workbench-modals.js', 'react-vendor.js', 'anime-vendor.js',
   'workbench-ui-styles.js', 'workbench-ui.css', 'ovs-engines.js'
 ]
 

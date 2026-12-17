@@ -5,13 +5,13 @@ import test from 'node:test'
 import { findForbiddenVendorPackage } from '../scripts/offline-vendor-license.mjs'
 
 const vendor = new URL('./editor/vendor/', import.meta.url)
-const pinnedCore = '4ff925b2a90864aff218ebaf7f56a8699cf10d9a'
+const pinnedCore = 'e0c0dd6a294051e983c555079727534be8aac969'
 
-test('Item #882 ships exactly nine pinned, offline vendor files under 512 KiB', () => {
+test('Item #882 ships exactly ten pinned, offline vendor files under 512 KiB', () => {
   const provenance = JSON.parse(fs.readFileSync(new URL('provenance.json', vendor), 'utf8'))
   assert.equal(provenance.sourceCommit, pinnedCore)
   assert.equal(provenance.pinnedCommit, pinnedCore)
-  assert.equal(provenance.files.length, 9)
+  assert.equal(provenance.files.length, 10)
   assert.deepEqual(fs.readdirSync(vendor).sort(), [
     'provenance.json', ...provenance.files.map(({ file }) => file)
   ].sort())

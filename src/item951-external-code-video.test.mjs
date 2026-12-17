@@ -16,7 +16,7 @@ import { findForbiddenVendorPackage } from '../scripts/offline-vendor-license.mj
 const server = fileURLToPath(new URL('./mcp-server.mjs', import.meta.url))
 const probeTool = 'ovs_probe_external_video_engines'
 const importTool = 'ovs_import_rendered_clip'
-const pin = '4ff925b2a90864aff218ebaf7f56a8699cf10d9a'
+const pin = 'e0c0dd6a294051e983c555079727534be8aac969'
 
 function fixture(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ovs-951-'))
@@ -287,12 +287,12 @@ test('Item #951: saved project revision and actual T1 lock also fence a stale si
   assert.equal(JSON.parse(fs.readFileSync(stateFile)).revision, active.revision)
 })
 
-test('Item #951: nine pinned offline chunks, clean dependencies and sandbox settings fallback', () => {
+test('Item #951: ten pinned offline chunks, clean dependencies and sandbox settings fallback', () => {
   const vendor = new URL('./editor/vendor/', import.meta.url)
   const provenance = JSON.parse(fs.readFileSync(new URL('provenance.json', vendor)))
   assert.equal(provenance.sourceCommit, pin)
   assert.equal(provenance.pinnedCommit, pin)
-  assert.equal(provenance.files.length, 9)
+  assert.equal(provenance.files.length, 10)
   assert.deepEqual(fs.readdirSync(vendor).filter((name) => name !== 'provenance.json').sort(),
     provenance.files.map(({ file }) => file).sort())
   for (const { file, bytes, sha256 } of provenance.files) {
@@ -302,9 +302,9 @@ test('Item #951: nine pinned offline chunks, clean dependencies and sandbox sett
     if (file === 'ovs-engines.js') assert.ok(bytes <= 487_330, file)
     assert.equal(createHash('sha256').update(data).digest('hex'), sha256, file)
   }
-  const component = fs.readFileSync(new URL('workbench-components.js', vendor), 'utf8')
-  assert.match(component, /settings-section-external-engines/)
-  assert.match(component, /external-engines-reprobe-btn/)
+  const modals = fs.readFileSync(new URL('workbench-modals.js', vendor), 'utf8')
+  assert.match(modals, /settings-section-external-engines/)
+  assert.match(modals, /external-engines-reprobe-btn/)
   const host = fs.readFileSync(new URL('./editor/host-adapter.ts', import.meta.url), 'utf8')
   assert.doesNotMatch(host, /probeExternalCodeVideoEngines\s*[:(]/)
   const skill = fs.readFileSync(new URL('../skills/ovs-external-code-video/SKILL.md', import.meta.url), 'utf8')

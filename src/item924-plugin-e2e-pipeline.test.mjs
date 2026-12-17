@@ -5,20 +5,21 @@ import test from 'node:test'
 
 const editorDir = new URL('./editor/', import.meta.url)
 const vendorDir = new URL('vendor/', editorDir)
-const pinnedCore = '4ff925b2a90864aff218ebaf7f56a8699cf10d9a'
+const pinnedCore = 'e0c0dd6a294051e983c555079727534be8aac969'
 const chunks = [
   'anime-vendor.js',
   'core-schema.js',
   'ovs-engines.js',
   'react-vendor.js',
   'workbench-components.js',
+  'workbench-modals.js',
   'workbench-ui.css',
   'workbench-ui.js',
   'workbench-ui-styles.js',
   'zod-vendor.js'
 ].sort()
 
-test('Item #924 ships all nine pinned Core chunks with exact offline provenance', () => {
+test('Item #924 ships all ten pinned Core chunks with exact offline provenance', () => {
   const provenance = JSON.parse(readFileSync(new URL('provenance.json', vendorDir), 'utf8'))
   assert.equal(provenance.sourceCommit, pinnedCore)
   assert.equal(provenance.pinnedCommit, pinnedCore)
