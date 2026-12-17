@@ -41,6 +41,30 @@ const EXPECTED_SKILLS = [
 ]
 const AESTHETIC_STORE_ONLY_TOOLS = new Set(['ovs_manage_aesthetic_sim'])
 
+function assertNoPycacheInSkills(phase) {
+  const stack = [SKILLS_DIR]
+  while (stack.length > 0) {
+    const dir = stack.pop()
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name)
+      if (entry.isDirectory()) {
+        assert.notEqual(
+          entry.name,
+          '__pycache__',
+          `Unexpected __pycache__ directory under skills/ (${phase}): ${full}`
+        )
+        stack.push(full)
+      } else if (entry.isFile()) {
+        assert.equal(
+          entry.name.endsWith('.pyc'),
+          false,
+          `Unexpected .pyc bytecode file under skills/ (${phase}): ${full}`
+        )
+      }
+    }
+  }
+}
+
 function collectFilesRecursive(dir) {
   const out = []
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -250,7 +274,6 @@ test('Director skills contract: 6 MIT director skills, zero drift/miora/orca.*, 
     )
 
     for (const file of collectFilesRecursive(skillDir)) {
-      if (file.endsWith('.pyc')) continue
       const text = fs.readFileSync(file, 'utf8')
       assert.doesNotMatch(text, /\borca\s*\./, `${file} must not reference direct orca.* globals`)
       assert.doesNotMatch(text, /mcp__miora__|miora/i, `${file} must not reference miora or mcp__miora__* tools`)
@@ -287,7 +310,10 @@ test('Director skills contract: 6 MIT director skills, zero drift/miora/orca.*, 
     assert.ok(notices.includes(skillName), `THIRD_PARTY_NOTICES.md must list ${skillName}`)
   }
 
-  // All 4 Python scripts under skills/travel-skill/scripts/*.py must pass python3 -B -m py_compile
+  assertNoPycacheInSkills('before py_compile')
+
+  // All 4 Python scripts under skills/travel-skill/scripts/*.py must pass py_compile
+  // writing bytecode ONLY into a temporary directory (never creating __pycache__ in the repo).
   const travelScriptsDir = path.join(SKILLS_DIR, 'travel-skill', 'scripts')
   const pyScripts = [
     'build_generation_packet.py',
@@ -302,8 +328,16 @@ test('Director skills contract: 6 MIT director skills, zero drift/miora/orca.*, 
     assert.doesNotMatch(src, /\b(requests|urllib|http\.client|socket)\b/i, `${scriptPath} must be pure offline`)
   }
 
+  const pyCompileScript = [
+    'import pathlib, py_compile, sys, tempfile',
+    'with tempfile.TemporaryDirectory() as tmp:',
+    '    for idx, src in enumerate(sys.argv[1:]):',
+    '        out = pathlib.Path(tmp) / f"{idx}_{pathlib.Path(src).name}c"',
+    '        py_compile.compile(src, cfile=str(out), doraise=True)',
+  ].join('\n')
+
   try {
-    execFileSync('python3', ['-B', '-m', 'py_compile', ...pyScripts], { stdio: 'pipe' })
+    execFileSync('python3', ['-B', '-c', pyCompileScript, ...pyScripts], { stdio: 'pipe' })
   } catch (err) {
     if (err && typeof err === 'object' && 'code' in err && err.code === 'ENOENT') {
       // Skip only if runner truly lacks python3; macOS & Ubuntu GitHub runners provide python3.
@@ -311,4 +345,6 @@ test('Director skills contract: 6 MIT director skills, zero drift/miora/orca.*, 
       throw err
     }
   }
+
+  assertNoPycacheInSkills('after py_compile')
 })
