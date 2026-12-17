@@ -7,6 +7,8 @@ export const forbiddenPackageModulePath = new RegExp(
 const forbiddenPackageText = new RegExp(`\\b${packages}\\b`, 'i')
 const allowedSchemaLines = new Set([
   // Director protocol text only; package specifiers and module paths stay forbidden.
+  '"2D/HyperFrames仅alpha=0透明HUD(trk_v2+)，禁挡trk_v1实片。"',
+  '真实/HyperFrames用import_local_media替换 trk_v1，不得add_shot_clip冒充，禁大幅 glass_lower_third挡MP4的UI/字幕。多Bot说明分工。',
   '真实录屏/HyperFrames 落盘用 import_local_media 绝对路径替换 trk_v1 占位或插入。不得以 add_shot_clip 冒充实片，禁大幅 glass_lower_third 遮挡全屏产品 MP4 的 UI/字幕。多 Bot 说明分工和后台交付。`;',
   'engineId: "hyperframes"',
   'displayName: "HyperFrames"',

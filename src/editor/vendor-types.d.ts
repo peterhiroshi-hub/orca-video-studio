@@ -657,7 +657,18 @@ declare module "*/vendor/workbench-ui.js" {
       readonly explicitMentions?: readonly string[]
       readonly attachments?: readonly CollaborationAttachment[]
       readonly sourceCarrier?: StudioCarrierMode
+      readonly requireOrca?: boolean
+      readonly deliveryMode?: 'queue' | 'steer_now'
       readonly environmentId?: string
+      readonly preferredSessionId?: string
+      readonly preferredSessionBotId?: string
+      readonly agentId?: string
+      readonly modelId?: string
+      readonly effort?: 'low' | 'medium' | 'high' | 'xhigh'
+      readonly rotateOnModelChange?: boolean
+      readonly retryRequestId?: string
+      readonly selectedSkillId?: string
+      readonly skillId?: string
     }) => Promise<{
       readonly ok: boolean
       readonly statusCode: 200 | 400 | 409
@@ -1155,6 +1166,52 @@ declare module "*/vendor/workbench-ui.js" {
     >
   >
 
+  export type BuiltinDirectorSkillId =
+    | 'seedance-motion-studio'
+    | 'cinematic-asset-prompts'
+    | 'action-fight-prompt'
+    | 'emotion-performance-director'
+    | 'travel-skill'
+    | 'travel-photo-to-video'
+
+  export interface DirectorSkillCatalogEntry {
+    readonly skillId: BuiltinDirectorSkillId
+    readonly labelZh: string
+    readonly descriptionZh: string
+    readonly category: 'director'
+    readonly triggerPromptZh: string
+    readonly recommendedRoles: readonly string[]
+    readonly upstreamSource: {
+      readonly repo: 'https://github.com/kangarooking/director-skills'
+      readonly commit: '301e6e72199f28b8ea82cd48ff06ab9ae49d0ee5'
+      readonly license: 'MIT'
+    }
+  }
+
+  export const DIRECTOR_SKILLS_UPSTREAM_SOURCE: Readonly<{
+    repo: 'https://github.com/kangarooking/director-skills'
+    commit: '301e6e72199f28b8ea82cd48ff06ab9ae49d0ee5'
+    license: 'MIT'
+  }>
+  export const BUILTIN_DIRECTOR_SKILL_IDS: readonly BuiltinDirectorSkillId[]
+  export const DIRECTOR_SKILLS_CATALOG: readonly DirectorSkillCatalogEntry[]
+  export const BuiltinDirectorSkillIdSchema: {
+    parse(input: unknown): BuiltinDirectorSkillId
+    safeParse(input: unknown): { success: true; data: BuiltinDirectorSkillId } | { success: false; error: unknown }
+  }
+  export const DirectorSkillUpstreamSourceSchema: {
+    parse(input: unknown): DirectorSkillCatalogEntry['upstreamSource']
+    safeParse(input: unknown): { success: true; data: DirectorSkillCatalogEntry['upstreamSource'] } | { success: false; error: unknown }
+  }
+  export const DirectorSkillCatalogEntrySchema: {
+    parse(input: unknown): DirectorSkillCatalogEntry
+    safeParse(input: unknown): { success: true; data: DirectorSkillCatalogEntry } | { success: false; error: unknown }
+  }
+  export function isBuiltinDirectorSkillId(skillId: string): skillId is BuiltinDirectorSkillId
+  export function getDirectorSkillById(skillId: string): DirectorSkillCatalogEntry | undefined
+  export function getDirectorSkillsForRole(roleKey: string): readonly DirectorSkillCatalogEntry[]
+  export function matchExplicitDirectorSkillIdInText(text: string): BuiltinDirectorSkillId | undefined
+
   export const VENDOR_PROVENANCE: Readonly<{
     coreRepo: string
     coreCommit: string
@@ -1496,4 +1553,17 @@ declare module "*/vendor/core-schema.js" {
     readonly lockedRedLines: string
     readonly redLinesSha256: string
   }
+
+  export type BuiltinDirectorSkillId = import("*/vendor/workbench-ui.js").BuiltinDirectorSkillId
+  export type DirectorSkillCatalogEntry = import("*/vendor/workbench-ui.js").DirectorSkillCatalogEntry
+  export const DIRECTOR_SKILLS_UPSTREAM_SOURCE: typeof import("*/vendor/workbench-ui.js").DIRECTOR_SKILLS_UPSTREAM_SOURCE
+  export const BUILTIN_DIRECTOR_SKILL_IDS: typeof import("*/vendor/workbench-ui.js").BUILTIN_DIRECTOR_SKILL_IDS
+  export const DIRECTOR_SKILLS_CATALOG: typeof import("*/vendor/workbench-ui.js").DIRECTOR_SKILLS_CATALOG
+  export const BuiltinDirectorSkillIdSchema: typeof import("*/vendor/workbench-ui.js").BuiltinDirectorSkillIdSchema
+  export const DirectorSkillUpstreamSourceSchema: typeof import("*/vendor/workbench-ui.js").DirectorSkillUpstreamSourceSchema
+  export const DirectorSkillCatalogEntrySchema: typeof import("*/vendor/workbench-ui.js").DirectorSkillCatalogEntrySchema
+  export const isBuiltinDirectorSkillId: typeof import("*/vendor/workbench-ui.js").isBuiltinDirectorSkillId
+  export const getDirectorSkillById: typeof import("*/vendor/workbench-ui.js").getDirectorSkillById
+  export const getDirectorSkillsForRole: typeof import("*/vendor/workbench-ui.js").getDirectorSkillsForRole
+  export const matchExplicitDirectorSkillIdInText: typeof import("*/vendor/workbench-ui.js").matchExplicitDirectorSkillIdInText
 }

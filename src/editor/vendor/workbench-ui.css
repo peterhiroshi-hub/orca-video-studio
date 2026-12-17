@@ -1,4 +1,4 @@
-/* Bundled offline from IcestoneTech/video-studio-core@41dc5d71b664f654051b3a1ebc61eda62a3aa514 (@ovs/workbench-ui) */
+/* Bundled offline from IcestoneTech/video-studio-core@029a9a58b48f964b441c5e8933f60bf6b256d985 (@ovs/workbench-ui) */
 :root {
   color-scheme: dark;
   --bg-app: #0c0e13;
@@ -4682,6 +4682,12 @@ body,
   font-size: 11px;
   max-width: 100%;
   word-break: break-all;
+}
+
+.ovs-active-skill-pill {
+  background: rgba(99, 102, 241, 0.16);
+  border-color: rgba(129, 140, 248, 0.45);
+  color: #c7d2fe;
 }
 
 .ovs-chip-remove-btn {

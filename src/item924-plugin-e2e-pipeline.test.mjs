@@ -5,7 +5,7 @@ import test from 'node:test'
 
 const editorDir = new URL('./editor/', import.meta.url)
 const vendorDir = new URL('vendor/', editorDir)
-const pinnedCore = '41dc5d71b664f654051b3a1ebc61eda62a3aa514'
+const pinnedCore = '029a9a58b48f964b441c5e8933f60bf6b256d985'
 const chunks = [
   'anime-vendor.js',
   'core-schema.js',
@@ -59,7 +59,7 @@ test('Item #1029 headless director context distinguishes real footage from story
   const { createBlankStudioProject, formatOvsChatContext } = await import('./editor/vendor/core-schema.js')
   const context = formatOvsChatContext({ project: createBlankStudioProject() })
   assert.match(context, /HyperFrames.*import_local_media.*替换 trk_v1/)
-  assert.match(context, /不得以 add_shot_clip.*禁大幅 glass_lower_third.*MP4.*字幕/)
+  assert.match(context, /不得(?:以\s*)?add_shot_clip.*禁大幅 glass_lower_third.*MP4.*字幕/)
   assert.ok(Buffer.byteLength(context) <= 3072)
 })
 

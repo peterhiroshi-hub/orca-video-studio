@@ -4,6 +4,7 @@
 // `propose_only` + `expectedRevision` guardrails, zero infinite canvas / `headlessOnly: true`,
 // and Wave 3 Part B `ovs-timeline-edit` 5-step DaVinci SOP (`TC-30`).
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import test from 'node:test'
@@ -25,8 +26,33 @@ const EXPECTED_WORKFLOW_SKILLS = [
   'ovs-external-code-video'
 ]
 const EXPECTED_AESTHETIC_SKILLS = ['ovs-cinematic-taste']
-const EXPECTED_SKILLS = [...EXPECTED_WORKFLOW_SKILLS, ...EXPECTED_AESTHETIC_SKILLS]
+const EXPECTED_DIRECTOR_SKILLS = [
+  'seedance-motion-studio',
+  'cinematic-asset-prompts',
+  'action-fight-prompt',
+  'emotion-performance-director',
+  'travel-skill',
+  'travel-photo-to-video'
+]
+const EXPECTED_SKILLS = [
+  ...EXPECTED_WORKFLOW_SKILLS,
+  ...EXPECTED_AESTHETIC_SKILLS,
+  ...EXPECTED_DIRECTOR_SKILLS
+]
 const AESTHETIC_STORE_ONLY_TOOLS = new Set(['ovs_manage_aesthetic_sim'])
+
+function collectFilesRecursive(dir) {
+  const out = []
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name)
+    if (entry.isDirectory()) {
+      out.push(...collectFilesRecursive(full))
+    } else if (entry.isFile()) {
+      out.push(full)
+    }
+  }
+  return out
+}
 
 function parseFrontmatter(markdown, filePath) {
   const match = markdown.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n/)
@@ -46,7 +72,7 @@ function parseFrontmatter(markdown, filePath) {
   return fields
 }
 
-test('Video Studio skills contract: all eight skills exist and cover all 36 MCP tools', () => {
+test('Video Studio skills contract: all 14 skills (7 workflow + 1 aesthetic + 6 director) exist and cover all 36 MCP tools', () => {
   assert.ok(fs.existsSync(SKILLS_DIR), 'skills/ directory must exist')
   const actualDirs = fs
     .readdirSync(SKILLS_DIR, { withFileTypes: true })
@@ -201,4 +227,88 @@ test('Video Studio skills contract: all eight skills exist and cover all 36 MCP 
   assert.match(timelineSkill, /Anime\.js v4/)
   assert.match(timelineSkill, /ThorVG/)
   assert.match(timelineSkill, /Motion Canvas/)
+})
+
+test('Director skills contract: 6 MIT director skills, zero drift/miora/orca.*, stripped docs, THIRD_PARTY_NOTICES.md, and py_compile', () => {
+  assert.equal(EXPECTED_DIRECTOR_SKILLS.length, 6)
+  assert.equal(
+    fs.existsSync(path.join(SKILLS_DIR, 'miora-video-studio')),
+    false,
+    'Excluded skills/miora-video-studio directory must not exist'
+  )
+
+  for (const skillName of EXPECTED_DIRECTOR_SKILLS) {
+    const skillDir = path.join(SKILLS_DIR, skillName)
+    const skillPath = path.join(skillDir, 'SKILL.md')
+    assert.ok(fs.existsSync(skillPath), `Missing ${skillPath}`)
+    const content = fs.readFileSync(skillPath, 'utf8')
+    const fm = parseFrontmatter(content, skillPath)
+    assert.equal(fm.name, skillName, `${skillPath} frontmatter name must equal "${skillName}"`)
+    assert.ok(
+      typeof fm.description === 'string' && fm.description.length >= 24,
+      `${skillPath} frontmatter must include a meaningful description (>= 24 chars)`
+    )
+
+    for (const file of collectFilesRecursive(skillDir)) {
+      if (file.endsWith('.pyc')) continue
+      const text = fs.readFileSync(file, 'utf8')
+      assert.doesNotMatch(text, /\borca\s*\./, `${file} must not reference direct orca.* globals`)
+      assert.doesNotMatch(text, /mcp__miora__|miora/i, `${file} must not reference miora or mcp__miora__* tools`)
+      assert.doesNotMatch(text, /workbuddy/i, `${file} must not reference workbuddy`)
+    }
+  }
+
+  // Stripped upstream process docs must remain absent from skills/seedance-motion-studio/
+  const seedanceDir = path.join(SKILLS_DIR, 'seedance-motion-studio')
+  for (const stripped of [
+    'CHANGELOG.md',
+    'IMPORT-NOTES.md',
+    'INSTALL.md',
+    'PHASE-2-SUMMARY.md',
+    'tests/phase3-review.md'
+  ]) {
+    assert.equal(
+      fs.existsSync(path.join(seedanceDir, stripped)),
+      false,
+      `Stripped process doc must remain absent: skills/seedance-motion-studio/${stripped}`
+    )
+  }
+
+  // Root THIRD_PARTY_NOTICES.md MIT attribution + pinned upstream SHA + miora-video-studio exclusion rationale
+  const noticesPath = path.join(REPO_ROOT, 'THIRD_PARTY_NOTICES.md')
+  assert.ok(fs.existsSync(noticesPath), 'Root THIRD_PARTY_NOTICES.md must exist')
+  const notices = fs.readFileSync(noticesPath, 'utf8')
+  assert.match(notices, /MIT License/)
+  assert.match(notices, /Copyright \(c\) 2026 kangarooking/)
+  assert.match(notices, /301e6e72199f28b8ea82cd48ff06ab9ae49d0ee5/)
+  assert.match(notices, /miora-video-studio/)
+  assert.match(notices, /mcp__miora__\*/)
+  for (const skillName of EXPECTED_DIRECTOR_SKILLS) {
+    assert.ok(notices.includes(skillName), `THIRD_PARTY_NOTICES.md must list ${skillName}`)
+  }
+
+  // All 4 Python scripts under skills/travel-skill/scripts/*.py must pass python3 -B -m py_compile
+  const travelScriptsDir = path.join(SKILLS_DIR, 'travel-skill', 'scripts')
+  const pyScripts = [
+    'build_generation_packet.py',
+    'lint_prompt.py',
+    'lint_shot_manifest.py',
+    'validate_timeline.py'
+  ].map((name) => path.join(travelScriptsDir, name))
+
+  for (const scriptPath of pyScripts) {
+    assert.ok(fs.existsSync(scriptPath), `Missing Python helper ${scriptPath}`)
+    const src = fs.readFileSync(scriptPath, 'utf8')
+    assert.doesNotMatch(src, /\b(requests|urllib|http\.client|socket)\b/i, `${scriptPath} must be pure offline`)
+  }
+
+  try {
+    execFileSync('python3', ['-B', '-m', 'py_compile', ...pyScripts], { stdio: 'pipe' })
+  } catch (err) {
+    if (err && typeof err === 'object' && 'code' in err && err.code === 'ENOENT') {
+      // Skip only if runner truly lacks python3; macOS & Ubuntu GitHub runners provide python3.
+    } else {
+      throw err
+    }
+  }
 })
