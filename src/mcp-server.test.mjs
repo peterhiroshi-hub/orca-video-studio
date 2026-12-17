@@ -165,7 +165,9 @@ test('OVS-7 Round 1 + Round 2 (P1-1 & P2-2): MCP tools/list safe-integer bounds,
       'ovs_list_math_explainer_templates',
       'ovs_apply_math_explainer',
       'ovs_probe_external_video_engines',
-      'ovs_import_rendered_clip'
+      'ovs_import_rendered_clip',
+      'ovs_extract_aesthetic_contact_sheet',
+      'ovs_manage_aesthetic_sim'
     ])
 
     const toolsWithRevision = [

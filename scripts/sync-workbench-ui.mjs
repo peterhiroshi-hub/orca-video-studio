@@ -3,7 +3,7 @@
  * Reproducible offline bundler for `@ovs/workbench-ui` (`IcestoneTech/video-studio-core`).
  *
  * Reads `video-studio-core` strictly read-only at pinned commit
- * `c40f20e52d73e9434c3722e76c3987d998444e8d`, bundles `@ovs/workbench-ui` and its
+ * `5ca5eb4efe173fb2ae0727c2acf8ad6dd751238e`, bundles `@ovs/workbench-ui` and its
  * pure browser dependencies into chunked production ESM files under `src/editor/vendor/`
  * with every single file strictly < 505 KiB (target < 500 KiB for UI component/modal chunks,
  * comfortably below the 512 KiB strict cap and Orca's 1 MiB hard limit),
@@ -23,12 +23,13 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { findForbiddenVendorPackage, forbiddenPackageModulePath, forbiddenPackageSpecifier } from './offline-vendor-license.mjs'
 
-const PINNED_CORE_SHA = 'c40f20e52d73e9434c3722e76c3987d998444e8d'
-const DEFAULT_CORE_DIR = '/Users/mahao/orca/workspaces/video-studio-core/item-1068-core-sidechat-cursors'
+const PINNED_CORE_SHA = '5ca5eb4efe173fb2ae0727c2acf8ad6dd751238e'
+const DEFAULT_CORE_DIR = '/Users/mahao/orca/workspaces/video-studio-core/item-1079-p0b-core'
 const MAX_CHUNK_BYTES = 512 * 1024 // 512 KiB strict budget (< 1 MiB Orca hard limit)
 const PROACTIVE_CHUNK_BYTES = 505 * 1024 // 517,120 B proactive safety ceiling for every vendor file
 const COMPONENT_CHUNK_TARGET_BYTES = 500 * 1024 // 512,000 B target for workbench-components & workbench-modals
 const SECONDARY_MODAL_COMPONENTS = new Set([
+  'AestheticTasteFeedbackPopover.tsx',
   'TeamSetupWizardModal.tsx',
   'ModelGatewaySettingsModal.tsx',
   'ExportModal.tsx',
@@ -150,6 +151,9 @@ import {
   WorkbenchApp,
   WorkbenchStore,
   MultiBotCursorLayer,
+  VisualTreatmentCard,
+  AestheticScoreBadge,
+  AestheticTasteFeedbackPopover,
   isBotPresenceActive,
   resolveActiveClipTransitionAtPlayhead,
   resolveClipCommercialMotion,
@@ -323,6 +327,9 @@ export {
   WorkbenchApp,
   WorkbenchStore,
   MultiBotCursorLayer,
+  VisualTreatmentCard,
+  AestheticScoreBadge,
+  AestheticTasteFeedbackPopover,
   isBotPresenceActive,
   resolveActiveClipTransitionAtPlayhead,
   resolveClipCommercialMotion,
@@ -619,7 +626,10 @@ export type {
                 !normalized.endsWith('/WorkbenchApp.tsx')
               ) {
                 const base = path.posix.basename(normalized)
-                if (SECONDARY_MODAL_COMPONENTS.has(base)) {
+                if (
+                  SECONDARY_MODAL_COMPONENTS.has(base) ||
+                  /(?:Popover|Modal|Drawer)\.tsx$/i.test(base)
+                ) {
                   return 'workbench-modals'
                 }
                 return 'workbench-components'
