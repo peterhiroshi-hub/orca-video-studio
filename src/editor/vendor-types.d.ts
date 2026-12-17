@@ -1174,6 +1174,13 @@ declare module "*/vendor/workbench-ui.js" {
     | 'travel-skill'
     | 'travel-photo-to-video'
 
+  export type KnownSelectableSkillId =
+    | BuiltinDirectorSkillId
+    | 'ovs-cinematic-taste'
+    | 'ovs-brand-15s'
+    | 'ovs-beat-tighten'
+    | 'ovs-caption-polish'
+
   export interface DirectorSkillCatalogEntry {
     readonly skillId: BuiltinDirectorSkillId
     readonly labelZh: string
@@ -1182,22 +1189,27 @@ declare module "*/vendor/workbench-ui.js" {
     readonly triggerPromptZh: string
     readonly recommendedRoles: readonly string[]
     readonly upstreamSource: {
-      readonly repo: 'https://github.com/kangarooking/director-skills'
+      readonly repo: 'ovs-offline://github.com/kangarooking/director-skills'
       readonly commit: '301e6e72199f28b8ea82cd48ff06ab9ae49d0ee5'
       readonly license: 'MIT'
     }
   }
 
   export const DIRECTOR_SKILLS_UPSTREAM_SOURCE: Readonly<{
-    repo: 'https://github.com/kangarooking/director-skills'
+    repo: 'ovs-offline://github.com/kangarooking/director-skills'
     commit: '301e6e72199f28b8ea82cd48ff06ab9ae49d0ee5'
     license: 'MIT'
   }>
   export const BUILTIN_DIRECTOR_SKILL_IDS: readonly BuiltinDirectorSkillId[]
+  export const KNOWN_SELECTABLE_SKILL_IDS: readonly KnownSelectableSkillId[]
   export const DIRECTOR_SKILLS_CATALOG: readonly DirectorSkillCatalogEntry[]
   export const BuiltinDirectorSkillIdSchema: {
     parse(input: unknown): BuiltinDirectorSkillId
     safeParse(input: unknown): { success: true; data: BuiltinDirectorSkillId } | { success: false; error: unknown }
+  }
+  export const KnownSelectableSkillIdSchema: {
+    parse(input: unknown): KnownSelectableSkillId
+    safeParse(input: unknown): { success: true; data: KnownSelectableSkillId } | { success: false; error: unknown }
   }
   export const DirectorSkillUpstreamSourceSchema: {
     parse(input: unknown): DirectorSkillCatalogEntry['upstreamSource']
