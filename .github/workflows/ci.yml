@@ -96,6 +96,7 @@ jobs:
           node --check src/item951-external-code-video.test.mjs
           node --check src/item955-plugin-worker-and-ui.test.mjs
           node --check src/item1039-multi-bot-cursors.test.mjs
+          node --check src/item1068-sidechat-cursors-and-chunks.test.mjs
           node --check src/external-code-video.mjs
           node --check src/rendered-clip-project.mjs
           node --check src/adapters/generic-mcp-node-storage.mjs
@@ -129,7 +130,7 @@ jobs:
       - name: Run skills, host boundary, team provisioning, editor, motion and offline vendor regressions
         if: steps.changes.outputs.docs_only != 'true'
         run: |
-          node --test src/skills-contract.test.mjs src/host-boundary.test.mjs src/ovs25-team-provisioning.test.mjs src/item682-honest-handoff-and-panel.test.mjs src/item701-clipboard-and-real-groups.test.mjs src/item795-plugin-resizable-zoom.test.mjs src/item809-motion-transitions.test.mjs src/item809-phase-b.test.mjs src/item809-phase-c.test.mjs src/item882-happy-wan-plugin.test.mjs src/item924-plugin-e2e-pipeline.test.mjs src/item1039-multi-bot-cursors.test.mjs
+          node --test src/skills-contract.test.mjs src/host-boundary.test.mjs src/ovs25-team-provisioning.test.mjs src/item682-honest-handoff-and-panel.test.mjs src/item701-clipboard-and-real-groups.test.mjs src/item795-plugin-resizable-zoom.test.mjs src/item809-motion-transitions.test.mjs src/item809-phase-b.test.mjs src/item809-phase-c.test.mjs src/item882-happy-wan-plugin.test.mjs src/item924-plugin-e2e-pipeline.test.mjs src/item1039-multi-bot-cursors.test.mjs src/item1068-sidechat-cursors-and-chunks.test.mjs
           snapshot=$(mktemp -d "$RUNNER_TEMP/ovs955-snapshot.XXXXXX")
           mkdir -p "$RUNNER_TEMP/ovs955-home" "$RUNNER_TEMP/ovs955-tmp"
           git archive HEAD | tar -x -C "$snapshot"
@@ -271,12 +272,12 @@ jobs:
               throw new Error("Missing src/editor/vendor/provenance.json");
             }
             const prov = JSON.parse(fs.readFileSync(provPath, "utf8"));
-            const EXPECTED_CORE_SHA = "4ff925b2a90864aff218ebaf7f56a8699cf10d9a";
+            const EXPECTED_CORE_SHA = "c40f20e52d73e9434c3722e76c3987d998444e8d";
             if (prov.pinnedCommit !== EXPECTED_CORE_SHA || prov.sourceCommit !== EXPECTED_CORE_SHA) {
               throw new Error(`Unexpected vendor commit: pinned=${prov.pinnedCommit} source=${prov.sourceCommit}`);
             }
-            if (!Array.isArray(prov.files) || prov.files.length !== 9) {
-              throw new Error("provenance.json must record all nine offline chunks");
+            if (!Array.isArray(prov.files) || prov.files.length !== 10) {
+              throw new Error("provenance.json must record all ten offline chunks");
             }
             const actualVendorEntries = fs.readdirSync("src/editor/vendor").sort();
             const expectedVendorEntries = [...prov.files.map((e) => e.file), "provenance.json"].sort();
@@ -308,6 +309,19 @@ jobs:
               if (typeof prov.maxChunkBudgetBytes === "number" && buf.length >= prov.maxChunkBudgetBytes) {
                 throw new Error(
                   `Vendor file ${vendorFile} (${buf.length} bytes) reaches/exceeds maxChunkBudgetBytes (${prov.maxChunkBudgetBytes})`
+                );
+              }
+              if (buf.length >= 505 * 1024) {
+                throw new Error(
+                  `Vendor file ${vendorFile} (${buf.length} bytes) reaches/exceeds 505 KiB proactive budget (${505 * 1024})`
+                );
+              }
+              if (
+                (entry.file === "workbench-components.js" || entry.file === "workbench-modals.js") &&
+                buf.length >= 500 * 1024
+              ) {
+                throw new Error(
+                  `Vendor file ${vendorFile} (${buf.length} bytes) reaches/exceeds 500 KiB component/modal target (${500 * 1024})`
                 );
               }
               const vendorText = buf.toString("utf8");

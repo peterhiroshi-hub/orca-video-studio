@@ -1,4 +1,4 @@
-/* Bundled offline from IcestoneTech/video-studio-core@4ff925b2a90864aff218ebaf7f56a8699cf10d9a (@ovs/workbench-ui) */
+/* Bundled offline from IcestoneTech/video-studio-core@c40f20e52d73e9434c3722e76c3987d998444e8d (@ovs/workbench-ui) */
 :root {
   color-scheme: dark;
   --bg-app: #0c0e13;
@@ -5836,6 +5836,14 @@ body,
 
 .ovs-chat-header + .ovs-discovered-team-notice {
   border-bottom: 1px solid #1c2538;
+}
+
+.ovs-group-boundary-note {
+  display: block;
+  font-size: 11px;
+  line-height: 1.45;
+  color: #94a3b8;
+  padding: 2px 4px 6px;
 }
 
 .ovs-header-icon-btn {

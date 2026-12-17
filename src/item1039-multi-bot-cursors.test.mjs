@@ -5,26 +5,29 @@ import test from 'node:test'
 import { createBlankStudioProject } from './editor/vendor/core-schema.js'
 import {
   createInitialProject,
+  isBotPresenceActive,
   WorkbenchStore
 } from './editor/vendor/workbench-ui.js'
 import { WORKBENCH_UI_CSS } from './editor/vendor/workbench-ui-styles.js'
 
 const VENDOR_DIR = new URL('./editor/vendor/', import.meta.url)
-const PINNED_CORE_SHA = '4ff925b2a90864aff218ebaf7f56a8699cf10d9a'
+const PINNED_CORE_SHA = 'c40f20e52d73e9434c3722e76c3987d998444e8d'
 
-test('Item #1039 pins all nine offline vendor chunks < 524,288 B with choreography CSS rules', () => {
+test('Item #1039 pins all ten offline vendor chunks < 505 KiB (components & modals < 500 KiB) with choreography CSS rules', () => {
   const provenance = JSON.parse(fs.readFileSync(new URL('provenance.json', VENDOR_DIR), 'utf8'))
   assert.equal(provenance.sourceCommit, PINNED_CORE_SHA)
   assert.equal(provenance.pinnedCommit, PINNED_CORE_SHA)
-  assert.equal(provenance.files.length, 9)
+  assert.equal(provenance.files.length, 10)
   assert.deepEqual(fs.readdirSync(VENDOR_DIR).sort(),
     [...provenance.files.map(({ file }) => file), 'provenance.json'].sort())
-  assert.ok(fs.statSync(new URL('workbench-components.js', VENDOR_DIR)).size < 518 * 1024)
+  assert.ok(fs.statSync(new URL('workbench-components.js', VENDOR_DIR)).size < 500 * 1024)
+  assert.ok(fs.statSync(new URL('workbench-modals.js', VENDOR_DIR)).size < 500 * 1024)
 
   for (const { file, bytes, sha256 } of provenance.files) {
     const buf = fs.readFileSync(new URL(file, VENDOR_DIR))
     assert.equal(buf.length, bytes, file)
     assert.ok(buf.length < 524_288, `${file} must remain strictly < 524,288 B`)
+    assert.ok(buf.length < 505 * 1024, `${file} must remain strictly < 505 KiB`)
     assert.equal(createHash('sha256').update(buf).digest('hex'), sha256, file)
   }
 
@@ -45,20 +48,72 @@ test('Item #1066 renews working turns, tolerates transient failures and clears c
   assert.match(history, /\.target\.botId!==\w+\.senderId\|\|\(\w+\.delete\((\w+)\),\w+\.updateCollaborationMessageTurnState\(\1,"done"/)
 })
 
-test('Item #1039 WorkbenchStore synthesizes ephemeral multi-bot cursors and staggered choreography without polluting persisted botPresence or revision', () => {
+function makeUiToolWorkingMessage(messageId, botId, senderName, toolName, label, createdAtIso) {
+  return {
+    messageId,
+    senderType: 'bot',
+    senderId: botId,
+    senderName,
+    content: label,
+    mentions: [],
+    routedToBotIds: [botId],
+    sourceCarrier: 'desktop-standalone',
+    createdAtIso,
+    turnTrace: {
+      turnId: `turn_${messageId}`,
+      state: 'working',
+      toolCalls: [{ callId: `tc_${messageId}`, toolName, argsPreview: '', outputSummary: label, durationMs: 0, status: 'running' }],
+      activitySteps: [{ stepId: `s_${messageId}`, kind: 'tool', label, toolName, state: 'running' }]
+    }
+  }
+}
+
+test('Item #1039 / #1068 AC-3 WorkbenchStore rejects idle & non-UI status cursors, synthesizes UI-only cursors without timer drift, and triggers staggered drop choreography', () => {
   const base = createBlankStudioProject({ fps: 24 })
   const store = new WorkbenchStore(base)
+  const nowMs = Date.now()
+  const nowIso = new Date(nowMs).toISOString()
 
   try {
-    // 1. Idle/ready/offline bots never fabricate synthetic cursors
+    // 0. isBotPresenceActive rejects idle and vendor bundles contain zero glide drift symbols
+    assert.equal(
+      isBotPresenceActive({
+        botId: 'director-bot',
+        role: 'director-bot',
+        displayNameZh: '分镜导演',
+        colorHex: '#4F46E5',
+        status: 'idle',
+        targetAnchor: 'track:V1',
+        actionBubbleZh: '待命',
+        updatedAtIso: nowIso,
+        ttlMs: 8000
+      }, nowMs),
+      false
+    )
+    const uiBundle = fs.readFileSync(new URL('workbench-ui.js', VENDOR_DIR), 'utf8')
+    for (const forbidden of ['workingGlideTimer', 'scheduleWorkingGlide', 'ROLE_GLIDE_ANCHORS', 'ROLE_GLIDE_OFFSETS']) {
+      assert.equal(uiBundle.includes(forbidden), false, `workbench-ui.js must not contain ${forbidden}`)
+    }
+
+    // 1. Idle/ready/offline AND plain teamLiveStatus working bots never fabricate synthetic cursors
     store.setTeamLiveStatus([
       { botId: 'director-bot', state: 'ready', activeSummary: '待命' },
       { botId: 'visual-grade-bot', state: 'idle' },
       { botId: 'audio-beat-bot', state: 'offline' }
     ])
     assert.deepEqual(store.getSnapshot().ephemeralBotPresence, [])
+    store.setTeamLiveStatus([
+      { botId: 'director-bot', state: 'working', activeSummary: '构思镜头' },
+      { botId: 'visual-grade-bot', state: 'working', activeSummary: '正在调色' }
+    ])
+    assert.deepEqual(store.getSnapshot().ephemeralBotPresence, [])
 
-    // 2. Working bots synthesize distinct-color ephemeral cursors without touching project.botPresence
+    // 2. Active UI-editing tool calls synthesize distinct-color ephemeral cursors without touching project.botPresence
+    store.appendCollaborationMessages([
+      makeUiToolWorkingMessage('msg_dir', 'director-bot', '分镜导演', 'add_shot_clip', '构思镜头', nowIso),
+      makeUiToolWorkingMessage('msg_grade', 'visual-grade-bot', '视觉调色', 'update_color_grade', '正在调色', nowIso),
+      makeUiToolWorkingMessage('msg_sub', 'edit-export-bot', '字幕导出', 'upsert_subtitle', '写入字幕', nowIso)
+    ], [], false)
     const revBeforeWorking = store.getSnapshot().project.revision
     store.setTeamLiveStatus([
       { botId: 'director-bot', state: 'working', activeSummary: '构思镜头' },
@@ -69,6 +124,7 @@ test('Item #1039 WorkbenchStore synthesizes ephemeral multi-bot cursors and stag
     assert.equal(workingSnap.project.revision, revBeforeWorking)
     assert.equal(workingSnap.project.botPresence, undefined)
     assert.ok(workingSnap.ephemeralBotPresence.length >= 3)
+    assert.ok(workingSnap.ephemeralBotPresence.every((entry) => entry.status === 'working'))
     assert.equal(
       new Set(workingSnap.ephemeralBotPresence.map((entry) => entry.colorHex)).size,
       workingSnap.ephemeralBotPresence.length
@@ -92,9 +148,14 @@ test('Item #1039 WorkbenchStore synthesizes ephemeral multi-bot cursors and stag
 test('Item #1039 R1 synced vendor bundle preserves distinct custom-bot cursors, pause toggle, project switch reset, and safe dispose', () => {
   const projectA = createBlankStudioProject({ id: 'proj_r1_a', fps: 24 })
   const store = new WorkbenchStore(projectA)
+  const nowIso = new Date().toISOString()
 
   try {
-    // 1. Two bots sharing a role still get distinct botIds, display names, and colors
+    // 1. Two bots sharing a role on active UI-editing tools still get distinct botIds, display names, and colors
+    store.appendCollaborationMessages([
+      makeUiToolWorkingMessage('msg_alpha', 'custom-director-alpha', '分镜导演', 'add_shot_clip', '分镜 A', nowIso),
+      makeUiToolWorkingMessage('msg_beta', 'custom-director-beta', '分镜导演', 'add_shot_clip', '分镜 B', nowIso)
+    ], [], false)
     store.setTeamLiveStatus([
       { botId: 'custom-director-alpha', role: 'director', state: 'working', activeSummary: '分镜 A' },
       { botId: 'custom-director-beta', role: 'director', state: 'working', activeSummary: '分镜 B' }
