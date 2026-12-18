@@ -533,6 +533,9 @@ const MATH_TOOL_COMMON_PROPERTIES = {
 }
 const MATH_TEMPLATE_PROPERTY = { type: 'string', enum: MATH_EXPLAINER_TEMPLATE_IDS }
 
+export const ANTI_AI_SLOP_MG_DESCRIPTION_NOTE =
+  'Anti-AI-Slop MG Rules: use neutral editorial palette (#F4F2EE / #141416 / 1px hairline), no purple/cyan neon glow or heavy glass black cards, max 2 info layers, 0 emoji, precisionQuartOut/cinematicExpoOut baseline mask reveal, Swiss asymmetric grid + tabular-nums, and Alpha seamless blend.'
+
 export const TOOLS = [
   {
     name: 'ovs_get_state',
@@ -1194,7 +1197,7 @@ export const TOOLS = [
   {
     name: 'ovs_apply_motion_graphic',
     description:
-      'Propose applying or clearing one of the 8 commercial Anime.js v4 (MIT) Straight-Alpha Motion Graphic templates (kinetic_title, glass_lower_third, product_callout_pin, kpi_counter_bar, social_hook_badge, geometric_wipe_card, bold_cta_endcard, beat_caption_highlight) with strict declarative param validation (zero arbitrary JS/HTML), $0.00 local cost routing metadata, 423 TRACK_LOCKED guard, and expectedRevision conflict protection.',
+      `Propose applying or clearing one of the 8 commercial Anime.js v4 (MIT) Straight-Alpha Motion Graphic templates (kinetic_title, glass_lower_third, product_callout_pin, kpi_counter_bar, social_hook_badge, geometric_wipe_card, bold_cta_endcard, beat_caption_highlight) with strict declarative param validation (zero arbitrary JS/HTML), $0.00 local cost routing metadata, 423 TRACK_LOCKED guard, and expectedRevision conflict protection. ${ANTI_AI_SLOP_MG_DESCRIPTION_NOTE}`,
     inputSchema: {
       type: 'object',
       required: ['clipId', 'expectedRevision'],
@@ -1457,7 +1460,7 @@ export const TOOLS = [
   {
     name: 'ovs_apply_programmatic_motion',
     description:
-      'Propose applying or clearing one of the 4 commercial MIT Motion Canvas programmatic generator templates (beat_explainer_sequence, animated_kpi_chart, workflow_step_flow, code_terminal_reveal) with strict declarative params ONLY (zero eval / new Function / arbitrary JS/HTML), $0.00 local priority, 423 TRACK_LOCKED guard, and expectedRevision conflict protection.',
+      `Propose applying or clearing one of the 4 commercial MIT Motion Canvas programmatic generator templates (beat_explainer_sequence, animated_kpi_chart, workflow_step_flow, code_terminal_reveal) with strict declarative params ONLY (zero eval / new Function / arbitrary JS/HTML), $0.00 local priority, 423 TRACK_LOCKED guard, and expectedRevision conflict protection. ${ANTI_AI_SLOP_MG_DESCRIPTION_NOTE}`,
     inputSchema: {
       type: 'object',
       required: ['clipId', 'expectedRevision'],
@@ -1572,12 +1575,12 @@ export const TOOLS = [
   },
   {
     name: 'ovs_probe_external_video_engines',
-    description: 'Read-only local HyperFrames and Remotion Skill/CLI discovery. Never installs or renders; includes $0.00 offline fallback guidance.',
+    description: `Read-only local HyperFrames and Remotion Skill/CLI discovery. Never installs or renders; includes $0.00 offline fallback guidance. ${ANTI_AI_SLOP_MG_DESCRIPTION_NOTE}`,
     inputSchema: { type: 'object', properties: {}, additionalProperties: false }
   },
   {
     name: 'ovs_import_rendered_clip',
-    description: 'Verify workspace-local rendered media and queue it for human approval on T1 (candidate) or V1 (main video).',
+    description: `Verify workspace-local rendered media and queue it for human approval on T1 (candidate) or V1 (main video). ${ANTI_AI_SLOP_MG_DESCRIPTION_NOTE}`,
     inputSchema: {
       type: 'object',
       required: ['filePath', 'engineId', 'expectedRevision'],
@@ -1702,6 +1705,7 @@ export const TOOLS = [
         category: { type: 'string', maxLength: 80 },
         limit: { type: 'integer', minimum: 1, maximum: 100 },
         cursor: { type: 'string', maxLength: 2048 },
+        durationSeconds: { type: 'number', exclusiveMinimum: 0, maximum: 3600 },
         projectDir: { type: 'string' },
         projectId: { type: 'string' },
         desktopBridgeUrl: { type: 'string' }
@@ -1719,6 +1723,7 @@ export const TOOLS = [
       properties: {
         providerId: { type: 'string', enum: ['fal', 'comfyui'] },
         modelId: { type: 'string', minLength: 1, maxLength: 200 },
+        durationSeconds: { type: 'number', exclusiveMinimum: 0, maximum: 3600 },
         projectDir: { type: 'string' },
         projectId: { type: 'string' },
         desktopBridgeUrl: { type: 'string' }
@@ -1869,6 +1874,15 @@ function validateUniversalProviderArgs(toolName, args) {
     if (!allowed.has(key)) {
       return invalid(`拒绝未声明字段 ${key}。`)
     }
+  }
+  if (
+    args.durationSeconds !== undefined &&
+    (typeof args.durationSeconds !== 'number' ||
+      !Number.isFinite(args.durationSeconds) ||
+      args.durationSeconds <= 0 ||
+      args.durationSeconds > 3600)
+  ) {
+    return invalid('durationSeconds 必须为 (0, 3600] 范围内的有限正数。')
   }
   if (toolName === UNIVERSAL_PROVIDER_TOOL_NAMES.GET_PROVIDER_MODEL_SCHEMA) {
     if (typeof args.providerId !== 'string' || !args.providerId.trim()) {

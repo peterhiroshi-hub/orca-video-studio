@@ -326,6 +326,7 @@ declare module "*/vendor/workbench-ui.js" {
     readonly category?: string
     readonly limit?: number
     readonly cursor?: string
+    readonly durationSeconds?: number
   }
 
   export interface UniversalProviderSearchResult {

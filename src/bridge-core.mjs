@@ -130,12 +130,213 @@ export const EXTERNAL_CONNECTOR_CATALOG = [
 
 const SENSITIVE_KEY_PATTERN =
   /(api[_-]?key|fal[_-]?key|ovs[_-]?fal[_-]?key|comfyui[_-]?api[_-]?key|token|secret|password|passwd|auth|authorization|bearer|cookie|credential|private[_-]?key)/i
-const DIGEST_PARAM_FRAGMENT =
-  '[A-Za-z0-9_-]+[ \\t]*=[ \\t]*(?:\\\\"(?:[^"\\\\\\r\\n]|\\\\(?:\\\\(?:\\\\["\\\\]|[^"\\\\\\r\\n])|[^"\\\\\\r\\n]))*\\\\"|"(?:[^"\\\\\\r\\n]|\\\\.)*"|\'(?:[^\'\\\\\\r\\n]|\\\\.)*\'|[^\\s"\',;{}\\[\\]()\\\\]+)'
-const SENSITIVE_DIGEST_AUTH_PATTERN = new RegExp(
-  `(?<![A-Za-z0-9_])Authorization\\s*:\\s*Digest[ \\t]+(?:${DIGEST_PARAM_FRAGMENT}(?:[ \\t]*,[ \\t]*${DIGEST_PARAM_FRAGMENT})*|[^\\s"',;{}\\[\\]]+)`,
-  'gi'
-)
+const DIGEST_AUTH_PREFIX_RE = /authorization\s*:\s*digest[ \t]+/gi
+const DIGEST_KEY_FOLLOWED_BY_EQ_RE = /^[A-Za-z0-9_-]+[ \t]*=[ \t]*/
+
+function scanDigestQuotedValue(text, startIdx, quoteMode) {
+  const len = text.length
+  let i = startIdx
+  let braceDepth = 0
+  let firstOuterBraceIdx = -1
+
+  if (quoteMode === 'json_double') {
+    while (i < len) {
+      const ch = text[i]
+      if (ch === '\r' || ch === '\n' || ch === '"') {
+        return {
+          closed: false,
+          endIdx: firstOuterBraceIdx !== -1 ? firstOuterBraceIdx : i
+        }
+      }
+      if (ch === '{') {
+        braceDepth += 1
+        i += 1
+        continue
+      }
+      if (ch === '}') {
+        if (braceDepth > 0) {
+          braceDepth -= 1
+        } else if (firstOuterBraceIdx === -1) {
+          firstOuterBraceIdx = i
+        }
+        i += 1
+        continue
+      }
+      if (ch === '\\') {
+        if (i + 1 >= len) {
+          return {
+            closed: false,
+            endIdx: firstOuterBraceIdx !== -1 ? firstOuterBraceIdx : i + 1
+          }
+        }
+        const next = text[i + 1]
+        if (next === '"') {
+          return { closed: true, endIdx: i + 2 }
+        }
+        if (next === '\\') {
+          if (i + 2 < len && text[i + 2] === '\\' && i + 3 < len && (text[i + 3] === '"' || text[i + 3] === '\\')) {
+            i += 4
+            continue
+          }
+          if (i + 2 < len && text[i + 2] !== '\r' && text[i + 2] !== '\n' && text[i + 2] !== '"') {
+            i += 3
+            continue
+          }
+          i += 2
+          continue
+        }
+        if (next === '\r' || next === '\n') {
+          return {
+            closed: false,
+            endIdx: firstOuterBraceIdx !== -1 ? firstOuterBraceIdx : i
+          }
+        }
+        i += 2
+        continue
+      }
+      i += 1
+    }
+    return {
+      closed: false,
+      endIdx: firstOuterBraceIdx !== -1 ? firstOuterBraceIdx : len
+    }
+  }
+
+  const quoteChar = quoteMode === 'single' ? "'" : '"'
+  while (i < len) {
+    const ch = text[i]
+    if (ch === '\r' || ch === '\n') {
+      return {
+        closed: false,
+        endIdx: firstOuterBraceIdx !== -1 ? firstOuterBraceIdx : i
+      }
+    }
+    if (ch === quoteChar) {
+      return { closed: true, endIdx: i + 1 }
+    }
+    if (ch === '{') {
+      braceDepth += 1
+      i += 1
+      continue
+    }
+    if (ch === '}') {
+      if (braceDepth > 0) {
+        braceDepth -= 1
+      } else if (firstOuterBraceIdx === -1) {
+        firstOuterBraceIdx = i
+      }
+      i += 1
+      continue
+    }
+    if (ch === '\\') {
+      if (i + 1 < len && text[i + 1] !== '\r' && text[i + 1] !== '\n') {
+        i += 2
+        continue
+      }
+      return {
+        closed: false,
+        endIdx: firstOuterBraceIdx !== -1 ? firstOuterBraceIdx : i + 1
+      }
+    }
+    i += 1
+  }
+  return {
+    closed: false,
+    endIdx: firstOuterBraceIdx !== -1 ? firstOuterBraceIdx : len
+  }
+}
+
+function findDigestHeaderEnd(text, bodyStart) {
+  const len = text.length
+  if (bodyStart >= len) return -1
+  if (text.startsWith('[REDACTED]', bodyStart)) return -1
+
+  let pos = bodyStart
+  const firstKeyMatch = DIGEST_KEY_FOLLOWED_BY_EQ_RE.exec(text.slice(pos, Math.min(len, pos + 256)))
+  if (firstKeyMatch) {
+    while (pos < len) {
+      const keyMatch = DIGEST_KEY_FOLLOWED_BY_EQ_RE.exec(text.slice(pos, Math.min(len, pos + 256)))
+      if (!keyMatch) break
+      pos += keyMatch[0].length
+      if (pos >= len) break
+
+      if (text[pos] === '\\' && pos + 1 < len && text[pos + 1] === '"') {
+        const res = scanDigestQuotedValue(text, pos + 2, 'json_double')
+        pos = res.endIdx
+        if (!res.closed) break
+      } else if (text[pos] === '"') {
+        const res = scanDigestQuotedValue(text, pos + 1, 'double')
+        pos = res.endIdx
+        if (!res.closed) break
+      } else if (text[pos] === "'") {
+        const res = scanDigestQuotedValue(text, pos + 1, 'single')
+        pos = res.endIdx
+        if (!res.closed) break
+      } else {
+        const unquotedStart = pos
+        while (pos < len && !/[\s"',;{}[\]()\\]/.test(text[pos])) {
+          pos += 1
+        }
+        if (pos === unquotedStart) break
+      }
+
+      let sep = pos
+      while (sep < len && (text[sep] === ' ' || text[sep] === '\t')) sep += 1
+      if (sep < len && text[sep] === ',') {
+        sep += 1
+        while (sep < len && (text[sep] === ' ' || text[sep] === '\t')) sep += 1
+        if (DIGEST_KEY_FOLLOWED_BY_EQ_RE.test(text.slice(sep, Math.min(len, sep + 256)))) {
+          pos = sep
+          continue
+        }
+      }
+      break
+    }
+    return pos > bodyStart ? pos : -1
+  }
+
+  if (text[pos] === '\\' && pos + 1 < len && text[pos + 1] === '"') {
+    return scanDigestQuotedValue(text, pos + 2, 'json_double').endIdx
+  }
+  if (text[pos] === '"') {
+    return scanDigestQuotedValue(text, pos + 1, 'double').endIdx
+  }
+  if (text[pos] === "'") {
+    return scanDigestQuotedValue(text, pos + 1, 'single').endIdx
+  }
+  while (pos < len && !/[\s"',;{}[\]]/.test(text[pos])) {
+    pos += 1
+  }
+  return pos > bodyStart ? pos : -1
+}
+
+function redactAuthorizationDigestHeaders(text) {
+  if (typeof text !== 'string' || !text.toLowerCase().includes('digest')) return text
+  DIGEST_AUTH_PREFIX_RE.lastIndex = 0
+  let out = ''
+  let lastEmit = 0
+  let match
+  while ((match = DIGEST_AUTH_PREFIX_RE.exec(text)) !== null) {
+    const start = match.index
+    if (start < lastEmit) {
+      DIGEST_AUTH_PREFIX_RE.lastIndex = lastEmit
+      continue
+    }
+    if (start > 0 && /[A-Za-z0-9_]/.test(text[start - 1])) {
+      continue
+    }
+    const bodyStart = start + match[0].length
+    const endIdx = findDigestHeaderEnd(text, bodyStart)
+    if (endIdx <= bodyStart) {
+      continue
+    }
+    out += text.slice(lastEmit, start) + 'Authorization: Digest [REDACTED]'
+    lastEmit = endIdx
+    DIGEST_AUTH_PREFIX_RE.lastIndex = endIdx
+  }
+  if (lastEmit === 0) return text
+  return out + text.slice(lastEmit)
+}
 const SENSITIVE_VALUE_PATTERN =
   /(?<![A-Za-z0-9_])(Authorization\s*:\s*(?:Key|Bearer|Basic|Token|ApiKey)\s+\S+|Bearer\s+\S+|fal_[A-Za-z0-9._:-]{4,}|sk-[A-Za-z0-9_-]{6,}|gh[pousr]_[A-Za-z0-9_]{10,}|github_pat_[A-Za-z0-9_]{10,})/gi
 const SENSITIVE_KEY_HEADER_PATTERN = /(?<![A-Za-z0-9])Key\s+\S+/g
@@ -171,8 +372,7 @@ function getConfiguredSecretEnvValues() {
 
 export function redactSensitiveText(text) {
   if (typeof text !== 'string') return ''
-  let redacted = text
-    .replace(SENSITIVE_DIGEST_AUTH_PATTERN, 'Authorization: Digest [REDACTED]')
+  let redacted = redactAuthorizationDigestHeaders(text)
     .replace(SENSITIVE_VALUE_PATTERN, '[REDACTED]')
     .replace(SENSITIVE_KEY_HEADER_PATTERN, 'Key [REDACTED]')
     .replace(SENSITIVE_ASSIGNMENT_PATTERN, '$1[REDACTED]')

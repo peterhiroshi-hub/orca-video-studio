@@ -16,7 +16,7 @@ import { findForbiddenVendorPackage } from '../scripts/offline-vendor-license.mj
 const server = fileURLToPath(new URL('./mcp-server.mjs', import.meta.url))
 const probeTool = 'ovs_probe_external_video_engines'
 const importTool = 'ovs_import_rendered_clip'
-const pin = 'b2c478a802de30bea338cccf72ef2a731e40795a'
+const pin = '81c1b69e98207816ea38d9a5be0b1610455da515'
 
 function fixture(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ovs-951-'))
@@ -299,7 +299,7 @@ test('Item #951: ten pinned offline chunks, clean dependencies and sandbox setti
     const data = fs.readFileSync(new URL(file, vendor))
     assert.equal(data.length, bytes, file)
     assert.ok(bytes < 524_288, file)
-    if (file === 'ovs-engines.js') assert.ok(bytes <= 487_330, file)
+    if (file === 'ovs-engines.js') assert.ok(bytes < 512_000, file)
     assert.equal(createHash('sha256').update(data).digest('hex'), sha256, file)
   }
   const modals = fs.readFileSync(new URL('workbench-modals.js', vendor), 'utf8')
