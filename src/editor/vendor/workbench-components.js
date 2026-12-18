@@ -1,4 +1,4 @@
-/* Bundled offline from IcestoneTech/video-studio-core@8fed5c9cb8cbece4d5cfc84595b89a2c93aaeecc (@ovs/workbench-ui) */
+/* Bundled offline from IcestoneTech/video-studio-core@7f239a5a4fc945343c9616d8fa38d28ed5e53ef7 (@ovs/workbench-ui) */
 import { r as d, j as e } from "./react-vendor.js";
 import { a1 as ja, J as le, a2 as Ka, E as an, u as Zs, z as Us, i as kt, K as ps, B as Ra, a3 as Qt, a4 as Vs, a5 as Ks, h as Dn, a6 as Aa, a7 as Fn, a8 as Rn, a9 as qs, aa as Xs, ab as Gs, ac as Js, ad as An, ae as Ys, BROADCAST_MENTION_ALIASES as Qs, af as ei, ag as ti, ah as ai, isBuiltinDirectorSkillId as Pn, ai as ni, I as zt, N as On, aj as si, ak as ii, al as ri, getMathExplainerTemplate as Ln, e as oi, d as li, am as ci, an as di, H as Bn, k as zn } from "./core-schema.js";
 import { A as ui, s as mi, C as hi, a as pi, b as fi, c as bi, M as gi } from "./workbench-modals.js";
