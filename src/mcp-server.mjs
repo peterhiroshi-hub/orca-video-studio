@@ -73,7 +73,9 @@ import {
   SIM_RETRIEVAL_TOP_K
 } from './aesthetic-mcp-core.mjs'
 import {
+  ASSET_REFERENCE_KINDS,
   createUniversalProviderRuntime,
+  FRAMING_ANCHORS,
   scrubProviderSecrets,
   scrubProviderValue,
   UNIVERSAL_ASSET_MODALITIES,
@@ -1734,7 +1736,7 @@ export const TOOLS = [
   {
     name: UNIVERSAL_PROVIDER_TOOL_NAMES.INVOKE_PROVIDER_MODEL,
     description:
-      'Invokes a media provider model after $0.00 local OpenAPI 3.0 / JSON Schema preflight, dryRunQuoteOnly support, BudgetGuardConfig cap check, mandatory NEEDS_APPROVAL pause on pricingUnknown (regardless of permissionMode, recommended $0.50 ceiling), bound single-use approvalToken verification, SHA-256 cache reuse, and .glb magic verification.',
+      'Invokes a media provider model after $0.00 local OpenAPI 3.0 / JSON Schema preflight, dryRunQuoteOnly support, BudgetGuardConfig cap check, mandatory NEEDS_APPROVAL pause on pricingUnknown (regardless of permissionMode, recommended $0.50 ceiling), bound single-use approvalToken verification, SHA-256 cache reuse, and .glb magic verification. Supports assetIds for automatic OpenAPI 3.0 reference asset injection (evaluated strictly after preflight/budget/approval, never overwriting explicit caller fields) and registerAsAsset for structured <project>/assets/ persistence & idempotent .ovs.json upsert on success.',
     inputSchema: {
       type: 'object',
       required: ['providerId', 'modelId', 'input'],
@@ -1750,7 +1752,31 @@ export const TOOLS = [
         permissionMode: { type: 'string' },
         projectDir: { type: 'string' },
         projectId: { type: 'string' },
-        desktopBridgeUrl: { type: 'string' }
+        desktopBridgeUrl: { type: 'string' },
+        assetIds: {
+          type: 'array',
+          maxItems: 32,
+          items: { type: 'string', minLength: 1, maxLength: 128 }
+        },
+        registerAsAsset: {
+          type: 'object',
+          required: ['kind', 'name'],
+          properties: {
+            assetId: { type: 'string', minLength: 1, maxLength: 128 },
+            kind: { type: 'string', enum: ASSET_REFERENCE_KINDS },
+            name: { type: 'string', minLength: 1, maxLength: 160 },
+            description: { type: 'string', maxLength: 1000 },
+            canonicalTraitTokens: {
+              type: 'array',
+              maxItems: 32,
+              items: { type: 'string', minLength: 1, maxLength: 120 }
+            },
+            seedAnchor: { type: 'integer' },
+            framingAnchor: { type: 'string', enum: FRAMING_ANCHORS },
+            replaceExisting: { type: 'boolean' }
+          },
+          additionalProperties: false
+        }
       },
       additionalProperties: false
     }
@@ -1828,8 +1854,12 @@ function readActiveStudioBudgetState() {
     const stateOptions = standaloneStateOptions(bridgeConfig.workbenchUrl)
     const state = readStateSnapshot(resolveStateFilePath(), stateOptions)
     let activeProject
+    let activeProjectPath
     if (state?.activeProjectPath) {
       activeProject = readActiveRenderedClipProject(state.activeProjectPath, resolveWorkspaceRoot())
+      if (activeProject) {
+        activeProjectPath = state.activeProjectPath
+      }
     }
     const budgetGuard = activeProject?.budgetGuard ?? state?.budgetGuard
     const costLedger = Array.isArray(activeProject?.costLedger)
@@ -1837,9 +1867,10 @@ function readActiveStudioBudgetState() {
       : Array.isArray(state?.costLedger)
         ? state.costLedger
         : []
-    return { budgetGuard, costLedger }
+    const assetReferences = Array.isArray(activeProject?.assetReferences) ? activeProject.assetReferences : []
+    return { budgetGuard, costLedger, activeProjectPath, assetReferences }
   } catch {
-    return { budgetGuard: undefined, costLedger: [] }
+    return { budgetGuard: undefined, costLedger: [], activeProjectPath: undefined, assetReferences: [] }
   }
 }
 
@@ -1849,6 +1880,12 @@ const universalProviderRuntime = createUniversalProviderRuntime({
       ? path.resolve(process.env.OVS_WORKSPACE_ROOT.trim())
       : path.join(os.tmpdir(), 'ovs-provider-outputs'),
   getBudgetGuard: () => readActiveStudioBudgetState().budgetGuard,
+  getProjectFilePath: () => readActiveStudioBudgetState().activeProjectPath,
+  getProjectDir: () => {
+    const p = readActiveStudioBudgetState().activeProjectPath
+    return p ? path.dirname(p) : undefined
+  },
+  getProjectAssetReferences: () => readActiveStudioBudgetState().assetReferences,
   getProjectSpentUsd: () => {
     const { costLedger } = readActiveStudioBudgetState()
     let total = 0
@@ -1901,6 +1938,12 @@ function validateUniversalProviderArgs(toolName, args) {
     }
     if (!isPlainObjectStrict(args.input)) {
       return invalid('缺少必填对象字段 input。')
+    }
+    if (args.assetIds !== undefined && (!Array.isArray(args.assetIds) || args.assetIds.length > 32)) {
+      return invalid('assetIds 必须为长度 <= 32 的数组。')
+    }
+    if (args.registerAsAsset !== undefined && !isPlainObjectStrict(args.registerAsAsset)) {
+      return { ok: false, statusCode: 400, code: 'INVALID_REGISTER_AS_ASSET', messageZh: 'registerAsAsset 必须为 JSON 对象。' }
     }
   }
   return null

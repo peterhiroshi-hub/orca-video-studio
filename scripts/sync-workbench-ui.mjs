@@ -3,7 +3,7 @@
  * Reproducible offline bundler for `@ovs/workbench-ui` (`IcestoneTech/video-studio-core`).
  *
  * Reads `video-studio-core` strictly read-only at pinned commit
- * `81c1b69e98207816ea38d9a5be0b1610455da515`, bundles `@ovs/workbench-ui` and its
+ * `ceec5a20c9578562aa1d44d5e83f973c5f625194`, bundles `@ovs/workbench-ui` and its
  * pure browser dependencies into chunked production ESM files under `src/editor/vendor/`
  * with every single file strictly < 505 KiB (target < 500 KiB for UI component/modal chunks,
  * comfortably below the 512 KiB strict cap and Orca's 1 MiB hard limit),
@@ -23,8 +23,8 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { findForbiddenVendorPackage, forbiddenPackageModulePath, forbiddenPackageSpecifier } from './offline-vendor-license.mjs'
 
-const PINNED_CORE_SHA = '81c1b69e98207816ea38d9a5be0b1610455da515'
-const DEFAULT_CORE_DIR = '/Users/mahao/orca/workspaces/video-studio-core/item-1127-core-billing-face-mg'
+const PINNED_CORE_SHA = 'ceec5a20c9578562aa1d44d5e83f973c5f625194'
+const DEFAULT_CORE_DIR = '/Users/mahao/orca/workspaces/video-studio-core/item-1130-core-asset-storage'
 const MAX_CHUNK_BYTES = 512 * 1024 // 512 KiB strict budget (< 1 MiB Orca hard limit)
 const PROACTIVE_CHUNK_BYTES = 505 * 1024 // 517,120 B proactive safety ceiling for every vendor file
 const COMPONENT_CHUNK_TARGET_BYTES = 500 * 1024 // 512,000 B target for workbench-components & workbench-modals
@@ -73,7 +73,15 @@ const REQUIRED_HEADLESS_EXPORTS = [
   'isBuiltinDirectorSkillId',
   'matchExplicitDirectorSkillIdInText',
   'buildOvsContextHeader',
-  'splitRoleSoulSections'
+  'splitRoleSoulSections',
+  'AssetReferenceKindSchema',
+  'ASSET_KIND_SUBDIR_MAP',
+  'getAssetSubdirForKind',
+  'AssetReferenceSchema',
+  'RegisterAsAssetInputSchema',
+  'SafeAssetIdSchema',
+  'UniversalProviderInvokeRequestSchema',
+  'OVS_CINEMA_QUALITY_INVARIANT_ZH'
 ]
 
 const __filename = fileURLToPath(import.meta.url)
@@ -542,6 +550,16 @@ export type {
               export * from "./orchestrationProvider.js";
               export * from "./directorSkillsCatalog.js";
               export * from "./universalProviderContracts.js";
+              export {
+                AssetReferenceKindSchema,
+                ASSET_KIND_SUBDIR_MAP,
+                getAssetSubdirForKind,
+                AssetReferenceSchema,
+                FramingAnchorSchema,
+              } from "./consistency.js";
+              export { OVS_CINEMA_QUALITY_INVARIANT_ZH } from "./ovsChatActions.js";
+              export { createRationalTime, createTimeRange } from "./rationalTime.js";
+              export { ClipSchema } from "./timeline.js";
             `
           }
         },

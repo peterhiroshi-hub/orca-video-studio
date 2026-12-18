@@ -39,8 +39,9 @@ Apply this skill on every storyboard, edit, motion graphic, color grade, and del
 4. **Tier 3 (Alpha Transparent 2D HUD -> `trk_v2+`)**: Render HyperFrames/Remotion/2D telemetry strictly with `alpha === 0` transparent background (ProRes 4444 / VP9 Alpha / RGBA PNG) and composite via `overlay=format=auto` within the 4-zone grid (`overlayCollisionCount === 0`); never occlude `trk_v1`.
 5. **Tier 4 (Anti-Toy-CG Hard Veto)**: `primitiveCgDetected === true` (`PRIMITIVE_TOY_CG_VETO`) forces `D6_visual_purity = 0`, `passedReleaseGate = false`, and `gradeTier = "REJECT"`.
 
-## Budget-Aware Model Selection
+## Budget-Aware Model Selection & Asset Reuse
 Read `budgetSnapshot` & `fitsRemainingBudget` from `ovs_search_provider_models` / `ovs_get_provider_model_schema` before selecting external models:
+- **Structured Asset Storage & Reuse**: Pass `registerAsAsset` (`{ kind, name, assetId? }`) on `ovs_invoke_provider_model` to persist outputs under `assets/<category>/` in `.ovs.json`, and pass `assetIds` on follow-up turns for automatic reference injection without re-querying.
 - **`$0` Local-Only (`localOnlyMode === true`)**: Use `$0.00` Blender PBR / WebGL2 / local ComfyUI only (`fitsRemainingBudget === false` for paid external models).
 - **Tight Budget (`<= $2` remaining)**: Choose lightweight models (`fitsRemainingBudget === true`) + local `$0.00` Blender/motion-graphics; skip costly multi-shot cloud I2V.
 - **Standard/High Budget**: Reserve cloud spend for hero I2V shots & core SFX; keep supporting titles/HUDs on `$0.00` local Alpha layers.
