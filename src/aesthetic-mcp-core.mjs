@@ -704,13 +704,13 @@ export async function extractAestheticContactSheet(input) {
   const ffprobeBin = resolveMediaBinary('ffprobe', input.ffprobeBinary ?? process.env.OVS_FFPROBE_BINARY)
 
   const canonicalVideo = await assertSafeInputVideoFile(input.videoPath)
+  const sheetSlug = createHash('sha256')
+    .update(`${canonicalVideo}:${Date.now()}:${randomBytes(4).toString('hex')}`)
+    .digest('hex')
+    .slice(0, 12)
   const rawOutputPngPath =
     input.outputPngPath ??
-    path.join(
-      os.tmpdir(),
-      'ovs-mcp-contact-sheets',
-      `sheet_${createHash('sha256').update(`${canonicalVideo}:${Date.now()}`).digest('hex').slice(0, 12)}.png`
-    )
+    path.join(os.tmpdir(), 'ovs-mcp-contact-sheets', `run_${sheetSlug}`, `sheet_${sheetSlug}.png`)
   const outputPngPath = await assertSafeOutputPngPath(rawOutputPngPath)
 
   const info = await probeMediaWithFfprobe(canonicalVideo, ffprobeBin, timeoutMs)
@@ -820,21 +820,90 @@ export async function extractAestheticContactSheet(input) {
     }
   }
 
-  const [, videoTelemetryRes, audioTelemetryRes] = await Promise.all([
+  const fullResFilenames = [
+    'fullres_inspect_01.png',
+    'fullres_inspect_02.png',
+    'fullres_inspect_03.png'
+  ]
+  const outputDir = path.dirname(outputPngPath)
+  const fullResPaths = await Promise.all(
+    fullResFilenames.map((name) => assertSafeOutputPngPath(path.join(outputDir, name)))
+  )
+  const safeEndMargin = Math.max(0.1, 2 / Math.max(1, fps))
+  const maxSeek = Math.max(0, info.durationSeconds - safeEndMargin)
+  const clampInspectionTs = (t) => Math.round(Math.max(0, Math.min(maxSeek, t)) * 1000) / 1000
+  const inspectionTimestamps = [
+    clampInspectionTs(Math.min(0.5, info.durationSeconds * 0.15)),
+    clampInspectionTs(info.durationSeconds * 0.5),
+    clampInspectionTs(info.durationSeconds * 0.85)
+  ]
+  const fullResArgs = [
+    '-hide_banner',
+    '-y',
+    '-ss',
+    inspectionTimestamps[0].toFixed(3),
+    '-i',
+    canonicalVideo,
+    '-ss',
+    inspectionTimestamps[1].toFixed(3),
+    '-i',
+    canonicalVideo,
+    '-ss',
+    inspectionTimestamps[2].toFixed(3),
+    '-i',
+    canonicalVideo,
+    '-map',
+    '0:v:0',
+    '-frames:v',
+    '1',
+    '-update',
+    '1',
+    fullResPaths[0],
+    '-map',
+    '1:v:0',
+    '-frames:v',
+    '1',
+    '-update',
+    '1',
+    fullResPaths[1],
+    '-map',
+    '2:v:0',
+    '-frames:v',
+    '1',
+    '-update',
+    '1',
+    fullResPaths[2]
+  ]
+
+  const [, , videoTelemetryRes, audioTelemetryRes] = await Promise.all([
     runContactSheetWithFontFallback(),
+    execFileNoShell(ffmpegBin, fullResArgs, timeoutMs),
     execFileNoShell(ffmpegBin, videoTelemetryArgs, timeoutMs),
     hasAudio
       ? execFileNoShell(ffmpegBin, audioTelemetryArgs, timeoutMs)
       : Promise.resolve({ stdout: '', stderr: '' })
   ])
 
-  const dims = await readPngDimensions(outputPngPath)
+  const [dims, ...fullResDims] = await Promise.all([
+    readPngDimensions(outputPngPath),
+    ...fullResPaths.map((p) => readPngDimensions(p))
+  ])
   if (dims.width !== CONTACT_SHEET_WIDTH || dims.height !== CONTACT_SHEET_HEIGHT) {
     throw new AestheticMcpError(
       'FFMPEG_FAILED',
       `Expected ${CONTACT_SHEET_WIDTH}x${CONTACT_SHEET_HEIGHT} contact sheet PNG, got ${dims.width}x${dims.height}`,
       500
     )
+  }
+  for (let i = 0; i < fullResDims.length; i += 1) {
+    const fd = fullResDims[i]
+    if (!fd || fd.width <= 0 || fd.height <= 0) {
+      throw new AestheticMcpError(
+        'FFMPEG_FAILED',
+        `Invalid full-res inspection PNG dimensions for "${path.basename(fullResPaths[i])}"`,
+        500
+      )
+    }
   }
 
   const combinedTelemetryStderr = hasAudio
@@ -865,6 +934,7 @@ export async function extractAestheticContactSheet(input) {
   return {
     ok: true,
     contactSheetPngPath: outputPngPath,
+    fullResInspectionFrames: fullResPaths,
     width: dims.width,
     height: dims.height,
     durationSec: info.durationSeconds,

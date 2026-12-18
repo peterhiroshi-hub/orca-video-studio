@@ -128,12 +128,213 @@ const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '::1', '[::1]'])
 const FILE_KEY_RE =
   /(?:^|_)(?:image|start_image|end_image|first_frame|last_frame|video|audio|mask|mesh|glb|file|media|depth|pose|reference_image|reference_video|reference_audio)(?:_url|_urls|_uri|_path)?$/i
 const PEM_PRIVATE_KEY_PATTERN = /-----BEGIN\s+[A-Z0-9 ]*PRIVATE KEY-----/gi
-const DIGEST_PARAM_FRAGMENT =
-  '[A-Za-z0-9_-]+[ \\t]*=[ \\t]*(?:\\\\"(?:[^"\\\\\\r\\n]|\\\\(?:\\\\(?:\\\\["\\\\]|[^"\\\\\\r\\n])|[^"\\\\\\r\\n]))*\\\\"|"(?:[^"\\\\\\r\\n]|\\\\.)*"|\'(?:[^\'\\\\\\r\\n]|\\\\.)*\'|[^\\s"\',;{}\\[\\]()\\\\]+)'
-const SENSITIVE_DIGEST_AUTH_PATTERN = new RegExp(
-  `(?<![A-Za-z0-9_])Authorization\\s*:\\s*Digest[ \\t]+(?:${DIGEST_PARAM_FRAGMENT}(?:[ \\t]*,[ \\t]*${DIGEST_PARAM_FRAGMENT})*|[^\\s"',;{}\\[\\]]+)`,
-  'gi'
-)
+const DIGEST_AUTH_PREFIX_RE = /authorization\s*:\s*digest[ \t]+/gi
+const DIGEST_KEY_FOLLOWED_BY_EQ_RE = /^[A-Za-z0-9_-]+[ \t]*=[ \t]*/
+
+function scanDigestQuotedValue(text, startIdx, quoteMode) {
+  const len = text.length
+  let i = startIdx
+  let braceDepth = 0
+  let firstOuterBraceIdx = -1
+
+  if (quoteMode === 'json_double') {
+    while (i < len) {
+      const ch = text[i]
+      if (ch === '\r' || ch === '\n' || ch === '"') {
+        return {
+          closed: false,
+          endIdx: firstOuterBraceIdx !== -1 ? firstOuterBraceIdx : i
+        }
+      }
+      if (ch === '{') {
+        braceDepth += 1
+        i += 1
+        continue
+      }
+      if (ch === '}') {
+        if (braceDepth > 0) {
+          braceDepth -= 1
+        } else if (firstOuterBraceIdx === -1) {
+          firstOuterBraceIdx = i
+        }
+        i += 1
+        continue
+      }
+      if (ch === '\\') {
+        if (i + 1 >= len) {
+          return {
+            closed: false,
+            endIdx: firstOuterBraceIdx !== -1 ? firstOuterBraceIdx : i + 1
+          }
+        }
+        const next = text[i + 1]
+        if (next === '"') {
+          return { closed: true, endIdx: i + 2 }
+        }
+        if (next === '\\') {
+          if (i + 2 < len && text[i + 2] === '\\' && i + 3 < len && (text[i + 3] === '"' || text[i + 3] === '\\')) {
+            i += 4
+            continue
+          }
+          if (i + 2 < len && text[i + 2] !== '\r' && text[i + 2] !== '\n' && text[i + 2] !== '"') {
+            i += 3
+            continue
+          }
+          i += 2
+          continue
+        }
+        if (next === '\r' || next === '\n') {
+          return {
+            closed: false,
+            endIdx: firstOuterBraceIdx !== -1 ? firstOuterBraceIdx : i
+          }
+        }
+        i += 2
+        continue
+      }
+      i += 1
+    }
+    return {
+      closed: false,
+      endIdx: firstOuterBraceIdx !== -1 ? firstOuterBraceIdx : len
+    }
+  }
+
+  const quoteChar = quoteMode === 'single' ? "'" : '"'
+  while (i < len) {
+    const ch = text[i]
+    if (ch === '\r' || ch === '\n') {
+      return {
+        closed: false,
+        endIdx: firstOuterBraceIdx !== -1 ? firstOuterBraceIdx : i
+      }
+    }
+    if (ch === quoteChar) {
+      return { closed: true, endIdx: i + 1 }
+    }
+    if (ch === '{') {
+      braceDepth += 1
+      i += 1
+      continue
+    }
+    if (ch === '}') {
+      if (braceDepth > 0) {
+        braceDepth -= 1
+      } else if (firstOuterBraceIdx === -1) {
+        firstOuterBraceIdx = i
+      }
+      i += 1
+      continue
+    }
+    if (ch === '\\') {
+      if (i + 1 < len && text[i + 1] !== '\r' && text[i + 1] !== '\n') {
+        i += 2
+        continue
+      }
+      return {
+        closed: false,
+        endIdx: firstOuterBraceIdx !== -1 ? firstOuterBraceIdx : i + 1
+      }
+    }
+    i += 1
+  }
+  return {
+    closed: false,
+    endIdx: firstOuterBraceIdx !== -1 ? firstOuterBraceIdx : len
+  }
+}
+
+function findDigestHeaderEnd(text, bodyStart) {
+  const len = text.length
+  if (bodyStart >= len) return -1
+  if (text.startsWith('[REDACTED]', bodyStart)) return -1
+
+  let pos = bodyStart
+  const firstKeyMatch = DIGEST_KEY_FOLLOWED_BY_EQ_RE.exec(text.slice(pos, Math.min(len, pos + 256)))
+  if (firstKeyMatch) {
+    while (pos < len) {
+      const keyMatch = DIGEST_KEY_FOLLOWED_BY_EQ_RE.exec(text.slice(pos, Math.min(len, pos + 256)))
+      if (!keyMatch) break
+      pos += keyMatch[0].length
+      if (pos >= len) break
+
+      if (text[pos] === '\\' && pos + 1 < len && text[pos + 1] === '"') {
+        const res = scanDigestQuotedValue(text, pos + 2, 'json_double')
+        pos = res.endIdx
+        if (!res.closed) break
+      } else if (text[pos] === '"') {
+        const res = scanDigestQuotedValue(text, pos + 1, 'double')
+        pos = res.endIdx
+        if (!res.closed) break
+      } else if (text[pos] === "'") {
+        const res = scanDigestQuotedValue(text, pos + 1, 'single')
+        pos = res.endIdx
+        if (!res.closed) break
+      } else {
+        const unquotedStart = pos
+        while (pos < len && !/[\s"',;{}[\]()\\]/.test(text[pos])) {
+          pos += 1
+        }
+        if (pos === unquotedStart) break
+      }
+
+      let sep = pos
+      while (sep < len && (text[sep] === ' ' || text[sep] === '\t')) sep += 1
+      if (sep < len && text[sep] === ',') {
+        sep += 1
+        while (sep < len && (text[sep] === ' ' || text[sep] === '\t')) sep += 1
+        if (DIGEST_KEY_FOLLOWED_BY_EQ_RE.test(text.slice(sep, Math.min(len, sep + 256)))) {
+          pos = sep
+          continue
+        }
+      }
+      break
+    }
+    return pos > bodyStart ? pos : -1
+  }
+
+  if (text[pos] === '\\' && pos + 1 < len && text[pos + 1] === '"') {
+    return scanDigestQuotedValue(text, pos + 2, 'json_double').endIdx
+  }
+  if (text[pos] === '"') {
+    return scanDigestQuotedValue(text, pos + 1, 'double').endIdx
+  }
+  if (text[pos] === "'") {
+    return scanDigestQuotedValue(text, pos + 1, 'single').endIdx
+  }
+  while (pos < len && !/[\s"',;{}[\]]/.test(text[pos])) {
+    pos += 1
+  }
+  return pos > bodyStart ? pos : -1
+}
+
+function redactAuthorizationDigestHeaders(text) {
+  if (typeof text !== 'string' || !text.toLowerCase().includes('digest')) return text
+  DIGEST_AUTH_PREFIX_RE.lastIndex = 0
+  let out = ''
+  let lastEmit = 0
+  let match
+  while ((match = DIGEST_AUTH_PREFIX_RE.exec(text)) !== null) {
+    const start = match.index
+    if (start < lastEmit) {
+      DIGEST_AUTH_PREFIX_RE.lastIndex = lastEmit
+      continue
+    }
+    if (start > 0 && /[A-Za-z0-9_]/.test(text[start - 1])) {
+      continue
+    }
+    const bodyStart = start + match[0].length
+    const endIdx = findDigestHeaderEnd(text, bodyStart)
+    if (endIdx <= bodyStart) {
+      continue
+    }
+    out += text.slice(lastEmit, start) + 'Authorization: Digest [REDACTED]'
+    lastEmit = endIdx
+    DIGEST_AUTH_PREFIX_RE.lastIndex = endIdx
+  }
+  if (lastEmit === 0) return text
+  return out + text.slice(lastEmit)
+}
 const SENSITIVE_PATTERN =
   /(?:(?<![A-Za-z0-9_])Authorization\s*:\s*(?:Key|Bearer|Basic|Token|ApiKey)\s+[^\s"',;]+|\b(?:Key|Bearer)\s+[A-Za-z0-9._~+/=:-]{6,}|\bfal_[A-Za-z0-9._:-]{4,}|\bsk-[A-Za-z0-9_-]{6,}|(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9_]{6,}|github_pat_[A-Za-z0-9_]{6,})/gi
 const SENSITIVE_KEY_HEADER_PATTERN = /(?<![A-Za-z0-9])Key\s+\S+/g
@@ -160,9 +361,9 @@ export class UniversalProviderError extends Error {
 
 export function scrubProviderSecrets(text, extraSecrets = []) {
   if (typeof text !== 'string') return ''
-  let out = text
-    .replace(PEM_PRIVATE_KEY_PATTERN, '[REDACTED_PRIVATE_KEY]')
-    .replace(SENSITIVE_DIGEST_AUTH_PATTERN, 'Authorization: Digest [REDACTED]')
+  let out = redactAuthorizationDigestHeaders(
+    text.replace(PEM_PRIVATE_KEY_PATTERN, '[REDACTED_PRIVATE_KEY]')
+  )
     .replace(SENSITIVE_PATTERN, (match) => {
       if (/^authorization\s*:/i.test(match)) return 'Authorization: [REDACTED]'
       if (/^key\s+/i.test(match)) return 'Key [REDACTED]'
@@ -1452,15 +1653,81 @@ export function writeManagedAssetAtomically({ outputDir, baseNameHint, bytes, mi
 // Guardrail Evaluation & Cost Estimation
 // ============================================================================
 
-export function estimateInvocationCostUsd(schema, input) {
+export const DEFAULT_DURATION_SECONDS = 5
+
+const PER_SECOND_PRICING_UNITS = new Set([
+  'second',
+  'seconds',
+  'sec',
+  'secs',
+  'per_second',
+  'per-second',
+  'video_second',
+  'video-second',
+  'audio_second',
+  'audio-second',
+  '/s',
+  's'
+])
+
+const DURATION_INPUT_KEYS = [
+  'duration',
+  'duration_sec',
+  'durationSec',
+  'duration_seconds',
+  'durationSeconds',
+  'seconds_total',
+  'secondsTotal',
+  'video_duration',
+  'audio_duration'
+]
+
+const DURATION_STRING_PATTERN = /^([+-]?(?:\d+(?:\.\d*)?|\.\d+))\s*(?:s|sec|secs|second|seconds)?$/i
+
+export function isPerSecondPricingUnit(pricingUnit) {
+  if (typeof pricingUnit !== 'string') return false
+  return PER_SECOND_PRICING_UNITS.has(pricingUnit.trim().toLowerCase())
+}
+
+function parseSinglePositiveDuration(raw) {
+  if (typeof raw === 'number') {
+    return Number.isFinite(raw) && raw > 0 ? raw : null
+  }
+  if (typeof raw === 'string') {
+    const match = DURATION_STRING_PATTERN.exec(raw.trim())
+    if (!match?.[1]) return null
+    const parsed = Number(match[1])
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : null
+  }
+  return null
+}
+
+export function parsePositiveDurationSeconds(input, fallbackSeconds = DEFAULT_DURATION_SECONDS) {
+  const safeFallback =
+    Number.isFinite(fallbackSeconds) && fallbackSeconds > 0
+      ? fallbackSeconds
+      : DEFAULT_DURATION_SECONDS
+  if (!input) return safeFallback
+  for (const key of DURATION_INPUT_KEYS) {
+    if (!Object.prototype.hasOwnProperty.call(input, key)) continue
+    const raw = input[key]
+    if (raw === undefined || raw === null) continue
+    const parsed = parseSinglePositiveDuration(raw)
+    if (parsed !== null) return parsed
+    return safeFallback
+  }
+  return safeFallback
+}
+
+export function estimateInvocationCostUsd(schema, input = {}) {
   if (schema.pricingUnknown || schema.unitPriceUsd === null || schema.unitPriceUsd === undefined) {
     return null
   }
-  const unit = String(schema.pricingUnit || '').trim().toLowerCase()
-  if (unit === 'second') {
-    const rawDuration = input?.duration ?? input?.duration_sec ?? input?.durationSec
-    const dur =
-      typeof rawDuration === 'number' && Number.isFinite(rawDuration) && rawDuration > 0 ? rawDuration : 5
+  if (typeof schema.unitPriceUsd !== 'number' || !Number.isFinite(schema.unitPriceUsd) || schema.unitPriceUsd < 0) {
+    return null
+  }
+  if (isPerSecondPricingUnit(schema.pricingUnit)) {
+    const dur = parsePositiveDurationSeconds(input, DEFAULT_DURATION_SECONDS)
     return normalizeExactUsd(schema.unitPriceUsd * dur, 'estimatedCostUsd')
   }
   return normalizeExactUsd(schema.unitPriceUsd, 'estimatedCostUsd')
@@ -2369,18 +2636,35 @@ export function createUniversalProviderRuntime(options = {}) {
       projectSpentUsd: options.getProjectSpentUsd?.(projectId) ?? 0
     })
 
-  const attachBudgetToSearchResult = (result, projectId = 'default_project') => {
+  const attachBudgetToSearchResult = (result, projectId = 'default_project', durationSeconds) => {
     const budgetSnapshot = isPlainObjectStrict(result?.budgetSnapshot)
       ? result.budgetSnapshot
       : getBudgetSnapshot(projectId)
+    const durationInput =
+      typeof durationSeconds === 'number' && Number.isFinite(durationSeconds) && durationSeconds > 0
+        ? { duration: durationSeconds }
+        : {}
     const models = Array.isArray(result?.models)
-      ? result.models.map((model) => ({
-          ...model,
-          fitsRemainingBudget:
-            model && typeof model.fitsRemainingBudget !== 'undefined'
-              ? model.fitsRemainingBudget
-              : computeFitsRemainingBudget(model?.unitPriceUsd ?? null, budgetSnapshot)
-        }))
+      ? result.models.map((model) => {
+          const estimatedCostUsd =
+            model?.unitPriceUsd === null || model?.unitPriceUsd === undefined
+              ? null
+              : estimateInvocationCostUsd(
+                  {
+                    pricingUnknown: Boolean(model?.pricingUnknown),
+                    unitPriceUsd: model.unitPriceUsd,
+                    pricingUnit: model.pricingUnit ?? null
+                  },
+                  durationInput
+                )
+          return {
+            ...model,
+            fitsRemainingBudget:
+              model && typeof model.fitsRemainingBudget !== 'undefined'
+                ? model.fitsRemainingBudget
+                : computeFitsRemainingBudget(estimatedCostUsd, budgetSnapshot)
+          }
+        })
       : []
     return {
       ...result,
@@ -2389,13 +2673,26 @@ export function createUniversalProviderRuntime(options = {}) {
     }
   }
 
-  const attachBudgetToSchemaResult = (schemaResult, projectId = 'default_project') => {
+  const attachBudgetToSchemaResult = (schemaResult, projectId = 'default_project', durationSeconds) => {
     const budgetSnapshot = getBudgetSnapshot(projectId)
-    const effectiveUnitPrice = schemaResult?.pricingUnknown ? null : (schemaResult?.unitPriceUsd ?? null)
+    const durationInput =
+      typeof durationSeconds === 'number' && Number.isFinite(durationSeconds) && durationSeconds > 0
+        ? { duration: durationSeconds }
+        : {}
+    const estimatedCostUsd = schemaResult?.pricingUnknown
+      ? null
+      : estimateInvocationCostUsd(
+          {
+            pricingUnknown: Boolean(schemaResult?.pricingUnknown),
+            unitPriceUsd: schemaResult?.unitPriceUsd ?? null,
+            pricingUnit: schemaResult?.pricingUnit ?? null
+          },
+          durationInput
+        )
     return {
       ...schemaResult,
       budgetSnapshot,
-      fitsRemainingBudget: computeFitsRemainingBudget(effectiveUnitPrice, budgetSnapshot)
+      fitsRemainingBudget: computeFitsRemainingBudget(estimatedCostUsd, budgetSnapshot)
     }
   }
 
@@ -2435,6 +2732,18 @@ export function createUniversalProviderRuntime(options = {}) {
     if (providerId !== 'fal' && providerId !== 'comfyui') {
       throw new UniversalProviderError('INVALID_PROVIDER', `Unsupported providerId "${providerId}"`, 400)
     }
+    let durationSeconds
+    if (rawArgs.durationSeconds !== undefined) {
+      if (
+        typeof rawArgs.durationSeconds !== 'number' ||
+        !Number.isFinite(rawArgs.durationSeconds) ||
+        rawArgs.durationSeconds <= 0 ||
+        rawArgs.durationSeconds > 3600
+      ) {
+        throw new UniversalProviderError('INVALID_SCHEMA', 'durationSeconds must be a finite number in (0, 3600]', 400)
+      }
+      durationSeconds = rawArgs.durationSeconds
+    }
 
     if (rawArgs.desktopBridgeUrl) {
       assertLoopbackDesktopBridgeUrl(rawArgs.desktopBridgeUrl)
@@ -2445,10 +2754,11 @@ export function createUniversalProviderRuntime(options = {}) {
           modality: rawArgs.modality,
           category: rawArgs.category,
           limit: rawArgs.limit,
-          cursor: rawArgs.cursor
+          cursor: rawArgs.cursor,
+          ...(durationSeconds !== undefined ? { durationSeconds } : {})
         })
         if (bridged && bridged.ok !== false && Array.isArray(bridged.models)) {
-          return attachBudgetToSearchResult(scrubProviderValue(bridged), projectId)
+          return attachBudgetToSearchResult(scrubProviderValue(bridged), projectId, durationSeconds)
         }
       } catch (err) {
         if (
@@ -2510,7 +2820,8 @@ export function createUniversalProviderRuntime(options = {}) {
               hasMore: false,
               source: 'local_runtime_introspection'
             },
-            projectId
+            projectId,
+            durationSeconds
           )
         }
       } catch (err) {
@@ -2522,13 +2833,13 @@ export function createUniversalProviderRuntime(options = {}) {
           rethrowScrubbedProviderError(err, [apiKeyHint, comfyKey])
         }
       }
-      return attachBudgetToSearchResult(searchOfflineFeaturedHints(rawArgs), projectId)
+      return attachBudgetToSearchResult(searchOfflineFeaturedHints(rawArgs), projectId, durationSeconds)
     }
 
     const apiKey = await resolveApiKey()
     const comfyKey = await resolveComfyApiKey().catch(() => undefined)
     if (!apiKey) {
-      return attachBudgetToSearchResult(searchOfflineFeaturedHints(rawArgs), projectId)
+      return attachBudgetToSearchResult(searchOfflineFeaturedHints(rawArgs), projectId, durationSeconds)
     }
 
     const limit = Math.min(100, Math.max(1, Number(rawArgs.limit) || 20))
@@ -2543,7 +2854,7 @@ export function createUniversalProviderRuntime(options = {}) {
     try {
       const pageRes = await sendFalPlatformGet('/v1/models', params, apiKey, [comfyKey])
       if (!pageRes.ok) {
-        return attachBudgetToSearchResult(searchOfflineFeaturedHints(rawArgs), projectId)
+        return attachBudgetToSearchResult(searchOfflineFeaturedHints(rawArgs), projectId, durationSeconds)
       }
       const rawModels = Array.isArray(pageRes.json.models) ? pageRes.json.models : []
       const mapped = []
@@ -2618,7 +2929,8 @@ export function createUniversalProviderRuntime(options = {}) {
           hasMore: nextCursor !== null,
           source: 'live_provider_catalog'
         },
-        projectId
+        projectId,
+        durationSeconds
       )
     } catch (err) {
       if (
@@ -2627,7 +2939,7 @@ export function createUniversalProviderRuntime(options = {}) {
       ) {
         rethrowScrubbedProviderError(err, [apiKey, comfyKey])
       }
-      return attachBudgetToSearchResult(searchOfflineFeaturedHints(rawArgs), projectId)
+      return attachBudgetToSearchResult(searchOfflineFeaturedHints(rawArgs), projectId, durationSeconds)
     }
   }
 
@@ -2642,6 +2954,18 @@ export function createUniversalProviderRuntime(options = {}) {
         : 'default_project'
     const providerId = rawArgs.providerId ? String(rawArgs.providerId).trim() : 'fal'
     const modelId = typeof rawArgs.modelId === 'string' ? rawArgs.modelId.trim() : ''
+    let durationSeconds
+    if (rawArgs.durationSeconds !== undefined) {
+      if (
+        typeof rawArgs.durationSeconds !== 'number' ||
+        !Number.isFinite(rawArgs.durationSeconds) ||
+        rawArgs.durationSeconds <= 0 ||
+        rawArgs.durationSeconds > 3600
+      ) {
+        throw new UniversalProviderError('INVALID_SCHEMA', 'durationSeconds must be a finite number in (0, 3600]', 400)
+      }
+      durationSeconds = rawArgs.durationSeconds
+    }
 
     if (providerId === 'fal') {
       if (!isValidFalEndpointId(modelId)) {
@@ -2664,7 +2988,7 @@ export function createUniversalProviderRuntime(options = {}) {
     const cacheKey = `${providerId}:${modelId}`
     const cached = schemaCache.get(cacheKey)
     if (cached) {
-      return attachBudgetToSchemaResult(cached, projectId)
+      return attachBudgetToSchemaResult(cached, projectId, durationSeconds)
     }
 
     if (rawArgs.desktopBridgeUrl) {
@@ -2673,7 +2997,7 @@ export function createUniversalProviderRuntime(options = {}) {
       const bridged = await callDesktopBridge(
         rawArgs.desktopBridgeUrl,
         '/api/bridge/v1/universal-providers/schema',
-        { providerId, modelId },
+        { providerId, modelId, ...(durationSeconds !== undefined ? { durationSeconds } : {}) },
         [apiKeyHint, comfyKeyHint]
       )
       if (bridged && bridged.ok !== false && isPlainObjectStrict(bridged.inputJsonSchema)) {
@@ -2682,6 +3006,7 @@ export function createUniversalProviderRuntime(options = {}) {
         delete baseSchema.budgetSnapshot
         delete baseSchema.fitsRemainingBudget
         schemaCache.set(cacheKey, baseSchema)
+        const durationInput = durationSeconds !== undefined ? { duration: durationSeconds } : {}
         return isPlainObjectStrict(sanitized.budgetSnapshot)
           ? {
               ...sanitized,
@@ -2689,11 +3014,20 @@ export function createUniversalProviderRuntime(options = {}) {
                 typeof sanitized.fitsRemainingBudget !== 'undefined'
                   ? sanitized.fitsRemainingBudget
                   : computeFitsRemainingBudget(
-                      sanitized.pricingUnknown ? null : (sanitized.unitPriceUsd ?? null),
+                      sanitized.pricingUnknown
+                        ? null
+                        : estimateInvocationCostUsd(
+                            {
+                              pricingUnknown: Boolean(sanitized.pricingUnknown),
+                              unitPriceUsd: sanitized.unitPriceUsd ?? null,
+                              pricingUnit: sanitized.pricingUnit ?? null
+                            },
+                            durationInput
+                          ),
                       sanitized.budgetSnapshot
                     )
             }
-          : attachBudgetToSchemaResult(sanitized, projectId)
+          : attachBudgetToSchemaResult(sanitized, projectId, durationSeconds)
       }
     }
 
@@ -2734,7 +3068,7 @@ export function createUniversalProviderRuntime(options = {}) {
       }
       const schemaResult = buildComfyNodeSchema(modelId, info[baseNode])
       schemaCache.set(cacheKey, schemaResult)
-      return attachBudgetToSchemaResult(schemaResult, projectId)
+      return attachBudgetToSchemaResult(schemaResult, projectId, durationSeconds)
     }
 
     const apiKey = await resolveApiKey()
@@ -2811,7 +3145,7 @@ export function createUniversalProviderRuntime(options = {}) {
         pricingUnknown
       }
       schemaCache.set(cacheKey, schemaResult)
-      return attachBudgetToSchemaResult(schemaResult, projectId)
+      return attachBudgetToSchemaResult(schemaResult, projectId, durationSeconds)
     } catch (err) {
       rethrowScrubbedProviderError(err, [apiKey, comfyKey], 'FAL_HTTP_ERROR', 502)
     }
@@ -3208,6 +3542,18 @@ export function createUniversalProviderRuntime(options = {}) {
       }
       assetCache.set(providerId, modelId, guard.inputSha256, { assets, primaryAsset })
       const actualCostUsd = schema.pricingUnknown ? guard.approvedCeilingUsd : guard.estimatedCostUsd
+      if (actualCostUsd > 0 && typeof options.recordCostLedgerEntry === 'function') {
+        options.recordCostLedgerEntry({
+          entryId: `led_univ_${randomBytes(6).toString('hex')}`,
+          planId: `univ_${providerId}_${Date.now()}`,
+          stepId: modelId,
+          providerId,
+          estimatedCostUsd: guard.estimatedCostUsd,
+          actualCostUsd,
+          approvedBy: 'human_manual',
+          createdAtIso: new Date().toISOString()
+        })
+      }
       return {
         ok: true,
         statusCode: 200,

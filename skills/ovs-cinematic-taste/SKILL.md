@@ -52,3 +52,15 @@ Read `budgetSnapshot` & `fitsRemainingBudget` from `ovs_search_provider_models` 
 4. **Local Fix Only**: Re-render or re-grade **only** the violating `clipId`(s) — never regenerate passing scenes.
 5. **Re-Verify & Hard Stop (`round <= 2`)**: Re-run `ovs_extract_aesthetic_contact_sheet`. If `round === 2` still fails `< 85`, **STOP auto-refinement immediately** (`shouldAutoRefine === false`) and escalate the best candidate to the creator.
 6. **Bounded SIM**: Persist at most 3 high-signal rules per cycle (soft prune 20 / hard cap 50, top-K <= 5 retrieval) with pre-mutation SHA-256 rollback hash.
+
+## Small-Face Anti-Distortion Iron Law
+- **Small-Face Guard (< 8% frame height)**: Any exterior, vehicle, wide, or crowd shot where a human face is < 8% of frame height MUST use `heavily tinted dark reflective windshield, interior silhouette only, no visible face`, full dark-visor helmet, or pure silhouette.
+- **Close-Up Split & 1:1 Inspection**: Split human emotion into an independent > 25% frame-height close-up; always inspect the first frame & `fullResInspectionFrames` (`fullres_inspect_01..03.png`) at 1:1 native resolution before expensive I2V generation (`faceOrAnatomyArtifactDetected` -> `FACE_OR_ANATOMY_ARTIFACT_VETO`, `D6 = 0`).
+
+## 去 AI 味六禁令 (Anti-AI-Slop MG Craft)
+1. 禁紫青/蓝紫霓虹渐变与荧光发光描边：改用暖白 `#F4F2EE`、纯炭黑 `#141416`、1px 瑞士发丝线与单一克制品牌色（`#CBD5E1`/`#D97706`/`#C81E1E`）。
+2. 禁厚黑毛玻璃大卡片遮挡实片：改无框或极薄暗角。
+3. 禁信息堆砌/花哨进度条/emoji：单镜最多主副 2 层信息，0 emoji。
+4. 禁线性/弹簧果冻回弹：强制基线裁切揭示 + 1px 发丝线 + `precisionQuartOut`/`cinematicExpoOut`。
+5. 禁死板居中 SaaS 仪表盘排版：强制瑞士网格非对称排版 + 留白 + 字重极反差 + `tabular-nums`。
+6. 禁生硬纯白贴纸感：暖白 `#F4F2EE` + Alpha 透明无缝融入底片光影；`aiSlopMgDetected` 触发 `AI_SLOP_MG_VETO`（`D6 = 0`）。
