@@ -14,10 +14,14 @@ import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import {
+  assertSafeAssetIdentifier,
   createUniversalProviderRuntime,
+  extractOpenApi3ModelSchema,
+  getAssetSubdirForKind,
   planOpenApiAssetInjection,
   resolveProjectAssetLocalFiles,
   upsertProjectAssetReferenceInOvsJsonFile,
+  writeManagedAssetAtomically,
   writeStructuredProjectAsset
 } from './universal-providers-mcp-core.mjs'
 
@@ -25,7 +29,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(__dirname, '..')
 const SERVER_PATH = path.join(REPO_ROOT, 'src', 'mcp-server.mjs')
 const VENDOR_DIR = path.join(REPO_ROOT, 'src', 'editor', 'vendor')
-const PINNED_CORE_SHA = 'ceec5a20c9578562aa1d44d5e83f973c5f625194'
+const PINNED_CORE_SHA = '2b63e009d951abbba756c12be739a3e3306931fa'
 
 const PNG_BYTES = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4])
 const WAV_BYTES = new Uint8Array([0x52, 0x49, 0x46, 0x46, 0x24, 0x00, 0x00, 0x00, 0x57, 0x41, 0x56, 0x45])
@@ -1181,7 +1185,7 @@ test('Item #1130 (6): [OVS-Context] 1-line asset index via synced vendor bundle,
   assert.ok(skillText.includes('registerAsAsset'))
   assert.ok(skillText.includes('assetIds'))
 
-  // 4. Vendor provenance pinned to ceec5a20c9578562aa1d44d5e83f973c5f625194 & all 10 chunks < 500 KiB
+  // 4. Vendor provenance pinned to 2b63e009d951abbba756c12be739a3e3306931fa & all 10 chunks < 500 KiB
   const prov = JSON.parse(fs.readFileSync(path.join(VENDOR_DIR, 'provenance.json'), 'utf8'))
   assert.equal(prov.sourceCommit, PINNED_CORE_SHA)
   assert.equal(prov.pinnedCommit, PINNED_CORE_SHA)
@@ -1203,4 +1207,529 @@ test('Item #1130 (6): [OVS-Context] 1-line asset index via synced vendor bundle,
   for (const [relPath, expectedHash] of Object.entries(baselineHashes)) {
     assert.equal(createHash('sha256').update(fs.readFileSync(path.join(REPO_ROOT, relPath))).digest('hex'), expectedHash)
   }
+})
+
+test('Item #1130 R2 (P1-01): desktopBridgeUrl + assetIds never uploads before 402/NEEDS_APPROVAL and preserves local guardrails', async (t) => {
+  const tempRoot = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ovs-1130-r2-p101-')))
+  t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }))
+  const projDir = path.join(tempRoot, 'proj')
+  fs.mkdirSync(projDir, { recursive: true })
+  const explicitImg = path.join(projDir, 'explicit.png')
+  fs.writeFileSync(explicitImg, PNG_BYTES)
+
+  let bridgeStatus = 402
+  let bridgeCode = 'BUDGET_CAP_EXCEEDED'
+  const bridgeInvokeBodies = []
+  const server = http.createServer((req, res) => {
+    let body = ''
+    req.on('data', (c) => {
+      body += c
+    })
+    req.on('end', () => {
+      if (req.url === '/api/bridge/v1/universal-providers/schema') {
+        res.writeHead(200, { 'Content-Type': 'application/json' })
+        res.end(
+          JSON.stringify({
+            providerId: 'fal',
+            modelId: 'fal-ai/i2v-r2-bridge/v1',
+            inputJsonSchema: {
+              type: 'object',
+              required: ['prompt', 'image_url'],
+              properties: {
+                prompt: { type: 'string' },
+                image_url: { type: 'string' },
+                tail_image_url: { type: 'string' }
+              }
+            },
+            requiredFields: ['prompt', 'image_url'],
+            localFileFields: ['image_url', 'tail_image_url'],
+            unitPriceUsd: 0.35,
+            pricingUnit: 'generation',
+            pricingUnknown: false
+          })
+        )
+        return
+      }
+      if (req.url === '/api/bridge/v1/universal-providers/invoke') {
+        const parsed = JSON.parse(body || '{}')
+        bridgeInvokeBodies.push(parsed)
+        if (bridgeStatus !== 200) {
+          res.writeHead(bridgeStatus, { 'Content-Type': 'application/json' })
+          res.end(JSON.stringify({ ok: false, statusCode: bridgeStatus, code: bridgeCode, messageZh: 'Bridge blocked' }))
+          return
+        }
+        res.writeHead(200, { 'Content-Type': 'application/json' })
+        res.end(
+          JSON.stringify({
+            ok: true,
+            statusCode: 200,
+            providerId: 'fal',
+            modelId: 'fal-ai/i2v-r2-bridge/v1',
+            cacheHit: false,
+            assets: [{ kind: 'video', localPath: '/tmp/out.mp4', mimeType: 'video/mp4', sizeBytes: 12, sha256: 'a'.repeat(64) }],
+            primaryAsset: { kind: 'video', localPath: '/tmp/out.mp4', mimeType: 'video/mp4', sizeBytes: 12, sha256: 'a'.repeat(64) },
+            estimatedCostUsd: 0.35,
+            actualCostUsd: 0.35
+          })
+        )
+        return
+      }
+      res.writeHead(404)
+      res.end()
+    })
+  })
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  t.after(() => new Promise((resolve) => server.close(resolve)))
+  const bridgeUrl = `http://127.0.0.1:${server.address().port}`
+
+  let uploadCalls = 0
+  let budgetMode = 'standard'
+  const rt = createUniversalProviderRuntime({
+    authorizedProjectRoots: [projDir],
+    getBudgetGuard: () =>
+      budgetMode === 'zero'
+        ? { runCostCapUsd: 0, projectCostCapUsd: 0 }
+        : { runCostCapUsd: 1.5, projectCostCapUsd: 5.0 },
+    uploadLocalFile: async () => {
+      uploadCalls += 1
+      return 'https://v3.fal.media/should-never-upload-on-bridge.png'
+    }
+  })
+
+  // 1. Local dryRunQuoteOnly short-circuits at $0 with 0 uploads and 0 bridge invoke calls
+  const dryRes = await rt.invokeProviderModel({
+    providerId: 'fal',
+    modelId: 'fal-ai/i2v-r2-bridge/v1',
+    input: { prompt: 'pan', tail_image_url: explicitImg },
+    projectDir: projDir,
+    assetIds: ['hero_img'],
+    dryRunQuoteOnly: true,
+    desktopBridgeUrl: bridgeUrl
+  })
+  assert.equal(dryRes.ok, true)
+  assert.equal(dryRes.dryRunQuoteOnly, true)
+  assert.equal(uploadCalls, 0)
+  assert.equal(bridgeInvokeBodies.length, 0)
+
+  // 2. Local $0 budget mode short-circuits with 402 BUDGET_CAP_EXCEEDED, 0 uploads, 0 bridge invoke calls
+  budgetMode = 'zero'
+  const zeroRes = await rt.invokeProviderModel({
+    providerId: 'fal',
+    modelId: 'fal-ai/i2v-r2-bridge/v1',
+    input: { prompt: 'pan', tail_image_url: explicitImg },
+    projectDir: projDir,
+    assetIds: ['hero_img'],
+    desktopBridgeUrl: bridgeUrl
+  })
+  assert.equal(zeroRes.ok, false)
+  assert.equal(zeroRes.statusCode, 402)
+  assert.equal(zeroRes.code, 'BUDGET_CAP_EXCEEDED')
+  assert.equal(uploadCalls, 0)
+  assert.equal(bridgeInvokeBodies.length, 0)
+
+  // 3. Missing approvalToken short-circuits locally with 402 NEEDS_APPROVAL, 0 uploads, 0 bridge invoke calls
+  budgetMode = 'standard'
+  const noTokRes = await rt.invokeProviderModel({
+    providerId: 'fal',
+    modelId: 'fal-ai/i2v-r2-bridge/v1',
+    input: { prompt: 'pan', tail_image_url: explicitImg },
+    projectDir: projDir,
+    assetIds: ['hero_img'],
+    desktopBridgeUrl: bridgeUrl
+  })
+  assert.equal(noTokRes.ok, false)
+  assert.equal(noTokRes.statusCode, 402)
+  assert.equal(noTokRes.code, 'NEEDS_APPROVAL')
+  assert.equal(uploadCalls, 0)
+  assert.equal(bridgeInvokeBodies.length, 0)
+
+  // 4. Desktop 402 / NEEDS_APPROVAL with approvalToken forwarded -> uploadCalls === 0
+  const desktopTok = ['dtok', 'r2', 'p101', 'test'].join('_')
+  for (const [st, code] of [
+    [402, 'BUDGET_CAP_EXCEEDED'],
+    [402, 'NEEDS_APPROVAL']
+  ]) {
+    bridgeStatus = st
+    bridgeCode = code
+    const res = await rt.invokeProviderModel({
+      providerId: 'fal',
+      modelId: 'fal-ai/i2v-r2-bridge/v1',
+      input: { prompt: 'pan', tail_image_url: explicitImg },
+      projectDir: projDir,
+      approvalToken: desktopTok,
+      maxBudgetCeilingUsd: 0.5,
+      assetIds: ['hero_img'],
+      desktopBridgeUrl: bridgeUrl
+    })
+    assert.equal(res.ok, false)
+    assert.equal(res.statusCode, 402)
+    assert.equal(res.code, code)
+    assert.equal(uploadCalls, 0)
+  }
+
+  // 5. Desktop 200 OK forwards raw local path & assetIds cleanly without plugin-side upload
+  bridgeStatus = 200
+  const okRes = await rt.invokeProviderModel({
+    providerId: 'fal',
+    modelId: 'fal-ai/i2v-r2-bridge/v1',
+    input: { prompt: 'pan', tail_image_url: explicitImg },
+    projectDir: projDir,
+    approvalToken: desktopTok,
+    maxBudgetCeilingUsd: 0.5,
+    assetIds: ['hero_img', 'hero_img'],
+    desktopBridgeUrl: bridgeUrl
+  })
+  assert.equal(okRes.ok, true)
+  assert.equal(uploadCalls, 0)
+  const lastFwd = bridgeInvokeBodies[bridgeInvokeBodies.length - 1]
+  assert.equal(lastFwd.input.tail_image_url, explicitImg)
+  assert.deepEqual(lastFwd.assetIds, ['hero_img'])
+})
+
+test('Item #1130 R2 (P1-02): prototype-key guards on assertSafeAssetIdentifier/getAssetSubdirForKind, assetIds bounds & order-preserving dedup', async (t) => {
+  for (const protoKey of ['__proto__', 'constructor', 'prototype']) {
+    assert.throws(
+      () => assertSafeAssetIdentifier(protoKey),
+      (err) => err.statusCode === 400 && err.code === 'INVALID_LOCAL_PATH'
+    )
+  }
+  for (const badKind of ['toString', 'constructor', '__proto__', 'valueOf', 'hasOwnProperty']) {
+    assert.throws(
+      () => getAssetSubdirForKind(badKind),
+      (err) => err.statusCode === 400 && err.code === 'INVALID_REGISTER_AS_ASSET'
+    )
+  }
+
+  const tempRoot = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ovs-1130-r2-p102-')))
+  t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }))
+  const projDir = path.join(tempRoot, 'proj')
+  fs.mkdirSync(path.join(projDir, 'assets', 'characters'), { recursive: true })
+  const imgA = path.join(projDir, 'assets', 'characters', 'a.png')
+  const imgB = path.join(projDir, 'assets', 'characters', 'b.png')
+  fs.writeFileSync(imgA, PNG_BYTES)
+  fs.writeFileSync(imgB, PNG_BYTES)
+  const refs = [
+    { id: 'asset_b', kind: 'character', name: 'B', referenceUris: [imgB] },
+    { id: 'asset_a', kind: 'character', name: 'A', referenceUris: [imgA] }
+  ]
+
+  // Order-preserving dedup
+  const deduped = resolveProjectAssetLocalFiles({
+    assetIds: ['asset_b', 'asset_a', 'asset_b', ' asset_a '],
+    assetReferences: refs,
+    projectDir: projDir,
+    allowedRoots: [projDir]
+  })
+  assert.equal(deduped.ok, true)
+  assert.deepEqual(
+    deduped.resolvedAssets.map((a) => a.assetId),
+    ['asset_b', 'asset_a']
+  )
+
+  const rt = createUniversalProviderRuntime({
+    authorizedProjectRoots: [projDir],
+    getProjectDir: () => projDir,
+    getProjectAssetReferences: () => refs
+  })
+
+  for (const protoKey of ['__proto__', 'constructor', 'prototype']) {
+    const res = await rt.invokeProviderModel({
+      providerId: 'fal',
+      modelId: 'fal-ai/flux/dev',
+      input: { prompt: 'hello' },
+      projectDir: projDir,
+      assetIds: [protoKey]
+    })
+    assert.equal(res.ok, false)
+    assert.equal(res.statusCode, 400)
+  }
+
+  const nonArr = await rt.invokeProviderModel({
+    providerId: 'fal',
+    modelId: 'fal-ai/flux/dev',
+    input: { prompt: 'hello' },
+    projectDir: projDir,
+    assetIds: 'not_an_array'
+  })
+  assert.equal(nonArr.ok, false)
+  assert.equal(nonArr.statusCode, 400)
+
+  const tooMany = await rt.invokeProviderModel({
+    providerId: 'fal',
+    modelId: 'fal-ai/flux/dev',
+    input: { prompt: 'hello' },
+    projectDir: projDir,
+    assetIds: Array.from({ length: 33 }, (_, i) => `id_${i}`)
+  })
+  assert.equal(tooMany.ok, false)
+  assert.equal(tooMany.statusCode, 400)
+})
+
+test('Item #1130 R2 (P1-03): writeManagedAssetAtomically refuses live and dangling symlinks at finalPath with zero temp residue', (t) => {
+  const tempRoot = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ovs-1130-r2-p103-')))
+  t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }))
+  const outDir = path.join(tempRoot, 'out')
+  const outsideTarget = path.join(tempRoot, 'outside-secret.png')
+  fs.mkdirSync(outDir, { recursive: true })
+  fs.writeFileSync(outsideTarget, new Uint8Array([1, 2, 3, 4]))
+
+  const sha12 = createHash('sha256').update(PNG_BYTES).digest('hex').slice(0, 12)
+  const expectedFinalName = `hero-${sha12}.png`
+  const finalPath = path.join(outDir, expectedFinalName)
+
+  // 1. Live symlink at finalPath
+  fs.symlinkSync(outsideTarget, finalPath)
+  assert.throws(
+    () =>
+      writeManagedAssetAtomically({
+        outputDir: outDir,
+        baseNameHint: 'hero',
+        bytes: PNG_BYTES,
+        mimeType: 'image/png',
+        kind: 'image'
+      }),
+    (err) => err.statusCode === 403 && err.code === 'UNAUTHORIZED_LOCAL_PATH'
+  )
+  assert.deepEqual(fs.readdirSync(outDir), [expectedFinalName])
+  assert.deepEqual(fs.readFileSync(outsideTarget), Buffer.from([1, 2, 3, 4]))
+
+  // 2. Dangling symlink at finalPath
+  fs.unlinkSync(finalPath)
+  fs.symlinkSync(path.join(tempRoot, 'does-not-exist-target.png'), finalPath)
+  assert.throws(
+    () =>
+      writeManagedAssetAtomically({
+        outputDir: outDir,
+        baseNameHint: 'hero',
+        bytes: PNG_BYTES,
+        mimeType: 'image/png',
+        kind: 'image'
+      }),
+    (err) => err.statusCode === 403 && err.code === 'UNAUTHORIZED_LOCAL_PATH'
+  )
+  assert.deepEqual(fs.readdirSync(outDir), [expectedFinalName])
+})
+
+test('Item #1130 R2 (P1-04): allOf + standalone $defs $ref OpenAPI mapping and mixed-modality per-field cursor URIs', async (t) => {
+  // 1. Standalone $defs $ref + object-level/property-level allOf + cycle & proto-key guard
+  const extracted = extractOpenApi3ModelSchema({
+    $defs: {
+      ImageUrl: { type: 'string' },
+      AudioBlock: {
+        type: 'object',
+        required: ['prompt'],
+        properties: {
+          prompt: { type: 'string' },
+          audio_url: { allOf: [{ $ref: '#/$defs/ImageUrl' }, { description: 'audio' }] }
+        }
+      }
+    },
+    allOf: [
+      { $ref: '#/$defs/AudioBlock' },
+      {
+        type: 'object',
+        properties: {
+          image_urls: { type: 'array', maxItems: 4, items: { $ref: '#/$defs/ImageUrl' } },
+          bad_proto: { $ref: '#/$defs/__proto__' }
+        }
+      }
+    ]
+  })
+  assert.ok(extracted.requiredFields.includes('prompt'))
+  assert.ok(extracted.localFileFields.includes('audio_url'))
+  assert.ok(extracted.localFileFields.includes('image_urls'))
+
+  // Direct standalone schema planOpenApiAssetInjection with $defs + allOf
+  const standaloneSchema = {
+    $defs: {
+      UrlStr: { type: 'string' },
+      SelfCycle: { $ref: '#/$defs/SelfCycle' }
+    },
+    allOf: [
+      {
+        type: 'object',
+        properties: {
+          image_urls: { type: 'array', items: { $ref: '#/$defs/UrlStr' } }
+        }
+      },
+      {
+        type: 'object',
+        properties: {
+          audio_url: { allOf: [{ $ref: '#/$defs/UrlStr' }] },
+          cycle: { $ref: '#/$defs/SelfCycle' }
+        }
+      }
+    ]
+  }
+  const directPlan = planOpenApiAssetInjection({
+    inputJsonSchema: standaloneSchema,
+    input: { prompt: 'mixed' },
+    resolvedAssets: [
+      { assetId: 'aud_1', kind: 'audio', localPath: '/tmp/a.wav', mimeType: 'audio/wav' },
+      { assetId: 'img_1', kind: 'character', localPath: '/tmp/1.png', mimeType: 'image/png' },
+      { assetId: 'img_2', kind: 'scene', localPath: '/tmp/2.png', mimeType: 'image/png' }
+    ]
+  })
+  assert.equal(directPlan.ok, true)
+  assert.deepEqual(directPlan.plannedInput.image_urls, ['/tmp/1.png', '/tmp/2.png'])
+  assert.equal(directPlan.plannedInput.audio_url, '/tmp/a.wav')
+
+  // 2. End-to-end mixed-modality per-field cursor URI accuracy
+  const tempRoot = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ovs-1130-r2-p104-')))
+  t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }))
+  const projDir = path.join(tempRoot, 'proj')
+  fs.mkdirSync(path.join(projDir, 'assets', 'characters'), { recursive: true })
+  fs.mkdirSync(path.join(projDir, 'assets', 'audio'), { recursive: true })
+  const img1 = path.join(projDir, 'assets', 'characters', 'i1.png')
+  const img2 = path.join(projDir, 'assets', 'characters', 'i2.png')
+  const aud1 = path.join(projDir, 'assets', 'audio', 'a1.wav')
+  fs.writeFileSync(img1, PNG_BYTES)
+  fs.writeFileSync(img2, PNG_BYTES)
+  fs.writeFileSync(aud1, WAV_BYTES)
+
+  const synthKey = makeSyntheticFalKey()
+  const rt = createUniversalProviderRuntime({
+    getApiKey: () => synthKey,
+    authorizedProjectRoots: [projDir],
+    getProjectDir: () => projDir,
+    getProjectAssetReferences: () => [
+      { id: 'img_1', kind: 'character', name: 'I1', referenceUris: [img1] },
+      { id: 'img_2', kind: 'character', name: 'I2', referenceUris: [img2] },
+      { id: 'aud_1', kind: 'audio', name: 'A1', referenceUris: [aud1] }
+    ],
+    uploadLocalFile: async ({ filePath }) => `https://v3.fal.media/u/${path.basename(filePath)}`,
+    transport: async (req) => {
+      if (req.url.includes('expand=openapi-3.0')) {
+        return {
+          status: 200,
+          ok: true,
+          bodyText: JSON.stringify({
+            models: [
+              {
+                endpoint_id: 'fal-ai/mixed/v1',
+                openapi: {
+                  openapi: '3.0.0',
+                  paths: {
+                    '/fal-ai/mixed/v1': {
+                      post: {
+                        requestBody: {
+                          content: {
+                            'application/json': {
+                              schema: standaloneSchema
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            ]
+          })
+        }
+      }
+      if (req.url === 'https://queue.fal.run/fal-ai/mixed/v1') {
+        return { status: 200, ok: true, bodyText: JSON.stringify({ request_id: 'req_mix' }) }
+      }
+      if (req.url.endsWith('/status')) {
+        return { status: 200, ok: true, bodyText: JSON.stringify({ status: 'COMPLETED' }) }
+      }
+      if (req.url.endsWith('/requests/req_mix')) {
+        return { status: 200, ok: true, bodyText: JSON.stringify({ video: { url: 'https://v3.fal.media/out.mp4' } }) }
+      }
+      if (req.url === 'https://v3.fal.media/out.mp4') {
+        return { status: 200, ok: true, headers: { 'content-type': 'video/mp4' }, bodyBytes: new Uint8Array([0, 0, 0, 24]) }
+      }
+      return { status: 404, ok: false, bodyText: '' }
+    }
+  })
+
+  const pause = await rt.invokeProviderModel({
+    providerId: 'fal',
+    modelId: 'fal-ai/mixed/v1',
+    input: { prompt: 'mixed' },
+    projectDir: projDir,
+    assetIds: ['aud_1', 'img_1', 'img_2']
+  })
+  assert.equal(pause.code, 'NEEDS_APPROVAL')
+  const approved = rt.approveBudget({
+    projectId: 'default_project',
+    providerId: 'fal',
+    modelId: 'fal-ai/mixed/v1',
+    inputSha256: pause.approvalRequest.inputSha256,
+    maxBudgetCeilingUsd: 0.5
+  })
+  assert.equal(approved.ok, true)
+
+  const ok = await rt.invokeProviderModel({
+    providerId: 'fal',
+    modelId: 'fal-ai/mixed/v1',
+    input: { prompt: 'mixed' },
+    projectDir: projDir,
+    assetIds: ['aud_1', 'img_1', 'img_2'],
+    approvalToken: approved.approvalToken,
+    maxBudgetCeilingUsd: 0.5
+  })
+  assert.equal(ok.ok, true)
+  assert.deepEqual(ok.assetInjection.injectedFields, [
+    { field: 'audio_url', assetId: 'aud_1', uri: 'https://v3.fal.media/u/a1.wav' },
+    { field: 'image_urls', assetId: 'img_1', uri: 'https://v3.fal.media/u/i1.png' },
+    { field: 'image_urls', assetId: 'img_2', uri: 'https://v3.fal.media/u/i2.png' }
+  ])
+})
+
+test('Item #1130 R2 (P2-01 & P2-03): direct-call error body secret scrubbing & OVS_WORKSPACE_ROOT authorizedProjectRoots enforcement', async (t) => {
+  const tempRoot = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ovs-1130-r2-p2-')))
+  t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }))
+  const wsRoot = path.join(tempRoot, 'workspace')
+  const outsideDir = path.join(tempRoot, 'outside')
+  fs.mkdirSync(wsRoot, { recursive: true })
+  fs.mkdirSync(outsideDir, { recursive: true })
+
+  // P2-01: direct invokeProviderModel error payload scrubs embedded secrets
+  const synthKey = makeSyntheticFalKey()
+  const synthSk = ['sk', 'leak', 'test', '998877'].join('-')
+  const rt = createUniversalProviderRuntime({
+    getApiKey: () => synthKey,
+    authorizedProjectRoots: [wsRoot],
+    getProjectDir: () => wsRoot,
+    getProjectAssetReferences: () => [
+      { id: 'bad_asset', kind: 'character', name: 'Leak', referenceUris: [`/nonexistent/${synthKey}/${synthSk}`] }
+    ]
+  })
+  const directErr = await rt.invokeProviderModel({
+    providerId: 'fal',
+    modelId: 'fal-ai/flux/dev',
+    input: { prompt: 'hello' },
+    projectDir: wsRoot,
+    assetIds: ['bad_asset', `missing_${synthKey}`]
+  })
+  assert.equal(directErr.ok, false)
+  assert.equal(directErr.statusCode, 400)
+  const serialized = JSON.stringify(directErr)
+  assert.equal(serialized.includes(synthKey), false, 'API key must be scrubbed from direct error body')
+  assert.equal(serialized.includes(synthSk), false, 'sk-* secret must be scrubbed from direct error body')
+
+  // P2-03: MCP server forwards OVS_WORKSPACE_ROOT as authorizedProjectRoots
+  const client = startMcpClient({
+    OVS_STATE_FILE: path.join(wsRoot, 'studio-state.json'),
+    OVS_STATE_DIR: path.join(wsRoot, 'state'),
+    OVS_WORKSPACE_ROOT: wsRoot
+  })
+  t.after(() => client.close())
+  await client.request('initialize', {
+    protocolVersion: '2024-11-05',
+    capabilities: {},
+    clientInfo: { name: 'item1130-p203-test', version: '1.0.0' }
+  })
+
+  const outsideRes = await client.callTool('ovs_invoke_provider_model', {
+    providerId: 'fal',
+    modelId: 'fal-ai/flux/dev',
+    input: { prompt: 'hello' },
+    projectDir: outsideDir
+  })
+  assert.equal(outsideRes.isError, true)
+  assert.equal(outsideRes.structuredContent.statusCode, 403)
+  assert.equal(outsideRes.structuredContent.code, 'UNAUTHORIZED_LOCAL_PATH')
 })

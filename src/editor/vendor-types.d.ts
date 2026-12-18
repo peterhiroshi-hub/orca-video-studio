@@ -1994,6 +1994,7 @@ declare module "*/vendor/core-schema.js" {
   export const AssetReferenceSchema: { parse(input: unknown): import("*/vendor/workbench-ui.js").AssetReference; safeParse(input: unknown): { success: boolean; data?: import("*/vendor/workbench-ui.js").AssetReference } }
   export const RegisterAsAssetInputSchema: { parse(input: unknown): import("*/vendor/workbench-ui.js").RegisterAsAssetInput; safeParse(input: unknown): { success: boolean; data?: import("*/vendor/workbench-ui.js").RegisterAsAssetInput } }
   export const SafeAssetIdSchema: { safeParse(input: unknown): { success: boolean; data?: string } }
+  export const SafeAssetIdsSchema: { safeParse(input: unknown): { success: boolean; data?: readonly string[] } }
   export const UniversalProviderInvokeRequestSchema: { parse(input: unknown): import("*/vendor/workbench-ui.js").UniversalProviderInvokeRequest; safeParse(input: unknown): { success: boolean; data?: import("*/vendor/workbench-ui.js").UniversalProviderInvokeRequest } }
   export const OVS_CINEMA_QUALITY_INVARIANT_ZH: string
   export function formatOvsChatContext(input: {

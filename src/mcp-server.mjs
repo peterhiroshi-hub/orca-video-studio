@@ -1879,6 +1879,13 @@ const universalProviderRuntime = createUniversalProviderRuntime({
     process.env.OVS_WORKSPACE_ROOT?.trim()
       ? path.resolve(process.env.OVS_WORKSPACE_ROOT.trim())
       : path.join(os.tmpdir(), 'ovs-provider-outputs'),
+  ...(process.env.OVS_WORKSPACE_ROOT?.trim()
+    ? { authorizedProjectRoots: [path.resolve(process.env.OVS_WORKSPACE_ROOT.trim())] }
+    : {}),
+  resolveAuthorizedProjectRoots: () =>
+    process.env.OVS_WORKSPACE_ROOT?.trim()
+      ? [path.resolve(process.env.OVS_WORKSPACE_ROOT.trim())]
+      : undefined,
   getBudgetGuard: () => readActiveStudioBudgetState().budgetGuard,
   getProjectFilePath: () => readActiveStudioBudgetState().activeProjectPath,
   getProjectDir: () => {
