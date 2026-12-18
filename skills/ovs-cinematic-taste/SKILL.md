@@ -29,8 +29,15 @@ Apply this skill on every storyboard, edit, motion graphic, color grade, and del
 - `D3_kinetic_type` (20 pts, floor >= 14): 4-zone editorial layout, zero overlap, cinematic easing.
 - `D4_rhythm_av` (15 pts, floor >= 10.5): Beat-synced cut cadence, balanced loudness, zero drift.
 - `D5_hook_arc` (15 pts, floor >= 10.5): Golden 3s hook retention and clear CTA payoff.
-- `D6_visual_purity` (15 pts, **HARD GATE = 15**): Zero-tolerance veto. Any `testsrc2`, colorbar, missing clip, `blackFrameRatio > 0`, `overlayCollisionCount > 0`, or raw prompt leak forces `D6 = 0`, `gradeTier = "REJECT"`, and `passedReleaseGate = false`.
+- `D6_visual_purity` (15 pts, **HARD GATE = 15**): Zero-tolerance veto. Any `testsrc2`, colorbar, missing clip, `blackFrameRatio > 0`, `overlayCollisionCount > 0`, `primitiveCgDetected`, or raw prompt leak forces `D6 = 0`, `gradeTier = "REJECT"`, and `passedReleaseGate = false`.
 - **Release Gate**: `totalScore >= 85` AND every dimension `>= 70%` floor AND `purityHardGatePassed === true` (`S >= 90`, `A >= 85`, `B >= 75`, `REJECT < 75` or hard-gate fail).
+
+## 4-Tier Hybrid Cinema Routing & Native-Capability-First Rule
+1. **Outcome Redline & Native-Capability-First (原生能力优先)**: Prioritize cinematic quality with zero primitive-geometry hero fakes (`Box/Sphere/Cylinder/Torus` or bare black-background wireframe). If the Agent natively supports viewing video/images or generating media, use its native capability directly without mechanically forcing an external tool; supplement with external AI providers or local tools/code only when native capability is insufficient or when deterministic metrics (e.g. `LUFS`, `blackFrameRatio`, bounding-box collision) are required.
+2. **Tier 1 (Primary Real/AI Hero Footage -> `trk_v1`)**: Use real footage or native/authorized AI video generation for photoreal humans, vehicles, and hero products.
+3. **Tier 2 (3D Hero Studio Render & 3-Tier Lossless Fallback)**: Use local `$0.00` Blender Metal PBR `.glb` (`level1_local_blender_metal`) -> if missing and paid AI allowed, AI I2V + Alpha HUD (`level2_ai_i2v_plus_alpha_hud`) -> otherwise offline `$0.00` WebGL2 Studio PBR `.glb` (`level3_webgl2_studio_pbr_glb`, RoomEnvironment + ACESFilmic + contact shadow).
+4. **Tier 3 (Alpha Transparent 2D HUD -> `trk_v2+`)**: Render HyperFrames/Remotion/2D telemetry strictly with `alpha === 0` transparent background (ProRes 4444 / VP9 Alpha / RGBA PNG) and composite via `overlay=format=auto` within the 4-zone grid (`overlayCollisionCount === 0`); never occlude `trk_v1`.
+5. **Tier 4 (Anti-Toy-CG Hard Veto)**: `primitiveCgDetected === true` (`PRIMITIVE_TOY_CG_VETO`) forces `D6_visual_purity = 0`, `passedReleaseGate = false`, and `gradeTier = "REJECT"`.
 
 ## Surgical Refinement Protocol (Circuit Breaker <= 2 Rounds)
 1. **Verify**: Run `ovs_extract_aesthetic_contact_sheet` on the rendered candidate.

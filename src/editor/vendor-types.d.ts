@@ -254,9 +254,168 @@ declare module "*/vendor/workbench-ui.js" {
     options: NeedsMeDecisionOption[]
     allowFreeformReply: boolean
     orcaNativeNeedsYouSync: boolean
+    providerBudgetRequest?: UniversalApprovalRequest
     createdAtIso: string
     [key: string]: unknown
   }
+
+  export type UniversalAssetModality =
+    | 'image'
+    | 'video'
+    | '3d'
+    | 'audio'
+    | 'upscale'
+    | 'relight'
+    | 'segmentation'
+    | 'any'
+
+  export type ProviderModelSource =
+    | 'live_provider_catalog'
+    | 'local_runtime_introspection'
+    | 'offline_featured_hint'
+
+  export type ProviderAuthStatus = 'ok' | 'invalid_key' | 'network_error' | 'missing_key'
+
+  export interface ProviderAuthVerifyResult {
+    readonly ok: boolean
+    readonly status: ProviderAuthStatus
+    readonly messageZh: string
+    readonly checkedAtIso?: string
+  }
+
+  export interface ProviderModelDescriptor {
+    readonly providerId: string
+    readonly modelId: string
+    readonly displayName: string
+    readonly modality: UniversalAssetModality
+    readonly category?: string
+    readonly description: string
+    readonly unitPriceUsd: number | null
+    readonly pricingUnit: string | null
+    readonly source: ProviderModelSource
+  }
+
+  export interface ProviderModelSchemaResult {
+    readonly providerId: string
+    readonly modelId: string
+    readonly inputJsonSchema: Record<string, unknown>
+    readonly outputJsonSchema?: Record<string, unknown>
+    readonly requiredFields: string[]
+    readonly localFileFields: string[]
+    readonly unitPriceUsd: number | null
+    readonly pricingUnit: string | null
+    readonly pricingUnknown: boolean
+  }
+
+  export interface UniversalProviderSearchQuery {
+    readonly providerId?: string
+    readonly q?: string
+    readonly modality?: UniversalAssetModality
+    readonly category?: string
+    readonly limit?: number
+    readonly cursor?: string
+  }
+
+  export interface UniversalProviderSearchResult {
+    readonly models: readonly ProviderModelDescriptor[]
+    readonly nextCursor: string | null
+    readonly hasMore: boolean
+    readonly source: ProviderModelSource
+    readonly notice?: string
+  }
+
+  export type ProviderAssetKind = 'image' | 'video' | '3d_glb' | 'audio'
+
+  export interface ProviderInvokeOutputAsset {
+    readonly kind: ProviderAssetKind
+    readonly localPath: string
+    readonly mimeType: string
+    readonly sizeBytes: number
+    readonly sha256: string
+    readonly sourceUrl?: string
+  }
+
+  export interface SchemaValidationIssue {
+    readonly path: string
+    readonly message: string
+    readonly hint: string
+  }
+
+  export interface UniversalApprovalRequest {
+    readonly providerId: string
+    readonly modelId: string
+    readonly modality: UniversalAssetModality
+    readonly projectId: string
+    readonly inputSha256: string
+    readonly unitPriceUsd: number | null
+    readonly pricingUnit: string | null
+    readonly pricingUnknown: boolean
+    readonly estimatedCostUsd: number | null
+    readonly recommendedCeilingUsd: number
+    readonly reasonCode: 'PRICING_UNKNOWN_CONFIRMATION' | 'EXTERNAL_PAID_CONFIRMATION'
+    readonly questionZh: string
+    readonly contextSummaryZh: string
+  }
+
+  export type ProviderInvokeResult =
+    | {
+        readonly ok: true
+        readonly statusCode: 200
+        readonly dryRunQuoteOnly?: false
+        readonly providerId: string
+        readonly modelId: string
+        readonly cacheHit: boolean
+        readonly assets: readonly ProviderInvokeOutputAsset[]
+        readonly primaryAsset: ProviderInvokeOutputAsset
+        readonly estimatedCostUsd: number
+        readonly actualCostUsd: number
+        readonly requestId?: string
+        readonly outputPayload?: Readonly<Record<string, unknown>>
+      }
+    | {
+        readonly ok: true
+        readonly statusCode: 200
+        readonly dryRunQuoteOnly: true
+        readonly providerId: string
+        readonly modelId: string
+        readonly estimatedCostUsd: number | null
+        readonly pricingUnknown: boolean
+        readonly unitPriceUsd: number | null
+        readonly pricingUnit: string | null
+        readonly recommendedCeilingUsd: number
+        readonly budgetRemainingUsd: number
+        readonly cacheHit: boolean
+      }
+    | {
+        readonly ok: false
+        readonly statusCode: 400
+        readonly code: 'SCHEMA_VALIDATION_FAILED'
+        readonly issues: readonly SchemaValidationIssue[]
+        readonly hintZh: string
+        readonly messageZh: string
+      }
+    | {
+        readonly ok: false
+        readonly statusCode: 402
+        readonly code: 'BUDGET_CAP_EXCEEDED'
+        readonly messageZh: string
+        readonly estimatedCostUsd?: number | null
+        readonly budgetRemainingUsd: number
+      }
+    | {
+        readonly ok: false
+        readonly statusCode: 402
+        readonly code: 'NEEDS_APPROVAL'
+        readonly messageZh: string
+        readonly approvalRequest: UniversalApprovalRequest
+        readonly needsMeCard: Record<string, unknown>
+      }
+    | {
+        readonly ok: false
+        readonly statusCode: 400 | 403 | 404 | 422 | 500 | 502
+        readonly code: string
+        readonly messageZh: string
+      }
 
   export interface CollaborationAttachment {
     attachmentId: string
@@ -698,6 +857,48 @@ declare module "*/vendor/workbench-ui.js" {
     copyToClipboard?: (text: string) => Promise<boolean>
     syncNeedsMeDecision?: (card: NeedsMeDecisionCard) => Promise<void> | void
     selectShotModel?: (input: Record<string, unknown>) => Promise<AgentModelRoutingDecision>
+    verifyUniversalProvider?: (input?: { readonly providerId?: string }) => Promise<ProviderAuthVerifyResult>
+    searchUniversalProviderModels?: (query?: UniversalProviderSearchQuery) => Promise<UniversalProviderSearchResult>
+    getUniversalProviderModelSchema?: (input: {
+      readonly providerId?: string
+      readonly modelId: string
+    }) => Promise<ProviderModelSchemaResult>
+    invokeUniversalProviderModel?: (input: {
+      readonly providerId?: string
+      readonly modelId: string
+      readonly input: Readonly<Record<string, unknown>>
+      readonly outputDir?: string
+      readonly projectId?: string
+      readonly approvalToken?: string
+      readonly maxBudgetCeilingUsd?: number
+      readonly dryRunQuoteOnly?: boolean
+      readonly permissionMode?: string
+    }) => Promise<ProviderInvokeResult>
+    approveUniversalProviderBudget?: (input: {
+      readonly providerId: string
+      readonly modelId: string
+      readonly projectId: string
+      readonly input?: Readonly<Record<string, unknown>>
+      readonly inputSha256?: string
+      readonly maxBudgetCeilingUsd: number
+      readonly decisionId?: string
+    }) => Promise<
+      | {
+          readonly ok: true
+          readonly approvalToken: string
+          readonly projectId: string
+          readonly providerId: string
+          readonly modelId: string
+          readonly inputSha256: string
+          readonly maxBudgetCeilingUsd: number
+        }
+      | {
+          readonly ok: false
+          readonly statusCode: 400 | 402 | 403
+          readonly code: string
+          readonly messageZh: string
+        }
+    >
     discoverStudioBots?: (input?: {
       readonly forceRefresh?: boolean
       readonly activeProjectPath?: string | null
@@ -1683,4 +1884,10 @@ declare module "*/vendor/core-schema.js" {
   export const getDirectorSkillById: typeof import("*/vendor/workbench-ui.js").getDirectorSkillById
   export const getDirectorSkillsForRole: typeof import("*/vendor/workbench-ui.js").getDirectorSkillsForRole
   export const matchExplicitDirectorSkillIdInText: typeof import("*/vendor/workbench-ui.js").matchExplicitDirectorSkillIdInText
+  export const DEFAULT_UNKNOWN_PRICING_CEILING_USD: 0.5
+  export const OVS_UNIVERSAL_PROVIDER_TOOL_NAMES: {
+    readonly SEARCH_PROVIDER_MODELS: 'ovs_search_provider_models'
+    readonly GET_PROVIDER_MODEL_SCHEMA: 'ovs_get_provider_model_schema'
+    readonly INVOKE_PROVIDER_MODEL: 'ovs_invoke_provider_model'
+  }
 }

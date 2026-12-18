@@ -1,4 +1,4 @@
-/* Bundled offline from IcestoneTech/video-studio-core@69f81dd47d011aff0683e350567a8d976c11ad33 (@ovs/workbench-ui) */
+/* Bundled offline from IcestoneTech/video-studio-core@07e415ef0ed108f55407150699f437d47f91438c (@ovs/workbench-ui) */
 :root {
   color-scheme: dark;
   --bg-app: #0c0e13;
@@ -3646,6 +3646,36 @@ body,
   background: rgba(16, 185, 129, 0.18);
   color: #6ee7b7;
   font-weight: 600;
+}
+
+.provider-budget-card {
+  gap: 7px;
+}
+
+.provider-budget-price-row,
+.provider-budget-ceiling-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11px;
+  color: #cbd5e1;
+}
+
+.provider-budget-ceiling-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.provider-budget-ceiling-input {
+  width: 78px;
+}
+
+.provider-budget-presets {
+  display: inline-flex;
+  gap: 4px;
 }
 
 .needs-me-step-list {

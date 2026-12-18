@@ -40,6 +40,11 @@ const EXPECTED_SKILLS = [
   ...EXPECTED_DIRECTOR_SKILLS
 ]
 const AESTHETIC_STORE_ONLY_TOOLS = new Set(['ovs_manage_aesthetic_sim'])
+const UNIVERSAL_PROVIDER_TOOLS = new Set([
+  'ovs_search_provider_models',
+  'ovs_get_provider_model_schema',
+  'ovs_invoke_provider_model'
+])
 
 function assertNoPycacheInSkills(phase) {
   const stack = [SKILLS_DIR]
@@ -96,7 +101,7 @@ function parseFrontmatter(markdown, filePath) {
   return fields
 }
 
-test('Video Studio skills contract: all 14 skills (7 workflow + 1 aesthetic + 6 director) exist and cover all 36 MCP tools', () => {
+test('Video Studio skills contract: all 14 skills (7 workflow + 1 aesthetic + 6 director) exist and cover all 39 MCP tools', () => {
   assert.ok(fs.existsSync(SKILLS_DIR), 'skills/ directory must exist')
   const actualDirs = fs
     .readdirSync(SKILLS_DIR, { withFileTypes: true })
@@ -118,9 +123,12 @@ test('Video Studio skills contract: all 14 skills (7 workflow + 1 aesthetic + 6 
   )
   assert.equal(
     exportedToolSet.size,
-    36,
-    'Expected 34 existing tools plus two aesthetic quality & SIM MCP tools'
+    39,
+    'Expected 36 existing tools plus 3 universal provider MCP tools (Item #1093 Slice B)'
   )
+  for (const univTool of UNIVERSAL_PROVIDER_TOOLS) {
+    assert.ok(exportedToolSet.has(univTool), `Missing required universal provider MCP tool "${univTool}"`)
+  }
 
   const coveredTools = new Set()
 
@@ -188,7 +196,7 @@ test('Video Studio skills contract: all 14 skills (7 workflow + 1 aesthetic + 6 
 
   // Ensure every workflow/aesthetic MCP tool is referenced by at least one bundled skill
   for (const toolName of exportedToolSet) {
-    if (AESTHETIC_STORE_ONLY_TOOLS.has(toolName)) continue
+    if (AESTHETIC_STORE_ONLY_TOOLS.has(toolName) || UNIVERSAL_PROVIDER_TOOLS.has(toolName)) continue
     assert.ok(
       coveredTools.has(toolName),
       `Exported MCP tool "${toolName}" is not referenced by any workflow skill`

@@ -8,6 +8,7 @@
 
 import crypto from 'node:crypto'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import readline from 'node:readline'
 import { fileURLToPath } from 'node:url'
@@ -71,6 +72,14 @@ import {
   MAX_SIM_MUTATIONS_PER_CYCLE,
   SIM_RETRIEVAL_TOP_K
 } from './aesthetic-mcp-core.mjs'
+import {
+  createUniversalProviderRuntime,
+  scrubProviderSecrets,
+  scrubProviderValue,
+  UNIVERSAL_ASSET_MODALITIES,
+  UNIVERSAL_PROVIDER_TOOL_NAMES,
+  UniversalProviderError
+} from './universal-providers-mcp-core.mjs'
 import {
   applyAeTemplateState,
   applyMathExplainerState,
@@ -1679,6 +1688,65 @@ export const TOOLS = [
       },
       additionalProperties: false
     }
+  },
+  {
+    name: UNIVERSAL_PROVIDER_TOOL_NAMES.SEARCH_PROVIDER_MODELS,
+    description:
+      'Read-only ($0.00) dynamic search across AI media provider catalogs (fal.ai live catalog, local ComfyUI /object_info nodes, or offline featured hints) without static allowlist blocking. External models augment or serve as fallback without restricting native Agent video/media capabilities.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        providerId: { type: 'string', enum: ['fal', 'comfyui'], default: 'fal' },
+        q: { type: 'string', maxLength: 256 },
+        modality: { type: 'string', enum: UNIVERSAL_ASSET_MODALITIES },
+        category: { type: 'string', maxLength: 80 },
+        limit: { type: 'integer', minimum: 1, maximum: 100 },
+        cursor: { type: 'string', maxLength: 2048 },
+        projectDir: { type: 'string' },
+        desktopBridgeUrl: { type: 'string' }
+      },
+      additionalProperties: false
+    }
+  },
+  {
+    name: UNIVERSAL_PROVIDER_TOOL_NAMES.GET_PROVIDER_MODEL_SCHEMA,
+    description:
+      'Read-only ($0.00, 15-minute LRU cached). Before calling any unfamiliar modelId, ALWAYS call ovs_get_provider_model_schema first to inspect required fields, types, enums, localFileFields, and real-time pricing.',
+    inputSchema: {
+      type: 'object',
+      required: ['providerId', 'modelId'],
+      properties: {
+        providerId: { type: 'string', enum: ['fal', 'comfyui'] },
+        modelId: { type: 'string', minLength: 1, maxLength: 200 },
+        projectDir: { type: 'string' },
+        desktopBridgeUrl: { type: 'string' }
+      },
+      additionalProperties: false
+    }
+  },
+  {
+    name: UNIVERSAL_PROVIDER_TOOL_NAMES.INVOKE_PROVIDER_MODEL,
+    description:
+      'Invokes a media provider model after $0.00 local OpenAPI 3.0 / JSON Schema preflight, dryRunQuoteOnly support, BudgetGuardConfig cap check, mandatory NEEDS_APPROVAL pause on pricingUnknown (regardless of permissionMode, recommended $0.50 ceiling), bound single-use approvalToken verification, SHA-256 cache reuse, and .glb magic verification.',
+    inputSchema: {
+      type: 'object',
+      required: ['providerId', 'modelId', 'input'],
+      properties: {
+        providerId: { type: 'string', enum: ['fal', 'comfyui'] },
+        modelId: { type: 'string', minLength: 1, maxLength: 200 },
+        input: { type: 'object' },
+        expectedModality: { type: 'string', enum: UNIVERSAL_ASSET_MODALITIES },
+        dryRunQuoteOnly: { type: 'boolean' },
+        maxBudgetCeilingUsd: { type: 'number', exclusiveMinimum: 0, maximum: 1000 },
+        approvalToken: { type: 'string' },
+        outputDir: { type: 'string' },
+        permissionMode: { type: 'string' },
+        projectDir: { type: 'string' },
+        projectId: { type: 'string' },
+        desktopBridgeUrl: { type: 'string' }
+      },
+      additionalProperties: false
+    }
   }
 ]
 
@@ -1740,6 +1808,53 @@ const AESTHETIC_CLIP_ALLOWED_KEYS = new Set([
   'isTestsrc2',
   'isMissing'
 ])
+
+const UNIVERSAL_PROVIDER_SCHEMAS = new Map(
+  TOOLS.filter((tool) => Object.values(UNIVERSAL_PROVIDER_TOOL_NAMES).includes(tool.name)).map((tool) => [
+    tool.name,
+    new Set(Object.keys(tool.inputSchema.properties))
+  ])
+)
+const universalProviderRuntime = createUniversalProviderRuntime({
+  resolveDefaultOutputRoot: () =>
+    process.env.OVS_WORKSPACE_ROOT?.trim()
+      ? path.resolve(process.env.OVS_WORKSPACE_ROOT.trim())
+      : path.join(os.tmpdir(), 'ovs-provider-outputs')
+})
+
+function validateUniversalProviderArgs(toolName, args) {
+  const allowed = UNIVERSAL_PROVIDER_SCHEMAS.get(toolName)
+  if (!allowed) return null
+  const invalid = (messageZh) => ({ ok: false, statusCode: 400, code: 'INVALID_SCHEMA', messageZh })
+  if (!isPlainObjectStrict(args)) return invalid('请求参数必须为 JSON 对象。')
+  const reservedErr = assertNoReservedKeysRecursive(args, toolName, 'INVALID_SCHEMA')
+  if (reservedErr) return reservedErr
+  for (const key of Object.keys(args)) {
+    if (!allowed.has(key)) {
+      return invalid(`拒绝未声明字段 ${key}。`)
+    }
+  }
+  if (toolName === UNIVERSAL_PROVIDER_TOOL_NAMES.GET_PROVIDER_MODEL_SCHEMA) {
+    if (typeof args.providerId !== 'string' || !args.providerId.trim()) {
+      return invalid('缺少必填字段 providerId。')
+    }
+    if (typeof args.modelId !== 'string' || !args.modelId.trim()) {
+      return invalid('缺少必填字段 modelId。')
+    }
+  }
+  if (toolName === UNIVERSAL_PROVIDER_TOOL_NAMES.INVOKE_PROVIDER_MODEL) {
+    if (typeof args.providerId !== 'string' || !args.providerId.trim()) {
+      return invalid('缺少必填字段 providerId。')
+    }
+    if (typeof args.modelId !== 'string' || !args.modelId.trim()) {
+      return invalid('缺少必填字段 modelId。')
+    }
+    if (!isPlainObjectStrict(args.input)) {
+      return invalid('缺少必填对象字段 input。')
+    }
+  }
+  return null
+}
 
 function validateAestheticContactSheetArgs(args) {
   const invalid = (messageZh) => ({ ok: false, statusCode: 400, code: 'INVALID_SCHEMA', messageZh })
@@ -1814,10 +1929,10 @@ function sendError(id, code, message, data) {
   const error = {
     code,
     message: redactSensitiveText(
-      typeof message === 'string' ? message : formatUntrustedValue(message)
+      scrubProviderSecrets(typeof message === 'string' ? message : formatUntrustedValue(message))
     )
   }
-  if (data !== undefined) error.data = redactSensitiveValue(data)
+  if (data !== undefined) error.data = redactSensitiveValue(scrubProviderValue(data))
   writeJsonRpc({ jsonrpc: '2.0', id, error })
 }
 
@@ -2570,6 +2685,28 @@ async function handleToolCall(name, args) {
         return { ok: true, isToolError: true, result: err.toPayload() }
       }
       throw err
+    }
+  }
+  if (UNIVERSAL_PROVIDER_SCHEMAS.has(name)) {
+    const schemaErr = validateUniversalProviderArgs(name, args)
+    if (schemaErr) return { ok: true, isToolError: true, result: schemaErr }
+    try {
+      let result
+      if (name === UNIVERSAL_PROVIDER_TOOL_NAMES.SEARCH_PROVIDER_MODELS) {
+        result = await universalProviderRuntime.searchProviderModels(args)
+      } else if (name === UNIVERSAL_PROVIDER_TOOL_NAMES.GET_PROVIDER_MODEL_SCHEMA) {
+        result = await universalProviderRuntime.getProviderModelSchema(args)
+      } else {
+        result = await universalProviderRuntime.invokeProviderModel(args)
+      }
+      const safeResult = redactSensitiveValue(scrubProviderValue(result))
+      return { ok: true, isToolError: safeResult?.ok === false, result: safeResult }
+    } catch (err) {
+      if (err instanceof UniversalProviderError) {
+        return { ok: true, isToolError: true, result: redactSensitiveValue(scrubProviderValue(err.toPayload())) }
+      }
+      const rawMsg = err instanceof Error ? err.message : String(err)
+      throw new Error(redactSensitiveText(scrubProviderSecrets(rawMsg)))
     }
   }
   if (externalSchema) {
@@ -3391,7 +3528,7 @@ async function handleRequest(msg) {
         }
       } catch (err) {
         if (err instanceof BridgeContractError) {
-          const errorPayload = redactSensitiveValue(err.toPayload())
+          const errorPayload = redactSensitiveValue(scrubProviderValue(err.toPayload()))
           if (hasId) {
             sendResult(id, {
               isError: true,
@@ -3405,7 +3542,7 @@ async function handleRequest(msg) {
           sendError(
             id,
             -32603,
-            err instanceof Error ? redactSensitiveText(err.message) : 'Internal server error'
+            err instanceof Error ? redactSensitiveText(scrubProviderSecrets(err.message)) : 'Internal server error'
           )
         }
       }
@@ -3441,16 +3578,24 @@ function startStdioServer() {
         await handleRequest(parsed)
       })
       .catch((err) => {
-        process.stderr.write(`[ovs-mcp] Unhandled error: ${err?.message || err}\n`)
+        process.stderr.write(
+          `[ovs-mcp] Unhandled error: ${redactSensitiveText(scrubProviderSecrets(String(err?.message || err)))}\n`
+        )
       })
   })
 
   // Let Node drain queued stdout writes after stdin closes.
 }
 
-const isDirectMain =
-  Boolean(process.argv[1]) &&
-  path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))
+const isDirectMain = (() => {
+  if (!process.argv[1]) return false
+  const selfPath = fileURLToPath(import.meta.url)
+  try {
+    return fs.realpathSync(path.resolve(process.argv[1])) === fs.realpathSync(path.resolve(selfPath))
+  } catch {
+    return path.resolve(process.argv[1]) === path.resolve(selfPath)
+  }
+})()
 
 if (isDirectMain) {
   startStdioServer()
