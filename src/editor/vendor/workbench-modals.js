@@ -1,5 +1,5 @@
-/* Bundled offline from IcestoneTech/video-studio-core@81c1b69e98207816ea38d9a5be0b1610455da515 (@ovs/workbench-ui) */
-import { ao as At, ap as Pt, aq as Dt, ar as $t, as as Ft, at as zt, a6 as ht, au as nt, ag as It, MATH_EXPLAINER_TEMPLATES as bt, av as Lt, D as Rt, getMathExplainerTemplate as xt, aw as Ut, ax as Bt, ay as Vt, az as ut, aA as Ht, aB as it, aC as _t, aD as Kt, aE as Gt, aF as Zt, an as qt, am as Wt, ac as Yt, aG as Xt, aH as Qt, aI as Jt, aJ as ea, aK as qe, containsPlaintextApiCredential as We, DEFAULT_BUILTIN_OVS_SKILLS as vt, hasRedLinesHeading as Ye, hasUnclosedCodeFence as gt, a3 as ta } from "./core-schema.js";
+/* Bundled offline from IcestoneTech/video-studio-core@2b63e009d951abbba756c12be739a3e3306931fa (@ovs/workbench-ui) */
+import { aj as At, ak as Pt, al as Dt, am as $t, an as Ft, ao as zt, a1 as ht, ap as nt, ab as It, MATH_EXPLAINER_TEMPLATES as bt, aq as Lt, x as Rt, getMathExplainerTemplate as xt, ar as Ut, as as Bt, at as Vt, au as ut, av as Ht, aw as it, ax as _t, ay as Kt, az as Gt, aA as Zt, ai as qt, ah as Wt, a7 as Yt, aB as Xt, aC as Qt, aD as Jt, aE as ea, aF as qe, containsPlaintextApiCredential as We, DEFAULT_BUILTIN_OVS_SKILLS as vt, hasRedLinesHeading as Ye, hasUnclosedCodeFence as gt, _ as ta } from "./core-schema.js";
 import { g as aa, u as sa, b as na, a as ia, S as oa, N as la } from "./workbench-components.js";
 import { r as l, j as e } from "./react-vendor.js";
 import { o as Et, s as fe, a as jt, d as ra, n as da } from "./zod-vendor.js";

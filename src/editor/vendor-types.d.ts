@@ -338,6 +338,75 @@ declare module "*/vendor/workbench-ui.js" {
     readonly budgetSnapshot?: UniversalProviderBudgetSnapshot
   }
 
+  export type AssetReferenceKind =
+    | 'character'
+    | 'product_sku'
+    | 'scene'
+    | 'brand_palette'
+    | 'lut_preset'
+    | '3d_model'
+    | '3d'
+    | 'audio'
+
+  export type FramingAnchor = 'close_up' | 'medium' | 'wide' | 'product_hero'
+
+  export interface AssetReference {
+    readonly id: string
+    readonly kind: AssetReferenceKind
+    readonly name: string
+    readonly description: string
+    readonly canonicalTraitTokens: readonly string[]
+    readonly referenceUris: readonly string[]
+    readonly contentSha256?: string
+    readonly brandHexColors?: readonly string[]
+    readonly lutId?: string
+    readonly seedAnchor?: number
+    readonly framingAnchor?: FramingAnchor
+    readonly metadata?: Readonly<Record<string, unknown>>
+  }
+
+  export interface RegisterAsAssetInput {
+    readonly assetId?: string
+    readonly kind: AssetReferenceKind
+    readonly name: string
+    readonly description?: string
+    readonly canonicalTraitTokens?: readonly string[]
+    readonly seedAnchor?: number
+    readonly framingAnchor?: FramingAnchor
+    readonly replaceExisting?: boolean
+  }
+
+  export interface ResolvedLocalAssetForInjection {
+    readonly assetId: string
+    readonly kind: AssetReferenceKind
+    readonly localPath: string
+    readonly mimeType: string
+    readonly contentSha256?: string
+  }
+
+  export interface AssetInjectionSummary {
+    readonly assetIds: readonly string[]
+    readonly injectedFields: readonly {
+      readonly field: string
+      readonly assetId: string
+      readonly uri: string
+    }[]
+  }
+
+  export interface UniversalProviderInvokeRequest {
+    readonly providerId?: string
+    readonly modelId: string
+    readonly input: Readonly<Record<string, unknown>>
+    readonly outputDir?: string
+    readonly projectId?: string
+    readonly approvalToken?: string
+    readonly maxBudgetCeilingUsd?: number
+    readonly dryRunQuoteOnly?: boolean
+    readonly permissionMode?: string
+    readonly assetIds?: readonly string[]
+    readonly registerAsAsset?: RegisterAsAssetInput
+  }
+
   export type ProviderAssetKind = 'image' | 'video' | '3d_glb' | 'audio'
 
   export interface ProviderInvokeOutputAsset {
@@ -385,6 +454,8 @@ declare module "*/vendor/workbench-ui.js" {
         readonly actualCostUsd: number
         readonly requestId?: string
         readonly outputPayload?: Readonly<Record<string, unknown>>
+        readonly registeredAsset?: AssetReference
+        readonly assetInjection?: AssetInjectionSummary
       }
     | {
         readonly ok: true
@@ -429,6 +500,8 @@ declare module "*/vendor/workbench-ui.js" {
         readonly statusCode: 400 | 403 | 404 | 422 | 500 | 502
         readonly code: string
         readonly messageZh: string
+        readonly missingAssetIds?: readonly string[]
+        readonly hintZh?: string
       }
 
   export interface CollaborationAttachment {
@@ -887,6 +960,8 @@ declare module "*/vendor/workbench-ui.js" {
       readonly maxBudgetCeilingUsd?: number
       readonly dryRunQuoteOnly?: boolean
       readonly permissionMode?: string
+      readonly assetIds?: readonly string[]
+      readonly registerAsAsset?: RegisterAsAssetInput
     }) => Promise<ProviderInvokeResult>
     approveUniversalProviderBudget?: (input: {
       readonly providerId: string
@@ -1134,7 +1209,7 @@ declare module "*/vendor/workbench-ui.js" {
     selectedClipId?: string | null
     createdAt: string
     updatedAt: string
-    assetReferences?: Array<{ id: string; [key: string]: unknown }>
+    assetReferences?: Array<AssetReference & { [key: string]: unknown }>
     consistencyLocks?: Array<{ id: string; [key: string]: unknown }>
     voiceProfiles?: Array<{ id: string; [key: string]: unknown }>
     audioMixSpec?: Record<string, unknown>
@@ -1913,4 +1988,18 @@ declare module "*/vendor/core-schema.js" {
     unitPriceUsd: number | null,
     snapshot: UniversalProviderBudgetSnapshot
   ): boolean | null
+  export const AssetReferenceKindSchema: { safeParse(input: unknown): { success: boolean; data?: import("*/vendor/workbench-ui.js").AssetReferenceKind } }
+  export const ASSET_KIND_SUBDIR_MAP: Readonly<Record<import("*/vendor/workbench-ui.js").AssetReferenceKind, string>>
+  export function getAssetSubdirForKind(kind: import("*/vendor/workbench-ui.js").AssetReferenceKind): string
+  export const AssetReferenceSchema: { parse(input: unknown): import("*/vendor/workbench-ui.js").AssetReference; safeParse(input: unknown): { success: boolean; data?: import("*/vendor/workbench-ui.js").AssetReference } }
+  export const RegisterAsAssetInputSchema: { parse(input: unknown): import("*/vendor/workbench-ui.js").RegisterAsAssetInput; safeParse(input: unknown): { success: boolean; data?: import("*/vendor/workbench-ui.js").RegisterAsAssetInput } }
+  export const SafeAssetIdSchema: { safeParse(input: unknown): { success: boolean; data?: string } }
+  export const SafeAssetIdsSchema: { safeParse(input: unknown): { success: boolean; data?: readonly string[] } }
+  export const UniversalProviderInvokeRequestSchema: { parse(input: unknown): import("*/vendor/workbench-ui.js").UniversalProviderInvokeRequest; safeParse(input: unknown): { success: boolean; data?: import("*/vendor/workbench-ui.js").UniversalProviderInvokeRequest } }
+  export const OVS_CINEMA_QUALITY_INVARIANT_ZH: string
+  export function formatOvsChatContext(input: {
+    project: import("*/vendor/workbench-ui.js").CoreProjectDocument
+    playheadFrame?: number
+    filePath?: string
+  }): string
 }

@@ -126,7 +126,38 @@ const FORBIDDEN_PROTO_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
 const MAX_SCHEMA_DEPTH = 32
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '::1', '[::1]'])
 const FILE_KEY_RE =
-  /(?:^|_)(?:image|start_image|end_image|first_frame|last_frame|video|audio|mask|mesh|glb|file|media|depth|pose|reference_image|reference_video|reference_audio)(?:_url|_urls|_uri|_path)?$/i
+  /(?:^|_)(?:image|images|start_image|end_image|first_frame|last_frame|video|videos|audio|audios|mask|mesh|meshes|glb|file|media|depth|pose|model|object|3d_model|reference_image|reference_images|reference_video|reference_videos|reference_audio|reference_audios)(?:_url|_urls|_uri|_path)?$/i
+
+export const ASSET_REFERENCE_KINDS = Object.freeze([
+  'character',
+  'product_sku',
+  'scene',
+  'brand_palette',
+  'lut_preset',
+  '3d_model',
+  '3d',
+  'audio'
+])
+
+export const FRAMING_ANCHORS = Object.freeze(['close_up', 'medium', 'wide', 'product_hero'])
+
+export const ASSET_KIND_SUBDIR_MAP = Object.freeze({
+  character: 'assets/characters',
+  product_sku: 'assets/products',
+  scene: 'assets/scenes',
+  '3d_model': 'assets/3d',
+  '3d': 'assets/3d',
+  audio: 'assets/audio',
+  brand_palette: 'assets/palettes',
+  lut_preset: 'assets/luts'
+})
+
+export function getAssetSubdirForKind(kind) {
+  if (typeof kind !== 'string' || !Object.prototype.hasOwnProperty.call(ASSET_KIND_SUBDIR_MAP, kind)) {
+    throw new UniversalProviderError('INVALID_REGISTER_AS_ASSET', `Unsupported asset kind "${String(kind)}"`, 400)
+  }
+  return ASSET_KIND_SUBDIR_MAP[kind]
+}
 const PEM_PRIVATE_KEY_PATTERN = /-----BEGIN\s+[A-Z0-9 ]*PRIVATE KEY-----/gi
 const DIGEST_AUTH_PREFIX_RE = /authorization\s*:\s*digest[ \t]+/gi
 const DIGEST_KEY_FOLLOWED_BY_EQ_RE = /^[A-Za-z0-9_-]+[ \t]*=[ \t]*/
@@ -770,9 +801,15 @@ function resolveRef(node, root, seen = new Set(), depth = 0) {
       }
       cur = cur[decodedSeg]
     }
-    const resolved = resolveRef(cur, root, seen, depth + 1)
+    const resolved = cur !== undefined ? resolveRef(cur, root, seen, depth + 1) : undefined
     seen.delete(ref)
-    return isPlainObjectStrict(resolved) ? resolved : {}
+    if (!isPlainObjectStrict(resolved)) return {}
+    const siblingEntries = Object.entries(node).filter(
+      ([k]) => k !== '$ref' && !FORBIDDEN_PROTO_KEYS.has(k)
+    )
+    if (siblingEntries.length === 0) return resolved
+    const siblingObj = resolveRef(Object.fromEntries(siblingEntries), root, seen, depth + 1)
+    return isPlainObjectStrict(siblingObj) ? { ...resolved, ...siblingObj } : resolved
   }
   const out = {}
   for (const [k, v] of Object.entries(node)) {
@@ -798,18 +835,47 @@ function resolveRef(node, root, seen = new Set(), depth = 0) {
   return out
 }
 
-function collectLocalFileFields(schema) {
-  const fields = []
+function isBinaryFileProp(rawProp, depth = 0) {
+  if (depth > MAX_SCHEMA_DEPTH || !isPlainObjectStrict(rawProp)) return false
+  const itemProp = isPlainObjectStrict(rawProp.items) ? rawProp.items : {}
+  const fmt = rawProp.format ?? itemProp.format
+  if (rawProp['x-fal-file-input'] === true || fmt === 'binary') return true
+  if (Array.isArray(rawProp.allOf)) {
+    return rawProp.allOf.some((sub) => isBinaryFileProp(sub, depth + 1))
+  }
+  return false
+}
+
+function collectLocalFileFields(schema, depth = 0, fields = new Set()) {
+  if (depth > MAX_SCHEMA_DEPTH || !isPlainObjectStrict(schema)) return Array.from(fields)
   const props = isPlainObjectStrict(schema.properties) ? schema.properties : {}
   for (const [key, rawProp] of Object.entries(props)) {
-    const prop = isPlainObjectStrict(rawProp) ? rawProp : {}
-    const itemProp = isPlainObjectStrict(prop.items) ? prop.items : {}
-    const fmt = prop.format ?? itemProp.format
-    if (FILE_KEY_RE.test(key) || prop['x-fal-file-input'] === true || fmt === 'binary') {
-      fields.push(key)
+    if (FORBIDDEN_PROTO_KEYS.has(key)) continue
+    if (FILE_KEY_RE.test(key) || isBinaryFileProp(rawProp)) {
+      fields.add(key)
     }
   }
-  return fields
+  if (Array.isArray(schema.allOf)) {
+    for (const sub of schema.allOf) {
+      if (isPlainObjectStrict(sub)) collectLocalFileFields(sub, depth + 1, fields)
+    }
+  }
+  return Array.from(fields)
+}
+
+function collectRequiredFields(schema, depth = 0, reqs = new Set()) {
+  if (depth > MAX_SCHEMA_DEPTH || !isPlainObjectStrict(schema)) return Array.from(reqs)
+  if (Array.isArray(schema.required)) {
+    for (const r of schema.required) {
+      if (typeof r === 'string') reqs.add(r)
+    }
+  }
+  if (Array.isArray(schema.allOf)) {
+    for (const sub of schema.allOf) {
+      if (isPlainObjectStrict(sub)) collectRequiredFields(sub, depth + 1, reqs)
+    }
+  }
+  return Array.from(reqs)
 }
 
 export function extractOpenApi3ModelSchema(rawDoc) {
@@ -853,16 +919,25 @@ export function extractOpenApi3ModelSchema(rawDoc) {
     const entry = Object.entries(schemas).find(([k]) => /output$/i.test(k))
     rawOutput = entry?.[1]
   }
+  const isStandaloneSchema =
+    isPlainObjectStrict(doc.properties) ||
+    typeof doc.type === 'string' ||
+    typeof doc.$ref === 'string' ||
+    Array.isArray(doc.allOf) ||
+    Array.isArray(doc.anyOf) ||
+    Array.isArray(doc.oneOf)
+  const inputRefRoot =
+    isPlainObjectStrict(rawInput) && isPlainObjectStrict(rawInput.$defs) && !isPlainObjectStrict(doc.$defs)
+      ? { ...doc, $defs: rawInput.$defs }
+      : doc
   const resolvedInput = rawInput
-    ? resolveRef(rawInput, doc)
-    : isPlainObjectStrict(doc.properties) || typeof doc.type === 'string'
-      ? doc
+    ? resolveRef(rawInput, inputRefRoot)
+    : isStandaloneSchema
+      ? resolveRef(doc, doc)
       : { type: 'object', properties: {}, additionalProperties: true }
   const inputJsonSchema = isPlainObjectStrict(resolvedInput) ? resolvedInput : { type: 'object' }
   const outputJsonSchema = rawOutput ? resolveRef(rawOutput, doc) : undefined
-  const requiredFields = Array.isArray(inputJsonSchema.required)
-    ? inputJsonSchema.required.filter((r) => typeof r === 'string')
-    : []
+  const requiredFields = collectRequiredFields(inputJsonSchema)
   const localFileFields = collectLocalFileFields(inputJsonSchema)
   return {
     inputJsonSchema,
@@ -1590,6 +1665,28 @@ function defaultExtensionForKind(kind, mimeType) {
   return '.png'
 }
 
+function assertFinalPathNotSymlinkOrSpecial(finalPath) {
+  try {
+    const stat = fs.lstatSync(finalPath)
+    if (stat.isSymbolicLink() || !stat.isFile()) {
+      throw new UniversalProviderError(
+        'UNAUTHORIZED_LOCAL_PATH',
+        `Refusing to overwrite symlink or non-regular file at "${finalPath}"`,
+        403
+      )
+    }
+  } catch (err) {
+    if (err instanceof UniversalProviderError) throw err
+    if (err?.code !== 'ENOENT') {
+      throw new UniversalProviderError(
+        'UNAUTHORIZED_LOCAL_PATH',
+        `Cannot inspect target path "${finalPath}": ${err instanceof Error ? err.message : String(err)}`,
+        403
+      )
+    }
+  }
+}
+
 export function writeManagedAssetAtomically({ outputDir, baseNameHint, bytes, mimeType, kind }) {
   if (kind === '3d_glb') {
     verifyBinaryGlbMagic(bytes)
@@ -1612,6 +1709,7 @@ export function writeManagedAssetAtomically({ outputDir, baseNameHint, bytes, mi
   const ext = defaultExtensionForKind(kind, mimeType)
   const finalName = `${safeBase}-${sha256.slice(0, 12)}${ext}`
   const finalPath = path.join(canonicalDir, finalName)
+  assertFinalPathNotSymlinkOrSpecial(finalPath)
   const tempPath = path.join(canonicalDir, `.ovs-tmp-${randomBytes(6).toString('hex')}`)
 
   const writeFlags =
@@ -1624,6 +1722,7 @@ export function writeManagedAssetAtomically({ outputDir, baseNameHint, bytes, mi
     fs.writeFileSync(fd, bytes)
     fs.closeSync(fd)
     fd = null
+    assertFinalPathNotSymlinkOrSpecial(finalPath)
     fs.renameSync(tempPath, finalPath)
     tempCreated = false
   } finally {
@@ -1646,6 +1745,940 @@ export function writeManagedAssetAtomically({ outputDir, baseNameHint, bytes, mi
     localPath: finalPath,
     sizeBytes: bytes.byteLength,
     sha256
+  }
+}
+
+// ============================================================================
+// Structured <project>/assets/ Disk Storage, .ovs.json Upsert & OpenAPI Mapping
+// ============================================================================
+
+const REGISTER_AS_ASSET_KEYS = new Set([
+  'assetId',
+  'kind',
+  'name',
+  'description',
+  'canonicalTraitTokens',
+  'seedAnchor',
+  'framingAnchor',
+  'replaceExisting'
+])
+
+export function assertSafeAssetIdentifier(rawId, label = 'assetId') {
+  if (typeof rawId !== 'string') {
+    throw new UniversalProviderError('INVALID_LOCAL_PATH', `${label} must be a string`, 400)
+  }
+  const trimmed = rawId.trim()
+  if (
+    trimmed.length === 0 ||
+    trimmed.length > 128 ||
+    FORBIDDEN_PROTO_KEYS.has(trimmed) ||
+    trimmed.includes('..') ||
+    /[\\/\0\u0000-\u001f\u007f]/.test(trimmed) ||
+    trimmed.startsWith('.') ||
+    trimmed.startsWith('-')
+  ) {
+    throw new UniversalProviderError(
+      'INVALID_LOCAL_PATH',
+      `Refusing unsafe ${label} "${rawId}": must not be a reserved prototype key or contain '..', path separators, control chars, or leading '.'/'-'`,
+      400
+    )
+  }
+  return trimmed
+}
+
+export function validateRegisterAsAssetInput(raw) {
+  const invalid = (msg) => ({
+    ok: false,
+    error: {
+      ok: false,
+      statusCode: 400,
+      code: 'INVALID_REGISTER_AS_ASSET',
+      messageZh: `registerAsAsset 参数无效：${msg}`
+    }
+  })
+  if (!isPlainObjectStrict(raw)) {
+    return invalid('must be a plain object')
+  }
+  for (const k of Object.keys(raw)) {
+    if (!REGISTER_AS_ASSET_KEYS.has(k)) {
+      return invalid(`unexpected property "${k}"`)
+    }
+  }
+  if (typeof raw.kind !== 'string' || !ASSET_REFERENCE_KINDS.includes(raw.kind)) {
+    return invalid(`kind must be one of ${ASSET_REFERENCE_KINDS.join(', ')}`)
+  }
+  if (typeof raw.name !== 'string' || raw.name.trim().length === 0 || raw.name.trim().length > 160) {
+    return invalid('name must be a non-empty string (<= 160 chars)')
+  }
+  let assetId
+  if (raw.assetId !== undefined) {
+    try {
+      assetId = assertSafeAssetIdentifier(raw.assetId, 'assetId')
+    } catch (err) {
+      return invalid(err instanceof Error ? err.message : 'invalid assetId')
+    }
+  }
+  if (raw.description !== undefined && (typeof raw.description !== 'string' || raw.description.length > 1000)) {
+    return invalid('description must be a string (<= 1000 chars)')
+  }
+  let canonicalTraitTokens
+  if (raw.canonicalTraitTokens !== undefined) {
+    if (!Array.isArray(raw.canonicalTraitTokens) || raw.canonicalTraitTokens.length > 32) {
+      return invalid('canonicalTraitTokens must be an array (<= 32 items)')
+    }
+    canonicalTraitTokens = []
+    for (const tok of raw.canonicalTraitTokens) {
+      if (typeof tok !== 'string' || tok.trim().length === 0 || tok.trim().length > 120) {
+        return invalid('canonicalTraitTokens entries must be non-empty strings (<= 120 chars)')
+      }
+      canonicalTraitTokens.push(tok.trim())
+    }
+  }
+  if (raw.seedAnchor !== undefined && (typeof raw.seedAnchor !== 'number' || !Number.isInteger(raw.seedAnchor))) {
+    return invalid('seedAnchor must be an integer')
+  }
+  if (
+    raw.framingAnchor !== undefined &&
+    (typeof raw.framingAnchor !== 'string' || !FRAMING_ANCHORS.includes(raw.framingAnchor))
+  ) {
+    return invalid(`framingAnchor must be one of ${FRAMING_ANCHORS.join(', ')}`)
+  }
+  if (raw.replaceExisting !== undefined && typeof raw.replaceExisting !== 'boolean') {
+    return invalid('replaceExisting must be a boolean')
+  }
+  return {
+    ok: true,
+    value: {
+      ...(assetId !== undefined ? { assetId } : {}),
+      kind: raw.kind,
+      name: raw.name.trim(),
+      ...(raw.description !== undefined ? { description: raw.description } : {}),
+      ...(canonicalTraitTokens !== undefined ? { canonicalTraitTokens } : {}),
+      ...(raw.seedAnchor !== undefined ? { seedAnchor: raw.seedAnchor } : {}),
+      ...(raw.framingAnchor !== undefined ? { framingAnchor: raw.framingAnchor } : {}),
+      ...(raw.replaceExisting !== undefined ? { replaceExisting: raw.replaceExisting } : {})
+    }
+  }
+}
+
+export function assertAuthorizedProjectDirectory(projectDir, options = {}) {
+  if (typeof projectDir !== 'string' || projectDir.trim().length === 0 || !path.isAbsolute(projectDir)) {
+    throw new UniversalProviderError(
+      'INVALID_LOCAL_PATH',
+      `projectDir must be an absolute path (received "${String(projectDir)}")`,
+      403
+    )
+  }
+  assertNoSymlinkAncestors(projectDir, { mustExist: true })
+  const stat = fs.lstatSync(projectDir)
+  if (!stat.isDirectory() || stat.isSymbolicLink()) {
+    throw new UniversalProviderError(
+      'UNAUTHORIZED_LOCAL_PATH',
+      `projectDir must be a real non-symlink directory: "${projectDir}"`,
+      403
+    )
+  }
+  const canonicalDir = fs.realpathSync(projectDir)
+  if (typeof options.assertAuthorizedProjectDir === 'function') {
+    const verified = options.assertAuthorizedProjectDir(canonicalDir)
+    return fs.realpathSync(verified)
+  }
+  const roots = options.authorizedProjectRoots ?? []
+  if (roots.length === 0) {
+    throw new UniversalProviderError(
+      'UNAUTHORIZED_LOCAL_PATH',
+      `Project asset storage denied: no authorized project roots configured for "${projectDir}"`,
+      403
+    )
+  }
+  const allowed = roots.some((rootDir) => {
+    try {
+      return isSameOrInsideRoot(canonicalDir, fs.realpathSync(rootDir))
+    } catch {
+      return false
+    }
+  })
+  if (!allowed) {
+    throw new UniversalProviderError(
+      'UNAUTHORIZED_LOCAL_PATH',
+      `projectDir "${projectDir}" is outside authorized project roots`,
+      403
+    )
+  }
+  return canonicalDir
+}
+
+function resolveProviderAssetKindForCategory(kind, mimeType) {
+  if (kind === '3d_model' || kind === '3d' || String(mimeType || '').toLowerCase().includes('gltf-binary')) {
+    return '3d_glb'
+  }
+  if (kind === 'audio') {
+    return 'audio'
+  }
+  return inferAssetKind(mimeType)
+}
+
+export function writeStructuredProjectAsset(options) {
+  const canonicalProjectDir = assertAuthorizedProjectDirectory(options.projectDir, {
+    authorizedProjectRoots: options.authorizedProjectRoots,
+    assertAuthorizedProjectDir: options.assertAuthorizedProjectDir
+  })
+  const safeId = options.assetId !== undefined ? assertSafeAssetIdentifier(options.assetId, 'assetId') : undefined
+  const subdir = getAssetSubdirForKind(options.kind)
+  const assetsRoot = path.join(canonicalProjectDir, 'assets')
+  const targetDir = path.join(canonicalProjectDir, subdir)
+
+  assertNoSymlinkAncestors(assetsRoot, { mustExist: false })
+  assertNoSymlinkAncestors(targetDir, { mustExist: false })
+  fs.mkdirSync(targetDir, { recursive: true, mode: 0o755 })
+  assertNoSymlinkAncestors(targetDir, { mustExist: true })
+
+  const providerAssetKind = resolveProviderAssetKindForCategory(options.kind, options.mimeType)
+  const rawStem = safeId ?? String(options.name || 'asset')
+  const baseNameHint =
+    rawStem.replace(/[^A-Za-z0-9_-]/g, '_').replace(/^_+|_+$/g, '').slice(0, 48) || 'asset'
+
+  const written = writeManagedAssetAtomically({
+    outputDir: targetDir,
+    baseNameHint,
+    bytes: options.bytes,
+    mimeType: options.mimeType,
+    kind: providerAssetKind
+  })
+
+  const canonicalWritten = fs.realpathSync(written.localPath)
+  if (!isSameOrInsideRoot(canonicalWritten, canonicalProjectDir)) {
+    throw new UniversalProviderError(
+      'UNAUTHORIZED_LOCAL_PATH',
+      `Managed asset escaped project directory: "${canonicalWritten}"`,
+      403
+    )
+  }
+  const relativePath = path.relative(canonicalProjectDir, canonicalWritten).split(path.sep).join('/')
+  return {
+    localPath: canonicalWritten,
+    relativePath,
+    sizeBytes: written.sizeBytes,
+    contentSha256: written.sha256,
+    providerAssetKind
+  }
+}
+
+function normalizeAssetReferenceEntry(raw) {
+  if (!isPlainObjectStrict(raw)) {
+    throw new UniversalProviderError('INVALID_REGISTER_AS_ASSET', 'AssetReference must be an object', 400)
+  }
+  const id = typeof raw.id === 'string' && raw.id.trim() ? raw.id.trim() : ''
+  const kind = typeof raw.kind === 'string' ? raw.kind : ''
+  const name = typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim() : ''
+  if (!id || !ASSET_REFERENCE_KINDS.includes(kind) || !name) {
+    throw new UniversalProviderError('INVALID_REGISTER_AS_ASSET', 'AssetReference requires id, valid kind, and name', 400)
+  }
+  const canonicalTraitTokens = Array.isArray(raw.canonicalTraitTokens)
+    ? raw.canonicalTraitTokens.filter((t) => typeof t === 'string' && t.trim()).map((t) => t.trim())
+    : []
+  const referenceUris = Array.isArray(raw.referenceUris)
+    ? raw.referenceUris.filter((u) => typeof u === 'string' && u.trim()).map((u) => u.trim())
+    : []
+  return {
+    ...raw,
+    id,
+    kind,
+    name,
+    description: typeof raw.description === 'string' ? raw.description : '',
+    canonicalTraitTokens,
+    referenceUris
+  }
+}
+
+export function upsertAssetReferenceInList(existing, incomingInput, options = {}) {
+  const incoming = normalizeAssetReferenceEntry(incomingInput)
+  const next = (Array.isArray(existing) ? existing : []).map((item) => normalizeAssetReferenceEntry(item))
+
+  let matchIdx = next.findIndex((item) => item.id === incoming.id)
+  if (matchIdx < 0 && options.matchByContentSha256 && incoming.contentSha256) {
+    matchIdx = next.findIndex(
+      (item) => item.contentSha256 === incoming.contentSha256 && item.kind === incoming.kind
+    )
+  }
+
+  if (matchIdx < 0) {
+    next.push(incoming)
+    return { nextAssets: next, asset: incoming, action: 'inserted' }
+  }
+
+  const current = next[matchIdx]
+  if (options.replaceExisting) {
+    const replaced = normalizeAssetReferenceEntry(incoming)
+    next[matchIdx] = replaced
+    return { nextAssets: next, asset: replaced, action: 'updated' }
+  }
+
+  const mergedUris = Array.from(new Set([...current.referenceUris, ...incoming.referenceUris]))
+  const unchangedSha =
+    Boolean(incoming.contentSha256) &&
+    current.contentSha256 === incoming.contentSha256 &&
+    current.id === incoming.id &&
+    mergedUris.length === current.referenceUris.length
+
+  const updated = normalizeAssetReferenceEntry({
+    ...current,
+    ...incoming,
+    id: current.id,
+    referenceUris: mergedUris,
+    canonicalTraitTokens:
+      incoming.canonicalTraitTokens.length > 0 ? incoming.canonicalTraitTokens : current.canonicalTraitTokens,
+    ...(current.metadata || incoming.metadata
+      ? { metadata: { ...(current.metadata ?? {}), ...(incoming.metadata ?? {}) } }
+      : {})
+  })
+  next[matchIdx] = updated
+  return {
+    nextAssets: next,
+    asset: updated,
+    action: unchangedSha ? 'reused' : 'updated'
+  }
+}
+
+export function upsertProjectAssetReferenceInOvsJsonFile(options) {
+  const rawPath = options.projectFilePath
+  if (typeof rawPath !== 'string' || !/\.(?:ovs\.json|ovs)$/i.test(rawPath.trim())) {
+    throw new UniversalProviderError(
+      'INVALID_LOCAL_PATH',
+      `Project file must be a .ovs.json or .ovs file (received "${String(rawPath)}")`,
+      400
+    )
+  }
+  assertNoSymlinkAncestors(rawPath, { mustExist: true })
+  const stat = fs.lstatSync(rawPath)
+  if (!stat.isFile() || stat.isSymbolicLink()) {
+    throw new UniversalProviderError(
+      'UNAUTHORIZED_LOCAL_PATH',
+      `Project file must be a regular non-symlink file: "${rawPath}"`,
+      403
+    )
+  }
+
+  let canonicalPath = fs.realpathSync(rawPath)
+  if (typeof options.assertAuthorizedProjectFile === 'function') {
+    canonicalPath = fs.realpathSync(options.assertAuthorizedProjectFile(canonicalPath))
+  } else {
+    const roots = options.authorizedProjectRoots ?? []
+    if (roots.length === 0) {
+      throw new UniversalProviderError(
+        'UNAUTHORIZED_LOCAL_PATH',
+        `Refusing .ovs.json write without authorizedProjectRoots for "${rawPath}"`,
+        403
+      )
+    }
+    const allowed = roots.some((rootDir) => {
+      try {
+        return isSameOrInsideRoot(canonicalPath, fs.realpathSync(rootDir))
+      } catch {
+        return false
+      }
+    })
+    if (!allowed) {
+      throw new UniversalProviderError(
+        'UNAUTHORIZED_LOCAL_PATH',
+        `Project file "${rawPath}" is outside authorized project roots`,
+        403
+      )
+    }
+  }
+
+  const readFd = fs.openSync(canonicalPath, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0))
+  let rawText
+  try {
+    rawText = Buffer.from(fs.readFileSync(readFd)).toString('utf8')
+  } finally {
+    fs.closeSync(readFd)
+  }
+  const parsed = JSON.parse(rawText)
+  if (!isPlainObjectStrict(parsed)) {
+    throw new UniversalProviderError(
+      'INVALID_LOCAL_PATH',
+      `Invalid JSON object in project file "${canonicalPath}"`,
+      400
+    )
+  }
+  const existingRefsRaw = Array.isArray(parsed.assetReferences) ? parsed.assetReferences : []
+  const existingRefs = existingRefsRaw.map((entry) => normalizeAssetReferenceEntry(entry))
+
+  const upserted = upsertAssetReferenceInList(existingRefs, options.asset, {
+    replaceExisting: options.replaceExisting,
+    matchByContentSha256: options.matchByContentSha256
+  })
+
+  const nextDoc = {
+    ...parsed,
+    assetReferences: upserted.nextAssets,
+    updatedAt: new Date().toISOString()
+  }
+  if (typeof parsed.revision === 'number' && Number.isInteger(parsed.revision) && parsed.revision >= 1) {
+    nextDoc.revision = parsed.revision + 1
+  }
+
+  const contentBytes = Buffer.from(`${JSON.stringify(nextDoc, null, 2)}\n`, 'utf8')
+  const dir = path.dirname(canonicalPath)
+  const tempPath = path.join(dir, `.ovs-tmp-${randomBytes(6).toString('hex')}`)
+  const mode = stat.mode & 0o777
+  const flags =
+    fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL | (fs.constants.O_NOFOLLOW ?? 0)
+  let fd = null
+  let tempCreated = false
+  try {
+    fd = fs.openSync(tempPath, flags, mode)
+    tempCreated = true
+    fs.writeFileSync(fd, contentBytes)
+    fs.closeSync(fd)
+    fd = null
+    fs.renameSync(tempPath, canonicalPath)
+    tempCreated = false
+  } finally {
+    if (fd !== null) {
+      try {
+        fs.closeSync(fd)
+      } catch {
+        // ignore
+      }
+    }
+    if (tempCreated) {
+      try {
+        fs.unlinkSync(tempPath)
+      } catch {
+        // ignore
+      }
+    }
+  }
+
+  return {
+    projectFilePath: canonicalPath,
+    asset: upserted.asset,
+    assetReferences: upserted.nextAssets,
+    action: upserted.action
+  }
+}
+
+export function resolveProjectAssetLocalFiles(options) {
+  const byId = new Map()
+  for (const asset of options.assetReferences ?? []) {
+    if (asset && typeof asset.id === 'string') {
+      byId.set(asset.id, asset)
+    }
+  }
+
+  const resolvedAssets = []
+  const missingAssetIds = []
+  const details = []
+
+  const seenSafeIds = new Set()
+  for (const rawId of Array.from(new Set(options.assetIds ?? []))) {
+    let safeId
+    try {
+      safeId = assertSafeAssetIdentifier(rawId, 'assetId')
+    } catch (err) {
+      missingAssetIds.push(String(rawId))
+      details.push({
+        assetId: String(rawId),
+        reason: err instanceof Error ? err.message : 'Invalid assetId'
+      })
+      continue
+    }
+    if (seenSafeIds.has(safeId)) continue
+    seenSafeIds.add(safeId)
+
+    const asset = byId.get(safeId)
+    if (!asset) {
+      missingAssetIds.push(safeId)
+      details.push({ assetId: safeId, reason: `Asset '${safeId}' not found in project assetReferences` })
+      continue
+    }
+
+    const metaRel =
+      asset.metadata && typeof asset.metadata.relativePath === 'string' ? asset.metadata.relativePath : undefined
+    const metaLocal =
+      asset.metadata && typeof asset.metadata.localPath === 'string' ? asset.metadata.localPath : undefined
+
+    const candidates = [
+      ...(Array.isArray(asset.referenceUris) ? asset.referenceUris : []),
+      ...(metaLocal ? [metaLocal] : []),
+      ...(metaRel ? [metaRel] : [])
+    ]
+
+    let resolvedPath
+    let lastReason = `Asset '${safeId}' has no authorized local file on disk`
+
+    for (const rawCandidate of candidates) {
+      if (typeof rawCandidate !== 'string') continue
+      const trimmed = rawCandidate.trim()
+      if (!trimmed || /^(?:https?:|data:|ovs:)/i.test(trimmed)) continue
+
+      let absCandidate
+      if (trimmed.startsWith('file://')) {
+        absCandidate = trimmed.slice('file://'.length)
+      } else if (path.isAbsolute(trimmed)) {
+        absCandidate = trimmed
+      } else if (options.projectDir && !trimmed.split(/[\\/]/).some((seg) => seg === '..')) {
+        absCandidate = path.resolve(options.projectDir, trimmed)
+      } else {
+        lastReason = `Relative asset path '${trimmed}' cannot be resolved without projectDir or contains '..'`
+        continue
+      }
+
+      try {
+        assertNoSymlinkAncestors(absCandidate, { mustExist: true })
+        const st = fs.lstatSync(absCandidate)
+        if (!st.isFile() || st.isSymbolicLink()) {
+          lastReason = `Asset file '${absCandidate}' is not a regular non-symlink file`
+          continue
+        }
+        const canonicalCandidate = fs.realpathSync(absCandidate)
+        if (typeof options.resolveAuthorizedMediaFile === 'function') {
+          const authorizedCanonical = options.resolveAuthorizedMediaFile(absCandidate)
+          resolvedPath = fs.realpathSync(authorizedCanonical)
+        } else {
+          const allowedRoots = options.allowedRoots ?? []
+          if (allowedRoots.length === 0) {
+            lastReason = `Local asset resolution denied: no authorized roots configured for "${absCandidate}"`
+            continue
+          }
+          const insideAnyRoot = allowedRoots.some((rootDir) => {
+            try {
+              return isStrictlyInsideRoot(canonicalCandidate, fs.realpathSync(rootDir))
+            } catch {
+              return false
+            }
+          })
+          if (!insideAnyRoot) {
+            lastReason = `Local asset file "${absCandidate}" is outside authorized project/media roots`
+            continue
+          }
+          resolvedPath = canonicalCandidate
+        }
+        break
+      } catch (err) {
+        lastReason = err instanceof Error ? err.message : String(err)
+      }
+    }
+
+    if (!resolvedPath) {
+      missingAssetIds.push(safeId)
+      details.push({ assetId: safeId, reason: lastReason })
+      continue
+    }
+
+    resolvedAssets.push({
+      assetId: asset.id,
+      kind: asset.kind,
+      localPath: resolvedPath,
+      mimeType: inferMimeFromExtension(resolvedPath),
+      ...(asset.contentSha256 ? { contentSha256: asset.contentSha256 } : {})
+    })
+  }
+
+  if (missingAssetIds.length > 0) {
+    return { ok: false, missingAssetIds, details }
+  }
+  return { ok: true, resolvedAssets }
+}
+
+const SINGLE_FIELD_PRIORITY = Object.freeze({
+  image: [
+    'image_url',
+    'reference_image_url',
+    'start_image_url',
+    'first_frame_image',
+    'first_frame_image_url',
+    'init_image',
+    'init_image_url',
+    'input_image',
+    'input_image_url',
+    'subject_image_url',
+    'character_image_url',
+    'face_image_url',
+    'image'
+  ],
+  audio: [
+    'audio_url',
+    'reference_audio_url',
+    'input_audio_url',
+    'voice_url',
+    'speech_url',
+    'input_audio',
+    'audio'
+  ],
+  video: [
+    'video_url',
+    'reference_video_url',
+    'input_video_url',
+    'source_video_url',
+    'input_video',
+    'video'
+  ],
+  '3d': [
+    'mesh_url',
+    'glb_url',
+    'model_url',
+    'object_url',
+    '3d_model_url',
+    'input_mesh_url',
+    'mesh',
+    'glb'
+  ]
+})
+
+const ARRAY_FIELD_PRIORITY = Object.freeze({
+  image: [
+    'reference_image_urls',
+    'image_urls',
+    'images',
+    'reference_images',
+    'input_images',
+    'init_images'
+  ],
+  audio: ['reference_audio_urls', 'audio_urls', 'audios'],
+  video: ['reference_video_urls', 'video_urls', 'videos'],
+  '3d': ['mesh_urls', 'glb_urls', 'model_urls', 'object_urls']
+})
+
+const SINGLE_FIELD_PATTERNS = Object.freeze({
+  image:
+    /^(?!.*mask)(?:.*_)?(?:image|img|first_frame|init_image|reference_image|start_image|character_image|subject_image|face_image|style_image|control_image)(?:_url|_uri|_path)?$/i,
+  audio: /(?:^|_)(?:audio|reference_audio|input_audio|voice|speech)(?:_url|_uri|_path)?$/i,
+  video: /(?:^|_)(?:video|reference_video|input_video|source_video)(?:_url|_uri|_path)?$/i,
+  '3d': /(?:^|_)(?:mesh|glb|3d_model|model_3d)(?:_url|_uri|_path)?$|^(?:model|object)_(?:url|uri|path)$/i
+})
+
+const ARRAY_FIELD_PATTERNS = Object.freeze({
+  image: /^(?!.*mask)(?:.*_)?(?:image_urls|images|reference_image_urls|reference_images|input_images|init_images)$/i,
+  audio: /(?:^|_)(?:reference_audio_urls|audio_urls|audios)$/i,
+  video: /(?:^|_)(?:reference_video_urls|video_urls|videos)$/i,
+  '3d': /(?:^|_)(?:mesh_urls|glb_urls|model_urls|object_urls)$/i
+})
+
+function resolveAssetModality(asset) {
+  const inferred = inferAssetKind(asset.mimeType, asset.localPath)
+  if (inferred === '3d_glb' || asset.kind === '3d_model' || asset.kind === '3d') return '3d'
+  if (inferred === 'audio' || asset.kind === 'audio') return 'audio'
+  if (inferred === 'video') return 'video'
+  return 'image'
+}
+
+function resolveLocalJsonPointer(ref, root) {
+  if (!ref.startsWith('#/')) return undefined
+  let cur = root
+  for (const rawSeg of ref.slice(2).split('/')) {
+    const seg = rawSeg.replace(/~1/g, '/').replace(/~0/g, '~')
+    if (
+      FORBIDDEN_PROTO_KEYS.has(seg) ||
+      !isPlainObjectStrict(cur) ||
+      !Object.prototype.hasOwnProperty.call(cur, seg)
+    ) {
+      return undefined
+    }
+    cur = cur[seg]
+  }
+  return cur
+}
+
+function mergePropertySchemas(base, overlay) {
+  if (typeof base.type === 'string' && typeof overlay.type === 'string' && base.type !== overlay.type) {
+    return null
+  }
+  const merged = {}
+  for (const src of [base, overlay]) {
+    for (const [k, v] of Object.entries(src)) {
+      if (FORBIDDEN_PROTO_KEYS.has(k) || k === '$ref' || k === 'allOf') continue
+      merged[k] = v
+    }
+  }
+  if (base.items !== undefined && overlay.items !== undefined) {
+    merged.items = { allOf: [base.items, overlay.items] }
+  }
+  if (
+    typeof base.maxItems === 'number' &&
+    Number.isInteger(base.maxItems) &&
+    base.maxItems > 0 &&
+    typeof overlay.maxItems === 'number' &&
+    Number.isInteger(overlay.maxItems) &&
+    overlay.maxItems > 0
+  ) {
+    merged.maxItems = Math.min(base.maxItems, overlay.maxItems)
+  }
+  if (Array.isArray(base.enum) && !Array.isArray(overlay.enum)) {
+    merged.enum = base.enum
+  }
+  return merged
+}
+
+function combineVariantLists(left, right) {
+  const combined = []
+  for (const l of left) {
+    for (const r of right) {
+      const m = mergePropertySchemas(l, r)
+      if (m) combined.push(m)
+    }
+  }
+  return combined
+}
+
+function unwrapSchemaVariants(rawProp, root, seen = new Set(), depth = 0) {
+  if (depth > MAX_SCHEMA_DEPTH || !isPlainObjectStrict(rawProp)) return []
+
+  if (typeof rawProp.$ref === 'string') {
+    const ref = rawProp.$ref
+    if (seen.has(ref)) return []
+    const target = resolveLocalJsonPointer(ref, root)
+    if (!isPlainObjectStrict(target)) return []
+    seen.add(ref)
+    const targetVariants = unwrapSchemaVariants(target, root, seen, depth + 1)
+    seen.delete(ref)
+    const siblingEntries = Object.entries(rawProp).filter(
+      ([k]) => k !== '$ref' && !FORBIDDEN_PROTO_KEYS.has(k)
+    )
+    if (siblingEntries.length === 0) return targetVariants
+    const siblingVariants = unwrapSchemaVariants(
+      Object.fromEntries(siblingEntries),
+      root,
+      seen,
+      depth + 1
+    )
+    return combineVariantLists(targetVariants, siblingVariants)
+  }
+
+  let baseVariants
+  if (Array.isArray(rawProp.allOf) && rawProp.allOf.length > 0) {
+    let acc
+    for (const sub of rawProp.allOf) {
+      const subVariants = unwrapSchemaVariants(sub, root, seen, depth + 1)
+      if (subVariants.length === 0) return []
+      acc = acc ? combineVariantLists(acc, subVariants) : subVariants
+      if (acc.length === 0) return []
+    }
+    baseVariants = acc
+  }
+
+  const branchList = Array.isArray(rawProp.anyOf)
+    ? rawProp.anyOf
+    : Array.isArray(rawProp.oneOf)
+      ? rawProp.oneOf
+      : null
+  if (branchList) {
+    const collected = []
+    for (const b of branchList) {
+      collected.push(...unwrapSchemaVariants(b, root, seen, depth + 1))
+    }
+    baseVariants = baseVariants ? combineVariantLists(baseVariants, collected) : collected
+  }
+
+  if (baseVariants) {
+    const ownEntries = Object.entries(rawProp).filter(
+      ([k]) => k !== 'allOf' && k !== 'anyOf' && k !== 'oneOf' && k !== '$ref' && !FORBIDDEN_PROTO_KEYS.has(k)
+    )
+    if (ownEntries.length === 0) return baseVariants
+    const ownObj = Object.fromEntries(ownEntries)
+    return combineVariantLists(baseVariants, [ownObj])
+  }
+
+  if (rawProp.type === 'null') return []
+  return [rawProp]
+}
+
+function collectObjectProperties(schemaNode, root, seen = new Set(), depth = 0) {
+  const merged = Object.create(null)
+  if (depth > MAX_SCHEMA_DEPTH || !isPlainObjectStrict(schemaNode)) return merged
+
+  const mergeIn = (subProps) => {
+    for (const [k, v] of Object.entries(subProps)) {
+      if (FORBIDDEN_PROTO_KEYS.has(k)) continue
+      if (Object.prototype.hasOwnProperty.call(merged, k) && isPlainObjectStrict(merged[k]) && isPlainObjectStrict(v)) {
+        merged[k] = { allOf: [merged[k], v] }
+      } else {
+        merged[k] = v
+      }
+    }
+  }
+
+  if (typeof schemaNode.$ref === 'string') {
+    const ref = schemaNode.$ref
+    if (seen.has(ref)) return merged
+    const target = resolveLocalJsonPointer(ref, root)
+    if (!isPlainObjectStrict(target)) return merged
+    seen.add(ref)
+    mergeIn(collectObjectProperties(target, root, seen, depth + 1))
+    seen.delete(ref)
+  }
+
+  if (Array.isArray(schemaNode.allOf)) {
+    for (const sub of schemaNode.allOf) {
+      mergeIn(collectObjectProperties(sub, root, seen, depth + 1))
+    }
+  }
+
+  if (isPlainObjectStrict(schemaNode.properties)) {
+    mergeIn(schemaNode.properties)
+  }
+  return merged
+}
+
+function inspectFieldShape(rawProp, root) {
+  const variants = unwrapSchemaVariants(rawProp, root)
+  let acceptsString = false
+  let acceptsStringArray = false
+  let maxItems
+  for (const v of variants) {
+    if (v.type === 'string' && !Array.isArray(v.enum)) {
+      acceptsString = true
+    }
+    if (v.type === 'array') {
+      const itemVariants = unwrapSchemaVariants(v.items, root)
+      const allowsItems =
+        v.items === undefined ||
+        (itemVariants.length > 0 &&
+          itemVariants.some((iv) => iv.type === 'string' || iv.type === undefined))
+      if (allowsItems) {
+        acceptsStringArray = true
+        if (typeof v.maxItems === 'number' && Number.isInteger(v.maxItems) && v.maxItems > 0) {
+          maxItems = maxItems === undefined ? v.maxItems : Math.min(maxItems, v.maxItems)
+        }
+      }
+    }
+  }
+  return { acceptsString, acceptsStringArray, ...(maxItems !== undefined ? { maxItems } : {}) }
+}
+
+function hasExplicitFieldValue(val) {
+  if (typeof val === 'string') return val.trim().length > 0
+  if (Array.isArray(val)) return val.length > 0
+  return val !== undefined && val !== null
+}
+
+function sortCandidateFields(candidates, preferredOrder) {
+  const rank = new Map()
+  preferredOrder.forEach((name, idx) => rank.set(name, idx))
+  return [...candidates].sort((a, b) => {
+    const ra = rank.get(a.toLowerCase())
+    const rb = rank.get(b.toLowerCase())
+    if (ra !== undefined && rb !== undefined) return ra - rb
+    if (ra !== undefined) return -1
+    if (rb !== undefined) return 1
+    return a.localeCompare(b)
+  })
+}
+
+export function planOpenApiAssetInjection({ inputJsonSchema, input, resolvedAssets }) {
+  const plannedInput = { ...input }
+  if (!resolvedAssets || resolvedAssets.length === 0) {
+    return {
+      ok: true,
+      plannedInput,
+      extraLocalFileFields: [],
+      injectedFields: []
+    }
+  }
+
+  const props = collectObjectProperties(inputJsonSchema, inputJsonSchema)
+  const byModality = new Map()
+  for (const asset of resolvedAssets) {
+    const modality = resolveAssetModality(asset)
+    const list = byModality.get(modality) ?? []
+    list.push(asset)
+    byModality.set(modality, list)
+  }
+
+  const extraLocalFileFields = []
+  const injectedFields = []
+
+  for (const [modality, assets] of byModality.entries()) {
+    const singleCandidates = []
+    const arrayCandidates = []
+
+    for (const [propName, rawProp] of Object.entries(props)) {
+      const shape = inspectFieldShape(rawProp, inputJsonSchema)
+      if (shape.acceptsStringArray && ARRAY_FIELD_PATTERNS[modality].test(propName)) {
+        arrayCandidates.push({ name: propName, maxItems: shape.maxItems })
+      } else if (shape.acceptsString && SINGLE_FIELD_PATTERNS[modality].test(propName)) {
+        singleCandidates.push(propName)
+      }
+    }
+
+    const sortedSingle = sortCandidateFields(singleCandidates, SINGLE_FIELD_PRIORITY[modality])
+    const sortedArrayNames = sortCandidateFields(
+      arrayCandidates.map((c) => c.name),
+      ARRAY_FIELD_PRIORITY[modality]
+    )
+    const arrayMetaByName = new Map(arrayCandidates.map((c) => [c.name, c]))
+
+    if (sortedSingle.length === 0 && sortedArrayNames.length === 0) {
+      return {
+        ok: false,
+        code: 'ASSET_INJECTION_UNSUPPORTED_BY_SCHEMA',
+        unmappedAssetIds: assets.map((a) => a.assetId),
+        messageZh: `当前模型 OpenAPI Schema 不支持自动注入 ${modality} 参考资产 (${assets.map((a) => a.assetId).join(', ')})；请选择支持参考素材输入的模型或显式传入参数。`
+      }
+    }
+
+    const availableSingle = sortedSingle.filter((f) => !hasExplicitFieldValue(plannedInput[f]))
+    const availableArray = sortedArrayNames.filter((f) => !hasExplicitFieldValue(plannedInput[f]))
+
+    if (availableSingle.length === 0 && availableArray.length === 0) {
+      continue
+    }
+
+    if (assets.length === 1) {
+      const asset = assets[0]
+      if (availableSingle.length > 0) {
+        const targetField = availableSingle[0]
+        plannedInput[targetField] = asset.localPath
+        extraLocalFileFields.push(targetField)
+        injectedFields.push({ field: targetField, assetId: asset.assetId, localPath: asset.localPath })
+        continue
+      }
+      const targetArray = availableArray[0]
+      plannedInput[targetArray] = [asset.localPath]
+      extraLocalFileFields.push(targetArray)
+      injectedFields.push({ field: targetArray, assetId: asset.assetId, localPath: asset.localPath })
+      continue
+    }
+
+    const fittingArrayField = availableArray.find((name) => {
+      const max = arrayMetaByName.get(name)?.maxItems
+      return max === undefined || assets.length <= max
+    })
+    if (fittingArrayField) {
+      plannedInput[fittingArrayField] = assets.map((a) => a.localPath)
+      extraLocalFileFields.push(fittingArrayField)
+      for (const a of assets) {
+        injectedFields.push({ field: fittingArrayField, assetId: a.assetId, localPath: a.localPath })
+      }
+      continue
+    }
+
+    if (availableSingle.length >= assets.length) {
+      for (let i = 0; i < assets.length; i += 1) {
+        const field = availableSingle[i]
+        const asset = assets[i]
+        plannedInput[field] = asset.localPath
+        extraLocalFileFields.push(field)
+        injectedFields.push({ field, assetId: asset.assetId, localPath: asset.localPath })
+      }
+      continue
+    }
+
+    return {
+      ok: false,
+      code: 'ASSET_INJECTION_UNSUPPORTED_BY_SCHEMA',
+      unmappedAssetIds: assets.map((a) => a.assetId),
+      messageZh: `当前模型 OpenAPI Schema 无法同时接收 ${assets.length} 个 ${modality} 参考资产 (${assets.map((a) => a.assetId).join(', ')})，请减少 assetIds 数量或更换支持多参考数组的模型。`
+    }
+  }
+
+  return {
+    ok: true,
+    plannedInput,
+    extraLocalFileFields: Array.from(new Set(extraLocalFileFields)),
+    injectedFields
   }
 }
 
@@ -2442,6 +3475,14 @@ export function createUniversalProviderRuntime(options = {}) {
   const allowedComfyLocalHosts = options.allowedLocalHosts ?? options.allowedComfyLocalHosts ?? []
   const maxPollAttempts = options.maxPollAttempts ?? DEFAULT_MAX_POLL_ATTEMPTS
 
+  const resolveAuthorizedProjectRoots = () => {
+    const roots =
+      typeof options.resolveAuthorizedProjectRoots === 'function'
+        ? options.resolveAuthorizedProjectRoots()
+        : options.authorizedProjectRoots
+    return Array.isArray(roots) && roots.length > 0 ? roots : undefined
+  }
+
   const resolveApiKey = async () => {
     if (typeof options.getApiKey === 'function') {
       const k = await options.getApiKey()
@@ -2592,6 +3633,23 @@ export function createUniversalProviderRuntime(options = {}) {
         throw new UniversalProviderError('UNAUTHORIZED_LOCAL_PATH', 'projectDir must be a real directory', 403)
       }
       resolvedProjectDir = fs.realpathSync(path.resolve(String(projectDir)))
+      const configuredProjectRoots = resolveAuthorizedProjectRoots()
+      if (configuredProjectRoots) {
+        const allowedProj = configuredProjectRoots.some((rootDir) => {
+          try {
+            return isSameOrInsideRoot(resolvedProjectDir, fs.realpathSync(rootDir))
+          } catch {
+            return false
+          }
+        })
+        if (!allowedProj) {
+          throw new UniversalProviderError(
+            'UNAUTHORIZED_LOCAL_PATH',
+            `projectDir "${projectDir}" is outside authorized project roots`,
+            403
+          )
+        }
+      }
     }
     const allowedInputRoots = options.allowedInputRoots
       ? [...options.allowedInputRoots]
@@ -3198,6 +4256,254 @@ export function createUniversalProviderRuntime(options = {}) {
     }
   }
 
+  const resolveActiveProjectContext = (rawProjectDirArg, resolvedProjectDir) => {
+    const optionProjDirRaw =
+      typeof options.getProjectDir === 'function' ? options.getProjectDir() : options.projectDir
+    let optionProjectDir = null
+    if (typeof optionProjDirRaw === 'string' && optionProjDirRaw.trim()) {
+      try {
+        assertNoSymlinkAncestors(path.resolve(optionProjDirRaw.trim()), { mustExist: true })
+        const st = fs.lstatSync(path.resolve(optionProjDirRaw.trim()))
+        if (st.isDirectory() && !st.isSymbolicLink()) {
+          optionProjectDir = fs.realpathSync(path.resolve(optionProjDirRaw.trim()))
+        }
+      } catch {
+        optionProjectDir = null
+      }
+    }
+
+    const effectiveProjectDir = resolvedProjectDir ?? optionProjectDir
+    const optionFileRaw =
+      typeof options.getProjectFilePath === 'function' ? options.getProjectFilePath() : options.projectFilePath
+    let optionProjectFile = null
+    if (typeof optionFileRaw === 'string' && /\.(?:ovs\.json|ovs)$/i.test(optionFileRaw.trim())) {
+      try {
+        assertNoSymlinkAncestors(optionFileRaw.trim(), { mustExist: true })
+        const st = fs.lstatSync(optionFileRaw.trim())
+        if (st.isFile() && !st.isSymbolicLink()) {
+          optionProjectFile = fs.realpathSync(optionFileRaw.trim())
+        }
+      } catch {
+        optionProjectFile = null
+      }
+    }
+
+    let projectFilePath = null
+    if (rawProjectDirArg !== undefined && resolvedProjectDir) {
+      if (optionProjectFile && path.dirname(optionProjectFile) === resolvedProjectDir) {
+        projectFilePath = optionProjectFile
+      } else {
+        const defaultFile = path.join(resolvedProjectDir, 'project.ovs.json')
+        try {
+          assertNoSymlinkAncestors(defaultFile, { mustExist: true })
+          const st = fs.lstatSync(defaultFile)
+          if (st.isFile() && !st.isSymbolicLink()) {
+            projectFilePath = fs.realpathSync(defaultFile)
+          }
+        } catch {
+          try {
+            const ovsMatches = fs
+              .readdirSync(resolvedProjectDir, { withFileTypes: true })
+              .filter((e) => e.isFile() && !e.isSymbolicLink() && /\.ovs\.json$/i.test(e.name))
+            if (ovsMatches.length === 1) {
+              const candidate = path.join(resolvedProjectDir, ovsMatches[0].name)
+              assertNoSymlinkAncestors(candidate, { mustExist: true })
+              projectFilePath = fs.realpathSync(candidate)
+            }
+          } catch {
+            // ignore discovery failure
+          }
+        }
+      }
+    } else if (optionProjectFile) {
+      projectFilePath = optionProjectFile
+    } else if (effectiveProjectDir) {
+      const defaultFile = path.join(effectiveProjectDir, 'project.ovs.json')
+      try {
+        assertNoSymlinkAncestors(defaultFile, { mustExist: true })
+        const st = fs.lstatSync(defaultFile)
+        if (st.isFile() && !st.isSymbolicLink()) {
+          projectFilePath = fs.realpathSync(defaultFile)
+        }
+      } catch {
+        // ignore
+      }
+    }
+
+    let assetReferences = []
+    const preferDiskFromExplicitDir =
+      rawProjectDirArg !== undefined &&
+      Boolean(projectFilePath) &&
+      Boolean(resolvedProjectDir) &&
+      resolvedProjectDir !== optionProjectDir
+    if (!preferDiskFromExplicitDir && typeof options.getProjectAssetReferences === 'function') {
+      const refs = options.getProjectAssetReferences()
+      if (Array.isArray(refs)) assetReferences = refs
+    } else if (projectFilePath) {
+      try {
+        const fd = fs.openSync(projectFilePath, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0))
+        try {
+          const parsed = JSON.parse(Buffer.from(fs.readFileSync(fd)).toString('utf8'))
+          if (isPlainObjectStrict(parsed) && Array.isArray(parsed.assetReferences)) {
+            assetReferences = parsed.assetReferences
+          }
+        } finally {
+          fs.closeSync(fd)
+        }
+      } catch {
+        assetReferences = []
+      }
+    }
+
+    return { effectiveProjectDir, projectFilePath, assetReferences }
+  }
+
+  const buildAssetInjectionSummary = (assetPlan, resolvedLocalAssets, payloadForUris) => {
+    if (!assetPlan?.ok || !Array.isArray(assetPlan.injectedFields) || assetPlan.injectedFields.length === 0) {
+      return undefined
+    }
+    const perFieldCursor = new Map()
+    return {
+      assetIds: resolvedLocalAssets.map((a) => a.assetId),
+      injectedFields: assetPlan.injectedFields.map((f) => {
+        const val = payloadForUris?.[f.field]
+        let uri = f.localPath
+        if (Array.isArray(val)) {
+          const idx = perFieldCursor.get(f.field) ?? 0
+          perFieldCursor.set(f.field, idx + 1)
+          uri = typeof val[idx] === 'string' ? val[idx] : f.localPath
+        } else if (typeof val === 'string') {
+          uri = val
+        }
+        return { field: f.field, assetId: f.assetId, uri }
+      })
+    }
+  }
+
+  const persistRegisteredAssetIfNeeded = async ({
+    result,
+    validatedRegisterAsAsset,
+    effectiveProjectDir,
+    resolvedOutputDir,
+    projectFilePath,
+    providerId,
+    modelId
+  }) => {
+    if (!result?.ok || result.dryRunQuoteOnly || !validatedRegisterAsAsset) {
+      return result
+    }
+    const primary = result.primaryAsset
+    assertNoSymlinkAncestors(primary.localPath, { mustExist: true })
+    const fd = fs.openSync(primary.localPath, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0))
+    let assetBytes
+    try {
+      assetBytes = fs.readFileSync(fd)
+    } finally {
+      fs.closeSync(fd)
+    }
+    const targetProjectDir = effectiveProjectDir ?? resolvedOutputDir
+    const authRoots = resolveAuthorizedProjectRoots() ?? [targetProjectDir]
+    const stored = writeStructuredProjectAsset({
+      projectDir: targetProjectDir,
+      kind: validatedRegisterAsAsset.kind,
+      assetId: validatedRegisterAsAsset.assetId,
+      name: validatedRegisterAsAsset.name,
+      bytes: assetBytes,
+      mimeType: primary.mimeType,
+      authorizedProjectRoots: authRoots
+    })
+
+    const safeSlug =
+      validatedRegisterAsAsset.name
+        .replace(/[^A-Za-z0-9_-]/g, '_')
+        .replace(/^_+|_+$/g, '')
+        .slice(0, 32) || 'asset'
+    const assetId =
+      validatedRegisterAsAsset.assetId ??
+      `asset_${validatedRegisterAsAsset.kind}_${safeSlug}_${stored.contentSha256.slice(0, 8)}`
+
+    const registeredAsset = normalizeAssetReferenceEntry({
+      id: assetId,
+      kind: validatedRegisterAsAsset.kind,
+      name: validatedRegisterAsAsset.name,
+      description: validatedRegisterAsAsset.description ?? '',
+      canonicalTraitTokens: validatedRegisterAsAsset.canonicalTraitTokens ?? [],
+      referenceUris: [stored.localPath],
+      contentSha256: stored.contentSha256,
+      ...(validatedRegisterAsAsset.seedAnchor !== undefined
+        ? { seedAnchor: validatedRegisterAsAsset.seedAnchor }
+        : {}),
+      ...(validatedRegisterAsAsset.framingAnchor !== undefined
+        ? { framingAnchor: validatedRegisterAsAsset.framingAnchor }
+        : {}),
+      metadata: {
+        relativePath: stored.relativePath,
+        mimeType: primary.mimeType,
+        sizeBytes: stored.sizeBytes,
+        providerId,
+        modelId
+      }
+    })
+
+    if (typeof options.upsertProjectAssetReference === 'function') {
+      await options.upsertProjectAssetReference(registeredAsset, {
+        replaceExisting: validatedRegisterAsAsset.replaceExisting,
+        matchByContentSha256: !validatedRegisterAsAsset.assetId
+      })
+    } else if (projectFilePath && /\.(?:ovs\.json|ovs)$/i.test(projectFilePath)) {
+      const fileAuthRoots = Array.from(new Set([...authRoots, path.dirname(projectFilePath)]))
+      upsertProjectAssetReferenceInOvsJsonFile({
+        projectFilePath,
+        asset: registeredAsset,
+        replaceExisting: validatedRegisterAsAsset.replaceExisting,
+        matchByContentSha256: !validatedRegisterAsAsset.assetId,
+        authorizedProjectRoots: fileAuthRoots
+      })
+    }
+
+    return {
+      ...result,
+      registeredAsset
+    }
+  }
+
+  const isInjectableAssetFieldName = (name, extraLocalFields = []) => {
+    if (extraLocalFields.includes(name)) return true
+    for (const re of Object.values(SINGLE_FIELD_PATTERNS)) {
+      if (re.test(name)) return true
+    }
+    for (const re of Object.values(ARRAY_FIELD_PATTERNS)) {
+      if (re.test(name)) return true
+    }
+    return false
+  }
+
+  const relaxSchemaRequiredAssetFields = (schemaNode, localFileFields = [], depth = 0) => {
+    if (depth > MAX_SCHEMA_DEPTH || !isPlainObjectStrict(schemaNode)) return schemaNode
+    const out = { ...schemaNode }
+    if (Array.isArray(schemaNode.required)) {
+      out.required = schemaNode.required.filter(
+        (field) => typeof field === 'string' && !isInjectableAssetFieldName(field, localFileFields)
+      )
+    }
+    if (Array.isArray(schemaNode.allOf)) {
+      out.allOf = schemaNode.allOf.map((sub) => relaxSchemaRequiredAssetFields(sub, localFileFields, depth + 1))
+    }
+    if (Array.isArray(schemaNode.anyOf)) {
+      out.anyOf = schemaNode.anyOf.map((sub) => relaxSchemaRequiredAssetFields(sub, localFileFields, depth + 1))
+    }
+    if (Array.isArray(schemaNode.oneOf)) {
+      out.oneOf = schemaNode.oneOf.map((sub) => relaxSchemaRequiredAssetFields(sub, localFileFields, depth + 1))
+    }
+    return out
+  }
+
+  const scrubDirectError = async (payload) => {
+    const apiKeyHint = await resolveApiKey().catch(() => undefined)
+    const comfyKeyHint = await resolveComfyApiKey().catch(() => undefined)
+    return scrubProviderValue(payload, [apiKeyHint, comfyKeyHint])
+  }
+
   async function invokeProviderModel(rawArgs = {}) {
     if (!isPlainObjectStrict(rawArgs)) {
       throw new UniversalProviderError('INVALID_SCHEMA', 'invoke arguments must be a JSON object', 400)
@@ -3210,6 +4516,49 @@ export function createUniversalProviderRuntime(options = {}) {
       throw new UniversalProviderError('INVALID_SCHEMA', 'input must be a plain JSON object', 400)
     }
 
+    let validatedRegisterAsAsset
+    if (rawArgs.registerAsAsset !== undefined) {
+      const regCheck = validateRegisterAsAssetInput(rawArgs.registerAsAsset)
+      if (!regCheck.ok) return await scrubDirectError(regCheck.error)
+      validatedRegisterAsAsset = regCheck.value
+    }
+
+    let requestedAssetIds = []
+    if (rawArgs.assetIds !== undefined) {
+      if (!Array.isArray(rawArgs.assetIds) || rawArgs.assetIds.length > 32) {
+        return await scrubDirectError({
+          ok: false,
+          statusCode: 400,
+          code: 'INVALID_ASSET_IDS',
+          messageZh: 'assetIds 参数无效：must be an array (<= 32 items)'
+        })
+      }
+      const seenIds = new Set()
+      for (const item of rawArgs.assetIds) {
+        if (typeof item !== 'string') {
+          return await scrubDirectError({
+            ok: false,
+            statusCode: 400,
+            code: 'INVALID_ASSET_IDS',
+            messageZh: 'assetIds 参数无效：assetIds entries must be strings'
+          })
+        }
+        const trimmed = item.trim()
+        if (FORBIDDEN_PROTO_KEYS.has(trimmed)) {
+          return await scrubDirectError({
+            ok: false,
+            statusCode: 400,
+            code: 'INVALID_ASSET_IDS',
+            messageZh: `assetIds 参数无效：forbidden prototype key "${trimmed}"`
+          })
+        }
+        if (!seenIds.has(trimmed)) {
+          seenIds.add(trimmed)
+          requestedAssetIds.push(trimmed)
+        }
+      }
+    }
+
     if (rawArgs.desktopBridgeUrl) {
       assertLoopbackDesktopBridgeUrl(rawArgs.desktopBridgeUrl)
     }
@@ -3219,10 +4568,118 @@ export function createUniversalProviderRuntime(options = {}) {
         ? rawArgs.expectedModality
         : undefined
 
-    const { allowedInputRoots, resolvedOutputDir } = resolveAuthorizedDirs({
+    const { resolvedProjectDir, allowedInputRoots, resolvedOutputDir } = resolveAuthorizedDirs({
       projectDir: rawArgs.projectDir,
       outputDir: rawArgs.outputDir
     })
+
+    const { effectiveProjectDir, projectFilePath, assetReferences } = resolveActiveProjectContext(
+      rawArgs.projectDir,
+      resolvedProjectDir
+    )
+    const effectiveAllowedInputRoots =
+      allowedInputRoots.length > 0
+        ? allowedInputRoots
+        : effectiveProjectDir
+          ? [effectiveProjectDir]
+          : []
+
+    if (rawArgs.desktopBridgeUrl && requestedAssetIds.length > 0) {
+      let schemaForValidation
+      try {
+        schemaForValidation = await getProviderModelSchema({
+          providerId,
+          modelId,
+          desktopBridgeUrl: rawArgs.desktopBridgeUrl
+        })
+      } catch (err) {
+        const apiKeyHint = await resolveApiKey().catch(() => undefined)
+        const comfyKeyHint = await resolveComfyApiKey().catch(() => undefined)
+        rethrowScrubbedProviderError(err, [apiKeyHint, comfyKeyHint], 'PROVIDER_SCHEMA_ERROR', 502)
+      }
+      validateLocalFileFieldPaths(rawArgs.input, schemaForValidation.localFileFields, {
+        allowedInputRoots: effectiveAllowedInputRoots,
+        maxLocalFileBytes: options.maxLocalFileBytes
+      })
+      const projectId =
+        typeof rawArgs.projectId === 'string' && rawArgs.projectId.trim()
+          ? rawArgs.projectId.trim()
+          : 'default_project'
+
+      const relaxedSchema = {
+        ...schemaForValidation,
+        inputJsonSchema: relaxSchemaRequiredAssetFields(
+          schemaForValidation.inputJsonSchema,
+          schemaForValidation.localFileFields
+        )
+      }
+      const bridgeGuard = evaluateUniversalInvokeGuardrails({
+        providerId,
+        modelId,
+        modality: expectedModality ?? mapCategoryToUniversalModality(undefined, modelId),
+        input: rawArgs.input,
+        schema: relaxedSchema,
+        projectId,
+        outputDir: resolvedOutputDir,
+        budgetGuard: options.getBudgetGuard?.(),
+        projectSpentSoFarUsd: options.getProjectSpentUsd?.(projectId) ?? 0,
+        approvalToken: typeof rawArgs.approvalToken === 'string' ? rawArgs.approvalToken : undefined,
+        maxBudgetCeilingUsd:
+          typeof rawArgs.maxBudgetCeilingUsd === 'number' ? rawArgs.maxBudgetCeilingUsd : undefined,
+        dryRunQuoteOnly: Boolean(rawArgs.dryRunQuoteOnly),
+        delegateTokenVerificationToBridge: true,
+        tokenManager,
+        assetCache: undefined
+      })
+      if (!bridgeGuard.proceed) {
+        return bridgeGuard.result.ok ? bridgeGuard.result : await scrubDirectError(bridgeGuard.result)
+      }
+
+      const apiKeyHint = await resolveApiKey().catch(() => undefined)
+      const comfyKeyHint = await resolveComfyApiKey().catch(() => undefined)
+      const bridgedRes = await callDesktopBridge(
+        rawArgs.desktopBridgeUrl,
+        '/api/bridge/v1/universal-providers/invoke',
+        {
+          providerId,
+          modelId,
+          input: rawArgs.input,
+          ...(expectedModality ? { expectedModality } : {}),
+          outputDir: resolvedOutputDir,
+          ...(rawArgs.projectDir !== undefined ? { projectDir: rawArgs.projectDir } : {}),
+          projectId,
+          ...(rawArgs.dryRunQuoteOnly !== undefined ? { dryRunQuoteOnly: Boolean(rawArgs.dryRunQuoteOnly) } : {}),
+          ...(rawArgs.permissionMode !== undefined ? { permissionMode: rawArgs.permissionMode } : {}),
+          approvalToken: typeof rawArgs.approvalToken === 'string' ? rawArgs.approvalToken.trim() : rawArgs.approvalToken,
+          maxBudgetCeilingUsd: rawArgs.maxBudgetCeilingUsd,
+          assetIds: requestedAssetIds,
+          ...(validatedRegisterAsAsset ? { registerAsAsset: validatedRegisterAsAsset } : {})
+        },
+        [apiKeyHint, comfyKeyHint]
+      )
+      return scrubProviderValue(bridgedRes, [apiKeyHint, comfyKeyHint])
+    }
+
+    // Invariant 1 ($0.00 preflight): resolve assetIds against project assetReferences + disk + authorizedRoots + symlink check
+    let resolvedLocalAssets = []
+    if (!rawArgs.desktopBridgeUrl && requestedAssetIds.length > 0) {
+      const resolution = resolveProjectAssetLocalFiles({
+        assetIds: requestedAssetIds,
+        assetReferences,
+        projectDir: effectiveProjectDir,
+        allowedRoots: effectiveAllowedInputRoots
+      })
+      if (!resolution.ok) {
+        return await scrubDirectError({
+          ok: false,
+          statusCode: 400,
+          code: 'ASSET_REFERENCE_NOT_FOUND',
+          missingAssetIds: resolution.missingAssetIds,
+          messageZh: `以下资产引用不存在、未授权或本地文件不可用：${resolution.missingAssetIds.join(', ')}（${resolution.details.map((d) => d.reason).join('；')}）`
+        })
+      }
+      resolvedLocalAssets = resolution.resolvedAssets
+    }
 
     let schema
     try {
@@ -3237,22 +4694,60 @@ export function createUniversalProviderRuntime(options = {}) {
       rethrowScrubbedProviderError(err, [apiKeyHint, comfyKeyHint], 'PROVIDER_SCHEMA_ERROR', 502)
     }
 
+    const assetPlan =
+      resolvedLocalAssets.length > 0
+        ? planOpenApiAssetInjection({
+            inputJsonSchema: schema.inputJsonSchema,
+            input: rawArgs.input,
+            resolvedAssets: resolvedLocalAssets
+          })
+        : null
+
+    if (assetPlan && !assetPlan.ok) {
+      if (!rawArgs.dryRunQuoteOnly) {
+        const budgetGuard = normalizeBudgetGuard(options.getBudgetGuard?.())
+        const est = estimateInvocationCostUsd(schema, rawArgs.input)
+        if (isLocalOnlyBudgetMode(budgetGuard) && (schema.pricingUnknown || (est !== null && est > 0))) {
+          return await scrubDirectError({
+            ok: false,
+            statusCode: 402,
+            code: 'BUDGET_CAP_EXCEEDED',
+            estimatedCostUsd: est,
+            budgetRemainingUsd: 0,
+            messageZh: `当前处于 $0 纯本地模式，已拦截外部付费模型 ${modelId}（0 扣费）。`
+          })
+        }
+      }
+      return await scrubDirectError({
+        ok: false,
+        statusCode: 400,
+        code: assetPlan.code,
+        messageZh: assetPlan.messageZh,
+        missingAssetIds: assetPlan.unmappedAssetIds
+      })
+    }
+
+    const effectiveInput = assetPlan?.ok ? assetPlan.plannedInput : rawArgs.input
+    const effectiveLocalFileFields = assetPlan?.ok
+      ? Array.from(new Set([...schema.localFileFields, ...assetPlan.extraLocalFileFields]))
+      : schema.localFileFields
+
     // Guardrail 1: $0.00 local JSON Schema preflight BEFORE local file reads or approval consumption
-    const preflight = validateInputAgainstJsonSchema(rawArgs.input, schema.inputJsonSchema)
+    const preflight = validateInputAgainstJsonSchema(effectiveInput, schema.inputJsonSchema)
     if (!preflight.valid) {
-      return {
+      return await scrubDirectError({
         ok: false,
         statusCode: 400,
         code: 'SCHEMA_VALIDATION_FAILED',
         issues: preflight.issues,
         hintZh: preflight.hintZh,
         messageZh: preflight.hintZh
-      }
+      })
     }
 
     // Phase A ($0.00 preflight): validate path/symlink safety & HTTPS media refs WITHOUT reading bytes or uploading
-    validateLocalFileFieldPaths(rawArgs.input, schema.localFileFields, {
-      allowedInputRoots,
+    validateLocalFileFieldPaths(effectiveInput, effectiveLocalFileFields, {
+      allowedInputRoots: effectiveAllowedInputRoots,
       maxLocalFileBytes: options.maxLocalFileBytes
     })
 
@@ -3265,7 +4760,7 @@ export function createUniversalProviderRuntime(options = {}) {
       providerId,
       modelId,
       modality: expectedModality ?? mapCategoryToUniversalModality(undefined, modelId),
-      input: rawArgs.input,
+      input: effectiveInput,
       schema,
       projectId,
       outputDir: resolvedOutputDir,
@@ -3280,12 +4775,25 @@ export function createUniversalProviderRuntime(options = {}) {
       assetCache
     })
     if (!guard.proceed) {
-      return guard.result
+      if (guard.result.ok && !guard.result.dryRunQuoteOnly) {
+        const assetInjection = buildAssetInjectionSummary(assetPlan, resolvedLocalAssets, effectiveInput)
+        const withInjection = assetInjection ? { ...guard.result, assetInjection } : guard.result
+        return await persistRegisteredAssetIfNeeded({
+          result: withInjection,
+          validatedRegisterAsAsset,
+          effectiveProjectDir,
+          resolvedOutputDir,
+          projectFilePath,
+          providerId,
+          modelId
+        })
+      }
+      return guard.result.ok ? guard.result : await scrubDirectError(guard.result)
     }
 
     // Phase B (post-guard): read bytes & upload / bridge local file fields ONLY after guard.proceed === true
-    const bridgedInput = await bridgeLocalFileFields(rawArgs.input, schema.localFileFields, {
-      allowedInputRoots,
+    const bridgedInput = await bridgeLocalFileFields(effectiveInput, effectiveLocalFileFields, {
+      allowedInputRoots: effectiveAllowedInputRoots,
       maxLocalFileBytes: options.maxLocalFileBytes,
       uploadLocalFile: options.uploadLocalFile
     })
@@ -3305,7 +4813,8 @@ export function createUniversalProviderRuntime(options = {}) {
           ...(rawArgs.projectDir !== undefined ? { projectDir: rawArgs.projectDir } : {}),
           projectId,
           approvalToken: typeof rawArgs.approvalToken === 'string' ? rawArgs.approvalToken.trim() : rawArgs.approvalToken,
-          maxBudgetCeilingUsd: rawArgs.maxBudgetCeilingUsd
+          maxBudgetCeilingUsd: rawArgs.maxBudgetCeilingUsd,
+          ...(validatedRegisterAsAsset ? { registerAsAsset: validatedRegisterAsAsset } : {})
         },
         [apiKeyHint, comfyKeyHint]
       )
@@ -3400,7 +4909,8 @@ export function createUniversalProviderRuntime(options = {}) {
           throw new UniversalProviderError('COMFYUI_MEDIA_MISSING', 'ComfyUI produced no output media', 502)
         }
         assetCache.set(providerId, modelId, guard.inputSha256, { assets, primaryAsset: assets[0] })
-        return {
+        const assetInjection = buildAssetInjectionSummary(assetPlan, resolvedLocalAssets, bridgedInput)
+        const comfyRes = {
           ok: true,
           statusCode: 200,
           providerId,
@@ -3409,8 +4919,18 @@ export function createUniversalProviderRuntime(options = {}) {
           assets,
           primaryAsset: assets[0],
           estimatedCostUsd: 0,
-          actualCostUsd: 0
+          actualCostUsd: 0,
+          ...(assetInjection ? { assetInjection } : {})
         }
+        return await persistRegisteredAssetIfNeeded({
+          result: comfyRes,
+          validatedRegisterAsAsset,
+          effectiveProjectDir,
+          resolvedOutputDir,
+          projectFilePath,
+          providerId,
+          modelId
+        })
       } catch (err) {
         rethrowScrubbedProviderError(err, [comfyKey], 'COMFYUI_HTTP_ERROR', 502)
       }
@@ -3554,7 +5074,8 @@ export function createUniversalProviderRuntime(options = {}) {
           createdAtIso: new Date().toISOString()
         })
       }
-      return {
+      const assetInjection = buildAssetInjectionSummary(assetPlan, resolvedLocalAssets, bridgedInput)
+      const falRes = {
         ok: true,
         statusCode: 200,
         providerId,
@@ -3565,8 +5086,18 @@ export function createUniversalProviderRuntime(options = {}) {
         estimatedCostUsd: guard.estimatedCostUsd,
         actualCostUsd,
         requestId,
-        outputPayload: scrubProviderValue(responsePayload, [apiKey])
+        outputPayload: scrubProviderValue(responsePayload, [apiKey]),
+        ...(assetInjection ? { assetInjection } : {})
       }
+      return await persistRegisteredAssetIfNeeded({
+        result: falRes,
+        validatedRegisterAsAsset,
+        effectiveProjectDir,
+        resolvedOutputDir,
+        projectFilePath,
+        providerId,
+        modelId
+      })
     } catch (err) {
       if (err instanceof UniversalProviderError) {
         return err.toPayload([apiKey])
