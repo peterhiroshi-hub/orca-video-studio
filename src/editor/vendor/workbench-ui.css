@@ -1,4 +1,4 @@
-/* Bundled offline from IcestoneTech/video-studio-core@07e415ef0ed108f55407150699f437d47f91438c (@ovs/workbench-ui) */
+/* Bundled offline from IcestoneTech/video-studio-core@e62fcd5e4fa0794a58a888932f904e0024ab1479 (@ovs/workbench-ui) */
 :root {
   color-scheme: dark;
   --bg-app: #0c0e13;
@@ -6200,7 +6200,11 @@ body,
   align-items: center;
   gap: 2px;
   min-width: 0;
-  flex: 1 1 0;
+  flex: 0 1 auto;
+}
+
+.ovs-composer-toolbar-left {
+  flex: 1 1 auto;
 }
 
 .ovs-composer-toolbar-right {
@@ -6318,6 +6322,55 @@ body,
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.ovs-composer-budget-capsule {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 108px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.ovs-composer-budget-local {
+  background: rgba(16, 185, 129, 0.16);
+  border-color: rgba(52, 211, 153, 0.38);
+  color: #a7f3d0;
+}
+
+.ovs-guardrail-custom-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.ovs-guardrail-custom-field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1 1 0;
+  min-width: 0;
+  font-size: 10px;
+  color: #94a3b8;
+}
+
+.ovs-guardrail-custom-field input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 3px 6px;
+  border-radius: 5px;
+  border: 1px solid #2c3a57;
+  background: #141c2f;
+  color: #f8fafc;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ovs-guardrail-apply-btn {
+  flex-shrink: 0;
+  height: 24px;
 }
 
 .ovs-composer-model-btn:disabled {

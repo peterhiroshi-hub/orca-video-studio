@@ -283,6 +283,15 @@ declare module "*/vendor/workbench-ui.js" {
     readonly checkedAtIso?: string
   }
 
+  export interface UniversalProviderBudgetSnapshot {
+    readonly runCostCapUsd: number
+    readonly projectCostCapUsd: number
+    readonly projectSpentUsd: number
+    readonly remainingProjectUsd: number
+    readonly effectivePerCallCapUsd: number
+    readonly localOnlyMode: boolean
+  }
+
   export interface ProviderModelDescriptor {
     readonly providerId: string
     readonly modelId: string
@@ -293,6 +302,7 @@ declare module "*/vendor/workbench-ui.js" {
     readonly unitPriceUsd: number | null
     readonly pricingUnit: string | null
     readonly source: ProviderModelSource
+    readonly fitsRemainingBudget?: boolean | null
   }
 
   export interface ProviderModelSchemaResult {
@@ -305,6 +315,8 @@ declare module "*/vendor/workbench-ui.js" {
     readonly unitPriceUsd: number | null
     readonly pricingUnit: string | null
     readonly pricingUnknown: boolean
+    readonly fitsRemainingBudget?: boolean | null
+    readonly budgetSnapshot?: UniversalProviderBudgetSnapshot
   }
 
   export interface UniversalProviderSearchQuery {
@@ -322,6 +334,7 @@ declare module "*/vendor/workbench-ui.js" {
     readonly hasMore: boolean
     readonly source: ProviderModelSource
     readonly notice?: string
+    readonly budgetSnapshot?: UniversalProviderBudgetSnapshot
   }
 
   export type ProviderAssetKind = 'image' | 'video' | '3d_glb' | 'audio'
@@ -1890,4 +1903,13 @@ declare module "*/vendor/core-schema.js" {
     readonly GET_PROVIDER_MODEL_SCHEMA: 'ovs_get_provider_model_schema'
     readonly INVOKE_PROVIDER_MODEL: 'ovs_invoke_provider_model'
   }
+  export type UniversalProviderBudgetSnapshot = import("*/vendor/workbench-ui.js").UniversalProviderBudgetSnapshot
+  export function buildUniversalProviderBudgetSnapshot(params: {
+    readonly budgetGuard?: { readonly runCostCapUsd: number; readonly projectCostCapUsd: number }
+    readonly projectSpentUsd?: number
+  }): UniversalProviderBudgetSnapshot
+  export function computeFitsRemainingBudget(
+    unitPriceUsd: number | null,
+    snapshot: UniversalProviderBudgetSnapshot
+  ): boolean | null
 }

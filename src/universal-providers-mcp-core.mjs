@@ -128,8 +128,14 @@ const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '::1', '[::1]'])
 const FILE_KEY_RE =
   /(?:^|_)(?:image|start_image|end_image|first_frame|last_frame|video|audio|mask|mesh|glb|file|media|depth|pose|reference_image|reference_video|reference_audio)(?:_url|_urls|_uri|_path)?$/i
 const PEM_PRIVATE_KEY_PATTERN = /-----BEGIN\s+[A-Z0-9 ]*PRIVATE KEY-----/gi
+const DIGEST_PARAM_FRAGMENT =
+  '[A-Za-z0-9_-]+[ \\t]*=[ \\t]*(?:\\\\"(?:[^"\\\\\\r\\n]|\\\\\\\\|\\\\[^"\\r\\n])*\\\\"|"(?:[^"\\\\\\r\\n]|\\\\.)*"|\'(?:[^\'\\\\\\r\\n]|\\\\.)*\'|[^\\s"\',;{}\\[\\]()\\\\]+)'
+const SENSITIVE_DIGEST_AUTH_PATTERN = new RegExp(
+  `(?<![A-Za-z0-9_])Authorization\\s*:\\s*Digest[ \\t]+(?:${DIGEST_PARAM_FRAGMENT}(?:[ \\t]*,[ \\t]*${DIGEST_PARAM_FRAGMENT})*|[^\\s"',;{}\\[\\]]+)`,
+  'gi'
+)
 const SENSITIVE_PATTERN =
-  /(?:Authorization\s*:\s*(?:Key|Bearer|Basic|Token|Digest|ApiKey)\s+[^\s"',;]+|\b(?:Key|Bearer)\s+[A-Za-z0-9._~+/=:-]{6,}|\bfal_[A-Za-z0-9._:-]{4,}|\bsk-[A-Za-z0-9_-]{6,}|(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9_]{6,}|github_pat_[A-Za-z0-9_]{6,})/gi
+  /(?:(?<![A-Za-z0-9_])Authorization\s*:\s*(?:Key|Bearer|Basic|Token|ApiKey)\s+[^\s"',;]+|\b(?:Key|Bearer)\s+[A-Za-z0-9._~+/=:-]{6,}|\bfal_[A-Za-z0-9._:-]{4,}|\bsk-[A-Za-z0-9_-]{6,}|(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9_]{6,}|github_pat_[A-Za-z0-9_]{6,})/gi
 const SENSITIVE_KEY_HEADER_PATTERN = /(?<![A-Za-z0-9])Key\s+\S+/g
 
 export class UniversalProviderError extends Error {
@@ -156,6 +162,7 @@ export function scrubProviderSecrets(text, extraSecrets = []) {
   if (typeof text !== 'string') return ''
   let out = text
     .replace(PEM_PRIVATE_KEY_PATTERN, '[REDACTED_PRIVATE_KEY]')
+    .replace(SENSITIVE_DIGEST_AUTH_PATTERN, 'Authorization: Digest [REDACTED]')
     .replace(SENSITIVE_PATTERN, (match) => {
       if (/^authorization\s*:/i.test(match)) return 'Authorization: [REDACTED]'
       if (/^key\s+/i.test(match)) return 'Key [REDACTED]'
@@ -1461,23 +1468,90 @@ export function estimateInvocationCostUsd(schema, input) {
 
 function normalizeBudgetGuard(rawGuard) {
   if (!isPlainObjectStrict(rawGuard)) return DEFAULT_BUDGET_GUARD_CONFIG
-  const runCostCapUsd =
-    typeof rawGuard.runCostCapUsd === 'number' && Number.isFinite(rawGuard.runCostCapUsd)
-      ? rawGuard.runCostCapUsd
-      : typeof rawGuard.singleStepCapUsd === 'number' && Number.isFinite(rawGuard.singleStepCapUsd)
-        ? rawGuard.singleStepCapUsd
-        : DEFAULT_BUDGET_GUARD_CONFIG.runCostCapUsd
-  const projectCostCapUsd =
-    typeof rawGuard.projectCostCapUsd === 'number' && Number.isFinite(rawGuard.projectCostCapUsd)
-      ? rawGuard.projectCostCapUsd
-      : typeof rawGuard.sessionCapUsd === 'number' && Number.isFinite(rawGuard.sessionCapUsd)
-        ? rawGuard.sessionCapUsd
-        : DEFAULT_BUDGET_GUARD_CONFIG.projectCostCapUsd
+  const hasExplicitRun =
+    (typeof rawGuard.runCostCapUsd === 'number' && Number.isFinite(rawGuard.runCostCapUsd)) ||
+    (typeof rawGuard.singleStepCapUsd === 'number' && Number.isFinite(rawGuard.singleStepCapUsd))
+  const hasExplicitProject =
+    (typeof rawGuard.projectCostCapUsd === 'number' && Number.isFinite(rawGuard.projectCostCapUsd)) ||
+    (typeof rawGuard.sessionCapUsd === 'number' && Number.isFinite(rawGuard.sessionCapUsd))
+  const hasExplicitCycle =
+    (typeof rawGuard.cycleCostCapUsd === 'number' && Number.isFinite(rawGuard.cycleCostCapUsd)) ||
+    (typeof rawGuard.cycleCapUsd === 'number' && Number.isFinite(rawGuard.cycleCapUsd))
+
+  const rawRun = hasExplicitRun
+    ? Math.max(
+        0,
+        typeof rawGuard.runCostCapUsd === 'number' && Number.isFinite(rawGuard.runCostCapUsd)
+          ? rawGuard.runCostCapUsd
+          : rawGuard.singleStepCapUsd
+      )
+    : DEFAULT_BUDGET_GUARD_CONFIG.runCostCapUsd
+  const rawProject = hasExplicitProject
+    ? Math.max(
+        0,
+        typeof rawGuard.projectCostCapUsd === 'number' && Number.isFinite(rawGuard.projectCostCapUsd)
+          ? rawGuard.projectCostCapUsd
+          : rawGuard.sessionCapUsd
+      )
+    : Math.max(DEFAULT_BUDGET_GUARD_CONFIG.projectCostCapUsd, rawRun)
+  const rawCycle = hasExplicitCycle
+    ? Math.max(
+        0,
+        typeof rawGuard.cycleCostCapUsd === 'number' && Number.isFinite(rawGuard.cycleCostCapUsd)
+          ? rawGuard.cycleCostCapUsd
+          : rawGuard.cycleCapUsd
+      )
+    : Math.max(DEFAULT_BUDGET_GUARD_CONFIG.cycleCostCapUsd, rawProject)
+
+  const cycleCostCapUsd = normalizeExactUsd(rawCycle, 'cycleCostCapUsd')
+  const projectCostCapUsd = normalizeExactUsd(Math.min(rawProject, cycleCostCapUsd), 'projectCostCapUsd')
+  const runCostCapUsd = normalizeExactUsd(Math.min(rawRun, projectCostCapUsd), 'runCostCapUsd')
+
   return {
     ...DEFAULT_BUDGET_GUARD_CONFIG,
     runCostCapUsd,
-    projectCostCapUsd
+    projectCostCapUsd,
+    cycleCostCapUsd
   }
+}
+
+export function isLocalOnlyBudgetMode(budgetGuard) {
+  const cfg = normalizeBudgetGuard(budgetGuard)
+  return cfg.projectCostCapUsd <= 0 || cfg.runCostCapUsd <= 0
+}
+
+export function buildUniversalProviderBudgetSnapshot({ budgetGuard, projectSpentUsd = 0 } = {}) {
+  const cfg = normalizeBudgetGuard(budgetGuard)
+  const runCostCapUsd = normalizeExactUsd(cfg.runCostCapUsd, 'runCostCapUsd')
+  const projectCostCapUsd = normalizeExactUsd(cfg.projectCostCapUsd, 'projectCostCapUsd')
+  const spent = normalizeExactUsd(
+    typeof projectSpentUsd === 'number' && Number.isFinite(projectSpentUsd) ? Math.max(0, projectSpentUsd) : 0,
+    'projectSpentUsd'
+  )
+  const remainingProjectUsd = normalizeExactUsd(
+    Math.max(0, projectCostCapUsd - spent),
+    'remainingProjectUsd'
+  )
+  const localOnlyMode = projectCostCapUsd <= 0 || runCostCapUsd <= 0
+  const effectivePerCallCapUsd = localOnlyMode
+    ? 0
+    : normalizeExactUsd(Math.max(0, Math.min(runCostCapUsd, remainingProjectUsd)), 'effectivePerCallCapUsd')
+  return {
+    runCostCapUsd,
+    projectCostCapUsd,
+    projectSpentUsd: spent,
+    remainingProjectUsd,
+    effectivePerCallCapUsd,
+    localOnlyMode
+  }
+}
+
+export function computeFitsRemainingBudget(unitPriceUsd, snapshot) {
+  if (snapshot?.localOnlyMode) return false
+  if (unitPriceUsd === null || typeof unitPriceUsd !== 'number' || !Number.isFinite(unitPriceUsd) || unitPriceUsd < 0) {
+    return null
+  }
+  return unitPriceUsd <= snapshot.effectivePerCallCapUsd + 1e-12
 }
 
 export function evaluateUniversalInvokeGuardrails({
@@ -1541,10 +1615,13 @@ export function evaluateUniversalInvokeGuardrails({
   const projectSpent = normalizeExactUsd(projectSpentSoFarUsd ?? 0, 'projectSpentSoFarUsd')
   const runCap = guardCfg.runCostCapUsd
   const projectCap = guardCfg.projectCostCapUsd
-  const budgetRemainingUsd = normalizeExactUsd(
-    Math.min(runCap, projectCap - projectSpent),
-    'budgetRemainingUsd'
-  )
+  const localOnlyMode = isLocalOnlyBudgetMode(guardCfg)
+  const budgetRemainingUsd = localOnlyMode
+    ? 0
+    : normalizeExactUsd(
+        Math.max(0, Math.min(runCap, projectCap - projectSpent)),
+        'budgetRemainingUsd'
+      )
 
   const estimatedCostUsd = estimateInvocationCostUsd(schema, input)
   const recommendedCeilingUsd = schema.pricingUnknown
@@ -1574,6 +1651,26 @@ export function evaluateUniversalInvokeGuardrails({
   }
 
   // Guardrail 2b: Budget Cap Hard Stop (`402 BUDGET_CAP_EXCEEDED`, 0 queue calls)
+  if (
+    localOnlyMode &&
+    (schema.pricingUnknown ||
+      estimatedCostUsd === null ||
+      estimatedCostUsd > 0 ||
+      (maxBudgetCeilingUsd !== undefined && maxBudgetCeilingUsd > 0))
+  ) {
+    return {
+      proceed: false,
+      result: {
+        ok: false,
+        statusCode: 402,
+        code: 'BUDGET_CAP_EXCEEDED',
+        estimatedCostUsd,
+        budgetRemainingUsd: 0,
+        messageZh: `当前处于 $0 纯本地模式，已拦截外部付费或未知计费模型 ${modelId}（0 扣费）。`
+      }
+    }
+  }
+
   if (
     estimatedCostUsd !== null &&
     (exceedsUsdCap(estimatedCostUsd, runCap) || exceedsUsdCap(projectSpent + estimatedCostUsd, projectCap))
@@ -2194,6 +2291,42 @@ export function createUniversalProviderRuntime(options = {}) {
     return { resolvedProjectDir, allowedInputRoots, resolvedOutputDir }
   }
 
+  const getBudgetSnapshot = (projectId = 'default_project') =>
+    buildUniversalProviderBudgetSnapshot({
+      budgetGuard: options.getBudgetGuard?.(),
+      projectSpentUsd: options.getProjectSpentUsd?.(projectId) ?? 0
+    })
+
+  const attachBudgetToSearchResult = (result, projectId = 'default_project') => {
+    const budgetSnapshot = isPlainObjectStrict(result?.budgetSnapshot)
+      ? result.budgetSnapshot
+      : getBudgetSnapshot(projectId)
+    const models = Array.isArray(result?.models)
+      ? result.models.map((model) => ({
+          ...model,
+          fitsRemainingBudget:
+            model && typeof model.fitsRemainingBudget !== 'undefined'
+              ? model.fitsRemainingBudget
+              : computeFitsRemainingBudget(model?.unitPriceUsd ?? null, budgetSnapshot)
+        }))
+      : []
+    return {
+      ...result,
+      budgetSnapshot,
+      models
+    }
+  }
+
+  const attachBudgetToSchemaResult = (schemaResult, projectId = 'default_project') => {
+    const budgetSnapshot = getBudgetSnapshot(projectId)
+    const effectiveUnitPrice = schemaResult?.pricingUnknown ? null : (schemaResult?.unitPriceUsd ?? null)
+    return {
+      ...schemaResult,
+      budgetSnapshot,
+      fitsRemainingBudget: computeFitsRemainingBudget(effectiveUnitPrice, budgetSnapshot)
+    }
+  }
+
   const searchOfflineFeaturedHints = (query = {}) => {
     const kw = String(query.q || '').trim().toLowerCase()
     const limit = Math.min(100, Math.max(1, Number(query.limit) || 20))
@@ -2222,6 +2355,10 @@ export function createUniversalProviderRuntime(options = {}) {
       throw new UniversalProviderError('INVALID_SCHEMA', 'search arguments must be a JSON object', 400)
     }
     assertNoForbiddenKeysRecursive(rawArgs, 'ovs_search_provider_models')
+    const projectId =
+      typeof rawArgs.projectId === 'string' && rawArgs.projectId.trim()
+        ? rawArgs.projectId.trim()
+        : 'default_project'
     const providerId = rawArgs.providerId ? String(rawArgs.providerId).trim() : 'fal'
     if (providerId !== 'fal' && providerId !== 'comfyui') {
       throw new UniversalProviderError('INVALID_PROVIDER', `Unsupported providerId "${providerId}"`, 400)
@@ -2239,7 +2376,7 @@ export function createUniversalProviderRuntime(options = {}) {
           cursor: rawArgs.cursor
         })
         if (bridged && bridged.ok !== false && Array.isArray(bridged.models)) {
-          return scrubProviderValue(bridged)
+          return attachBudgetToSearchResult(scrubProviderValue(bridged), projectId)
         }
       } catch (err) {
         if (err instanceof UniversalProviderError && err.code === 'SSRF_HOST_BLOCKED') {
@@ -2289,12 +2426,15 @@ export function createUniversalProviderRuntime(options = {}) {
             }))
             .filter((m) => !kw || `${m.modelId} ${m.displayName} ${m.category}`.toLowerCase().includes(kw))
             .slice(0, limit)
-          return {
-            models,
-            nextCursor: null,
-            hasMore: false,
-            source: 'local_runtime_introspection'
-          }
+          return attachBudgetToSearchResult(
+            {
+              models,
+              nextCursor: null,
+              hasMore: false,
+              source: 'local_runtime_introspection'
+            },
+            projectId
+          )
         }
       } catch (err) {
         if (err instanceof UniversalProviderError && err.code === 'SSRF_HOST_BLOCKED') {
@@ -2302,13 +2442,13 @@ export function createUniversalProviderRuntime(options = {}) {
           rethrowScrubbedProviderError(err, [apiKeyHint, comfyKey])
         }
       }
-      return searchOfflineFeaturedHints(rawArgs)
+      return attachBudgetToSearchResult(searchOfflineFeaturedHints(rawArgs), projectId)
     }
 
     const apiKey = await resolveApiKey()
     const comfyKey = await resolveComfyApiKey().catch(() => undefined)
     if (!apiKey) {
-      return searchOfflineFeaturedHints(rawArgs)
+      return attachBudgetToSearchResult(searchOfflineFeaturedHints(rawArgs), projectId)
     }
 
     const limit = Math.min(100, Math.max(1, Number(rawArgs.limit) || 20))
@@ -2323,7 +2463,7 @@ export function createUniversalProviderRuntime(options = {}) {
     try {
       const pageRes = await sendFalPlatformGet('/v1/models', params, apiKey, [comfyKey])
       if (!pageRes.ok) {
-        return searchOfflineFeaturedHints(rawArgs)
+        return attachBudgetToSearchResult(searchOfflineFeaturedHints(rawArgs), projectId)
       }
       const rawModels = Array.isArray(pageRes.json.models) ? pageRes.json.models : []
       const mapped = []
@@ -2391,17 +2531,20 @@ export function createUniversalProviderRuntime(options = {}) {
           : typeof pageRes.json.next_cursor === 'string'
             ? pageRes.json.next_cursor
             : null
-      return {
-        models: mapped,
-        nextCursor,
-        hasMore: nextCursor !== null,
-        source: 'live_provider_catalog'
-      }
+      return attachBudgetToSearchResult(
+        {
+          models: mapped,
+          nextCursor,
+          hasMore: nextCursor !== null,
+          source: 'live_provider_catalog'
+        },
+        projectId
+      )
     } catch (err) {
       if (err instanceof UniversalProviderError && err.code === 'SSRF_HOST_BLOCKED') {
         rethrowScrubbedProviderError(err, [apiKey, comfyKey])
       }
-      return searchOfflineFeaturedHints(rawArgs)
+      return attachBudgetToSearchResult(searchOfflineFeaturedHints(rawArgs), projectId)
     }
   }
 
@@ -2410,6 +2553,10 @@ export function createUniversalProviderRuntime(options = {}) {
       throw new UniversalProviderError('INVALID_SCHEMA', 'get_schema arguments must be a JSON object', 400)
     }
     assertNoForbiddenKeysRecursive(rawArgs, 'ovs_get_provider_model_schema')
+    const projectId =
+      typeof rawArgs.projectId === 'string' && rawArgs.projectId.trim()
+        ? rawArgs.projectId.trim()
+        : 'default_project'
     const providerId = rawArgs.providerId ? String(rawArgs.providerId).trim() : 'fal'
     const modelId = typeof rawArgs.modelId === 'string' ? rawArgs.modelId.trim() : ''
 
@@ -2432,7 +2579,7 @@ export function createUniversalProviderRuntime(options = {}) {
     const cacheKey = `${providerId}:${modelId}`
     const cached = schemaCache.get(cacheKey)
     if (cached) {
-      return cached
+      return attachBudgetToSchemaResult(cached, projectId)
     }
 
     if (rawArgs.desktopBridgeUrl) {
@@ -2446,8 +2593,22 @@ export function createUniversalProviderRuntime(options = {}) {
       )
       if (bridged && bridged.ok !== false && isPlainObjectStrict(bridged.inputJsonSchema)) {
         const sanitized = scrubProviderValue(bridged, [apiKeyHint, comfyKeyHint])
-        schemaCache.set(cacheKey, sanitized)
-        return sanitized
+        const baseSchema = { ...sanitized }
+        delete baseSchema.budgetSnapshot
+        delete baseSchema.fitsRemainingBudget
+        schemaCache.set(cacheKey, baseSchema)
+        return isPlainObjectStrict(sanitized.budgetSnapshot)
+          ? {
+              ...sanitized,
+              fitsRemainingBudget:
+                typeof sanitized.fitsRemainingBudget !== 'undefined'
+                  ? sanitized.fitsRemainingBudget
+                  : computeFitsRemainingBudget(
+                      sanitized.pricingUnknown ? null : (sanitized.unitPriceUsd ?? null),
+                      sanitized.budgetSnapshot
+                    )
+            }
+          : attachBudgetToSchemaResult(sanitized, projectId)
       }
     }
 
@@ -2488,7 +2649,7 @@ export function createUniversalProviderRuntime(options = {}) {
       }
       const schemaResult = buildComfyNodeSchema(modelId, info[baseNode])
       schemaCache.set(cacheKey, schemaResult)
-      return schemaResult
+      return attachBudgetToSchemaResult(schemaResult, projectId)
     }
 
     const apiKey = await resolveApiKey()
@@ -2565,7 +2726,7 @@ export function createUniversalProviderRuntime(options = {}) {
         pricingUnknown
       }
       schemaCache.set(cacheKey, schemaResult)
-      return schemaResult
+      return attachBudgetToSchemaResult(schemaResult, projectId)
     } catch (err) {
       rethrowScrubbedProviderError(err, [apiKey, comfyKey], 'FAL_HTTP_ERROR', 502)
     }
@@ -2583,6 +2744,14 @@ export function createUniversalProviderRuntime(options = {}) {
       }
     }
     const ceiling = normalizeExactUsd(params.maxBudgetCeilingUsd, 'maxBudgetCeilingUsd')
+    if (isLocalOnlyBudgetMode(budgetGuard)) {
+      return {
+        ok: false,
+        statusCode: 402,
+        code: 'BUDGET_CAP_EXCEEDED',
+        messageZh: '当前为 $0 纯本地模式，禁止批准外部付费预算上限。'
+      }
+    }
     if (exceedsUsdCap(ceiling, budgetGuard.runCostCapUsd) || exceedsUsdCap(projectSpent + ceiling, budgetGuard.projectCostCapUsd)) {
       return {
         ok: false,
