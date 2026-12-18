@@ -3,7 +3,7 @@
  * Reproducible offline bundler for `@ovs/workbench-ui` (`IcestoneTech/video-studio-core`).
  *
  * Reads `video-studio-core` strictly read-only at pinned commit
- * `41dc5d71b664f654051b3a1ebc61eda62a3aa514`, bundles `@ovs/workbench-ui` and its
+ * `f9e88b859e4f4d8bcbbf9249af2330ceb5f4ad98`, bundles `@ovs/workbench-ui` and its
  * pure browser dependencies into chunked production ESM files under `src/editor/vendor/`
  * with every single file strictly < 505 KiB (target < 500 KiB for UI component/modal chunks,
  * comfortably below the 512 KiB strict cap and Orca's 1 MiB hard limit),
@@ -23,8 +23,8 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { findForbiddenVendorPackage, forbiddenPackageModulePath, forbiddenPackageSpecifier } from './offline-vendor-license.mjs'
 
-const PINNED_CORE_SHA = '41dc5d71b664f654051b3a1ebc61eda62a3aa514'
-const DEFAULT_CORE_DIR = '/Users/mahao/orca/workspaces/video-studio-core/item-1079-pr45-merge-main'
+const PINNED_CORE_SHA = 'f9e88b859e4f4d8bcbbf9249af2330ceb5f4ad98'
+const DEFAULT_CORE_DIR = '/Users/mahao/orca/workspaces/video-studio-core/item-1106-core-director-skills'
 const MAX_CHUNK_BYTES = 512 * 1024 // 512 KiB strict budget (< 1 MiB Orca hard limit)
 const PROACTIVE_CHUNK_BYTES = 505 * 1024 // 517,120 B proactive safety ceiling for every vendor file
 const COMPONENT_CHUNK_TARGET_BYTES = 500 * 1024 // 512,000 B target for workbench-components & workbench-modals
@@ -65,6 +65,13 @@ const REQUIRED_HEADLESS_EXPORTS = [
   'extractRawMentionHandles',
   'createStandaloneProvider',
   'DEFAULT_BUILTIN_OVS_SKILLS',
+  'BUILTIN_DIRECTOR_SKILL_IDS',
+  'DIRECTOR_SKILLS_CATALOG',
+  'DIRECTOR_SKILLS_UPSTREAM_SOURCE',
+  'getDirectorSkillById',
+  'getDirectorSkillsForRole',
+  'isBuiltinDirectorSkillId',
+  'matchExplicitDirectorSkillIdInText',
   'buildOvsContextHeader',
   'splitRoleSoulSections'
 ]
@@ -197,12 +204,18 @@ import {
   BANNED_TEAM_JARGON_TOKENS,
   BOT_ROLE_DEFAULTS,
   BUILTIN_LOCAL_PERSPECTIVE_BOTS,
+  BUILTIN_DIRECTOR_SKILL_IDS,
+  BuiltinDirectorSkillIdSchema,
   CLIP_TRANSITION_PRESET_IDS,
   ClipTransitionPresetIdSchema,
   ClipTransitionSchema,
   DEFAULT_FAL_MODEL_CATALOG,
   DEFAULT_MODEL_POOL_SELECTION_CONFIG,
   DEFAULT_POSTPROCESSING_STACK,
+  DIRECTOR_SKILLS_CATALOG,
+  DIRECTOR_SKILLS_UPSTREAM_SOURCE,
+  DirectorSkillCatalogEntrySchema,
+  DirectorSkillUpstreamSourceSchema,
   MIT_GL_TRANSITION_MANIFEST,
   MATH_EXPLAINER_TEMPLATE_IDS,
   MATH_EXPLAINER_TEMPLATES,
@@ -260,7 +273,11 @@ import {
   createTimeRange,
   fromBridgeV1ApplyBotPatch,
   fromBridgeV1GitHubSyncAction,
+  getDirectorSkillById,
+  getDirectorSkillsForRole,
   inspectTimelineForProject,
+  isBuiltinDirectorSkillId,
+  matchExplicitDirectorSkillIdInText,
   proposeTimelineEditInProject,
   routeRoomMessage,
   sanitizeSafeCliBotRef,
@@ -274,10 +291,12 @@ import {
   type BotDrivenParameterPatch,
   type BotPresenceState,
   type BotRoleId,
+  type BuiltinDirectorSkillId,
   type ClipTransition,
   type ClipTransitionPresetId,
   type CollaborationRoomMessage,
   type CollaborationRoomState,
+  type DirectorSkillCatalogEntry,
   type GitHubBindingState,
   type GitHubBotActionKind,
   type GitHubBotActionRequestInput,
@@ -348,6 +367,8 @@ export {
   BANNED_TEAM_JARGON_TOKENS,
   BOT_ROLE_DEFAULTS,
   BUILTIN_LOCAL_PERSPECTIVE_BOTS,
+  BUILTIN_DIRECTOR_SKILL_IDS,
+  BuiltinDirectorSkillIdSchema,
   CLIP_TRANSITION_PRESET_IDS,
   ClipTransitionPresetIdSchema,
   ClipTransitionSchema,
@@ -358,6 +379,10 @@ export {
   DEFAULT_FAL_MODEL_CATALOG,
   DEFAULT_MODEL_POOL_SELECTION_CONFIG,
   DEFAULT_POSTPROCESSING_STACK,
+  DIRECTOR_SKILLS_CATALOG,
+  DIRECTOR_SKILLS_UPSTREAM_SOURCE,
+  DirectorSkillCatalogEntrySchema,
+  DirectorSkillUpstreamSourceSchema,
   MIT_GL_TRANSITION_MANIFEST,
   MATH_EXPLAINER_TEMPLATE_IDS,
   MATH_EXPLAINER_TEMPLATES,
@@ -422,7 +447,11 @@ export {
   createTimeRange,
   fromBridgeV1ApplyBotPatch,
   fromBridgeV1GitHubSyncAction,
+  getDirectorSkillById,
+  getDirectorSkillsForRole,
   inspectTimelineForProject,
+  isBuiltinDirectorSkillId,
+  matchExplicitDirectorSkillIdInText,
   proposeTimelineEditInProject,
   routeRoomMessage,
   sanitizeSafeCliBotRef,
@@ -443,6 +472,7 @@ export type {
   BotDrivenParameterPatch,
   BotPresenceState,
   BotRoleId,
+  BuiltinDirectorSkillId,
   ClipTransition,
   ClipTransitionPresetId,
   CollaborationRoomMessage,
@@ -450,6 +480,7 @@ export type {
   CommercialMotionParams,
   CommercialMotionTemplateId,
   CommercialMotionTemplateMeta,
+  DirectorSkillCatalogEntry,
   GitHubBindingState,
   GitHubBotActionKind,
   GitHubBotActionRequestInput,
@@ -509,6 +540,7 @@ export type {
               export { orcaHistoryFingerprint, parseOrcaCreatorTurn } from "./orcaGroupHistory.js";
               export { BROADCAST_MENTION_ALIASES, routeRoomMessage, extractRawMentionHandles } from "./dualCarrierCollab.js";
               export * from "./orchestrationProvider.js";
+              export * from "./directorSkillsCatalog.js";
             `
           }
         },
