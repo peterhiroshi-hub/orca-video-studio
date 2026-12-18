@@ -1,6 +1,6 @@
-/* Bundled offline from IcestoneTech/video-studio-core@b85a5d60316b3d7c3f76078ceaeb86016af770dc (@ovs/workbench-ui) */
+/* Bundled offline from IcestoneTech/video-studio-core@07e415ef0ed108f55407150699f437d47f91438c (@ovs/workbench-ui) */
 import { r as d, j as e } from "./react-vendor.js";
-import { a1 as ja, J as le, a2 as qa, E as an, u as Zs, z as Us, i as kt, K as ps, B as Ra, a3 as Qt, a4 as Vs, a5 as qs, h as Dn, a6 as Aa, a7 as Fn, a8 as Rn, a9 as Ks, aa as Xs, ab as Gs, ac as Js, ad as An, ae as Ys, BROADCAST_MENTION_ALIASES as Qs, af as ei, ag as ti, ah as ai, isBuiltinDirectorSkillId as Pn, ai as ni, I as zt, N as On, aj as si, ak as ii, al as ri, getMathExplainerTemplate as Ln, e as oi, d as li, am as ci, an as di, H as Bn, k as zn } from "./core-schema.js";
+import { a1 as ja, J as le, a2 as qa, E as an, u as Zs, z as Us, i as kt, K as ps, B as Ra, a3 as Qt, a4 as Vs, a5 as qs, h as Dn, a6 as Aa, a7 as Fn, a8 as Rn, a9 as Ks, aa as Xs, ab as Gs, ac as Js, ad as An, ae as Ys, BROADCAST_MENTION_ALIASES as Qs, af as ei, ag as ti, ah as ai, isBuiltinDirectorSkillId as Pn, ai as ni, I as zt, N as On, aj as si, ak as ii, al as ri, getMathExplainerTemplate as Bn, e as oi, d as li, am as ci, an as di, H as Ln, k as zn } from "./core-schema.js";
 import { A as ui, s as mi, C as hi, a as pi, b as fi, c as bi, M as gi } from "./workbench-modals.js";
 import { c as vi, a as xi, e as fs, N as yi, r as Ka, C as Ni, b as Xa, W as ki, p as wi, d as Ci, g as Mi, f as Si, h as ji, i as Fa, j as Ii, k as Ti, l as $i, m as Hn, n as _i } from "./ovs-engines.js";
 const Ei = vi();
@@ -527,7 +527,7 @@ function ro(t) {
   }
   return null;
 }
-function Bt(t, n) {
+function Lt(t, n) {
   return sn(t.sourceRange.duration, n).value;
 }
 function Ri(t, n = 15) {
@@ -535,7 +535,7 @@ function Ri(t, n = 15) {
   let i = s * n;
   for (const o of t.tracks)
     for (const l of o.clips) {
-      const p = l.timelineStart.value + Bt(l, a);
+      const p = l.timelineStart.value + Lt(l, a);
       p > i && (i = p);
     }
   return Math.max(s, i);
@@ -627,7 +627,7 @@ function Oi(t, n = 48) {
   }
   return s;
 }
-const Li = 220, Kn = 750, Xn = 864e5, Gn = 9e4, Jn = [
+const Bi = 220, Kn = 750, Xn = 864e5, Gn = 9e4, Jn = [
   "director-bot",
   "visual-grade-bot",
   "audio-beat-bot",
@@ -655,7 +655,7 @@ function mn(t) {
     n ^= t.charCodeAt(a), n = Math.imul(n, 16777619);
   return n >>> 0;
 }
-function Bi(t) {
+function Li(t) {
   const n = Date.parse(t.createdAtIso), a = t.turnTrace?.startedAtMs, s = Number.isFinite(n), i = typeof a == "number" && Number.isFinite(a) && a > 0;
   if (s && i)
     return Math.max(n, a);
@@ -970,12 +970,12 @@ function lo(t, n) {
         });
         continue;
       }
-      const L = JSON.stringify(y.transitionIn) !== JSON.stringify($.transitionIn) || JSON.stringify(y.transitionOut) !== JSON.stringify($.transitionOut), K = JSON.stringify(y.motion3D) !== JSON.stringify($.motion3D) || JSON.stringify(y.metadata?.commercialMotion) !== JSON.stringify($.metadata?.commercialMotion), G = JSON.stringify(y.timelineStart) !== JSON.stringify($.timelineStart) || JSON.stringify(y.sourceRange) !== JSON.stringify($.sourceRange);
-      (L || K || G) && (s[y.id] = i++, a.push({
+      const B = JSON.stringify(y.transitionIn) !== JSON.stringify($.transitionIn) || JSON.stringify(y.transitionOut) !== JSON.stringify($.transitionOut), K = JSON.stringify(y.motion3D) !== JSON.stringify($.motion3D) || JSON.stringify(y.metadata?.commercialMotion) !== JSON.stringify($.metadata?.commercialMotion), G = JSON.stringify(y.timelineStart) !== JSON.stringify($.timelineStart) || JSON.stringify(y.sourceRange) !== JSON.stringify($.sourceRange);
+      (B || K || G) && (s[y.id] = i++, a.push({
         targetId: y.id,
         targetAnchor: `clip:${y.id}`,
-        role: L || K ? "edit-export-bot" : "director-bot",
-        actionBubbleZh: L ? "添加转场动效" : K ? "应用动效参数" : `调整 ${rn(y.name, 10)}`
+        role: B || K ? "edit-export-bot" : "director-bot",
+        actionBubbleZh: B ? "添加转场动效" : K ? "应用动效参数" : `调整 ${rn(y.name, 10)}`
       }));
     }
   }
@@ -1078,7 +1078,7 @@ class co {
     this.clearChoreoTimer();
     const n = this.activeChoreo;
     if (this.disposed || this.paused || !n) return;
-    const a = n.phase === "stepping" ? Li : Kn;
+    const a = n.phase === "stepping" ? Bi : Kn;
     this.choreoTimer = setTimeout(() => {
       if (this.choreoTimer = null, this.disposed || this.paused || !this.activeChoreo) return;
       const s = this.activeChoreo, i = Date.now();
@@ -1112,9 +1112,9 @@ class co {
       if (!m && !b) continue;
       const k = m?.toolName ?? b?.toolName, y = m?.label ?? m?.detail ?? b?.outputSummary ?? b?.argsPreview, $ = Vi(k, y);
       if (!$) continue;
-      const L = Bi(p);
-      if (L === void 0) continue;
-      const K = Math.min(L, n);
+      const B = Li(p);
+      if (B === void 0) continue;
+      const K = Math.min(B, n);
       if (!g && n - K > Gn) continue;
       const G = i.get(l), A = G ? `${G.role ?? ""} ${G.displayName}` : void 0, M = zi(l, A), W = g?.state === "working";
       o.push({
@@ -1207,7 +1207,7 @@ function en(t, n, a, s) {
     180,
     Math.min(nr, Math.floor(i * 0.4))
   );
-  let m, b, k, y, $, L;
+  let m, b, k, y, $, B;
   if (l && p) {
     const ae = Math.max(
       0,
@@ -1220,12 +1220,12 @@ function en(t, n, a, s) {
     );
     let H = m + b - ae;
     if (H > 0) {
-      const E = Math.max(0, b - he), B = Math.min(H, E);
-      b -= B, H -= B;
+      const E = Math.max(0, b - he), L = Math.min(H, E);
+      b -= L, H -= L;
     }
     if (H > 0) {
-      const E = Math.max(0, m - Y), B = Math.min(H, E);
-      m -= B, H -= B;
+      const E = Math.max(0, m - Y), L = Math.min(H, E);
+      m -= L, H -= L;
     }
     if (H > 0) {
       const E = Math.min(H, Math.max(0, b - 160));
@@ -1246,7 +1246,7 @@ function en(t, n, a, s) {
       0,
       Math.floor(i - m - g - f)
     );
-    y = Math.max(m, Math.min(u, ie)), k = Math.min(Jt, y), L = Math.max(b, Math.min(h, N)), $ = Math.min(Yt, L);
+    y = Math.max(m, Math.min(u, ie)), k = Math.min(Jt, y), B = Math.max(b, Math.min(h, N)), $ = Math.min(Yt, B);
   } else if (l) {
     const ae = Math.max(
       0,
@@ -1257,18 +1257,18 @@ function en(t, n, a, s) {
     y = Math.max(
       Math.min(Jt, ae),
       Math.min(u, ae)
-    ), k = Math.min(Jt, y), m = ct(a.leftHubWidth, k, y), L = h, $ = Math.min(Yt, L), b = ct(a.rightDrawerWidth, $, L);
+    ), k = Math.min(Jt, y), m = ct(a.leftHubWidth, k, y), B = h, $ = Math.min(Yt, B), b = ct(a.rightDrawerWidth, $, B);
   } else if (p) {
     const ae = Math.max(
       0,
       Math.floor(i - g - f)
     );
-    L = Math.max(
+    B = Math.max(
       Math.min(Yt, ae),
       Math.min(h, ae)
-    ), $ = Math.min(Yt, L), b = ct(a.rightDrawerWidth, $, L), y = u, k = Math.min(Jt, y), m = ct(a.leftHubWidth, k, y);
+    ), $ = Math.min(Yt, B), b = ct(a.rightDrawerWidth, $, B), y = u, k = Math.min(Jt, y), m = ct(a.leftHubWidth, k, y);
   } else
-    y = u, k = Math.min(Jt, y), m = ct(a.leftHubWidth, k, y), L = h, $ = Math.min(Yt, L), b = ct(a.rightDrawerWidth, $, L);
+    y = u, k = Math.min(Jt, y), m = ct(a.leftHubWidth, k, y), B = h, $ = Math.min(Yt, B), b = ct(a.rightDrawerWidth, $, B);
   const K = sr + Sa, G = Math.max(
     0,
     Math.floor(o - K - Qa)
@@ -1291,7 +1291,7 @@ function en(t, n, a, s) {
       leftMin: k,
       leftMax: y,
       rightMin: $,
-      rightMax: L,
+      rightMax: B,
       timelineMin: W,
       timelineMax: M
     }
@@ -1349,13 +1349,13 @@ function uo(t, n) {
   ), [l, p] = d.useState(() => es()), [g, f] = d.useState("none"), [u, h] = d.useState(!1);
   d.useEffect(() => {
     if (typeof window > "u") return;
-    const B = () => {
+    const L = () => {
       const V = t.current?.getBoundingClientRect(), ce = es(), ee = V && Number.isFinite(V.width) && V.width > 0 ? Math.round(V.width) : ce.width, ge = V && Number.isFinite(V.height) && V.height > 0 ? Math.round(V.height) : ce.height;
       p(
         (de) => de.width === ee && de.height === ge ? de : { width: ee, height: ge }
       );
     };
-    B(), window.addEventListener("resize", B);
+    L(), window.addEventListener("resize", L);
     let D = null;
     return typeof ResizeObserver < "u" && t.current && (D = new ResizeObserver((U) => {
       const V = U[0];
@@ -1368,7 +1368,7 @@ function uo(t, n) {
         );
       }
     }), D.observe(t.current)), () => {
-      window.removeEventListener("resize", B), D?.disconnect();
+      window.removeEventListener("resize", L), D?.disconnect();
     };
   }, [t]);
   const m = d.useMemo(
@@ -1391,17 +1391,17 @@ function uo(t, n) {
       a,
       s
     ]
-  ), { bounds: b, leftHubWidth: k, rightDrawerWidth: y, timelineHeight: $ } = m, L = i.trackDensity, K = Ss[L], G = d.useCallback(
-    (B) => {
+  ), { bounds: b, leftHubWidth: k, rightDrawerWidth: y, timelineHeight: $ } = m, B = i.trackDensity, K = Ss[B], G = d.useCallback(
+    (L) => {
       o((D) => {
-        const U = B(D);
+        const U = L(D);
         return dr(U), U;
       });
     },
     []
   ), A = d.useCallback(
-    (B) => {
-      Number.isFinite(B) && G((D) => {
+    (L) => {
+      Number.isFinite(L) && G((D) => {
         const U = en(
           l.width,
           l.height,
@@ -1412,7 +1412,7 @@ function uo(t, n) {
           },
           { leftHubActive: a, rightDrawerOpen: s }
         ), V = ct(
-          B,
+          L,
           U.bounds.leftMin,
           U.bounds.leftMax
         ), ce = a && s && D.rightDrawerWidth > U.rightDrawerWidth ? U.rightDrawerWidth : D.rightDrawerWidth;
@@ -1423,8 +1423,8 @@ function uo(t, n) {
   ), M = d.useCallback(() => {
     A(ks);
   }, [A]), W = d.useCallback(
-    (B) => {
-      Number.isFinite(B) && G((D) => {
+    (L) => {
+      Number.isFinite(L) && G((D) => {
         const U = en(
           l.width,
           l.height,
@@ -1435,7 +1435,7 @@ function uo(t, n) {
           },
           { leftHubActive: a, rightDrawerOpen: s }
         ), V = ct(
-          B,
+          L,
           U.bounds.rightMin,
           U.bounds.rightMax
         ), ce = a && s && D.leftHubWidth > U.leftHubWidth ? U.leftHubWidth : D.leftHubWidth;
@@ -1446,10 +1446,10 @@ function uo(t, n) {
   ), R = d.useCallback(() => {
     W(ws);
   }, [W]), ae = d.useCallback(
-    (B) => {
-      if (!Number.isFinite(B)) return;
+    (L) => {
+      if (!Number.isFinite(L)) return;
       const D = ct(
-        B,
+        L,
         b.timelineMin,
         b.timelineMax
       );
@@ -1459,23 +1459,23 @@ function uo(t, n) {
     },
     [b.timelineMin, b.timelineMax, G]
   ), Y = d.useCallback(() => {
-    const B = ct(
+    const L = ct(
       Cs,
       b.timelineMin,
       b.timelineMax
     );
-    G((D) => ({ ...D, timelineHeight: B }));
+    G((D) => ({ ...D, timelineHeight: L }));
   }, [b.timelineMin, b.timelineMax, G]), he = d.useCallback(
-    (B) => {
-      js(B) && G(
-        (D) => D.trackDensity === B ? D : { ...D, trackDensity: B }
+    (L) => {
+      js(L) && G(
+        (D) => D.trackDensity === L ? D : { ...D, trackDensity: L }
       );
     },
     [G]
   ), H = d.useCallback(() => {
-    f((B) => B === "preview" ? "none" : "preview");
+    f((L) => L === "preview" ? "none" : "preview");
   }, []), ie = d.useCallback(() => {
-    f((B) => B === "timeline" ? "none" : "timeline");
+    f((L) => L === "timeline" ? "none" : "timeline");
   }, []), N = d.useCallback(() => {
     f("none");
   }, []), E = d.useMemo(
@@ -1491,7 +1491,7 @@ function uo(t, n) {
     leftHubWidth: k,
     rightDrawerWidth: y,
     timelineHeight: $,
-    trackDensity: L,
+    trackDensity: B,
     trackRowHeight: K,
     bounds: b,
     expandedZone: g,
@@ -1526,7 +1526,7 @@ function mo({
   onResizeEnd: h,
   onReset: m
 }) {
-  const [b, k] = d.useState(!1), y = d.useRef(null), $ = d.useRef(null), L = d.useRef({
+  const [b, k] = d.useState(!1), y = d.useRef(null), $ = d.useRef(null), B = d.useRef({
     min: i,
     max: o,
     reverseDelta: l,
@@ -1534,7 +1534,7 @@ function mo({
     onResize: u,
     onResizeEnd: h
   });
-  L.current = {
+  B.current = {
     min: i,
     max: o,
     reverseDelta: l,
@@ -1550,7 +1550,7 @@ function mo({
           M.captureElement.releasePointerCapture(M.pointerId);
         } catch {
         }
-      k(!1), L.current.onResizeEnd?.();
+      k(!1), B.current.onResizeEnd?.();
     }
   }, []);
   d.useEffect(() => () => {
@@ -1569,9 +1569,9 @@ function mo({
       const N = ie;
       if ($.current !== null && typeof N.pointerId == "number" && N.pointerId !== $.current)
         return;
-      const E = L.current, B = E.orientation === "vertical" ? N.clientX : N.clientY;
-      if (!Number.isFinite(B)) return;
-      const D = B - ae, U = E.reverseDelta ? -D : D, V = Math.max(
+      const E = B.current, L = E.orientation === "vertical" ? N.clientX : N.clientY;
+      if (!Number.isFinite(L)) return;
+      const D = L - ae, U = E.reverseDelta ? -D : D, V = Math.max(
         E.min,
         Math.min(Math.max(E.min, E.max), Math.round(Y + U))
       );
@@ -1686,7 +1686,7 @@ function ho({
   githubPopoverOpen: k,
   systemPopoverOpen: y,
   onRenameProject: $,
-  onToggleOrcaPopover: L,
+  onToggleOrcaPopover: B,
   onToggleGitHubPopover: K,
   onToggleSplitCompare: G,
   onTogglePluginProposals: A,
@@ -1705,7 +1705,7 @@ function ho({
     f,
     u,
     h
-  ), B = pr(n, m), D = u + h;
+  ), L = pr(n, m), D = u + h;
   return /* @__PURE__ */ e.jsxs(
     "header",
     {
@@ -1824,7 +1824,7 @@ function ho({
               "data-testid": "topbar-orca-pill",
               "aria-expanded": b,
               "aria-haspopup": "dialog",
-              onClick: L,
+              onClick: B,
               children: [
                 /* @__PURE__ */ e.jsx("span", { className: `aio-status-dot ${N}`, "aria-hidden": "true" }),
                 /* @__PURE__ */ e.jsx("span", { children: E })
@@ -1842,8 +1842,8 @@ function ho({
               "aria-haspopup": "dialog",
               onClick: K,
               children: [
-                /* @__PURE__ */ e.jsx("span", { className: `aio-status-dot ${B.dotClass}`, "aria-hidden": "true" }),
-                /* @__PURE__ */ e.jsx("span", { children: B.label })
+                /* @__PURE__ */ e.jsx("span", { className: `aio-status-dot ${L.dotClass}`, "aria-hidden": "true" }),
+                /* @__PURE__ */ e.jsx("span", { children: L.label })
               ]
             }
           ),
@@ -2108,7 +2108,7 @@ function yr(t) {
   }
 }
 function Nr(t, n) {
-  const a = Math.max(1, Bt(t, n)), i = Math.max(0, t.sourceRange.startTime.value) + a;
+  const a = Math.max(1, Lt(t, n)), i = Math.max(0, t.sourceRange.startTime.value) + a;
   if (t.mediaRef.availableRange) {
     const l = t.mediaRef.availableRange.startTime.value + t.mediaRef.availableRange.duration.value;
     return Math.max(i, l);
@@ -2150,7 +2150,7 @@ function fo({
   onSelectClip: k,
   onScrubPlayhead: y,
   onSplitAtPlayhead: $,
-  onSplitClipAtFrame: L,
+  onSplitClipAtFrame: B,
   onMoveClip: K,
   onTrimClip: G,
   onRippleDeleteClip: A,
@@ -2164,7 +2164,7 @@ function fo({
   onInsertMediaClip: ie,
   onUpsertSubtitleCue: N,
   onUndo: E,
-  onRedo: B,
+  onRedo: L,
   onBeginTimelineTransaction: D,
   onEndTimelineTransaction: U,
   trackDensity: V,
@@ -2183,10 +2183,10 @@ function fo({
     return Number(j.toFixed(2));
   }, []), [pt, Dt] = d.useState(!1), [_e, Ae] = d.useState(null), [Me, Xe] = d.useState(
     null
-  ), [Be, ze] = d.useState(null), [Ge, Se] = d.useState(null), [ft, Ot] = d.useState(null), [wt, Ft] = d.useState(
+  ), [Le, ze] = d.useState(null), [Ge, Se] = d.useState(null), [ft, Ot] = d.useState(null), [wt, Ft] = d.useState(
     () => b ?? Date.now()
   ), Pe = d.useRef(null), bt = d.useRef(null), Ct = d.useRef(null), Ee = d.useRef({ zoom: 1, displayTotalFrames: 1, playheadPct: 0 }), dt = d.useRef(null), nt = d.useRef(null), He = d.useRef(null);
-  He.current = Be;
+  He.current = Le;
   const We = d.useRef(null);
   We.current = Ge;
   const re = d.useRef(
@@ -2322,7 +2322,7 @@ function fo({
       for (const w of i)
         for (const j of w.clips) {
           if (c && j.id === c) continue;
-          const z = j.timelineStart.value, Z = z + Bt(j, Q);
+          const z = j.timelineStart.value, Z = z + Lt(j, Q);
           C.push(z, Z);
         }
       return C;
@@ -2466,12 +2466,12 @@ function fo({
   }, X = (c, C, w, j) => {
     if (c.button !== 0 || de === "blade" && C === "move" || (c.stopPropagation(), je(w))) return;
     oe.current?.dispose(), oe.current = null;
-    const Z = c.currentTarget.closest(".aio-track-lane")?.getBoundingClientRect(), P = Math.max(1, Z?.width ?? 960), T = j.timelineStart.value, ne = Math.max(1, Bt(j, Q)), we = T + ne, tt = Math.max(0, j.sourceRange.startTime.value), Pt = Nr(j, Q);
+    const Z = c.currentTarget.closest(".aio-track-lane")?.getBoundingClientRect(), P = Math.max(1, Z?.width ?? 960), T = j.timelineStart.value, ne = Math.max(1, Lt(j, Q)), we = T + ne, tt = Math.max(0, j.sourceRange.startTime.value), Pt = Nr(j, Q);
     let It = 0, Oe;
     if (w.kind === "video" || w.kind === "subtitle")
       for (const S of w.clips) {
         if (S.id === j.id) continue;
-        const _ = S.timelineStart.value, me = _ + Bt(S, Q);
+        const _ = S.timelineStart.value, me = _ + Lt(S, Q);
         me <= T && me > It && (It = me), _ >= we && (Oe === void 0 || _ < Oe) && (Oe = _);
       }
     k(j.id);
@@ -2505,7 +2505,7 @@ function fo({
           laneWidthPx: _.laneWidthPx
         });
         Xe($t.guideFrame);
-        let ot = _.targetTrackId, Le = _.targetTrackKind;
+        let ot = _.targetTrackId, Be = _.targetTrackKind;
         if (typeof document.elementsFromPoint == "function") {
           const Oa = document.elementsFromPoint(
             S.clientX,
@@ -2515,7 +2515,7 @@ function fo({
             const fa = Ta.closest?.("[data-track-id]")?.getAttribute("data-track-id");
             if (fa) {
               const Kt = i.find((aa) => aa.id === fa);
-              Kt && (ot = Kt.id, Le = Kt.kind);
+              Kt && (ot = Kt.id, Be = Kt.kind);
               break;
             }
           }
@@ -2524,7 +2524,7 @@ function fo({
           ..._,
           currentStartFrame: $t.frame,
           targetTrackId: ot,
-          targetTrackKind: Le,
+          targetTrackKind: Be,
           deltaFrames: $t.frame - _.origStartFrame
         };
         He.current = qt, ze(qt);
@@ -2544,18 +2544,18 @@ function fo({
           minStartFrame: _.minNeighborStartFrame
         });
         Xe($t.snapped ? ot.clampedFrame : null);
-        const Le = {
+        const Be = {
           ..._,
           currentStartFrame: ot.nextStartFrame,
           currentDurationFrames: ot.nextEndFrame - ot.nextStartFrame,
           deltaFrames: ot.nextStartFrame - _.origStartFrame
         };
-        He.current = Le, ze(Le);
+        He.current = Be, ze(Be);
       } else {
         const Tt = _.origStartFrame + _.origDurationFrames, $t = Tt + Ce, ot = mt($t, {
           excludeClipId: _.clipId,
           laneWidthPx: _.laneWidthPx
-        }), Le = Rn({
+        }), Be = Rn({
           edge: "out",
           currentStartFrame: _.origStartFrame,
           currentEndFrame: Tt,
@@ -2566,11 +2566,11 @@ function fo({
           fps: Q,
           maxEndFrame: _.maxNeighborEndFrame
         });
-        Xe(ot.snapped ? Le.clampedFrame : null);
+        Xe(ot.snapped ? Be.clampedFrame : null);
         const qt = {
           ..._,
-          currentDurationFrames: Le.nextEndFrame - Le.nextStartFrame,
-          deltaFrames: Le.nextEndFrame - Tt
+          currentDurationFrames: Be.nextEndFrame - Be.nextStartFrame,
+          deltaFrames: Be.nextEndFrame - Tt
         };
         He.current = qt, ze(qt);
       }
@@ -2617,7 +2617,7 @@ function fo({
     });
     oe.current = Te;
   }, se = (c, C) => {
-    const w = C.timelineStart.value, j = Math.max(1, Bt(C, Q)), z = w + j, P = c.currentTarget.closest(".aio-track-lane")?.getBoundingClientRect();
+    const w = C.timelineStart.value, j = Math.max(1, Lt(C, Q)), z = w + j, P = c.currentTarget.closest(".aio-track-lane")?.getBoundingClientRect();
     let T;
     if (P && P.width > 0) {
       const tt = Math.min(
@@ -2635,14 +2635,14 @@ function fo({
   }, ye = (c, C, w) => {
     if (de === "blade") {
       if (c.stopPropagation(), je(C)) return;
-      const j = w.timelineStart.value, z = Math.max(1, Bt(w, Q)), Z = j + z, P = Fn(Q), T = _e && _e.clipId === w.id ? _e.frame : se(c, w);
+      const j = w.timelineStart.value, z = Math.max(1, Lt(w, Q)), Z = j + z, P = Fn(Q), T = _e && _e.clipId === w.id ? _e.frame : se(c, w);
       if (z < P * 2 || T - j < P || Z - T < P) {
         be(
           a === "zh-CN" ? `无法切分：切分后每段时长均至少需保留 ${P} 帧` : `Cannot split: both resulting segments must be at least ${P} frames`
         ), Ae(null);
         return;
       }
-      L ? L(w.id, T) : (y(kt(T, Q)), $(w.id)), Ae(null);
+      B ? B(w.id, T) : (y(kt(T, Q)), $(w.id)), Ae(null);
       return;
     }
     k(w.id);
@@ -2927,9 +2927,9 @@ function fo({
                 type: "button",
                 className: "btn btn-secondary btn-compact",
                 "data-testid": "timeline-redo-btn",
-                disabled: !h || !B,
+                disabled: !h || !L,
                 title: "重做 (Cmd/Ctrl+Shift+Z)",
-                onClick: () => B?.(),
+                onClick: () => L?.(),
                 children: a === "zh-CN" ? "重做" : "Redo"
               }
             ),
@@ -3183,7 +3183,7 @@ function fo({
                 )
               ] }),
               i.map((c) => {
-                const C = gt.get(c.id), w = C?.anchor ?? `track:${c.id}`, j = C?.shortLabel ?? c.name, z = xt(w), Z = Be !== null && Be.kind === "move" && Be.targetTrackId === c.id && Be.sourceTrackId !== c.id, P = f?.[c.id];
+                const C = gt.get(c.id), w = C?.anchor ?? `track:${c.id}`, j = C?.shortLabel ?? c.name, z = xt(w), Z = Le !== null && Le.kind === "move" && Le.targetTrackId === c.id && Le.sourceTrackId !== c.id, P = f?.[c.id];
                 return /* @__PURE__ */ e.jsxs(
                   "div",
                   {
@@ -3486,7 +3486,7 @@ function fo({
                                 );
                               })
                             ) : c.clips.map((T) => {
-                              const ne = Be?.clipId === T.id, we = ne ? Be.currentStartFrame : T.timelineStart.value, tt = ne ? Be.currentDurationFrames : Math.max(1, Bt(T, Q)), Pt = we / Math.max(1, ue) * 100, It = Math.max(
+                              const ne = Le?.clipId === T.id, we = ne ? Le.currentStartFrame : T.timelineStart.value, tt = ne ? Le.currentDurationFrames : Math.max(1, Lt(T, Q)), Pt = we / Math.max(1, ue) * 100, It = Math.max(
                                 4,
                                 tt / Math.max(1, ue) * 100
                               ), Oe = T.id === l, rt = `clip:${T.id}`, Ie = xt(rt), Te = f?.[T.id];
@@ -3606,7 +3606,7 @@ function fo({
                                       {
                                         className: "aio-drag-delta-badge",
                                         "data-testid": "timeline-drag-delta-badge",
-                                        children: kr(Be.deltaFrames, Q)
+                                        children: kr(Le.deltaFrames, Q)
                                       }
                                     ),
                                     /* @__PURE__ */ e.jsx(
@@ -3776,11 +3776,11 @@ function jr({
   onToggleAutoApprovePolicy: m,
   onRollbackConflictAudit: b
 }) {
-  const [k, y] = d.useState(""), [$, L] = d.useState({}), [K, G] = d.useState(
+  const [k, y] = d.useState(""), [$, B] = d.useState({}), [K, G] = d.useState(
     n.providerBudgetRequest?.recommendedCeilingUsd ?? 0.5
   ), A = Mr[n.triggerKind], M = i ?? Ks, W = [...n.options].sort((N, E) => N.recommended && !E.recommended ? -1 : !N.recommended && E.recommended ? 1 : 0), R = a ? Math.round(
     a.steps.reduce((N, E) => {
-      const B = $[E.stepId], D = B?.enabledByUser ?? E.enabledByUser, U = !!B?.downgradeToLocal;
+      const L = $[E.stepId], D = L?.enabledByUser ?? E.enabledByUser, U = !!L?.downgradeToLocal;
       return !D || U || E.routeTier !== "external_paid_hero" ? N : N + E.estimatedCostUsd;
     }, 0) * 100
   ) / 100 : null, ae = (N) => {
@@ -3825,11 +3825,11 @@ function jr({
                 ] })
               ] }),
               /* @__PURE__ */ e.jsx("ul", { className: "needs-me-step-list", children: a.steps.map((N) => {
-                const E = $[N.stepId], B = E?.enabledByUser ?? N.enabledByUser, D = !!E?.downgradeToLocal, U = Sr(N, D);
+                const E = $[N.stepId], L = E?.enabledByUser ?? N.enabledByUser, D = !!E?.downgradeToLocal, U = Sr(N, D);
                 return /* @__PURE__ */ e.jsxs(
                   "li",
                   {
-                    className: `needs-me-step-row ${B ? "" : "needs-me-step-muted"}`,
+                    className: `needs-me-step-row ${L ? "" : "needs-me-step-muted"}`,
                     "data-testid": `plan-step-${N.stepId}`,
                     "data-route-tier": D ? "local_zero_cost" : N.routeTier,
                     children: [
@@ -3838,8 +3838,8 @@ function jr({
                           "input",
                           {
                             type: "checkbox",
-                            checked: B,
-                            onChange: (V) => L((ce) => ({
+                            checked: L,
+                            onChange: (V) => B((ce) => ({
                               ...ce,
                               [N.stepId]: {
                                 ...ce[N.stepId],
@@ -3858,7 +3858,7 @@ function jr({
                             type: "button",
                             className: "needs-mini-link",
                             "data-testid": `step-downgrade-${N.stepId}`,
-                            onClick: () => L((V) => ({
+                            onClick: () => B((V) => ({
                               ...V,
                               [N.stepId]: {
                                 ...V[N.stepId],
@@ -3979,7 +3979,7 @@ function jr({
                       "#",
                       E + 1,
                       " ",
-                      N.origin === "hybrid_merged" ? "融合最优" : N.authorBotIds.map((B) => Aa(B)).join(" + "),
+                      N.origin === "hybrid_merged" ? "融合最优" : N.authorBotIds.map((L) => Aa(L)).join(" + "),
                       " · ",
                       N.summaryZh
                     ] }),
@@ -4203,7 +4203,7 @@ function _r({
 }) {
   const { report: o } = t, [l, p] = d.useState(!1), [g, f] = d.useState(!1), [u, h] = d.useState(
     t.contactSheetPreviewDataUrl
-  ), [m, b] = d.useState(!1), [k, y] = d.useState(null), $ = u ?? t.contactSheetPreviewDataUrl, L = async () => {
+  ), [m, b] = d.useState(!1), [k, y] = d.useState(null), $ = u ?? t.contactSheetPreviewDataUrl, B = async () => {
     const M = !l;
     if (p(M), y(null), M && !$ && a && (t.videoPath || t.contactSheetPngPath)) {
       b(!0);
@@ -4278,7 +4278,7 @@ function _r({
               className: "btn btn-secondary btn-compact",
               "data-testid": "toggle-contact-sheet-preview",
               "aria-expanded": l,
-              onClick: () => void L(),
+              onClick: () => void B(),
               children: l ? "收起接触表" : "查看接触表"
             }
           ),
@@ -4472,10 +4472,10 @@ const Pr = [
   done: "已完成",
   interrupted: "已中断"
 };
-function Lr(t) {
+function Br(t) {
   return Qt[t === "director-bot" || t === "visual-grade-bot" || t === "audio-beat-bot" || t === "edit-export-bot" ? t : "director-bot"];
 }
-function Br(t) {
+function Lr(t) {
   return Number.isInteger(t) ? t.toFixed(0) : t.toFixed(2);
 }
 function bo({
@@ -4496,7 +4496,7 @@ function bo({
   autoApprovePolicy: k,
   conflictAuditLog: y = [],
   rolledBackAuditIds: $ = [],
-  initialCostLedgerOpen: L = !1,
+  initialCostLedgerOpen: B = !1,
   roomTitle: K = null,
   roomMode: G = "local_builtin_studio",
   orcaGroupTitle: A,
@@ -4510,7 +4510,7 @@ function bo({
   projectName: ie = "未命名工程",
   environments: N = [],
   activeEnvironmentId: E = "local",
-  onSelectEnvironment: B,
+  onSelectEnvironment: L,
   installedEngines: D = [],
   loadingEngines: U = !1,
   engineModels: V = [],
@@ -4534,7 +4534,7 @@ function bo({
   onResolveRuntimeApproval: Ae,
   onRecoverFailedMessage: Me,
   onOpenRoleSoulEditor: Xe,
-  queuedFollowUps: Be = [],
+  queuedFollowUps: Le = [],
   nativeFollowUp: ze = !1,
   canRetryOrcaReply: Ge,
   onRetryOrcaReply: Se,
@@ -4581,7 +4581,7 @@ function bo({
 }) {
   const [F, X] = d.useState(""), [se, ye] = d.useState(bt), [Ne, ke] = d.useState(Ct), [De, jt] = d.useState(
     Ee
-  ), [Qe, et] = d.useState(L), [Ve, Vt] = d.useState(!1), [xt, ta] = d.useState(!1), [c, C] = d.useState(!1), [w, j] = d.useState(!1), [z, Z] = d.useState({}), [P, T] = d.useState([]), [ne, we] = d.useState(null), [tt, Pt] = d.useState(!1), [It, Oe] = d.useState(!1), [rt, Ie] = d.useState(!1), [Te, S] = d.useState(null), [_, me] = d.useState(), [Ce, Tt] = d.useState(-1), [$t, ot] = d.useState([]), Le = d.useRef(), [qt, Oa] = d.useState({}), Ta = d.useRef(null), La = d.useRef(null), fa = d.useRef(null), Kt = d.useRef(null), aa = d.useRef(!0), fn = d.useRef(0), bn = ae.some((r) => r.turnTrace?.state === "working"), [$s, gn] = d.useState(Date.now), yt = d.useRef(null), vn = d.useRef(null), xn = Js(u);
+  ), [Qe, et] = d.useState(B), [Ve, Vt] = d.useState(!1), [xt, ta] = d.useState(!1), [c, C] = d.useState(!1), [w, j] = d.useState(!1), [z, Z] = d.useState({}), [P, T] = d.useState([]), [ne, we] = d.useState(null), [tt, Pt] = d.useState(!1), [It, Oe] = d.useState(!1), [rt, Ie] = d.useState(!1), [Te, S] = d.useState(null), [_, me] = d.useState(), [Ce, Tt] = d.useState(-1), [$t, ot] = d.useState([]), Be = d.useRef(), [qt, Oa] = d.useState({}), Ta = d.useRef(null), Ba = d.useRef(null), fa = d.useRef(null), Kt = d.useRef(null), aa = d.useRef(!0), fn = d.useRef(0), bn = ae.some((r) => r.turnTrace?.state === "working"), [$s, gn] = d.useState(Date.now), yt = d.useRef(null), vn = d.useRef(null), xn = Js(u);
   d.useEffect(() => {
     const r = Kt.current;
     r && aa.current && r.scrollTo({ top: r.scrollHeight, behavior: "smooth" });
@@ -4598,18 +4598,18 @@ function bo({
     const r = setInterval(() => gn(Date.now()), 1e3);
     return () => clearInterval(r);
   }, [bn]);
-  const Ba = W?.filter((r) => r.origin === "orca_real_bot") ?? [], na = G === "orca_linked_group" ? Ba.filter(An) : [], sa = na.length > 0 ? na : Ys(R), yn = _?.query ?? "", Nn = na.filter(({ displayName: r }) => r.toLowerCase().includes(yn)), kn = /* @__PURE__ */ new Set([...$t, ...[...ae].reverse().flatMap((r) => r.senderType === "bot" ? [r.senderId] : r.mentions)]), wn = [
+  const La = W?.filter((r) => r.origin === "orca_real_bot") ?? [], na = G === "orca_linked_group" ? La.filter(An) : [], sa = na.length > 0 ? na : Ys(R), yn = _?.query ?? "", Nn = na.filter(({ displayName: r }) => r.toLowerCase().includes(yn)), kn = /* @__PURE__ */ new Set([...$t, ...[...ae].reverse().flatMap((r) => r.senderType === "bot" ? [r.senderId] : r.mentions)]), wn = [
     ...Qs.some((r) => r.includes(yn)) ? [{ botId: "everyone", displayName: "everyone", paused: !1 }] : [],
     ...Array.from(kn).flatMap((r) => Nn.filter(({ botId: x }) => x === r))
   ], Cn = Nn.filter(({ botId: r }) => !kn.has(r)), ia = [...wn, ...Cn], ba = !!(_ && ia.length);
   d.useEffect(() => {
-    if (Le.current === void 0 || !yt.current) return;
-    const r = Le.current;
-    Le.current = void 0, yt.current.focus(), yt.current.setSelectionRange(r, r);
+    if (Be.current === void 0 || !yt.current) return;
+    const r = Be.current;
+    Be.current = void 0, yt.current.focus(), yt.current.setSelectionRange(r, r);
   }, [F]);
-  const ga = na.filter((r) => !r.paused).length, ra = na.length > 0 ? "orca_linked_group" : "local_builtin_studio", Mn = ra === "local_builtin_studio" && Ba.length > 0 && /* @__PURE__ */ e.jsxs("div", { className: "ovs-discovered-team-notice aio-muted-text", children: [
+  const ga = na.filter((r) => !r.paused).length, ra = na.length > 0 ? "orca_linked_group" : "local_builtin_studio", Mn = ra === "local_builtin_studio" && La.length > 0 && /* @__PURE__ */ e.jsxs("div", { className: "ovs-discovered-team-notice aio-muted-text", children: [
     "已发现 ",
-    Ba.length,
+    La.length,
     " 位真实 Orca 智能体（尚未绑定）",
     /* @__PURE__ */ e.jsx("button", { type: "button", className: "btn btn-secondary btn-compact", onClick: He, children: "导入已有团队" })
   ] }), va = sa.find((r) => r.botId === R) ?? sa[0] ?? null, xa = Y ?? ei({
@@ -4634,7 +4634,7 @@ function bo({
           Xt(), Fe();
           return;
         }
-        La.current?.contains(te) || Xt(), fa.current?.contains(te) || Fe();
+        Ba.current?.contains(te) || Xt(), fa.current?.contains(te) || Fe();
       }
     };
     return document.addEventListener("keydown", r), document.addEventListener("mousedown", x), () => {
@@ -4728,17 +4728,17 @@ function bo({
   }, In = (r) => {
     if (!_) return;
     const x = `@${r.displayName} `, I = F.slice(_.end).replace(/^ +/, "");
-    Le.current = _.start + x.length, X(F.slice(0, _.start) + x + I), r.botId !== "everyone" && ot((te) => [r.botId, ...te.filter((ve) => ve !== r.botId)]), me(void 0);
+    Be.current = _.start + x.length, X(F.slice(0, _.start) + x + I), r.botId !== "everyone" && ot((te) => [r.botId, ...te.filter((ve) => ve !== r.botId)]), me(void 0);
   }, As = (r) => {
     Oa((x) => ({
       ...x,
       [r]: !x[r]
     }));
-  }, Lt = va ? va.displayName : "分镜导演", Wa = D.find((r) => r.agentId === ee) ?? D.find((r) => r.isDefault) ?? D[0] ?? null, Gt = V.find((r) => r.modelId === ge) ?? V.find((r) => r.isDefault) ?? V[0] ?? null, Ps = N.find((r) => r.id === E) ?? N[0] ?? { label: "本机" }, _a = q.find((r) => r.sessionId === fe) ?? null, Ea = M && D.length > 0, Tn = Ea ? [
+  }, Bt = va ? va.displayName : "分镜导演", Wa = D.find((r) => r.agentId === ee) ?? D.find((r) => r.isDefault) ?? D[0] ?? null, Gt = V.find((r) => r.modelId === ge) ?? V.find((r) => r.isDefault) ?? V[0] ?? null, Ps = N.find((r) => r.id === E) ?? N[0] ?? { label: "本机" }, _a = q.find((r) => r.sessionId === fe) ?? null, Ea = M && D.length > 0, Tn = Ea ? [
     Wa?.displayName ?? Wa?.agentId,
     Gt?.label ?? Gt?.modelId,
     Gt && Gt.effortsKnown !== !1 && Gt.efforts.length > 0 ? de ?? Gt.defaultEffort ?? void 0 : void 0
-  ].filter(Boolean).join(" · ") : "离线内置引擎（未连接 Orca）", $n = new Map(Pe.map((r) => [r.botId, r])), Os = Pe.filter(({ state: r }) => r === "working").length, ya = xa.mcpServers[0], Za = K?.trim() || (t === "zh-CN" ? "Orca 协作群聊" : "Orca Group Room"), Na = ra === "orca_linked_group" ? `${ga} 位真实 Bot 已连接 · ${Os} 位工作中 · 默认负责人：${Lt}` : `本地协作模式 · 默认负责人：${Lt}（连接 Orca 后可切换真实团队）`, Ls = new Set($), ka = [...y].reverse().find((r) => !Ls.has(r.auditId)), Bs = s.length > 0 || i.length > 0, _n = ae.length > 0 || m.length > 0 || !!(it && it.length > 0) || !!(ka && At), zs = `$${xn.toFixed(2)}/$${Br(
+  ].filter(Boolean).join(" · ") : "离线内置引擎（未连接 Orca）", $n = new Map(Pe.map((r) => [r.botId, r])), Os = Pe.filter(({ state: r }) => r === "working").length, ya = xa.mcpServers[0], Za = K?.trim() || (t === "zh-CN" ? "Orca 协作群聊" : "Orca Group Room"), Na = ra === "orca_linked_group" ? `${ga} 位真实 Bot 已连接 · ${Os} 位工作中 · 默认负责人：${Bt}` : `本地协作模式 · 默认负责人：${Bt}（连接 Orca 后可切换真实团队）`, Bs = new Set($), ka = [...y].reverse().find((r) => !Bs.has(r.auditId)), Ls = s.length > 0 || i.length > 0, _n = ae.length > 0 || m.length > 0 || !!(it && it.length > 0) || !!(ka && At), zs = `$${xn.toFixed(2)}/$${Lr(
     f.projectCostCapUsd
   )}`;
   return /* @__PURE__ */ e.jsxs(
@@ -4752,7 +4752,7 @@ function bo({
         /* @__PURE__ */ e.jsxs(
           "header",
           {
-            ref: La,
+            ref: Ba,
             className: "ovs-chat-header",
             "data-testid": "room-chat-header",
             children: [
@@ -4776,7 +4776,7 @@ function bo({
                     "data-testid": "room-members-popover-btn",
                     "aria-expanded": De,
                     "aria-haspopup": "dialog",
-                    title: `查看成员并切换默认负责人（当前：${Lt}）`,
+                    title: `查看成员并切换默认负责人（当前：${Bt}）`,
                     onClick: () => {
                       const r = !De;
                       Xt(), jt(r);
@@ -4844,7 +4844,7 @@ function bo({
                     /* @__PURE__ */ e.jsxs("div", { className: "ovs-header-popover-head", children: [
                       /* @__PURE__ */ e.jsxs("span", { children: [
                         "协作成员（默认：★ ",
-                        Lt,
+                        Bt,
                         "）"
                       ] }),
                       /* @__PURE__ */ e.jsx("span", { className: "ovs-header-popover-sub", children: ra === "orca_linked_group" ? `${ga} 位真实 Bot 在线` : "本地视角" })
@@ -5135,7 +5135,9 @@ function bo({
                   children: a
                 }
               ),
-              p && /* @__PURE__ */ e.jsx(
+              p && !m.some(
+                (r) => !!r.providerBudgetRequest
+              ) && /* @__PURE__ */ e.jsx(
                 "div",
                 {
                   className: "aio-guardrail-alert",
@@ -5511,14 +5513,14 @@ function bo({
                   ]
                 }
               ),
-              _n && Bs && /* @__PURE__ */ e.jsxs("div", { className: "aio-inbox-section", "data-testid": "proposal-inbox", children: [
+              _n && Ls && /* @__PURE__ */ e.jsxs("div", { className: "aio-inbox-section", "data-testid": "proposal-inbox", children: [
                 /* @__PURE__ */ e.jsxs("div", { className: "aio-section-head", children: [
                   /* @__PURE__ */ e.jsx("h3", { children: t === "zh-CN" ? "待确认提案" : "Pending Proposals" }),
                   /* @__PURE__ */ e.jsx("span", { className: "aio-soft-pill", "data-testid": "proposal-inbox-count", children: s.length + i.length })
                 ] }),
                 /* @__PURE__ */ e.jsxs("div", { className: "aio-proposal-list", children: [
                   s.map((r) => {
-                    const x = Lr(r.authorBotId), I = o === r.patchId;
+                    const x = Br(r.authorBotId), I = o === r.patchId;
                     return /* @__PURE__ */ e.jsxs(
                       "article",
                       {
@@ -5675,7 +5677,7 @@ function bo({
                     if (Fe(), !r) return;
                     r.focus();
                     const { selectionStart: x, selectionEnd: I } = r, te = F.slice(0, x), ve = te + (te && !/[\s\p{P}]$/u.test(te) ? " @" : "@"), Re = ve + F.slice(I);
-                    Le.current = ve.length, X(Re), za(Re, ve.length);
+                    Be.current = ve.length, X(Re), za(Re, ve.length);
                   },
                   onTriggerSlash: () => {
                     Fe(), Oe(!0);
@@ -5729,14 +5731,14 @@ function bo({
                 {
                   open: w,
                   locale: t,
-                  memberName: Lt,
+                  memberName: Bt,
                   environments: N,
                   activeEnvironmentId: E,
                   sessions: q,
                   activeSessionId: fe,
                   loading: _t,
                   onClose: () => j(!1),
-                  onSelectEnvironment: B,
+                  onSelectEnvironment: L,
                   onSelectSession: (r) => {
                     Et?.(r), j(!1);
                   },
@@ -5970,16 +5972,16 @@ function bo({
                     ))
                   }
                 ),
-                Be.length > 0 && /* @__PURE__ */ e.jsxs(
+                Le.length > 0 && /* @__PURE__ */ e.jsxs(
                   "div",
                   {
                     className: "ovs-queued-followups",
                     "data-testid": "harness-queued-followups",
                     children: [
                       "排队追问（",
-                      Be.length,
+                      Le.length,
                       "）：",
-                      Be[0]
+                      Le[0]
                     ]
                   }
                 ),
@@ -5991,7 +5993,7 @@ function bo({
                     rows: 2,
                     className: "ovs-composer-textarea",
                     "data-testid": "bot-chat-input",
-                    title: `默认负责人：${Lt}（Enter 发送，Shift+Enter 换行）`,
+                    title: `默认负责人：${Bt}（Enter 发送，Shift+Enter 换行）`,
                     placeholder: t === "zh-CN" ? "发消息给团队…（@ 点名成员，/ 使用技能）" : "Message the team... (@ mention, / skill)",
                     value: F,
                     "aria-autocomplete": "list",
@@ -6043,7 +6045,7 @@ function bo({
                               const r = !xt;
                               Fe(), ta(r);
                             },
-                            children: t === "zh-CN" ? `回复：${pt ? "仅 @" : Lt} ▾` : `Replies: ${pt ? "Mentions" : Lt} ▾`
+                            children: t === "zh-CN" ? `回复：${pt ? "仅 @" : Bt} ▾` : `Replies: ${pt ? "Mentions" : Bt} ▾`
                           }
                         ),
                         /* @__PURE__ */ e.jsx(
@@ -6213,7 +6215,7 @@ function zr(t) {
   return !!(t && t.mediaRef.kind !== "audio" && t.mediaRef.kind !== "missing" && /^(?:\/|file:|[^:/\\]+(?:\/[^:/\\]+)*\.[^:/\\]+$)/i.test(t.mediaRef.uri));
 }
 function os(t, n, a, s, i, o, l, p, g) {
-  const f = zr(t) ? t.mediaRef.uri : void 0, u = t?.mediaRef.kind === "image", h = f ? l?.[f] : void 0, [m, b] = d.useState(), k = h ?? (m?.uri === f && m?.projectFilePath === g ? m?.url : void 0), [y, $] = d.useState(), L = d.useRef(null), K = t ? le(t.sourceRange.startTime) + Math.min(Math.max(0, le(t.sourceRange.duration) - 1e-3), Math.max(0, n)) : 0, G = d.useRef({ sourceTime: K, playing: a, muted: s });
+  const f = zr(t) ? t.mediaRef.uri : void 0, u = t?.mediaRef.kind === "image", h = f ? l?.[f] : void 0, [m, b] = d.useState(), k = h ?? (m?.uri === f && m?.projectFilePath === g ? m?.url : void 0), [y, $] = d.useState(), B = d.useRef(null), K = t ? le(t.sourceRange.startTime) + Math.min(Math.max(0, le(t.sourceRange.duration) - 1e-3), Math.max(0, n)) : 0, G = d.useRef({ sourceTime: K, playing: a, muted: s });
   return G.current = { sourceTime: K, playing: a, muted: s }, d.useEffect(() => {
     if (!f || h || !p) return;
     let A = !0;
@@ -6241,18 +6243,18 @@ function os(t, n, a, s, i, o, l, p, g) {
       };
     }
     const R = document.createElement("video");
-    L.current = R, R.playsInline = !0, R.crossOrigin = "anonymous", R.preload = "auto";
+    B.current = R, R.playsInline = !0, R.crossOrigin = "anonymous", R.preload = "auto";
     let ae;
     const Y = () => {
       !R.seeking && R.readyState >= 2 && W(R, R.videoWidth, R.videoHeight);
     }, he = () => {
-      L.current === R && (Y(), ae = R.requestVideoFrameCallback(he));
+      B.current === R && (Y(), ae = R.requestVideoFrameCallback(he));
     };
     return R.onloadedmetadata = () => ls(R, G.current, !0), R.onloadeddata = Y, R.onseeked = Y, R.requestVideoFrameCallback ? ae = R.requestVideoFrameCallback(he) : R.ontimeupdate = Y, R.src = k, () => {
-      L.current = null, ae !== void 0 && R.cancelVideoFrameCallback(ae), R.pause(), R.onloadedmetadata = R.onloadeddata = R.onseeked = R.ontimeupdate = null, R.removeAttribute("src"), R.load();
+      B.current = null, ae !== void 0 && R.cancelVideoFrameCallback(ae), R.pause(), R.onloadedmetadata = R.onloadeddata = R.onseeked = R.ontimeupdate = null, R.removeAttribute("src"), R.load();
     };
   }, [k, u, i, o]), d.useEffect(() => {
-    L.current && ls(L.current, G.current);
+    B.current && ls(B.current, G.current);
   }, [k, t?.id, K, a, s]), y?.url === k ? y?.frame : void 0;
 }
 function ls(t, { sourceTime: n, playing: a, muted: s }, i = !1) {
@@ -6327,14 +6329,14 @@ function Ur(t, n, a) {
   if (i.transitionIn) {
     const b = i.transitionIn, k = Math.max(0.04, Math.min(b.durationSec, l * 0.5)), y = s - o;
     if (y >= -1e-4 && y <= k + 1e-4) {
-      const $ = Math.max(0.02, Math.min(0.98, y / k)), L = On(b.presetId);
+      const $ = Math.max(0.02, Math.min(0.98, y / k)), B = On(b.presetId);
       return {
         edge: "in",
         clipId: i.id,
         transition: b,
         progress: $,
-        displayNameZh: L.displayNameZh,
-        displayNameEn: L.displayNameEn,
+        displayNameZh: B.displayNameZh,
+        displayNameEn: B.displayNameEn,
         blendOptions: {
           presetId: b.presetId,
           progress: $,
@@ -6353,14 +6355,14 @@ function Ur(t, n, a) {
   if (i.transitionOut) {
     const b = i.transitionOut, k = Math.max(0.04, Math.min(b.durationSec, l * 0.5)), y = p - k;
     if (s >= y - 1e-4 && s <= p + 1e-4) {
-      const $ = Math.max(0.02, Math.min(0.98, (s - y) / k)), L = On(b.presetId);
+      const $ = Math.max(0.02, Math.min(0.98, (s - y) / k)), B = On(b.presetId);
       return {
         edge: "out",
         clipId: i.id,
         transition: b,
         progress: $,
-        displayNameZh: L.displayNameZh,
-        displayNameEn: L.displayNameEn,
+        displayNameZh: B.displayNameZh,
+        displayNameEn: B.displayNameEn,
         blendOptions: {
           presetId: b.presetId,
           progress: $,
@@ -6464,7 +6466,7 @@ function qr(t, n, a, s) {
         if (!p.enabled || !p.mathExplainer) continue;
         const g = le(p.timelineStart), f = Math.max(0.04, le(p.sourceRange.duration));
         if (i >= g - 1e-4 && i <= g + f + 1e-4) {
-          const u = Ln(p.mathExplainer.templateId);
+          const u = Bn(p.mathExplainer.templateId);
           return {
             clipId: p.id,
             scene: p.mathExplainer,
@@ -6479,7 +6481,7 @@ function qr(t, n, a, s) {
         }
       }
   if (s || !n?.mathExplainer) return null;
-  const o = Ln(n.mathExplainer.templateId);
+  const o = Bn(n.mathExplainer.templateId);
   return {
     clipId: n.id,
     scene: n.mathExplainer,
@@ -6573,7 +6575,7 @@ function go({
   cursorsHidden: k,
   splitCompareOpen: y,
   splitPositionPct: $,
-  comparePatch: L,
+  comparePatch: B,
   isExpanded: K = !1,
   onToggleExpand: G,
   onImportMedia: A,
@@ -6586,10 +6588,10 @@ function go({
   onToggleSplitCompare: H,
   onChangeSplitPosition: ie
 }) {
-  const N = s?.enabled && !a.tracks.some((v) => !zt(v) && v.clips.some((F) => F.id === s.id)) ? s : null, [E, B] = d.useState("16:9"), [D, U] = d.useState(!1), [V, ce] = d.useState("fit"), [ee, ge] = d.useState(1), [de, $e] = d.useState({
+  const N = s?.enabled && !a.tracks.some((v) => !zt(v) && v.clips.some((F) => F.id === s.id)) ? s : null, [E, L] = d.useState("16:9"), [D, U] = d.useState(!1), [V, ce] = d.useState("fit"), [ee, ge] = d.useState(1), [de, $e] = d.useState({
     x: 0,
     y: 0
-  }), [ht, O] = d.useState(!1), [q, fe] = d.useState({ width: 0, height: 0 }), _t = d.useRef(null), Ht = d.useRef(null), Et = d.useRef(null), ea = d.useRef(null), at = d.useRef(null), pt = d.useRef(null), Dt = d.useRef(null), _e = d.useRef(null), Ae = d.useRef(null), Me = d.useRef(null), [Xe, Be] = d.useState(!1);
+  }), [ht, O] = d.useState(!1), [q, fe] = d.useState({ width: 0, height: 0 }), _t = d.useRef(null), Ht = d.useRef(null), Et = d.useRef(null), ea = d.useRef(null), at = d.useRef(null), pt = d.useRef(null), Dt = d.useRef(null), _e = d.useRef(null), Ae = d.useRef(null), Me = d.useRef(null), [Xe, Le] = d.useState(!1);
   d.useEffect(() => {
     const v = _t.current;
     if (!v) return;
@@ -6724,7 +6726,7 @@ function go({
   ), ut = d.useMemo(() => {
     if (!y || !o)
       return null;
-    const v = L ?? {
+    const v = B ?? {
       patchId: "preview_split_synthetic",
       authorBotId: "visual-grade-bot",
       mode: "human_confirmed_apply",
@@ -6756,7 +6758,7 @@ function go({
         label: v.summaryZh ?? "Bot 新方案"
       };
     }
-  }, [y, o, L, a, bt]);
+  }, [y, o, B, a, bt]);
   d.useEffect(() => {
     let v = !1;
     const F = Zn(), X = Zn();
@@ -6764,7 +6766,7 @@ function go({
       F.initialize(Et.current),
       X.initialize(at.current)
     ]).then(() => {
-      v || Be(!0);
+      v || Le(!0);
     }), () => {
       v = !0, F.dispose(), X.dispose(), pt.current = null, Dt.current = null;
     };
@@ -7302,7 +7304,7 @@ function go({
               type: "button",
               className: `aio-ratio-btn ${E === v ? "aio-ratio-active" : ""}`,
               "data-testid": `aspect-btn-${v}`,
-              onClick: () => B(v),
+              onClick: () => L(v),
               children: v
             },
             v
@@ -7325,7 +7327,7 @@ function vo({ project: t, clip: n, queueAvailable: a, ready: s, quote: i, run: o
   d.useEffect(() => {
     f && $.current?.focus();
   }, [f]);
-  const [L, K] = d.useState(5), [G, A] = d.useState("480p"), [M, W] = d.useState("16:9"), [R, ae] = d.useState(!1), [Y, he] = d.useState({}), [H, ie] = d.useState(), [N, E] = d.useState(!1), [B, D] = d.useState(), U = t.modelPoolConfig ?? ci, V = d.useMemo(() => di(U.customFalEndpoints).filter((O) => O.modality === "video" && U.enabledModelIds.includes(O.modelId)), [U]), ce = n?.id ?? "new-shot", ee = d.useMemo(() => {
+  const [B, K] = d.useState(5), [G, A] = d.useState("480p"), [M, W] = d.useState("16:9"), [R, ae] = d.useState(!1), [Y, he] = d.useState({}), [H, ie] = d.useState(), [N, E] = d.useState(!1), [L, D] = d.useState(), U = t.modelPoolConfig ?? ci, V = d.useMemo(() => di(U.customFalEndpoints).filter((O) => O.modality === "video" && U.enabledModelIds.includes(O.modelId)), [U]), ce = n?.id ?? "new-shot", ee = d.useMemo(() => {
     const O = m.filter((fe) => V.some((_t) => _t.modelId === fe)), q = (fe) => Y[fe]?.trim().split(/\s+/).filter(Boolean);
     return {
       projectId: t.id,
@@ -7333,7 +7335,7 @@ function vo({ project: t, clip: n, queueAvailable: a, ready: s, quote: i, run: o
       prompt: k.trim(),
       endpointIds: (O.length ? O : V.slice(0, 1).map((fe) => fe.modelId)).slice(0, u ? 3 : 1),
       dispatchMode: u ? "multi_model" : "single",
-      durationSec: L,
+      durationSec: B,
       resolution: G,
       aspectRatio: M,
       audio: R,
@@ -7344,7 +7346,7 @@ function vo({ project: t, clip: n, queueAvailable: a, ready: s, quote: i, run: o
       referenceVideoUrls: q("referenceVideoUrls"),
       referenceAudioUrls: q("referenceAudioUrls")
     };
-  }, [k, V, m, u, ce, t.id, L, G, M, R, Y]);
+  }, [k, V, m, u, ce, t.id, B, G, M, R, Y]);
   d.useEffect(() => {
     if (!a || !s || !i || !ee.prompt || !ee.endpointIds.length || !ee.durationSec || ee.durationSec < 2 || ee.durationSec > 45) return;
     let O = !0;
@@ -7400,11 +7402,11 @@ function vo({ project: t, clip: n, queueAvailable: a, ready: s, quote: i, run: o
       /* @__PURE__ */ e.jsx("button", { type: "button", className: "btn btn-secondary btn-compact", onClick: g, children: "搜索与启用模型" }),
       /* @__PURE__ */ e.jsxs("label", { className: "aio-inline-label", children: [
         "时长（秒）",
-        /* @__PURE__ */ e.jsx("input", { type: "number", min: 2, max: 45, value: L, onChange: (O) => K(Number(O.target.value)) })
+        /* @__PURE__ */ e.jsx("input", { type: "number", min: 2, max: 45, value: B, onChange: (O) => K(Number(O.target.value)) })
       ] }),
       /* @__PURE__ */ e.jsxs("label", { className: "aio-inline-label", children: [
         "分辨率",
-        /* @__PURE__ */ e.jsx("select", { value: G, onChange: (O) => A(Bn.parse(O.target.value)), children: Bn.options.map((O) => /* @__PURE__ */ e.jsx("option", { children: O }, O)) })
+        /* @__PURE__ */ e.jsx("select", { value: G, onChange: (O) => A(Ln.parse(O.target.value)), children: Ln.options.map((O) => /* @__PURE__ */ e.jsx("option", { children: O }, O)) })
       ] }),
       /* @__PURE__ */ e.jsxs("label", { className: "aio-inline-label", children: [
         "画面比例",
@@ -7438,8 +7440,8 @@ function vo({ project: t, clip: n, queueAvailable: a, ready: s, quote: i, run: o
       /* @__PURE__ */ e.jsx("p", { children: "配置密钥后可生成真实镜头。" }),
       /* @__PURE__ */ e.jsx("button", { type: "button", className: "btn btn-secondary btn-compact", onClick: g, children: "配置 fal 密钥" })
     ] }) : /* @__PURE__ */ e.jsx("p", { children: "云端 AI 镜头生成仅在桌面端可用。" }),
-    (N || B) && /* @__PURE__ */ e.jsx("p", { role: "status", children: N ? "正在生成并下载候选镜头…" : B?.messageZh }),
-    B?.lanes?.filter((O) => !O.ok).map((O) => /* @__PURE__ */ e.jsxs("small", { children: [
+    (N || L) && /* @__PURE__ */ e.jsx("p", { role: "status", children: N ? "正在生成并下载候选镜头…" : L?.messageZh }),
+    L?.lanes?.filter((O) => !O.ok).map((O) => /* @__PURE__ */ e.jsxs("small", { children: [
       O.endpointId,
       "：",
       O.errorMessage ?? "生成失败"

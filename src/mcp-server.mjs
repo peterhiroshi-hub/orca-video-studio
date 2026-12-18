@@ -1929,10 +1929,10 @@ function sendError(id, code, message, data) {
   const error = {
     code,
     message: redactSensitiveText(
-      typeof message === 'string' ? message : formatUntrustedValue(message)
+      scrubProviderSecrets(typeof message === 'string' ? message : formatUntrustedValue(message))
     )
   }
-  if (data !== undefined) error.data = redactSensitiveValue(data)
+  if (data !== undefined) error.data = redactSensitiveValue(scrubProviderValue(data))
   writeJsonRpc({ jsonrpc: '2.0', id, error })
 }
 
@@ -2699,14 +2699,14 @@ async function handleToolCall(name, args) {
       } else {
         result = await universalProviderRuntime.invokeProviderModel(args)
       }
-      const safeResult = scrubProviderValue(redactSensitiveValue(result))
+      const safeResult = redactSensitiveValue(scrubProviderValue(result))
       return { ok: true, isToolError: safeResult?.ok === false, result: safeResult }
     } catch (err) {
       if (err instanceof UniversalProviderError) {
-        return { ok: true, isToolError: true, result: scrubProviderValue(redactSensitiveValue(err.toPayload())) }
+        return { ok: true, isToolError: true, result: redactSensitiveValue(scrubProviderValue(err.toPayload())) }
       }
       const rawMsg = err instanceof Error ? err.message : String(err)
-      throw new Error(scrubProviderSecrets(redactSensitiveText(rawMsg)))
+      throw new Error(redactSensitiveText(scrubProviderSecrets(rawMsg)))
     }
   }
   if (externalSchema) {
@@ -3528,7 +3528,7 @@ async function handleRequest(msg) {
         }
       } catch (err) {
         if (err instanceof BridgeContractError) {
-          const errorPayload = redactSensitiveValue(err.toPayload())
+          const errorPayload = redactSensitiveValue(scrubProviderValue(err.toPayload()))
           if (hasId) {
             sendResult(id, {
               isError: true,
@@ -3542,7 +3542,7 @@ async function handleRequest(msg) {
           sendError(
             id,
             -32603,
-            err instanceof Error ? scrubProviderSecrets(redactSensitiveText(err.message)) : 'Internal server error'
+            err instanceof Error ? redactSensitiveText(scrubProviderSecrets(err.message)) : 'Internal server error'
           )
         }
       }
@@ -3578,7 +3578,9 @@ function startStdioServer() {
         await handleRequest(parsed)
       })
       .catch((err) => {
-        process.stderr.write(`[ovs-mcp] Unhandled error: ${err?.message || err}\n`)
+        process.stderr.write(
+          `[ovs-mcp] Unhandled error: ${redactSensitiveText(scrubProviderSecrets(String(err?.message || err)))}\n`
+        )
       })
   })
 

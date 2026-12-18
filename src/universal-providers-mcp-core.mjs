@@ -249,7 +249,7 @@ function normalizeExactUsd(value, label = 'usd') {
   if (typeof value !== 'number' || !Number.isFinite(value)) {
     throw new UniversalProviderError('INVALID_BUDGET', `${label} must be a finite number`, 400)
   }
-  return Math.round(value * 1_000_000) / 1_000_000
+  return Math.max(0, Math.round(value * 1_000_000) / 1_000_000)
 }
 
 function exceedsUsdCap(amount, cap) {
@@ -1541,9 +1541,9 @@ export function evaluateUniversalInvokeGuardrails({
   const projectSpent = normalizeExactUsd(projectSpentSoFarUsd ?? 0, 'projectSpentSoFarUsd')
   const runCap = guardCfg.runCostCapUsd
   const projectCap = guardCfg.projectCostCapUsd
-  const budgetRemainingUsd = Math.max(
-    0,
-    normalizeExactUsd(Math.min(runCap, projectCap - projectSpent), 'budgetRemainingUsd')
+  const budgetRemainingUsd = normalizeExactUsd(
+    Math.min(runCap, projectCap - projectSpent),
+    'budgetRemainingUsd'
   )
 
   const estimatedCostUsd = estimateInvocationCostUsd(schema, input)
@@ -2128,7 +2128,11 @@ export function createUniversalProviderRuntime(options = {}) {
         try {
           const errJson = JSON.parse(res.bodyText)
           if (isPlainObjectStrict(errJson) && typeof errJson.code === 'string') {
-            return scrubProviderValue(errJson, extraSecrets)
+            return {
+              ...scrubProviderValue(errJson, extraSecrets),
+              ok: false,
+              statusCode: res.status
+            }
           }
         } catch {
           // ignore non-JSON error body
@@ -2234,7 +2238,7 @@ export function createUniversalProviderRuntime(options = {}) {
           limit: rawArgs.limit,
           cursor: rawArgs.cursor
         })
-        if (bridged && Array.isArray(bridged.models)) {
+        if (bridged && bridged.ok !== false && Array.isArray(bridged.models)) {
           return scrubProviderValue(bridged)
         }
       } catch (err) {
@@ -2440,7 +2444,7 @@ export function createUniversalProviderRuntime(options = {}) {
         { providerId, modelId },
         [apiKeyHint, comfyKeyHint]
       )
-      if (bridged && isPlainObjectStrict(bridged.inputJsonSchema)) {
+      if (bridged && bridged.ok !== false && isPlainObjectStrict(bridged.inputJsonSchema)) {
         const sanitized = scrubProviderValue(bridged, [apiKeyHint, comfyKeyHint])
         schemaCache.set(cacheKey, sanitized)
         return sanitized

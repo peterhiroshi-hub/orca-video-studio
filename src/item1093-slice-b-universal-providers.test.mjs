@@ -6,7 +6,7 @@
 //    SHA-256 cache reuse -> replay rejection -> invalid .glb magic rejection
 // 2. SSRF 403 SSRF_HOST_BLOCKED, dangling symlink / out-of-root 403, secret scrubbing (dynamic .join tokens)
 // 3. Real MCP stdio (`tools/list` === 39 tools, descriptions, loopback desktopBridgeUrl + local guardrails)
-// 4. Provenance pinned to `b85a5d60316b3d7c3f76078ceaeb86016af770dc`, 10/10 chunks < 500 KiB, 0 B protected diff
+// 4. Provenance pinned to `07e415ef0ed108f55407150699f437d47f91438c`, 10/10 chunks < 500 KiB, 0 B protected diff
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -36,7 +36,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(__dirname, '..')
 const SERVER_PATH = path.join(__dirname, 'mcp-server.mjs')
 const VENDOR_DIR = path.join(__dirname, 'editor', 'vendor')
-const PINNED_CORE_SHA = 'b85a5d60316b3d7c3f76078ceaeb86016af770dc'
+const PINNED_CORE_SHA = '07e415ef0ed108f55407150699f437d47f91438c'
 const CHUNK_LIMIT_500_KIB = 500 * 1024 // 512,000 B
 
 function makeSyntheticFalKey() {
@@ -823,7 +823,7 @@ test('Item #1093 Slice B (3): MCP stdio exposes 39 tools and enforces universal 
   assert.equal(overBudgetInvoke.structuredContent.code, 'BUDGET_CAP_EXCEEDED')
 })
 
-test('Item #1093 Slice B (4): provenance pins b85a5d60316b3d7c3f76078ceaeb86016af770dc, 10/10 chunks < 500 KiB, and 0 B protected diff', () => {
+test('Item #1093 Slice B (4): provenance pins 07e415ef0ed108f55407150699f437d47f91438c, 10/10 chunks < 500 KiB, and 0 B protected diff', () => {
   const provenance = JSON.parse(fs.readFileSync(path.join(VENDOR_DIR, 'provenance.json'), 'utf8'))
   assert.equal(provenance.sourceRepo, 'IcestoneTech/video-studio-core')
   assert.equal(provenance.sourceCommit, PINNED_CORE_SHA)
@@ -1382,4 +1382,239 @@ test('Item #1093 Slice B R2 (PLG-P1-04 & PLG-P2-01..03): Core R2 parity, ComfyUI
   symChild.kill('SIGTERM')
   assert.equal(symInit.id, 1)
   assert.equal(symInit.error, undefined)
+})
+
+test('Item #1093 Slice B R3 (PLG-P1-01): unset FAL_KEY/OVS_FAL_KEY redacts Authorization: Key/Bearer and mcp-server paths cleanly', async (t) => {
+  const prevFalEnv = process.env.FAL_KEY
+  const prevOvsFalEnv = process.env.OVS_FAL_KEY
+  delete process.env.FAL_KEY
+  delete process.env.OVS_FAL_KEY
+  t.after(() => {
+    if (prevFalEnv === undefined) delete process.env.FAL_KEY
+    else process.env.FAL_KEY = prevFalEnv
+    if (prevOvsFalEnv === undefined) delete process.env.OVS_FAL_KEY
+    else process.env.OVS_FAL_KEY = prevOvsFalEnv
+  })
+
+  const synthId = ['id', 'synth', '9021'].join('_')
+  const synthSecret = ['sec', 'synth', '4488'].join('_')
+  const synthIdSecret = [synthId, synthSecret].join(':')
+  const synthBearerTok = ['tok', 'bearer', 'synth', '7755'].join('_')
+  const authKeyHdr = ['Author', 'ization: Key '].join('')
+  const rawKeyHdr = ['Key', synthIdSecret].join(' ')
+  const authBearerHdr = ['Author', 'ization: Bearer '].join('')
+  const bearerTokenForm = ['Bearer', synthBearerTok].join(' ')
+  const assignFalForm = ['fal', 'key='].join('_') + synthIdSecret
+  const assignTokForm = ['token', '="' + synthBearerTok + '"'].join('')
+
+  // 1. bridge-core redactSensitiveText with FAL_KEY & OVS_FAL_KEY explicitly unset
+  const sampleText = [
+    authKeyHdr + synthIdSecret,
+    rawKeyHdr,
+    authBearerHdr + synthBearerTok,
+    bearerTokenForm,
+    assignFalForm,
+    assignTokForm
+  ].join(' | ')
+  const redacted = redactSensitiveText(sampleText)
+  for (const leak of [synthId, synthSecret, synthIdSecret, synthBearerTok]) {
+    assert.equal(redacted.includes(leak), false, `redactSensitiveText leaked ${leak}`)
+  }
+  assert.match(redacted, /\[REDACTED\]/)
+  // Already-redacted placeholder must not be re-corrupted or double-mangled
+  const preRedacted = `${['Author', 'ization: '].join('')}[REDACTED] and ${['Key', '[REDACTED]'].join(' ')}`
+  assert.equal(redactSensitiveText(preRedacted), preRedacted)
+
+  // 2. mcp-server error/log paths (with FAL_KEY & OVS_FAL_KEY unset) scrub all secret forms
+  const bridgeErrServer = http.createServer((req, res) => {
+    req.on('data', () => {})
+    req.on('end', () => {
+      if (req.url === '/api/bridge/v1/universal-providers/schema') {
+        res.writeHead(200, { 'Content-Type': 'application/json' })
+        res.end(
+          JSON.stringify({
+            providerId: 'fal',
+            modelId: 'fal-ai/scrub-r3/v1',
+            inputJsonSchema: { type: 'object', required: ['prompt'], properties: { prompt: { type: 'string' } } },
+            requiredFields: ['prompt'],
+            localFileFields: [],
+            unitPriceUsd: 0.05,
+            pricingUnit: 'generation',
+            pricingUnknown: false
+          })
+        )
+        return
+      }
+      res.writeHead(500, { 'Content-Type': 'application/json' })
+      res.end(
+        JSON.stringify({
+          ok: true,
+          code: 'UPSTREAM_BRIDGE_ERR',
+          messageZh: `${authKeyHdr}${synthIdSecret} ${rawKeyHdr} ${authBearerHdr}${synthBearerTok} ${assignFalForm} ${assignTokForm}`
+        })
+      )
+    })
+  })
+  await new Promise((resolve) => bridgeErrServer.listen(0, '127.0.0.1', resolve))
+  t.after(() => new Promise((resolve) => bridgeErrServer.close(resolve)))
+  const bridgeUrl = `http://127.0.0.1:${bridgeErrServer.address().port}`
+
+  const tempRoot = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ovs-1093-r3-scrub-')))
+  t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }))
+  const cleanEnv = { ...process.env }
+  delete cleanEnv.FAL_KEY
+  delete cleanEnv.OVS_FAL_KEY
+  const child = spawn(process.execPath, [SERVER_PATH], {
+    env: {
+      ...cleanEnv,
+      OVS_ENABLE_LIVE_BRIDGE: '0',
+      OVS_STATE_FILE: path.join(tempRoot, 'studio-state.json'),
+      OVS_STATE_DIR: path.join(tempRoot, 'state'),
+      OVS_WORKSPACE_ROOT: tempRoot
+    },
+    stdio: ['pipe', 'pipe', 'pipe']
+  })
+  const rl = readline.createInterface({ input: child.stdout })
+  const pending = new Map()
+  let nextReqId = 1
+  rl.on('line', (line) => {
+    if (!line.trim()) return
+    const msg = JSON.parse(line)
+    if (msg.id !== undefined && pending.has(msg.id)) {
+      const { resolve } = pending.get(msg.id)
+      pending.delete(msg.id)
+      resolve(msg)
+    }
+  })
+  t.after(() => {
+    rl.close()
+    child.kill('SIGTERM')
+  })
+  const rpc = (method, params) =>
+    new Promise((resolve, reject) => {
+      const id = nextReqId++
+      const timer = setTimeout(() => reject(new Error(`MCP timeout for ${method}`)), 10_000)
+      pending.set(id, {
+        resolve: (m) => {
+          clearTimeout(timer)
+          resolve(m)
+        }
+      })
+      child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`)
+    })
+
+  await rpc('initialize', {
+    protocolVersion: '2024-11-05',
+    capabilities: {},
+    clientInfo: { name: 'r3-scrub-test', version: '1.0.0' }
+  })
+
+  const bridgeErrCall = await rpc('tools/call', {
+    name: 'ovs_invoke_provider_model',
+    arguments: {
+      providerId: 'fal',
+      modelId: 'fal-ai/scrub-r3/v1',
+      input: { prompt: 'hello' },
+      approvalToken: ['dtok', 'r3', '111'].join('_'),
+      maxBudgetCeilingUsd: 0.5,
+      desktopBridgeUrl: bridgeUrl
+    }
+  })
+  const serializedBridgeErr = JSON.stringify(bridgeErrCall)
+  for (const leak of [synthId, synthSecret, synthIdSecret, synthBearerTok]) {
+    assert.equal(serializedBridgeErr.includes(leak), false, `mcp-server leaked ${leak} on bridge error path`)
+  }
+  assert.equal(bridgeErrCall.result?.isError, true)
+  assert.equal(bridgeErrCall.result?.structuredContent?.ok, false)
+  assert.equal(bridgeErrCall.result?.structuredContent?.statusCode, 500)
+
+  // Schema validation error path carrying secret strings in message/args
+  const schemaErrCall = await rpc('tools/call', {
+    name: 'ovs_invoke_provider_model',
+    arguments: {
+      providerId: 'fal',
+      modelId: 'fal-ai/scrub-r3/v1',
+      input: { unexpected: `${authKeyHdr}${synthIdSecret} ${bearerTokenForm}` },
+      desktopBridgeUrl: bridgeUrl
+    }
+  })
+  const serializedSchemaErr = JSON.stringify(schemaErrCall)
+  for (const leak of [synthId, synthSecret, synthIdSecret, synthBearerTok]) {
+    assert.equal(serializedSchemaErr.includes(leak), false, `mcp-server leaked ${leak} on schema error path`)
+  }
+})
+
+test('Item #1093 Slice B R3 (PLG-P2-01 & normalizeExactUsd): callDesktopBridge !res.ok forces ok:false/statusCode and budgetRemainingUsd clamps >= 0', async () => {
+  // 1. callDesktopBridge on HTTP 500, 403, 402 (omitted ok/statusCode and truthy ok:true)
+  for (const [httpStatus, payload] of [
+    [500, { code: 'BRIDGE_INTERNAL_ERR', messageZh: 'internal failure' }],
+    [403, { ok: true, code: 'BRIDGE_FORBIDDEN' }],
+    [402, { ok: true, statusCode: 200, code: 'BUDGET_CAP_EXCEEDED' }]
+  ]) {
+    const rt = createUniversalProviderRuntime({
+      transport: async (req) => {
+        if (req.url.endsWith('/schema')) {
+          return {
+            status: 200,
+            ok: true,
+            bodyText: JSON.stringify({
+              providerId: 'fal',
+              modelId: 'fal-ai/r3-bridge/v1',
+              inputJsonSchema: { type: 'object', properties: { prompt: { type: 'string' } } },
+              pricingUnknown: false,
+              unitPriceUsd: 0.05
+            })
+          }
+        }
+        return {
+          status: httpStatus,
+          ok: false,
+          bodyText: JSON.stringify(payload)
+        }
+      }
+    })
+    const res = await rt.invokeProviderModel({
+      providerId: 'fal',
+      modelId: 'fal-ai/r3-bridge/v1',
+      input: { prompt: 'test' },
+      approvalToken: ['dtok', 'r3', 'bridge', String(httpStatus)].join('_'),
+      maxBudgetCeilingUsd: 0.5,
+      desktopBridgeUrl: 'http://127.0.0.1:4310'
+    })
+    assert.equal(res.ok, false, `HTTP ${httpStatus} must force ok: false`)
+    assert.equal(res.statusCode, httpStatus, `HTTP ${httpStatus} must preserve statusCode`)
+    assert.equal(res.code, payload.code)
+  }
+
+  // 2. normalizeExactUsd clamps overspent project budgetRemainingUsd cleanly to 0
+  const synthKey = makeSyntheticFalKey()
+  const overspentRt = createUniversalProviderRuntime({
+    getApiKey: () => synthKey,
+    getProjectSpentUsd: () => 9.75,
+    transport: async (req) => {
+      if (req.url.endsWith('expand=openapi-3.0')) {
+        return {
+          status: 200,
+          ok: true,
+          bodyText: JSON.stringify({
+            models: [
+              {
+                endpoint_id: 'fal-ai/r3-budget/v1',
+                openapi: { type: 'object', properties: { prompt: { type: 'string' } } }
+              }
+            ]
+          })
+        }
+      }
+      return { status: 200, ok: true, bodyText: JSON.stringify({ prices: [] }) }
+    }
+  })
+  const quote = await overspentRt.invokeProviderModel({
+    providerId: 'fal',
+    modelId: 'fal-ai/r3-budget/v1',
+    input: { prompt: 'test' },
+    dryRunQuoteOnly: true
+  })
+  assert.equal(quote.ok, true)
+  assert.equal(quote.budgetRemainingUsd, 0)
 })
