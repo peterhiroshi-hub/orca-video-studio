@@ -1618,3 +1618,67 @@ test('Item #1093 Slice B R3 (PLG-P2-01 & normalizeExactUsd): callDesktopBridge !
   assert.equal(quote.ok, true)
   assert.equal(quote.budgetRemainingUsd, 0)
 })
+
+test('Item #1093 Slice B R4 (PLG-P1-01 & PLG-P2-01): Authorization Basic/Token/Digest/ApiKey redaction and needs_provider_fal_* preservation', (t) => {
+  const prevFalEnv = process.env.FAL_KEY
+  const prevOvsFalEnv = process.env.OVS_FAL_KEY
+  delete process.env.FAL_KEY
+  delete process.env.OVS_FAL_KEY
+  t.after(() => {
+    if (prevFalEnv === undefined) delete process.env.FAL_KEY
+    else process.env.FAL_KEY = prevFalEnv
+    if (prevOvsFalEnv === undefined) delete process.env.OVS_FAL_KEY
+    else process.env.OVS_FAL_KEY = prevOvsFalEnv
+  })
+
+  const synthBasicB64 = Buffer.from(['synthUser', 'synthPass9911'].join(':')).toString('base64')
+  const synthTokenVal = ['tok', 'r4', 'synth', '4488'].join('_')
+  const synthDigestVal = ['dig', 'r4', 'synth', '5522'].join('_')
+  const synthApiKeyVal = ['ak', 'r4', 'synth', '6633'].join('_')
+  const authPrefix = ['Author', 'ization: '].join('')
+
+  const schemeCases = [
+    ['Basic', synthBasicB64],
+    ['basic', synthBasicB64],
+    ['Token', synthTokenVal],
+    ['Digest', synthDigestVal],
+    ['ApiKey', synthApiKeyVal],
+    ['apikey', synthApiKeyVal]
+  ]
+
+  for (const [scheme, secret] of schemeCases) {
+    const hdr = `${authPrefix}${scheme} ${secret}`
+    const redactedBridge = redactSensitiveText(`upstream error ${hdr} details`)
+    assert.equal(redactedBridge.includes(secret), false, `redactSensitiveText leaked ${scheme} credential`)
+    assert.match(redactedBridge, /\[REDACTED\]/)
+
+    const scrubbedCore = scrubProviderSecrets(`upstream error ${hdr} details`)
+    assert.equal(scrubbedCore.includes(secret), false, `scrubProviderSecrets leaked ${scheme} credential`)
+    assert.match(scrubbedCore, /\[REDACTED\]/)
+  }
+
+  // PLG-P2-01: needsMeCard.decisionId like needs_provider_fal_5af6a42f17 MUST be preserved verbatim
+  const decisionId = ['needs', 'provider', 'fal', '5af6a42f17'].join('_')
+  const decisionJson = JSON.stringify({ needsMeCard: { decisionId } })
+  assert.equal(redactSensitiveText(decisionId), decisionId)
+  assert.equal(redactSensitiveText(decisionJson), decisionJson)
+  assert.equal(scrubProviderSecrets(decisionId), decisionId)
+  assert.equal(scrubProviderSecrets(decisionJson), decisionJson)
+
+  // Standalone fal_* keys MUST still be completely redacted
+  const standaloneFal = ['fal', 'secretKey987654'].join('_')
+  for (const sample of [
+    standaloneFal,
+    `key=${standaloneFal}`,
+    `"${standaloneFal}"`,
+    `token: ${standaloneFal}`
+  ]) {
+    const rBridge = redactSensitiveText(sample)
+    assert.equal(rBridge.includes(standaloneFal), false, `redactSensitiveText failed to redact standalone fal key in ${sample}`)
+    assert.match(rBridge, /\[REDACTED\]/)
+
+    const rCore = scrubProviderSecrets(sample)
+    assert.equal(rCore.includes(standaloneFal), false, `scrubProviderSecrets failed to redact standalone fal key in ${sample}`)
+    assert.match(rCore, /\[REDACTED\]/)
+  }
+})

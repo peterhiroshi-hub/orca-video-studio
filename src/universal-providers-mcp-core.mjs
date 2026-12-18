@@ -129,7 +129,7 @@ const FILE_KEY_RE =
   /(?:^|_)(?:image|start_image|end_image|first_frame|last_frame|video|audio|mask|mesh|glb|file|media|depth|pose|reference_image|reference_video|reference_audio)(?:_url|_urls|_uri|_path)?$/i
 const PEM_PRIVATE_KEY_PATTERN = /-----BEGIN\s+[A-Z0-9 ]*PRIVATE KEY-----/gi
 const SENSITIVE_PATTERN =
-  /(?:Authorization\s*:\s*(?:Key|Bearer)\s+[^\s"',;]+|\b(?:Key|Bearer)\s+[A-Za-z0-9._~+/=:-]{6,}|\bfal_[A-Za-z0-9._:-]{4,}|\bsk-[A-Za-z0-9_-]{6,}|(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9_]{6,}|github_pat_[A-Za-z0-9_]{6,})/gi
+  /(?:Authorization\s*:\s*(?:Key|Bearer|Basic|Token|Digest|ApiKey)\s+[^\s"',;]+|\b(?:Key|Bearer)\s+[A-Za-z0-9._~+/=:-]{6,}|\bfal_[A-Za-z0-9._:-]{4,}|\bsk-[A-Za-z0-9_-]{6,}|(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9_]{6,}|github_pat_[A-Za-z0-9_]{6,})/gi
 const SENSITIVE_KEY_HEADER_PATTERN = /(?<![A-Za-z0-9])Key\s+\S+/g
 
 export class UniversalProviderError extends Error {
