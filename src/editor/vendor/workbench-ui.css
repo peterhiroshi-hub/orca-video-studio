@@ -1,4 +1,4 @@
-/* Bundled offline from IcestoneTech/video-studio-core@07e415ef0ed108f55407150699f437d47f91438c (@ovs/workbench-ui) */
+/* Bundled offline from IcestoneTech/video-studio-core@b2c478a802de30bea338cccf72ef2a731e40795a (@ovs/workbench-ui) */
 :root {
   color-scheme: dark;
   --bg-app: #0c0e13;
@@ -6188,7 +6188,7 @@ body,
   flex-wrap: nowrap;
   min-width: 0;
   max-width: 100%;
-  column-gap: 4px;
+  column-gap: 2px;
   padding-top: 4px;
   border-top: 1px solid rgba(38, 50, 75, 0.5);
   box-sizing: border-box;
@@ -6196,16 +6196,7 @@ body,
 
 .ovs-composer-toolbar-left,
 .ovs-composer-toolbar-right {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  min-width: 0;
-  flex: 1 1 0;
-}
-
-.ovs-composer-toolbar-right {
-  justify-content: flex-end;
-  gap: 3px;
+  display: contents;
 }
 
 .ovs-composer-icon-btn {
@@ -6312,12 +6303,64 @@ body,
 
 .ovs-composer-replies-btn,
 .ovs-composer-model-btn {
-  flex: 0 1 auto;
+  flex: 1 1 0;
   min-width: 0;
   max-width: 140px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.ovs-composer-model-btn {
+  margin-left: auto;
+}
+
+.ovs-composer-budget-capsule {
+  flex: 0 0 auto;
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.ovs-composer-budget-local {
+  background: rgba(16, 185, 129, 0.16);
+  border-color: rgba(52, 211, 153, 0.38);
+  color: #a7f3d0;
+}
+
+.ovs-guardrail-custom-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.ovs-guardrail-custom-field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1 1 0;
+  min-width: 0;
+  font-size: 10px;
+  color: #94a3b8;
+}
+
+.ovs-guardrail-custom-field input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 3px 6px;
+  border-radius: 5px;
+  border: 1px solid #2c3a57;
+  background: #141c2f;
+  color: #f8fafc;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ovs-guardrail-apply-btn {
+  flex-shrink: 0;
+  height: 24px;
 }
 
 .ovs-composer-model-btn:disabled {

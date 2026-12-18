@@ -6,7 +6,7 @@
 //    SHA-256 cache reuse -> replay rejection -> invalid .glb magic rejection
 // 2. SSRF 403 SSRF_HOST_BLOCKED, dangling symlink / out-of-root 403, secret scrubbing (dynamic .join tokens)
 // 3. Real MCP stdio (`tools/list` === 39 tools, descriptions, loopback desktopBridgeUrl + local guardrails)
-// 4. Provenance pinned to `07e415ef0ed108f55407150699f437d47f91438c`, 10/10 chunks < 500 KiB, 0 B protected diff
+// 4. Provenance pinned to `b2c478a802de30bea338cccf72ef2a731e40795a`, 10/10 chunks < 500 KiB, 0 B protected diff
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -24,11 +24,15 @@ import {
   assertFalMediaDownloadUrl,
   assertFalPlatformApiUrl,
   assertLoopbackDesktopBridgeUrl,
+  buildUniversalProviderBudgetSnapshot,
+  computeFitsRemainingBudget,
   createUniversalProviderRuntime,
   extractOpenApi3ModelSchema,
   inferAssetKind,
   isValidFalEndpointId,
+  normalizeBudgetGuard,
   scrubProviderSecrets,
+  UniversalProviderError,
   validateInputAgainstJsonSchema
 } from './universal-providers-mcp-core.mjs'
 
@@ -36,7 +40,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(__dirname, '..')
 const SERVER_PATH = path.join(__dirname, 'mcp-server.mjs')
 const VENDOR_DIR = path.join(__dirname, 'editor', 'vendor')
-const PINNED_CORE_SHA = '07e415ef0ed108f55407150699f437d47f91438c'
+const PINNED_CORE_SHA = 'b2c478a802de30bea338cccf72ef2a731e40795a'
 const CHUNK_LIMIT_500_KIB = 500 * 1024 // 512,000 B
 
 function makeSyntheticFalKey() {
@@ -823,7 +827,7 @@ test('Item #1093 Slice B (3): MCP stdio exposes 39 tools and enforces universal 
   assert.equal(overBudgetInvoke.structuredContent.code, 'BUDGET_CAP_EXCEEDED')
 })
 
-test('Item #1093 Slice B (4): provenance pins 07e415ef0ed108f55407150699f437d47f91438c, 10/10 chunks < 500 KiB, and 0 B protected diff', () => {
+test('Item #1093 Slice B (4): provenance pins b2c478a802de30bea338cccf72ef2a731e40795a, 10/10 chunks < 500 KiB, and 0 B protected diff', () => {
   const provenance = JSON.parse(fs.readFileSync(path.join(VENDOR_DIR, 'provenance.json'), 'utf8'))
   assert.equal(provenance.sourceRepo, 'IcestoneTech/video-studio-core')
   assert.equal(provenance.sourceCommit, PINNED_CORE_SHA)
@@ -1681,4 +1685,636 @@ test('Item #1093 Slice B R4 (PLG-P1-01 & PLG-P2-01): Authorization Basic/Token/D
     assert.equal(rCore.includes(standaloneFal), false, `scrubProviderSecrets failed to redact standalone fal key in ${sample}`)
     assert.match(rCore, /\[REDACTED\]/)
   }
+})
+
+test('Item #1093 Slice B+ (1093SB-R3b-PLG-P2-01): RFC 7616 multi-directive Authorization Digest redaction across multiline text and JSON', (t) => {
+  const prevFalEnv = process.env.FAL_KEY
+  const prevOvsFalEnv = process.env.OVS_FAL_KEY
+  delete process.env.FAL_KEY
+  delete process.env.OVS_FAL_KEY
+  t.after(() => {
+    if (prevFalEnv === undefined) delete process.env.FAL_KEY
+    else process.env.FAL_KEY = prevFalEnv
+    if (prevOvsFalEnv === undefined) delete process.env.OVS_FAL_KEY
+    else process.env.OVS_FAL_KEY = prevOvsFalEnv
+  })
+
+  const uVal = ['mu', 'fasa'].join('')
+  const rVal = ['te', 'st'].join('')
+  const nVal = ['dcd9', '8b71'].join('')
+  const respVal = ['dead', 'beef', '1234'].join('')
+  const authPrefix = ['Author', 'ization: ', 'Di', 'gest '].join('')
+  const digestHeader = [
+    `${authPrefix}username="${uVal}"`,
+    `realm="${rVal}"`,
+    `nonce="${nVal}"`,
+    `response="${respVal}"`
+  ].join(', ')
+
+  // 1. Plain single-line header
+  assert.equal(redactSensitiveText(digestHeader), 'Authorization: Digest [REDACTED]')
+  assert.equal(scrubProviderSecrets(digestHeader), 'Authorization: Digest [REDACTED]')
+
+  // 2. Multiline HTTP trace: must redact only the Digest header and keep trailing lines intact
+  const multilineTrace = [
+    'GET /v1/models HTTP/1.1',
+    digestHeader,
+    'X-Request-Id: req-trace-001'
+  ].join('\n')
+  const expectedMultiline = [
+    'GET /v1/models HTTP/1.1',
+    'Authorization: Digest [REDACTED]',
+    'X-Request-Id: req-trace-001'
+  ].join('\n')
+  const redactedMultiline = redactSensitiveText(multilineTrace)
+  const scrubbedMultiline = scrubProviderSecrets(multilineTrace)
+  assert.equal(redactedMultiline, expectedMultiline)
+  assert.equal(scrubbedMultiline, expectedMultiline)
+  for (const leak of [uVal, nVal, respVal]) {
+    assert.equal(redactedMultiline.includes(leak), false)
+    assert.equal(scrubbedMultiline.includes(leak), false)
+  }
+
+  // 3. JSON string payload: must keep JSON valid and preserve subsequent fields
+  const jsonPayload = JSON.stringify({
+    upstreamError: `failed with ${digestHeader} on gateway`,
+    requestId: 'req-json-002',
+    ok: false
+  })
+  const redactedJson = redactSensitiveText(jsonPayload)
+  const scrubbedJson = scrubProviderSecrets(jsonPayload)
+  for (const leak of [uVal, nVal, respVal]) {
+    assert.equal(redactedJson.includes(leak), false)
+    assert.equal(scrubbedJson.includes(leak), false)
+  }
+  const parsedRedacted = JSON.parse(redactedJson)
+  const parsedScrubbed = JSON.parse(scrubbedJson)
+  assert.equal(parsedRedacted.upstreamError, 'failed with Authorization: Digest [REDACTED] on gateway')
+  assert.equal(parsedScrubbed.upstreamError, 'failed with Authorization: Digest [REDACTED] on gateway')
+  assert.equal(parsedRedacted.requestId, 'req-json-002')
+  assert.equal(parsedScrubbed.requestId, 'req-json-002')
+  assert.equal(parsedRedacted.ok, false)
+
+  // 4. Idempotency + needs_provider_fal_* preservation
+  assert.equal(redactSensitiveText('Authorization: Digest [REDACTED]'), 'Authorization: Digest [REDACTED]')
+  assert.equal(scrubProviderSecrets('Authorization: Digest [REDACTED]'), 'Authorization: Digest [REDACTED]')
+  const decisionId = ['needs', 'provider', 'fal', '5af6a42f17'].join('_')
+  assert.equal(redactSensitiveText(decisionId), decisionId)
+  assert.equal(scrubProviderSecrets(decisionId), decisionId)
+})
+
+test('Item #1093 Slice B+ (budgetSnapshot & fitsRemainingBudget + $0 local-only enforcement + MCP descriptions)', async (t) => {
+  const tempRoot = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ovs-1093-sbp-')))
+  t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }))
+  const projDir = path.join(tempRoot, 'proj')
+  const outDir = path.join(projDir, 'out')
+  fs.mkdirSync(outDir, { recursive: true })
+  const imgFile = path.join(projDir, 'ref.png')
+  fs.writeFileSync(imgFile, new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3, 4]))
+
+  let currentBudgetGuard = { runCostCapUsd: 1.5, projectCostCapUsd: 5.0, cycleCostCapUsd: 20.0 }
+  let currentSpentUsd = 4.2 // remaining = 0.80, effectivePerCallCap = 0.80
+  let queueCalls = 0
+  let uploadCalls = 0
+  const synthKey = makeSyntheticFalKey()
+  const glbBytes = makeValidGlbBytes(96)
+
+  const rt = createUniversalProviderRuntime({
+    getApiKey: () => synthKey,
+    getBudgetGuard: () => currentBudgetGuard,
+    getProjectSpentUsd: () => currentSpentUsd,
+    uploadLocalFile: async () => {
+      uploadCalls += 1
+      return 'https://v3.fal.media/files/sbp/ref.png'
+    },
+    transport: async (req) => {
+      if (req.url.includes('/v1/models?') && !req.url.includes('expand=openapi-3.0')) {
+        return {
+          status: 200,
+          ok: true,
+          bodyText: JSON.stringify({
+            models: [
+              { endpoint_id: 'fal-ai/sbp-cheap/v1', metadata: { display_name: 'Cheap', category: 'text-to-image' } },
+              { endpoint_id: 'fal-ai/sbp-exact/v1', metadata: { display_name: 'Exact', category: 'text-to-image' } },
+              { endpoint_id: 'fal-ai/sbp-expensive/v1', metadata: { display_name: 'Expensive', category: 'text-to-video' } },
+              { endpoint_id: 'fal-ai/sbp-unknown/v1', metadata: { display_name: 'Unknown', category: 'image-to-3d' } }
+            ],
+            has_more: false
+          })
+        }
+      }
+      if (req.url.includes('expand=openapi-3.0')) {
+        const epMatch = /endpoint_id=([^&]+)/.exec(req.url)
+        const ep = decodeURIComponent(epMatch?.[1] ?? 'fal-ai/sbp-cheap/v1')
+        return {
+          status: 200,
+          ok: true,
+          bodyText: JSON.stringify({
+            models: [
+              {
+                endpoint_id: ep,
+                openapi: {
+                  type: 'object',
+                  required: ['prompt', 'image_url'],
+                  properties: {
+                    prompt: { type: 'string' },
+                    image_url: { type: 'string' }
+                  }
+                }
+              }
+            ]
+          })
+        }
+      }
+      if (req.url.includes('/pricing')) {
+        return {
+          status: 200,
+          ok: true,
+          bodyText: JSON.stringify({
+            prices: [
+              { endpoint_id: 'fal-ai/sbp-cheap/v1', unit_price: 0.25, unit: 'generation', currency: 'USD' },
+              { endpoint_id: 'fal-ai/sbp-exact/v1', unit_price: 0.8, unit: 'generation', currency: 'USD' },
+              { endpoint_id: 'fal-ai/sbp-expensive/v1', unit_price: 1.2, unit: 'generation', currency: 'USD' }
+            ]
+          })
+        }
+      }
+      if (req.method === 'POST' && req.url === 'https://queue.fal.run/fal-ai/sbp-cheap/v1') {
+        queueCalls += 1
+        return { status: 200, ok: true, bodyText: JSON.stringify({ request_id: 'req_sbp_seed' }) }
+      }
+      if (req.url.endsWith('/status')) {
+        return { status: 200, ok: true, bodyText: JSON.stringify({ status: 'COMPLETED' }) }
+      }
+      if (req.url.endsWith('/requests/req_sbp_seed')) {
+        return {
+          status: 200,
+          ok: true,
+          bodyText: JSON.stringify({
+            model_mesh: { url: 'https://v3.fal.media/files/sbp/out.glb', content_type: 'model/gltf-binary' }
+          })
+        }
+      }
+      if (req.url === 'https://v3.fal.media/files/sbp/out.glb') {
+        return { status: 200, ok: true, headers: { 'content-type': 'model/gltf-binary' }, bodyBytes: glbBytes }
+      }
+      if (req.url.endsWith('/object_info')) {
+        return {
+          status: 200,
+          ok: true,
+          bodyText: JSON.stringify({
+            KSampler: {
+              category: 'sampling',
+              input: { required: { seed: ['INT', { default: 1 }] } }
+            }
+          })
+        }
+      }
+      if (req.url.endsWith('/prompt')) {
+        return { status: 200, ok: true, bodyText: JSON.stringify({ prompt_id: 'p_sbp_local' }) }
+      }
+      if (req.url.includes('/history/p_sbp_local')) {
+        return {
+          status: 200,
+          ok: true,
+          bodyText: JSON.stringify({
+            p_sbp_local: {
+              outputs: { '1': { images: [{ filename: 'local.png', subfolder: '', type: 'output' }] } }
+            }
+          })
+        }
+      }
+      if (req.url.includes('/view?')) {
+        return {
+          status: 200,
+          ok: true,
+          headers: { 'content-type': 'image/png' },
+          bodyBytes: new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+        }
+      }
+      return { status: 404, ok: false, bodyText: '' }
+    }
+  })
+
+  // 1. searchProviderModels includes budgetSnapshot & tri-state fitsRemainingBudget (true/false/null)
+  const searchRes = await rt.searchProviderModels({ providerId: 'fal' })
+  assert.deepEqual(searchRes.budgetSnapshot, {
+    runCostCapUsd: 1.5,
+    projectCostCapUsd: 5.0,
+    projectSpentUsd: 4.2,
+    remainingProjectUsd: 0.8,
+    effectivePerCallCapUsd: 0.8,
+    localOnlyMode: false
+  })
+  assert.equal(searchRes.models.find((m) => m.modelId === 'fal-ai/sbp-cheap/v1')?.fitsRemainingBudget, true)
+  assert.equal(searchRes.models.find((m) => m.modelId === 'fal-ai/sbp-exact/v1')?.fitsRemainingBudget, true)
+  assert.equal(searchRes.models.find((m) => m.modelId === 'fal-ai/sbp-expensive/v1')?.fitsRemainingBudget, false)
+  assert.equal(searchRes.models.find((m) => m.modelId === 'fal-ai/sbp-unknown/v1')?.fitsRemainingBudget, null)
+
+  // 2. getProviderModelSchema includes budgetSnapshot & fitsRemainingBudget
+  const cheapSchema = await rt.getProviderModelSchema({ providerId: 'fal', modelId: 'fal-ai/sbp-cheap/v1' })
+  assert.equal(cheapSchema.fitsRemainingBudget, true)
+  assert.equal(cheapSchema.budgetSnapshot?.remainingProjectUsd, 0.8)
+
+  const expSchema = await rt.getProviderModelSchema({ providerId: 'fal', modelId: 'fal-ai/sbp-expensive/v1' })
+  assert.equal(expSchema.fitsRemainingBudget, false)
+
+  const unkSchema = await rt.getProviderModelSchema({ providerId: 'fal', modelId: 'fal-ai/sbp-unknown/v1' })
+  assert.equal(unkSchema.fitsRemainingBudget, null)
+
+  // Seed 1 cached paid invocation before switching to $0 local-only
+  const cachedInput = { prompt: 'cached frame', image_url: imgFile }
+  const pauseSeed = await rt.invokeProviderModel({
+    providerId: 'fal',
+    modelId: 'fal-ai/sbp-cheap/v1',
+    input: cachedInput,
+    projectDir: projDir,
+    outputDir: outDir,
+    projectId: 'proj_sbp'
+  })
+  assert.equal(pauseSeed.code, 'NEEDS_APPROVAL')
+  const tokSeed = rt.approveBudget({
+    projectId: 'proj_sbp',
+    providerId: 'fal',
+    modelId: 'fal-ai/sbp-cheap/v1',
+    input: cachedInput,
+    maxBudgetCeilingUsd: 0.25
+  })
+  assert.equal(tokSeed.ok, true)
+  const seeded = await rt.invokeProviderModel({
+    providerId: 'fal',
+    modelId: 'fal-ai/sbp-cheap/v1',
+    input: cachedInput,
+    projectDir: projDir,
+    outputDir: outDir,
+    projectId: 'proj_sbp',
+    approvalToken: tokSeed.approvalToken,
+    maxBudgetCeilingUsd: 0.25
+  })
+  assert.equal(seeded.ok, true)
+  assert.equal(queueCalls, 1)
+  assert.equal(uploadCalls, 1)
+
+  // 3. Switch to $0 local-only mode (runCostCapUsd = 0, projectCostCapUsd = 0)
+  currentBudgetGuard = { runCostCapUsd: 0, projectCostCapUsd: 0, cycleCostCapUsd: 20.0 }
+  currentSpentUsd = 0
+
+  const localSearch = await rt.searchProviderModels({ providerId: 'fal' })
+  assert.equal(localSearch.budgetSnapshot?.localOnlyMode, true)
+  assert.equal(localSearch.budgetSnapshot?.effectivePerCallCapUsd, 0)
+  assert.ok(localSearch.models.every((m) => m.fitsRemainingBudget === false))
+
+  // Cached schema must still recompute fresh localOnlyMode budgetSnapshot & fitsRemainingBudget: false
+  const localUnknownSchema = await rt.getProviderModelSchema({ providerId: 'fal', modelId: 'fal-ai/sbp-unknown/v1' })
+  assert.equal(localUnknownSchema.budgetSnapshot?.localOnlyMode, true)
+  assert.equal(localUnknownSchema.fitsRemainingBudget, false)
+
+  // approveBudget rejects > $0 in $0 local-only mode
+  const blockedApprove = rt.approveBudget({
+    projectId: 'proj_sbp',
+    providerId: 'fal',
+    modelId: 'fal-ai/sbp-cheap/v1',
+    input: { prompt: 'blocked', image_url: imgFile },
+    maxBudgetCeilingUsd: 0.25
+  })
+  assert.equal(blockedApprove.ok, false)
+  assert.equal(blockedApprove.statusCode, 402)
+  assert.equal(blockedApprove.code, 'BUDGET_CAP_EXCEEDED')
+
+  // Paid invocation blocked with 402 BUDGET_CAP_EXCEEDED (0 queue calls, 0 uploads)
+  const blockedPaid = await rt.invokeProviderModel({
+    providerId: 'fal',
+    modelId: 'fal-ai/sbp-cheap/v1',
+    input: { prompt: 'new paid call', image_url: imgFile },
+    projectDir: projDir,
+    outputDir: outDir,
+    projectId: 'proj_sbp'
+  })
+  assert.equal(blockedPaid.ok, false)
+  assert.equal(blockedPaid.statusCode, 402)
+  assert.equal(blockedPaid.code, 'BUDGET_CAP_EXCEEDED')
+  assert.equal(blockedPaid.budgetRemainingUsd, 0)
+
+  // pricingUnknown invocation blocked with 402 BUDGET_CAP_EXCEEDED (0 queue calls, 0 uploads)
+  const blockedUnknown = await rt.invokeProviderModel({
+    providerId: 'fal',
+    modelId: 'fal-ai/sbp-unknown/v1',
+    input: { prompt: 'unknown call', image_url: imgFile },
+    projectDir: projDir,
+    outputDir: outDir,
+    projectId: 'proj_sbp'
+  })
+  assert.equal(blockedUnknown.ok, false)
+  assert.equal(blockedUnknown.statusCode, 402)
+  assert.equal(blockedUnknown.code, 'BUDGET_CAP_EXCEEDED')
+  assert.equal(queueCalls, 1)
+  assert.equal(uploadCalls, 1)
+
+  // Cached hit ($0.00) & local ComfyUI ($0.00) pass cleanly in $0 local-only mode
+  const cacheHit = await rt.invokeProviderModel({
+    providerId: 'fal',
+    modelId: 'fal-ai/sbp-cheap/v1',
+    input: cachedInput,
+    projectDir: projDir,
+    outputDir: outDir,
+    projectId: 'proj_sbp'
+  })
+  assert.equal(cacheHit.ok, true)
+  assert.equal(cacheHit.cacheHit, true)
+  assert.equal(cacheHit.actualCostUsd, 0)
+
+  const comfyRes = await rt.invokeProviderModel({
+    providerId: 'comfyui',
+    modelId: 'KSampler',
+    input: { seed: 7 },
+    projectDir: projDir,
+    outputDir: outDir,
+    projectId: 'proj_sbp'
+  })
+  assert.equal(comfyRes.ok, true)
+  assert.equal(comfyRes.actualCostUsd, 0)
+
+  // 4. Real MCP stdio: tool descriptions + state-backed $0 local-only budgetSnapshot
+  const stateFile = path.join(tempRoot, 'studio-state.json')
+  fs.writeFileSync(
+    stateFile,
+    JSON.stringify({
+      schemaVersion: 'ovs.bridge.v1',
+      projectId: 'proj_mcp_sbp',
+      revision: 1,
+      tracks: [],
+      batches: [],
+      budgetGuard: { runCostCapUsd: 0, projectCostCapUsd: 0, cycleCostCapUsd: 20 }
+    })
+  )
+  const cleanEnv = { ...process.env }
+  delete cleanEnv.FAL_KEY
+  delete cleanEnv.OVS_FAL_KEY
+  const client = startMcpClient({
+    ...cleanEnv,
+    OVS_STATE_FILE: stateFile,
+    OVS_STATE_DIR: path.join(tempRoot, 'state'),
+    OVS_WORKSPACE_ROOT: tempRoot
+  })
+  t.after(() => client.close())
+  await client.request('initialize', {
+    protocolVersion: '2024-11-05',
+    capabilities: {},
+    clientInfo: { name: 'sbp-budget-mcp-test', version: '1.0.0' }
+  })
+  const listRes = await client.request('tools/list', {})
+  assert.equal(new Set(listRes.result.tools.map((x) => x.name)).size, 39)
+  const searchTool = listRes.result.tools.find((x) => x.name === 'ovs_search_provider_models')
+  const schemaTool = listRes.result.tools.find((x) => x.name === 'ovs_get_provider_model_schema')
+  assert.match(searchTool.description, /budgetSnapshot/)
+  assert.match(searchTool.description, /fitsRemainingBudget/)
+  assert.match(schemaTool.description, /budgetSnapshot/)
+  assert.match(schemaTool.description, /fitsRemainingBudget/)
+
+  const mcpSearch = await client.callTool('ovs_search_provider_models', { providerId: 'fal' })
+  assert.equal(mcpSearch.isError, false)
+  assert.equal(mcpSearch.structuredContent.budgetSnapshot?.localOnlyMode, true)
+  assert.ok(mcpSearch.structuredContent.models.every((m) => m.fitsRemainingBudget === false))
+
+  // 5. SKILL.md parity & budget guidance
+  const skillText = fs.readFileSync(path.join(REPO_ROOT, 'skills', 'ovs-cinematic-taste', 'SKILL.md'), 'utf8')
+  assert.ok(skillText.trimEnd().split(/\r?\n/).length <= 80)
+  assert.match(skillText, /budgetSnapshot/)
+  assert.match(skillText, /fitsRemainingBudget/)
+  assert.doesNotMatch(skillText, /orca\.|mcp__miora__/)
+})
+
+test('Item #1093 Slice B+ R2 (1093SBP-R1-PLG-P1-01): linear-time O(n) Digest redaction (50 KB ReDoS < 50 ms) & JSON-escaped Digest scrubbing', (t) => {
+  const prevFalEnv = process.env.FAL_KEY
+  const prevOvsFalEnv = process.env.OVS_FAL_KEY
+  delete process.env.FAL_KEY
+  delete process.env.OVS_FAL_KEY
+  t.after(() => {
+    if (prevFalEnv === undefined) delete process.env.FAL_KEY
+    else process.env.FAL_KEY = prevFalEnv
+    if (prevOvsFalEnv === undefined) delete process.env.OVS_FAL_KEY
+    else process.env.OVS_FAL_KEY = prevOvsFalEnv
+  })
+
+  const authDigestPrefix = ['Author', 'ization: ', 'Di', 'gest '].join('')
+  const evil = [authDigestPrefix, 'a="', '\\'.repeat(50_000), '!'].join('')
+  const evil87 = [authDigestPrefix, 'a="', '\\'.repeat(60), '!'].join('')
+  const evilJson = [authDigestPrefix, 'a=\\"', '\\'.repeat(50_000), '!'].join('')
+
+  for (const [label, sample] of [
+    ['evil-50kb', evil],
+    ['evil-87', evil87],
+    ['evil-json-50kb', evilJson]
+  ]) {
+    const tBridge0 = performance.now()
+    const rBridge = redactSensitiveText(sample)
+    const msBridge = performance.now() - tBridge0
+    assert.ok(msBridge < 50, `redactSensitiveText(${label}) took ${msBridge.toFixed(2)} ms (>= 50 ms)`)
+    assert.ok(rBridge.includes('[REDACTED]'), `redactSensitiveText(${label}) did not redact`)
+
+    const tCore0 = performance.now()
+    const rCore = scrubProviderSecrets(sample)
+    const msCore = performance.now() - tCore0
+    assert.ok(msCore < 50, `scrubProviderSecrets(${label}) took ${msCore.toFixed(2)} ms (>= 50 ms)`)
+    assert.ok(rCore.includes('[REDACTED]'), `scrubProviderSecrets(${label}) did not redact`)
+  }
+
+  // JSON-escaped Digest header with embedded comma and escaped quote
+  const synthSecret = ['sec', 'ret', '999'].join('')
+  const escapedUser = ['a\\', '"b'].join('')
+  const jsonEscapedInput = JSON.stringify({
+    err: [
+      `${authDigestPrefix}realm="foo, bar", username="${escapedUser}", response="`,
+      'secret',
+      '999"'
+    ].join(''),
+    ok: false
+  })
+  const redactedJson = redactSensitiveText(jsonEscapedInput)
+  const scrubbedJson = scrubProviderSecrets(jsonEscapedInput)
+  for (const [fnName, out] of [
+    ['redactSensitiveText', redactedJson],
+    ['scrubProviderSecrets', scrubbedJson]
+  ]) {
+    assert.equal(out.includes(synthSecret), false, `${fnName} leaked ${synthSecret}`)
+    assert.equal(out.includes('a\\"b'), false, `${fnName} leaked escaped username`)
+    assert.equal(out.includes('a\\\\\\"b'), false, `${fnName} leaked JSON-escaped username`)
+    const parsed = JSON.parse(out)
+    assert.equal(parsed.err, 'Authorization: Digest [REDACTED]')
+    assert.equal(parsed.ok, false)
+  }
+})
+
+test('Item #1093 Slice B+ R2 (1093SBP-R1-PLG-P1-02 & Core P2-03): $0 ComfyUI fitsRemainingBudget === true in local-only mode & overspent pricingUnknown fails fast with 402', async (t) => {
+  const tempRoot = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ovs-1093-sbp-r2-p102-')))
+  t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }))
+  const outDir = path.join(tempRoot, 'out')
+  fs.mkdirSync(outDir, { recursive: true })
+
+  const localSnap = buildUniversalProviderBudgetSnapshot({
+    budgetGuard: { runCostCapUsd: 0, projectCostCapUsd: 0, cycleCostCapUsd: 20 }
+  })
+  assert.equal(localSnap.localOnlyMode, true)
+  assert.equal(computeFitsRemainingBudget(0, localSnap), true)
+  assert.equal(computeFitsRemainingBudget(0.01, localSnap), false)
+  assert.equal(computeFitsRemainingBudget(null, localSnap), false)
+  assert.equal(computeFitsRemainingBudget(-1, localSnap), false)
+
+  let currentBudgetGuard = { runCostCapUsd: 0, projectCostCapUsd: 0, cycleCostCapUsd: 20 }
+  let currentSpent = 0
+  let queueCalls = 0
+  let uploadCalls = 0
+  const synthKey = makeSyntheticFalKey()
+  const unknownModelId = 'fal-ai/sbp-r2-unknown-overspent/v1'
+
+  const rt = createUniversalProviderRuntime({
+    getApiKey: () => synthKey,
+    getBudgetGuard: () => currentBudgetGuard,
+    getProjectSpentUsd: () => currentSpent,
+    uploadLocalFile: async () => {
+      uploadCalls += 1
+      return 'https://v3.fal.media/files/sbp-r2/ref.png'
+    },
+    transport: async (req) => {
+      if (req.url.endsWith('/object_info')) {
+        return {
+          status: 200,
+          ok: true,
+          bodyText: JSON.stringify({
+            KSampler: {
+              category: 'sampling',
+              input: { required: { seed: ['INT', { default: 1 }] } }
+            }
+          })
+        }
+      }
+      if (req.url.includes('expand=openapi-3.0')) {
+        return {
+          status: 200,
+          ok: true,
+          bodyText: JSON.stringify({
+            models: [
+              {
+                endpoint_id: unknownModelId,
+                openapi: {
+                  type: 'object',
+                  required: ['prompt'],
+                  properties: { prompt: { type: 'string' } }
+                }
+              }
+            ]
+          })
+        }
+      }
+      if (req.url.includes('/v1/models/pricing')) {
+        return { status: 200, ok: true, bodyText: JSON.stringify({ prices: [] }) }
+      }
+      queueCalls += 1
+      return { status: 500, ok: false, bodyText: '' }
+    }
+  })
+
+  // ComfyUI $0 local node fitsRemainingBudget MUST be true in $0 local-only mode
+  const comfySearch = await rt.searchProviderModels({ providerId: 'comfyui' })
+  assert.equal(comfySearch.budgetSnapshot.localOnlyMode, true)
+  assert.equal(comfySearch.models[0].unitPriceUsd, 0)
+  assert.equal(comfySearch.models[0].fitsRemainingBudget, true)
+
+  const comfySchema = await rt.getProviderModelSchema({ providerId: 'comfyui', modelId: 'KSampler' })
+  assert.equal(comfySchema.budgetSnapshot.localOnlyMode, true)
+  assert.equal(comfySchema.unitPriceUsd, 0)
+  assert.equal(comfySchema.fitsRemainingBudget, true)
+
+  // Core P2-03: remainingProjectUsd <= 0 (overspent) + pricingUnknown MUST fail fast with 402 BUDGET_CAP_EXCEEDED
+  currentBudgetGuard = { runCostCapUsd: 1.5, projectCostCapUsd: 5.0, cycleCostCapUsd: 20.0 }
+  currentSpent = 7.0
+  const overspentUnknownRes = await rt.invokeProviderModel({
+    providerId: 'fal',
+    modelId: unknownModelId,
+    input: { prompt: 'Fail fast 402 when remaining <= 0 and pricingUnknown' },
+    projectDir: tempRoot,
+    outputDir: outDir,
+    projectId: 'proj_overspent_r2'
+  })
+  assert.equal(overspentUnknownRes.ok, false)
+  assert.equal(overspentUnknownRes.statusCode, 402)
+  assert.equal(overspentUnknownRes.code, 'BUDGET_CAP_EXCEEDED')
+  assert.equal(overspentUnknownRes.budgetRemainingUsd, 0)
+  assert.equal(queueCalls, 0)
+  assert.equal(uploadCalls, 0)
+})
+
+test('Item #1093 Slice B+ R2 (1093SBP-R1-PLG-P2-01): normalizeBudgetGuard fails closed (400 INVALID_BUDGET_GUARD) on explicit invalid budgetGuard', async (t) => {
+  // Omitted / undefined still falls back cleanly to defaults
+  const defaultCfg = normalizeBudgetGuard(undefined)
+  assert.equal(defaultCfg.runCostCapUsd, 1.5)
+  assert.equal(defaultCfg.projectCostCapUsd, 5.0)
+  assert.equal(defaultCfg.cycleCostCapUsd, 20.0)
+
+  const invalidGuards = [
+    ['NaN runCostCapUsd', { runCostCapUsd: Number.NaN, projectCostCapUsd: 5, cycleCostCapUsd: 20 }],
+    ['Infinity projectCostCapUsd', { runCostCapUsd: 1.5, projectCostCapUsd: Number.POSITIVE_INFINITY, cycleCostCapUsd: 20 }],
+    ['-1 cycleCostCapUsd', { runCostCapUsd: 1.5, projectCostCapUsd: 5, cycleCostCapUsd: -1 }],
+    ['-1 runCostCapUsd', { runCostCapUsd: -1, projectCostCapUsd: 5, cycleCostCapUsd: 20 }],
+    ['non-number string', { runCostCapUsd: '1.5', projectCostCapUsd: 5, cycleCostCapUsd: 20 }],
+    ['null scalar', null],
+    ['run > project', { runCostCapUsd: 6, projectCostCapUsd: 5, cycleCostCapUsd: 20 }],
+    ['project > cycle', { runCostCapUsd: 1.5, projectCostCapUsd: 25, cycleCostCapUsd: 20 }]
+  ]
+
+  for (const [label, badGuard] of invalidGuards) {
+    assert.throws(
+      () => normalizeBudgetGuard(badGuard),
+      (err) => err instanceof UniversalProviderError && err.statusCode === 400 && err.code === 'INVALID_BUDGET_GUARD',
+      `Expected 400 INVALID_BUDGET_GUARD for ${label}`
+    )
+    assert.throws(
+      () => buildUniversalProviderBudgetSnapshot({ budgetGuard: badGuard }),
+      (err) => err instanceof UniversalProviderError && err.statusCode === 400 && err.code === 'INVALID_BUDGET_GUARD',
+      `Expected buildUniversalProviderBudgetSnapshot to fail closed for ${label}`
+    )
+  }
+
+  // Runtime + real MCP stdio fail closed with 400 INVALID_BUDGET_GUARD
+  const rtBad = createUniversalProviderRuntime({
+    getBudgetGuard: () => ({ runCostCapUsd: 10, projectCostCapUsd: 5, cycleCostCapUsd: 20 })
+  })
+  await assert.rejects(
+    () => rtBad.searchProviderModels({ providerId: 'fal' }),
+    (err) => err instanceof UniversalProviderError && err.statusCode === 400 && err.code === 'INVALID_BUDGET_GUARD'
+  )
+
+  const tempRoot = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ovs-1093-sbp-r2-p201-')))
+  t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }))
+  const stateFile = path.join(tempRoot, 'studio-state.json')
+  fs.writeFileSync(
+    stateFile,
+    JSON.stringify({
+      schemaVersion: 'ovs.bridge.v1',
+      projectId: 'proj_invalid_guard_mcp',
+      revision: 1,
+      tracks: [],
+      batches: [],
+      budgetGuard: { runCostCapUsd: -1, projectCostCapUsd: 5, cycleCostCapUsd: 20 }
+    })
+  )
+  const cleanEnv = { ...process.env }
+  delete cleanEnv.FAL_KEY
+  delete cleanEnv.OVS_FAL_KEY
+  const client = startMcpClient({
+    ...cleanEnv,
+    OVS_STATE_FILE: stateFile,
+    OVS_STATE_DIR: path.join(tempRoot, 'state'),
+    OVS_WORKSPACE_ROOT: tempRoot
+  })
+  t.after(() => client.close())
+  await client.request('initialize', {
+    protocolVersion: '2024-11-05',
+    capabilities: {},
+    clientInfo: { name: 'sbp-r2-invalid-guard-test', version: '1.0.0' }
+  })
+  const badSearchRes = await client.callTool('ovs_search_provider_models', { providerId: 'fal' })
+  assert.equal(badSearchRes.isError, true)
+  assert.equal(badSearchRes.structuredContent.statusCode, 400)
+  assert.equal(badSearchRes.structuredContent.code, 'INVALID_BUDGET_GUARD')
 })

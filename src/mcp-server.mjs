@@ -1692,7 +1692,7 @@ export const TOOLS = [
   {
     name: UNIVERSAL_PROVIDER_TOOL_NAMES.SEARCH_PROVIDER_MODELS,
     description:
-      'Read-only ($0.00) dynamic search across AI media provider catalogs (fal.ai live catalog, local ComfyUI /object_info nodes, or offline featured hints) without static allowlist blocking. External models augment or serve as fallback without restricting native Agent video/media capabilities.',
+      'Read-only ($0.00) dynamic search across AI media provider catalogs (fal.ai live catalog, local ComfyUI /object_info nodes, or offline featured hints) without static allowlist blocking. Read budgetSnapshot & fitsRemainingBudget before selecting model tiers ($0 localOnlyMode -> Blender/local only; low budget -> lightweight models + Blender; mid/high -> hero I2V & core SFX). External models augment/fallback without restricting native Agent video/media capabilities.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -1703,6 +1703,7 @@ export const TOOLS = [
         limit: { type: 'integer', minimum: 1, maximum: 100 },
         cursor: { type: 'string', maxLength: 2048 },
         projectDir: { type: 'string' },
+        projectId: { type: 'string' },
         desktopBridgeUrl: { type: 'string' }
       },
       additionalProperties: false
@@ -1711,7 +1712,7 @@ export const TOOLS = [
   {
     name: UNIVERSAL_PROVIDER_TOOL_NAMES.GET_PROVIDER_MODEL_SCHEMA,
     description:
-      'Read-only ($0.00, 15-minute LRU cached). Before calling any unfamiliar modelId, ALWAYS call ovs_get_provider_model_schema first to inspect required fields, types, enums, localFileFields, and real-time pricing.',
+      'Read-only ($0.00, 15-minute LRU cached). Before calling any unfamiliar modelId, ALWAYS call ovs_get_provider_model_schema first to inspect required fields, types, enums, localFileFields, real-time pricing, budgetSnapshot, and fitsRemainingBudget ($0 localOnlyMode -> Blender/local; low budget -> lightweight models + Blender; mid/high -> hero I2V & core SFX).',
     inputSchema: {
       type: 'object',
       required: ['providerId', 'modelId'],
@@ -1719,6 +1720,7 @@ export const TOOLS = [
         providerId: { type: 'string', enum: ['fal', 'comfyui'] },
         modelId: { type: 'string', minLength: 1, maxLength: 200 },
         projectDir: { type: 'string' },
+        projectId: { type: 'string' },
         desktopBridgeUrl: { type: 'string' }
       },
       additionalProperties: false
@@ -1815,11 +1817,45 @@ const UNIVERSAL_PROVIDER_SCHEMAS = new Map(
     new Set(Object.keys(tool.inputSchema.properties))
   ])
 )
+function readActiveStudioBudgetState() {
+  try {
+    const bridgeConfig = resolveLiveBridgeConfig()
+    const stateOptions = standaloneStateOptions(bridgeConfig.workbenchUrl)
+    const state = readStateSnapshot(resolveStateFilePath(), stateOptions)
+    let activeProject
+    if (state?.activeProjectPath) {
+      activeProject = readActiveRenderedClipProject(state.activeProjectPath, resolveWorkspaceRoot())
+    }
+    const budgetGuard = activeProject?.budgetGuard ?? state?.budgetGuard
+    const costLedger = Array.isArray(activeProject?.costLedger)
+      ? activeProject.costLedger
+      : Array.isArray(state?.costLedger)
+        ? state.costLedger
+        : []
+    return { budgetGuard, costLedger }
+  } catch {
+    return { budgetGuard: undefined, costLedger: [] }
+  }
+}
+
 const universalProviderRuntime = createUniversalProviderRuntime({
   resolveDefaultOutputRoot: () =>
     process.env.OVS_WORKSPACE_ROOT?.trim()
       ? path.resolve(process.env.OVS_WORKSPACE_ROOT.trim())
-      : path.join(os.tmpdir(), 'ovs-provider-outputs')
+      : path.join(os.tmpdir(), 'ovs-provider-outputs'),
+  getBudgetGuard: () => readActiveStudioBudgetState().budgetGuard,
+  getProjectSpentUsd: () => {
+    const { costLedger } = readActiveStudioBudgetState()
+    let total = 0
+    for (const entry of costLedger) {
+      if (!entry || typeof entry !== 'object') continue
+      const amount = entry.actualCostUsd ?? entry.estimatedCostUsd
+      if (typeof amount === 'number' && Number.isFinite(amount) && amount >= 0) {
+        total += amount
+      }
+    }
+    return Math.round(total * 1_000_000) / 1_000_000
+  }
 })
 
 function validateUniversalProviderArgs(toolName, args) {
