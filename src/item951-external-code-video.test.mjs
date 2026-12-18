@@ -16,7 +16,7 @@ import { findForbiddenVendorPackage } from '../scripts/offline-vendor-license.mj
 const server = fileURLToPath(new URL('./mcp-server.mjs', import.meta.url))
 const probeTool = 'ovs_probe_external_video_engines'
 const importTool = 'ovs_import_rendered_clip'
-const pin = '4611eaff8287f9e44083ac586769f0a9b02ee555'
+const pin = '441bebc3b2027d2184c9760c6c2f3746ab2e5565'
 
 function fixture(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ovs-951-'))
@@ -323,7 +323,7 @@ test('Item #951: vendor license guard allows only exact engine guidance in its s
   ].join('\n')
   assert.equal(findForbiddenVendorPackage(allowed, 'core-schema.js'), undefined)
   const guidance = fs.readFileSync(new URL('./editor/vendor/core-schema.js', import.meta.url), 'utf8')
-    .split('\n').find(line => line.includes('真实/HyperFrames'))
+    .split('\n').find(line => line.includes('真实/HyperFrames') || line.includes('真实录屏/HyperFrames'))
   assert.ok(guidance)
   assert.equal(findForbiddenVendorPackage(guidance, 'core-schema.js'), undefined)
   for (const [text, file] of [

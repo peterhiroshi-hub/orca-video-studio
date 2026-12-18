@@ -11,7 +11,7 @@ import {
 import { WORKBENCH_UI_CSS } from './editor/vendor/workbench-ui-styles.js'
 
 const VENDOR_DIR = new URL('./editor/vendor/', import.meta.url)
-const PINNED_CORE_SHA = '4611eaff8287f9e44083ac586769f0a9b02ee555'
+const PINNED_CORE_SHA = '441bebc3b2027d2184c9760c6c2f3746ab2e5565'
 
 test('Item #1039 pins all ten offline vendor chunks < 505 KiB (components & modals < 500 KiB) with choreography CSS rules', () => {
   const provenance = JSON.parse(fs.readFileSync(new URL('provenance.json', VENDOR_DIR), 'utf8'))
@@ -41,7 +41,7 @@ test('Item #1066 renews working turns, tolerates transient failures and clears c
   assert.ok(bundle.includes('|Orca 对话异常结束|'), 'abnormal outcomes must match the terminal poll error pattern')
   // Match stable properties rather than minified local names.
   const ui = bundle.replace(/\s+/g, '')
-  assert.ok(/\.failures=0,[\w$]+&&\(([\w$]+)\.expiresAt=Math\.min\(\1\.maxWallClockAt,Date\.now\(\)\+[\w$]+\)/.test(ui))
+  assert.ok(/\.failures=0,\w+&&\((\w+)\.expiresAt=Math\.min\(\1\.maxWallClockAt,Date\.now\(\)\+\w+\)/.test(ui))
   assert.ok(/\+\+(\w+)\.failures<3\)return;\1\.blocked=!0/.test(ui))
   const history = ui.slice(0, ui.lastIndexOf('.mergeOrcaGroupHistory(')).slice(-600)
   assert.match(history, /\.turnTrace\.state!=="done"\)continue/)
