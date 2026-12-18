@@ -129,7 +129,7 @@ const FILE_KEY_RE =
   /(?:^|_)(?:image|start_image|end_image|first_frame|last_frame|video|audio|mask|mesh|glb|file|media|depth|pose|reference_image|reference_video|reference_audio)(?:_url|_urls|_uri|_path)?$/i
 const PEM_PRIVATE_KEY_PATTERN = /-----BEGIN\s+[A-Z0-9 ]*PRIVATE KEY-----/gi
 const DIGEST_PARAM_FRAGMENT =
-  '[A-Za-z0-9_-]+[ \\t]*=[ \\t]*(?:\\\\"(?:[^"\\\\\\r\\n]|\\\\\\\\|\\\\[^"\\r\\n])*\\\\"|"(?:[^"\\\\\\r\\n]|\\\\.)*"|\'(?:[^\'\\\\\\r\\n]|\\\\.)*\'|[^\\s"\',;{}\\[\\]()\\\\]+)'
+  '[A-Za-z0-9_-]+[ \\t]*=[ \\t]*(?:\\\\"(?:[^"\\\\\\r\\n]|\\\\(?:\\\\(?:\\\\["\\\\]|[^"\\\\\\r\\n])|[^"\\\\\\r\\n]))*\\\\"|"(?:[^"\\\\\\r\\n]|\\\\.)*"|\'(?:[^\'\\\\\\r\\n]|\\\\.)*\'|[^\\s"\',;{}\\[\\]()\\\\]+)'
 const SENSITIVE_DIGEST_AUTH_PATTERN = new RegExp(
   `(?<![A-Za-z0-9_])Authorization\\s*:\\s*Digest[ \\t]+(?:${DIGEST_PARAM_FRAGMENT}(?:[ \\t]*,[ \\t]*${DIGEST_PARAM_FRAGMENT})*|[^\\s"',;{}\\[\\]]+)`,
   'gi'
@@ -1466,49 +1466,108 @@ export function estimateInvocationCostUsd(schema, input) {
   return normalizeExactUsd(schema.unitPriceUsd, 'estimatedCostUsd')
 }
 
-function normalizeBudgetGuard(rawGuard) {
-  if (!isPlainObjectStrict(rawGuard)) return DEFAULT_BUDGET_GUARD_CONFIG
-  const hasExplicitRun =
-    (typeof rawGuard.runCostCapUsd === 'number' && Number.isFinite(rawGuard.runCostCapUsd)) ||
-    (typeof rawGuard.singleStepCapUsd === 'number' && Number.isFinite(rawGuard.singleStepCapUsd))
-  const hasExplicitProject =
-    (typeof rawGuard.projectCostCapUsd === 'number' && Number.isFinite(rawGuard.projectCostCapUsd)) ||
-    (typeof rawGuard.sessionCapUsd === 'number' && Number.isFinite(rawGuard.sessionCapUsd))
-  const hasExplicitCycle =
-    (typeof rawGuard.cycleCostCapUsd === 'number' && Number.isFinite(rawGuard.cycleCostCapUsd)) ||
-    (typeof rawGuard.cycleCapUsd === 'number' && Number.isFinite(rawGuard.cycleCapUsd))
+export function normalizeBudgetGuard(rawGuard) {
+  if (rawGuard === undefined) return DEFAULT_BUDGET_GUARD_CONFIG
+  if (!isPlainObjectStrict(rawGuard)) {
+    throw new UniversalProviderError(
+      'INVALID_BUDGET_GUARD',
+      'budgetGuard must be a plain JSON object',
+      400
+    )
+  }
 
-  const rawRun = hasExplicitRun
-    ? Math.max(
-        0,
-        typeof rawGuard.runCostCapUsd === 'number' && Number.isFinite(rawGuard.runCostCapUsd)
-          ? rawGuard.runCostCapUsd
-          : rawGuard.singleStepCapUsd
+  const readOptionalCapField = (key) => {
+    if (!Object.prototype.hasOwnProperty.call(rawGuard, key) || rawGuard[key] === undefined) {
+      return undefined
+    }
+    const val = rawGuard[key]
+    if (typeof val !== 'number' || !Number.isFinite(val) || val < 0) {
+      throw new UniversalProviderError(
+        'INVALID_BUDGET_GUARD',
+        `budgetGuard.${key} must be a finite non-negative number`,
+        400
       )
-    : DEFAULT_BUDGET_GUARD_CONFIG.runCostCapUsd
-  const rawProject = hasExplicitProject
-    ? Math.max(
-        0,
-        typeof rawGuard.projectCostCapUsd === 'number' && Number.isFinite(rawGuard.projectCostCapUsd)
-          ? rawGuard.projectCostCapUsd
-          : rawGuard.sessionCapUsd
-      )
-    : Math.max(DEFAULT_BUDGET_GUARD_CONFIG.projectCostCapUsd, rawRun)
-  const rawCycle = hasExplicitCycle
-    ? Math.max(
-        0,
-        typeof rawGuard.cycleCostCapUsd === 'number' && Number.isFinite(rawGuard.cycleCostCapUsd)
-          ? rawGuard.cycleCostCapUsd
-          : rawGuard.cycleCapUsd
-      )
-    : Math.max(DEFAULT_BUDGET_GUARD_CONFIG.cycleCostCapUsd, rawProject)
+    }
+    return normalizeExactUsd(val, key)
+  }
 
-  const cycleCostCapUsd = normalizeExactUsd(rawCycle, 'cycleCostCapUsd')
-  const projectCostCapUsd = normalizeExactUsd(Math.min(rawProject, cycleCostCapUsd), 'projectCostCapUsd')
-  const runCostCapUsd = normalizeExactUsd(Math.min(rawRun, projectCostCapUsd), 'runCostCapUsd')
+  const runExplicit = readOptionalCapField('runCostCapUsd')
+  const singleStepExplicit = readOptionalCapField('singleStepCapUsd')
+  const projectExplicit = readOptionalCapField('projectCostCapUsd')
+  const sessionExplicit = readOptionalCapField('sessionCapUsd')
+  const cycleExplicit = readOptionalCapField('cycleCostCapUsd')
+  const cycleAliasExplicit = readOptionalCapField('cycleCapUsd')
+
+  if (
+    Object.prototype.hasOwnProperty.call(rawGuard, 'cyclePeriod') &&
+    rawGuard.cyclePeriod !== undefined &&
+    rawGuard.cyclePeriod !== 'daily' &&
+    rawGuard.cyclePeriod !== 'weekly' &&
+    rawGuard.cyclePeriod !== 'monthly'
+  ) {
+    throw new UniversalProviderError(
+      'INVALID_BUDGET_GUARD',
+      'budgetGuard.cyclePeriod must be daily, weekly, or monthly',
+      400
+    )
+  }
+  if (
+    Object.prototype.hasOwnProperty.call(rawGuard, 'maxRetriesPerStep') &&
+    rawGuard.maxRetriesPerStep !== undefined &&
+    (typeof rawGuard.maxRetriesPerStep !== 'number' ||
+      !Number.isInteger(rawGuard.maxRetriesPerStep) ||
+      rawGuard.maxRetriesPerStep < 0 ||
+      rawGuard.maxRetriesPerStep > 10)
+  ) {
+    throw new UniversalProviderError(
+      'INVALID_BUDGET_GUARD',
+      'budgetGuard.maxRetriesPerStep must be an integer between 0 and 10',
+      400
+    )
+  }
+  if (
+    Object.prototype.hasOwnProperty.call(rawGuard, 'autoFallbackToAskOnCap') &&
+    rawGuard.autoFallbackToAskOnCap !== undefined &&
+    typeof rawGuard.autoFallbackToAskOnCap !== 'boolean'
+  ) {
+    throw new UniversalProviderError(
+      'INVALID_BUDGET_GUARD',
+      'budgetGuard.autoFallbackToAskOnCap must be a boolean',
+      400
+    )
+  }
+
+  const runCostCapUsd =
+    runExplicit ?? singleStepExplicit ?? DEFAULT_BUDGET_GUARD_CONFIG.runCostCapUsd
+  const projectCostCapUsd =
+    projectExplicit ?? sessionExplicit ?? DEFAULT_BUDGET_GUARD_CONFIG.projectCostCapUsd
+  const cycleCostCapUsd =
+    cycleExplicit ?? cycleAliasExplicit ?? DEFAULT_BUDGET_GUARD_CONFIG.cycleCostCapUsd
+
+  if (runCostCapUsd > projectCostCapUsd + 1e-12) {
+    throw new UniversalProviderError(
+      'INVALID_BUDGET_GUARD',
+      `runCostCapUsd (${runCostCapUsd}) must be <= projectCostCapUsd (${projectCostCapUsd})`,
+      400
+    )
+  }
+  if (projectCostCapUsd > cycleCostCapUsd + 1e-12) {
+    throw new UniversalProviderError(
+      'INVALID_BUDGET_GUARD',
+      `projectCostCapUsd (${projectCostCapUsd}) must be <= cycleCostCapUsd (${cycleCostCapUsd})`,
+      400
+    )
+  }
 
   return {
     ...DEFAULT_BUDGET_GUARD_CONFIG,
+    ...(rawGuard.cyclePeriod !== undefined ? { cyclePeriod: rawGuard.cyclePeriod } : {}),
+    ...(rawGuard.maxRetriesPerStep !== undefined
+      ? { maxRetriesPerStep: rawGuard.maxRetriesPerStep }
+      : {}),
+    ...(rawGuard.autoFallbackToAskOnCap !== undefined
+      ? { autoFallbackToAskOnCap: rawGuard.autoFallbackToAskOnCap }
+      : {}),
     runCostCapUsd,
     projectCostCapUsd,
     cycleCostCapUsd
@@ -1547,9 +1606,8 @@ export function buildUniversalProviderBudgetSnapshot({ budgetGuard, projectSpent
 }
 
 export function computeFitsRemainingBudget(unitPriceUsd, snapshot) {
-  if (snapshot?.localOnlyMode) return false
   if (unitPriceUsd === null || typeof unitPriceUsd !== 'number' || !Number.isFinite(unitPriceUsd) || unitPriceUsd < 0) {
-    return null
+    return snapshot?.localOnlyMode ? false : null
   }
   return unitPriceUsd <= snapshot.effectivePerCallCapUsd + 1e-12
 }
@@ -1667,6 +1725,20 @@ export function evaluateUniversalInvokeGuardrails({
         estimatedCostUsd,
         budgetRemainingUsd: 0,
         messageZh: `当前处于 $0 纯本地模式，已拦截外部付费或未知计费模型 ${modelId}（0 扣费）。`
+      }
+    }
+  }
+
+  if (budgetRemainingUsd <= 0 && schema.pricingUnknown) {
+    return {
+      proceed: false,
+      result: {
+        ok: false,
+        statusCode: 402,
+        code: 'BUDGET_CAP_EXCEEDED',
+        estimatedCostUsd,
+        budgetRemainingUsd: 0,
+        messageZh: `当前项目可用预算已用尽（剩余 $0.00），已拦截未知计费外部模型 ${modelId}（0 扣费）。`
       }
     }
   }
@@ -2379,10 +2451,15 @@ export function createUniversalProviderRuntime(options = {}) {
           return attachBudgetToSearchResult(scrubProviderValue(bridged), projectId)
         }
       } catch (err) {
-        if (err instanceof UniversalProviderError && err.code === 'SSRF_HOST_BLOCKED') {
+        if (
+          err instanceof UniversalProviderError &&
+          (err.code === 'SSRF_HOST_BLOCKED' || err.code === 'INVALID_BUDGET_GUARD')
+        ) {
           rethrowScrubbedProviderError(err)
         }
       }
+    } else {
+      getBudgetSnapshot(projectId)
     }
 
     if (providerId === 'comfyui') {
@@ -2437,7 +2514,10 @@ export function createUniversalProviderRuntime(options = {}) {
           )
         }
       } catch (err) {
-        if (err instanceof UniversalProviderError && err.code === 'SSRF_HOST_BLOCKED') {
+        if (
+          err instanceof UniversalProviderError &&
+          (err.code === 'SSRF_HOST_BLOCKED' || err.code === 'INVALID_BUDGET_GUARD')
+        ) {
           const apiKeyHint = await resolveApiKey().catch(() => undefined)
           rethrowScrubbedProviderError(err, [apiKeyHint, comfyKey])
         }
@@ -2541,7 +2621,10 @@ export function createUniversalProviderRuntime(options = {}) {
         projectId
       )
     } catch (err) {
-      if (err instanceof UniversalProviderError && err.code === 'SSRF_HOST_BLOCKED') {
+      if (
+        err instanceof UniversalProviderError &&
+        (err.code === 'SSRF_HOST_BLOCKED' || err.code === 'INVALID_BUDGET_GUARD')
+      ) {
         rethrowScrubbedProviderError(err, [apiKey, comfyKey])
       }
       return attachBudgetToSearchResult(searchOfflineFeaturedHints(rawArgs), projectId)
@@ -2574,6 +2657,8 @@ export function createUniversalProviderRuntime(options = {}) {
 
     if (rawArgs.desktopBridgeUrl) {
       assertLoopbackDesktopBridgeUrl(rawArgs.desktopBridgeUrl)
+    } else {
+      getBudgetSnapshot(projectId)
     }
 
     const cacheKey = `${providerId}:${modelId}`

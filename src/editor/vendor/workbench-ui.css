@@ -1,4 +1,4 @@
-/* Bundled offline from IcestoneTech/video-studio-core@e62fcd5e4fa0794a58a888932f904e0024ab1479 (@ovs/workbench-ui) */
+/* Bundled offline from IcestoneTech/video-studio-core@b2c478a802de30bea338cccf72ef2a731e40795a (@ovs/workbench-ui) */
 :root {
   color-scheme: dark;
   --bg-app: #0c0e13;
@@ -6188,7 +6188,7 @@ body,
   flex-wrap: nowrap;
   min-width: 0;
   max-width: 100%;
-  column-gap: 4px;
+  column-gap: 2px;
   padding-top: 4px;
   border-top: 1px solid rgba(38, 50, 75, 0.5);
   box-sizing: border-box;
@@ -6196,20 +6196,7 @@ body,
 
 .ovs-composer-toolbar-left,
 .ovs-composer-toolbar-right {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  min-width: 0;
-  flex: 0 1 auto;
-}
-
-.ovs-composer-toolbar-left {
-  flex: 1 1 auto;
-}
-
-.ovs-composer-toolbar-right {
-  justify-content: flex-end;
-  gap: 3px;
+  display: contents;
 }
 
 .ovs-composer-icon-btn {
@@ -6316,7 +6303,7 @@ body,
 
 .ovs-composer-replies-btn,
 .ovs-composer-model-btn {
-  flex: 0 1 auto;
+  flex: 1 1 0;
   min-width: 0;
   max-width: 140px;
   overflow: hidden;
@@ -6324,10 +6311,13 @@ body,
   white-space: nowrap;
 }
 
+.ovs-composer-model-btn {
+  margin-left: auto;
+}
+
 .ovs-composer-budget-capsule {
-  flex: 0 1 auto;
-  min-width: 0;
-  max-width: 108px;
+  flex: 0 0 auto;
+  max-width: 120px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

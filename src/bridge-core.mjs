@@ -131,7 +131,7 @@ export const EXTERNAL_CONNECTOR_CATALOG = [
 const SENSITIVE_KEY_PATTERN =
   /(api[_-]?key|fal[_-]?key|ovs[_-]?fal[_-]?key|comfyui[_-]?api[_-]?key|token|secret|password|passwd|auth|authorization|bearer|cookie|credential|private[_-]?key)/i
 const DIGEST_PARAM_FRAGMENT =
-  '[A-Za-z0-9_-]+[ \\t]*=[ \\t]*(?:\\\\"(?:[^"\\\\\\r\\n]|\\\\\\\\|\\\\[^"\\r\\n])*\\\\"|"(?:[^"\\\\\\r\\n]|\\\\.)*"|\'(?:[^\'\\\\\\r\\n]|\\\\.)*\'|[^\\s"\',;{}\\[\\]()\\\\]+)'
+  '[A-Za-z0-9_-]+[ \\t]*=[ \\t]*(?:\\\\"(?:[^"\\\\\\r\\n]|\\\\(?:\\\\(?:\\\\["\\\\]|[^"\\\\\\r\\n])|[^"\\\\\\r\\n]))*\\\\"|"(?:[^"\\\\\\r\\n]|\\\\.)*"|\'(?:[^\'\\\\\\r\\n]|\\\\.)*\'|[^\\s"\',;{}\\[\\]()\\\\]+)'
 const SENSITIVE_DIGEST_AUTH_PATTERN = new RegExp(
   `(?<![A-Za-z0-9_])Authorization\\s*:\\s*Digest[ \\t]+(?:${DIGEST_PARAM_FRAGMENT}(?:[ \\t]*,[ \\t]*${DIGEST_PARAM_FRAGMENT})*|[^\\s"',;{}\\[\\]]+)`,
   'gi'

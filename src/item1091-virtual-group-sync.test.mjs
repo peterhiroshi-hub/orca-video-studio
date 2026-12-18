@@ -11,7 +11,7 @@ import { VENDOR_PROVENANCE } from './editor/vendor/workbench-ui.js'
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(__dirname, '..')
 const VENDOR_DIR = path.join(REPO_ROOT, 'src', 'editor', 'vendor')
-const PINNED_CORE_SHA = 'e62fcd5e4fa0794a58a888932f904e0024ab1479'
+const PINNED_CORE_SHA = 'b2c478a802de30bea338cccf72ef2a731e40795a'
 const BASELINE_PLUGIN_SHA = '910568a4c34989365372aa8b51a647e8fe82df3b'
 const STRICT_500_KIB = 500 * 1024 // 512,000 B
 const STRICT_512_KIB = 512 * 1024 // 524,288 B
@@ -23,7 +23,7 @@ const PROTECTED_FILE_HASHES = {
   'README.md': '6b99c3dbafaabba925a385e0726f96a2e21d9c7afe780e5beacfa041d9ef9d7a'
 }
 
-test('Item #1091: provenance pins Core SHA e62fcd5e, 10/10 chunks strictly < 500 KiB (< 524,288 B), and exact SHA-256 match', () => {
+test('Item #1091: provenance pins Core SHA b2c478a8, 10/10 chunks strictly < 500 KiB (< 524,288 B), and exact SHA-256 match', () => {
   const provenancePath = path.join(VENDOR_DIR, 'provenance.json')
   const provenance = JSON.parse(fs.readFileSync(provenancePath, 'utf8'))
 

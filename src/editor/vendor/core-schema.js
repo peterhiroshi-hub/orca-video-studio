@@ -1,4 +1,4 @@
-/* Bundled offline from IcestoneTech/video-studio-core@e62fcd5e4fa0794a58a888932f904e0024ab1479 (@ovs/workbench-ui) */
+/* Bundled offline from IcestoneTech/video-studio-core@b2c478a802de30bea338cccf72ef2a731e40795a (@ovs/workbench-ui) */
 import { s as a, e as b, o as f, n as p, b as k, a as S, c as fi, Z as G, r as K, u as ge, d as be, l as O, t as hi, f as ve } from "./zod-vendor.js";
 const Lt = a().trim().regex(/^#[0-9a-fA-F]{6}$/, "Color must be a 6-digit hex color like #38BDF8"), gi = [
   "hero_kinetic_3d_bloom",
@@ -2945,7 +2945,7 @@ function Vm(e) {
   };
 }
 function Gm(e, t) {
-  return t.localOnlyMode ? !1 : e === null || !Number.isFinite(e) || e < 0 ? null : e <= t.effectivePerCallCapUsd + 1e-12;
+  return e === null || !Number.isFinite(e) || e < 0 ? t.localOnlyMode ? !1 : null : e <= t.effectivePerCallCapUsd + 1e-12;
 }
 const Nr = f({
   providerId: a().trim().min(1).max(64),
@@ -4287,7 +4287,7 @@ function na(e, t, o, n) {
   ), d = z(
     Math.max(0, r - i),
     `${e}.remainingUsd`
-  ), l = r > 0 ? i / r : 1;
+  ), l = r > 0 ? i / r : i === 0 ? 0 : 1;
   return Object.freeze({
     tier: e,
     capUsd: r,
