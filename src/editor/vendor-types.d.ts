@@ -570,6 +570,99 @@ declare module "*/vendor/workbench-ui.js" {
 
   export function searchOfflineFalModels(query: FalModelSearchQuery): FalModelSearchResult
 
+  export interface VirtualGroupActiveMember {
+    readonly botId: string
+    readonly displayName: string
+    readonly displayNameZh?: string
+    readonly alias?: string
+    readonly mentionHandle?: string
+    readonly role?: string
+    readonly paused?: boolean
+    readonly isDefaultLead?: boolean
+  }
+
+  export interface VirtualGroupActiveRelay {
+    readonly memberId: string
+    readonly memberName: string
+    readonly hopIndex: number
+    readonly turnTag?: string
+  }
+
+  export interface VirtualGroupRelayStatus {
+    readonly projectId: string
+    readonly activeChainId: string | null
+    readonly hopCount: number
+    readonly maxHops: number
+    readonly queuedTargets: readonly string[]
+    readonly activeRelays: readonly VirtualGroupActiveRelay[]
+    readonly cancelled: boolean
+    readonly stoppedReason?: string
+    readonly updatedAtIso: string
+  }
+
+  export interface VirtualGroupRoomEntry {
+    readonly seq: number
+    readonly entryId: string
+    readonly source: 'user' | 'virtual_group' | 'side_chat' | 'group_member_mirror'
+    readonly senderId: string
+    readonly senderName: string
+    readonly role: 'user' | 'assistant' | 'bot' | 'system'
+    readonly content: string
+    readonly createdAtIso: string
+    readonly rootUserMessageId?: string
+    readonly hopIndex?: number
+    readonly fingerprint: string
+    readonly roomMessageId?: string
+    readonly orcaChatId?: string
+  }
+
+  export interface VirtualGroupRoomTimeline {
+    readonly schemaVersion: 1
+    readonly projectId: string
+    readonly nextSeq: number
+    readonly entries: readonly VirtualGroupRoomEntry[]
+    readonly memberCursors: Readonly<Record<string, number>>
+    readonly updatedAtIso?: string
+  }
+
+  export interface VirtualGroupDispatchHostInput {
+    readonly projectId: string
+    readonly environmentId?: string
+    readonly userMessageContent: string
+    readonly userMessageId?: string
+    readonly activeMembers: readonly VirtualGroupActiveMember[]
+    readonly defaultResponderBotId?: string | null
+    readonly mentionOnlyMode?: boolean
+    readonly explicitMentions?: readonly string[]
+    readonly agentId?: string
+    readonly modelId?: string
+    readonly effort?: 'low' | 'medium' | 'high' | 'xhigh'
+  }
+
+  export interface VirtualGroupDispatchHostResult {
+    readonly ok: boolean
+    readonly code?: string
+    readonly messageZh: string
+    readonly rootUserMessageId?: string
+    readonly dispatchedMembers: readonly string[]
+    readonly timeline: VirtualGroupRoomTimeline
+    readonly relayStatus: VirtualGroupRelayStatus
+  }
+
+  export interface VirtualGroupStopRelayHostResult {
+    readonly ok: boolean
+    readonly projectId: string
+    readonly cancelledChainIds: readonly string[]
+    readonly droppedQueuedHops: number
+    readonly cancelledActiveRelays?: number
+    readonly relayStatus: VirtualGroupRelayStatus
+  }
+
+  export interface VirtualGroupStateHostResult {
+    readonly timeline: VirtualGroupRoomTimeline
+    readonly relayStatus: VirtualGroupRelayStatus
+  }
+
   export interface WorkbenchUiHostAdapter {
     readonly hostKind: WorkbenchHostKind
     searchFalModels?: (query: FalModelSearchQuery) => Promise<FalModelSearchResult>
@@ -651,7 +744,19 @@ declare module "*/vendor/workbench-ui.js" {
     pollRoomReplies?: (input: { targets: readonly Record<string, unknown>[] }) => Promise<{
       ok: boolean
       replies: readonly Record<string, unknown>[]
+      relayedTargets?: readonly Record<string, unknown>[]
+      relayStatus?: VirtualGroupRelayStatus
     }>
+    dispatchVirtualGroupTurn?: (
+      input: VirtualGroupDispatchHostInput
+    ) => Promise<VirtualGroupDispatchHostResult>
+    stopTeamCollaboration?: (input: {
+      readonly projectId: string
+      readonly rootUserMessageId?: string
+    }) => Promise<VirtualGroupStopRelayHostResult>
+    getVirtualGroupState?: (input: {
+      readonly projectId: string
+    }) => Promise<VirtualGroupStateHostResult>
     sendRoomMessage?: (input: {
       readonly content: string
       readonly explicitMentions?: readonly string[]
