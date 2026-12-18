@@ -123,12 +123,14 @@ const IPV4_LITERAL_RE = /^\d{1,3}(?:\.\d{1,3}){3}$/
 const DNS_LABEL_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/
 const FAL_ENDPOINT_ID_REGEX = /^[a-z0-9-]+\/[a-z0-9._/-]+$/
 const FORBIDDEN_PROTO_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
+const MAX_SCHEMA_DEPTH = 32
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '::1', '[::1]'])
 const FILE_KEY_RE =
   /(?:^|_)(?:image|start_image|end_image|first_frame|last_frame|video|audio|mask|mesh|glb|file|media|depth|pose|reference_image|reference_video|reference_audio)(?:_url|_urls|_uri|_path)?$/i
 const PEM_PRIVATE_KEY_PATTERN = /-----BEGIN\s+[A-Z0-9 ]*PRIVATE KEY-----/gi
 const SENSITIVE_PATTERN =
-  /(?:Authorization\s*:\s*(?:Key|Bearer)\s+[^\s"',;]+|\b(?:Key|Bearer)\s+[A-Za-z0-9._~+/:-]{6,}|\bfal_[A-Za-z0-9._:-]{4,}|\bsk-[A-Za-z0-9_-]{6,}|(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9_]{6,}|github_pat_[A-Za-z0-9_]{6,})/gi
+  /(?:Authorization\s*:\s*(?:Key|Bearer)\s+[^\s"',;]+|\b(?:Key|Bearer)\s+[A-Za-z0-9._~+/=:-]{6,}|\bfal_[A-Za-z0-9._:-]{4,}|\bsk-[A-Za-z0-9_-]{6,}|(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9_]{6,}|github_pat_[A-Za-z0-9_]{6,})/gi
+const SENSITIVE_KEY_HEADER_PATTERN = /(?<![A-Za-z0-9])Key\s+\S+/g
 
 export class UniversalProviderError extends Error {
   constructor(code, message, statusCode = 400, extra = {}) {
@@ -160,10 +162,13 @@ export function scrubProviderSecrets(text, extraSecrets = []) {
       if (/^bearer\s+/i.test(match)) return 'Bearer [REDACTED]'
       return '[REDACTED]'
     })
+    .replace(SENSITIVE_KEY_HEADER_PATTERN, 'Key [REDACTED]')
   const envSecrets = [
     process.env.FAL_KEY,
     process.env.FAL_API_KEY,
     process.env.OVS_FAL_KEY,
+    process.env.COMFYUI_API_KEY,
+    process.env.OVS_COMFYUI_API_KEY,
     ...extraSecrets
   ]
     .filter((v) => typeof v === 'string' && v.trim().length >= 4)
@@ -444,7 +449,21 @@ export function assertFalMediaDownloadUrl(rawUrl) {
   return parsed.toString()
 }
 
-export function assertComfyUiAuthorizedUrl(rawUrl) {
+export function assertFalMediaReferenceUrl(rawUrl) {
+  const parsed = parseStrictHttpsUrl(rawUrl, 'fal media reference')
+  const labels = parsed.hostname.replace(/\.$/, '').split('.')
+  if (
+    !/^https:\/\/[^/?#@\\]+(?=[/?#]|$)/i.test(rawUrl) ||
+    rawUrl.includes('\\') ||
+    labels.length < 2 ||
+    labels.some((label) => !DNS_LABEL_RE.test(label))
+  ) {
+    throw new UniversalProviderError('SSRF_HOST_BLOCKED', 'SSRF_HOST_BLOCKED: invalid fal media reference URL', 403)
+  }
+  return rawUrl
+}
+
+export function assertComfyUiAuthorizedUrl(rawUrl, options = {}) {
   let parsed
   try {
     parsed = new URL(String(rawUrl || ''))
@@ -457,10 +476,24 @@ export function assertComfyUiAuthorizedUrl(rawUrl) {
   if (parsed.username || parsed.password) {
     throw new UniversalProviderError('SSRF_HOST_BLOCKED', 'SSRF_HOST_BLOCKED: credentials in ComfyUI URL are forbidden', 403)
   }
-  if (!LOOPBACK_HOSTS.has(parsed.hostname.toLowerCase())) {
+  const host = parsed.hostname.toLowerCase()
+  const extraHosts = new Set(
+    Array.isArray(options.allowedLocalHosts)
+      ? options.allowedLocalHosts.map((h) => String(h).toLowerCase())
+      : []
+  )
+  const isLoopbackOrAllowlisted = LOOPBACK_HOSTS.has(host) || extraHosts.has(host)
+  if (!isLoopbackOrAllowlisted) {
     throw new UniversalProviderError(
       'SSRF_HOST_BLOCKED',
-      `SSRF_HOST_BLOCKED: ComfyUI host "${parsed.hostname}" is not loopback`,
+      `SSRF_HOST_BLOCKED: ComfyUI host "${parsed.hostname}" is outside authorized local/loopback boundary`,
+      403
+    )
+  }
+  if (options.configuredOrigin && parsed.origin !== options.configuredOrigin) {
+    throw new UniversalProviderError(
+      'SSRF_HOST_BLOCKED',
+      `SSRF_HOST_BLOCKED: ComfyUI origin "${parsed.origin}" does not match configured origin "${options.configuredOrigin}"`,
       403
     )
   }
@@ -511,7 +544,7 @@ function getHeaderCI(headers, name) {
 // ============================================================================
 
 function resolveRef(node, root, seen = new Set(), depth = 0) {
-  if (depth > 12 || !isPlainObjectStrict(node)) return node
+  if (depth > MAX_SCHEMA_DEPTH || !isPlainObjectStrict(node)) return node
   if (typeof node.$ref === 'string') {
     const ref = node.$ref
     if (seen.has(ref) || !ref.startsWith('#/')) return {}
@@ -519,11 +552,15 @@ function resolveRef(node, root, seen = new Set(), depth = 0) {
     let cur = root
     for (const seg of ref.slice(2).split('/')) {
       const decodedSeg = seg.replace(/~1/g, '/').replace(/~0/g, '~')
-      if (FORBIDDEN_PROTO_KEYS.has(decodedSeg)) {
+      if (
+        FORBIDDEN_PROTO_KEYS.has(decodedSeg) ||
+        !isPlainObjectStrict(cur) ||
+        !Object.prototype.hasOwnProperty.call(cur, decodedSeg)
+      ) {
         cur = undefined
         break
       }
-      cur = isPlainObjectStrict(cur) && Object.hasOwn(cur, decodedSeg) ? cur[decodedSeg] : undefined
+      cur = cur[decodedSeg]
     }
     const resolved = resolveRef(cur, root, seen, depth + 1)
     seen.delete(ref)
@@ -636,8 +673,21 @@ function matchesType(value, expected, nullable) {
   return typeof value === expected
 }
 
-function validateNode(value, schema, nodePath, issues) {
+function validateNode(value, schema, nodePath, issues, depth = 0) {
+  if (depth > MAX_SCHEMA_DEPTH) {
+    issues.push({
+      path: nodePath,
+      message: `schema validation exceeded max depth (${MAX_SCHEMA_DEPTH})`,
+      hint: `Reduce schema nesting depth at ${nodePath}`
+    })
+    return
+  }
   if (!isPlainObjectStrict(schema)) return
+  if (Array.isArray(schema.allOf) && schema.allOf.length > 0) {
+    for (const subSchema of schema.allOf) {
+      validateNode(value, subSchema, nodePath, issues, depth + 1)
+    }
+  }
   const branches = Array.isArray(schema.anyOf)
     ? schema.anyOf
     : Array.isArray(schema.oneOf)
@@ -646,7 +696,7 @@ function validateNode(value, schema, nodePath, issues) {
   if (branches && branches.length > 0) {
     const hits = branches.filter((b) => {
       const sub = []
-      validateNode(value, b, nodePath, sub)
+      validateNode(value, b, nodePath, sub, depth + 1)
       return sub.length === 0
     }).length
     if ((Array.isArray(schema.anyOf) && hits === 0) || (Array.isArray(schema.oneOf) && hits !== 1)) {
@@ -733,13 +783,16 @@ function validateNode(value, schema, nodePath, issues) {
       })
     }
     if (schema.items) {
-      value.forEach((item, idx) => validateNode(item, schema.items, `${nodePath}[${idx}]`, issues))
+      value.forEach((item, idx) => validateNode(item, schema.items, `${nodePath}[${idx}]`, issues, depth + 1))
     }
   }
   if (isPlainObjectStrict(value)) {
     if (Array.isArray(schema.required)) {
       for (const reqKey of schema.required) {
-        if (typeof reqKey === 'string' && value[reqKey] === undefined) {
+        if (
+          typeof reqKey === 'string' &&
+          (!Object.prototype.hasOwnProperty.call(value, reqKey) || value[reqKey] === undefined)
+        ) {
           issues.push({
             path: nodePath === '$' ? reqKey : `${nodePath}.${reqKey}`,
             message: `missing required field '${reqKey}'`,
@@ -752,8 +805,8 @@ function validateNode(value, schema, nodePath, issues) {
     for (const [k, v] of Object.entries(value)) {
       if (v === undefined) continue
       const childPath = nodePath === '$' ? k : `${nodePath}.${k}`
-      if (Object.hasOwn(props, k)) {
-        validateNode(v, props[k], childPath, issues)
+      if (Object.prototype.hasOwnProperty.call(props, k)) {
+        validateNode(v, props[k], childPath, issues, depth + 1)
       } else if (schema.additionalProperties === false) {
         issues.push({
           path: childPath,
@@ -761,7 +814,7 @@ function validateNode(value, schema, nodePath, issues) {
           hint: `Remove unsupported field '${k}'`
         })
       } else if (isPlainObjectStrict(schema.additionalProperties)) {
-        validateNode(v, schema.additionalProperties, childPath, issues)
+        validateNode(v, schema.additionalProperties, childPath, issues, depth + 1)
       }
     }
   }
@@ -1151,36 +1204,120 @@ export function readAuthorizedLocalFileBytes(
   }
 }
 
+function authorizeSingleLocalFilePath(fieldName, rawVal, options = {}) {
+  const trimmed = rawVal.trim()
+  if (/^https:\/\//i.test(trimmed)) {
+    return { passThrough: assertFalMediaReferenceUrl(trimmed) }
+  }
+  if (/^data:/i.test(trimmed)) {
+    return { passThrough: trimmed }
+  }
+  if (/^http:\/\//i.test(trimmed)) {
+    throw new UniversalProviderError(
+      'UNAUTHORIZED_LOCAL_PATH',
+      `Insecure http:// media reference is forbidden for field '${fieldName}'`,
+      403
+    )
+  }
+  const localPath = trimmed.startsWith('file://') ? trimmed.slice('file://'.length) : trimmed
+  const maxBytes = options.maxLocalFileBytes ?? DEFAULT_MAX_LOCAL_FILE_BYTES
+  assertNoSymlinkAncestors(localPath, { mustExist: true })
+  const st = fs.lstatSync(localPath)
+  if (!st.isFile() || st.isSymbolicLink()) {
+    throw new UniversalProviderError(
+      'UNAUTHORIZED_LOCAL_PATH',
+      `Local media input must be a regular non-symlink file: "${localPath}"`,
+      403
+    )
+  }
+  if (st.size > maxBytes) {
+    throw new UniversalProviderError(
+      'INVALID_LOCAL_PATH',
+      `Local media file (${st.size} bytes) exceeds max allowed upload size (${maxBytes} bytes)`,
+      400
+    )
+  }
+  const allowedRoots = options.allowedInputRoots ?? []
+  if (allowedRoots.length === 0) {
+    throw new UniversalProviderError(
+      'UNAUTHORIZED_LOCAL_PATH',
+      `Local file bridging denied: no authorized roots configured for "${localPath}"`,
+      403
+    )
+  }
+  const canonicalTarget = fs.realpathSync(localPath)
+  const insideAnyRoot = allowedRoots.some((rootDir) => {
+    try {
+      return isStrictlyInsideRoot(canonicalTarget, fs.realpathSync(rootDir))
+    } catch {
+      return false
+    }
+  })
+  if (!insideAnyRoot) {
+    throw new UniversalProviderError(
+      'UNAUTHORIZED_LOCAL_PATH',
+      `Local media file "${localPath}" is outside authorized project/media roots`,
+      403
+    )
+  }
+  return { canonicalPath: canonicalTarget }
+}
+
+export function validateLocalFileFieldPaths(input, localFileFields, options = {}) {
+  if (!localFileFields || localFileFields.length === 0) return
+  const fieldSet = new Set(localFileFields)
+  for (const key of Object.keys(input)) {
+    if (!fieldSet.has(key)) continue
+    const val = input[key]
+    if (typeof val === 'string') {
+      authorizeSingleLocalFilePath(key, val, options)
+    } else if (Array.isArray(val)) {
+      for (const item of val) {
+        if (typeof item === 'string') {
+          authorizeSingleLocalFilePath(key, item, options)
+        }
+      }
+    }
+  }
+}
+
 export async function bridgeLocalFileFields(input, localFileFields, options = {}) {
   if (!localFileFields || localFileFields.length === 0) return { ...input }
   const out = { ...input }
   const fieldSet = new Set(localFileFields)
+  const maxBytes = options.maxLocalFileBytes ?? DEFAULT_MAX_LOCAL_FILE_BYTES
 
   const transformValue = async (fieldName, rawVal) => {
-    const trimmed = rawVal.trim()
-    if (/^https:\/\//i.test(trimmed) || /^data:/i.test(trimmed)) {
-      return trimmed
+    const checked = authorizeSingleLocalFilePath(fieldName, rawVal, options)
+    if (checked.passThrough !== undefined) {
+      return checked.passThrough
     }
-    if (/^http:\/\//i.test(trimmed)) {
-      throw new UniversalProviderError(
-        'UNAUTHORIZED_LOCAL_PATH',
-        `Insecure http:// media reference is forbidden for field '${fieldName}'`,
-        403
-      )
+    const canonicalPath = checked.canonicalPath
+    const fd = fs.openSync(canonicalPath, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0))
+    let bytes
+    try {
+      bytes = fs.readFileSync(fd)
+      if (bytes.byteLength > maxBytes) {
+        throw new UniversalProviderError(
+          'INVALID_LOCAL_PATH',
+          `Local media file exceeds max allowed size (${maxBytes} bytes)`,
+          400
+        )
+      }
+    } finally {
+      fs.closeSync(fd)
     }
-    const localPath = trimmed.startsWith('file://') ? trimmed.slice('file://'.length) : trimmed
-    const maxBytes = options.maxLocalFileBytes ?? DEFAULT_MAX_LOCAL_FILE_BYTES
-    const loaded = readAuthorizedLocalFileBytes(localPath, options.allowedInputRoots ?? [], maxBytes)
+    const mimeType = inferMimeFromExtension(canonicalPath)
     if (options.uploadLocalFile) {
       return await options.uploadLocalFile({
         fieldName,
-        filePath: loaded.canonicalPath,
-        bytes: loaded.bytes,
-        mimeType: loaded.mimeType
+        filePath: canonicalPath,
+        bytes,
+        mimeType
       })
     }
-    const b64 = Buffer.from(loaded.bytes).toString('base64')
-    return `data:${loaded.mimeType};base64,${b64}`
+    const b64 = Buffer.from(bytes).toString('base64')
+    return `data:${mimeType};base64,${b64}`
   }
 
   for (const key of Object.keys(out)) {
@@ -1230,7 +1367,7 @@ export function verifyBinaryGlbMagic(bytes) {
 export function inferAssetKind(mimeType, sourceUrl = '') {
   const lowerMime = String(mimeType || '').toLowerCase()
   const lowerUrl = String(sourceUrl || '').toLowerCase()
-  if (lowerMime.includes('gltf-binary') || lowerUrl.endsWith('.glb')) return '3d_glb'
+  if (lowerMime.includes('gltf-binary') || /\.glb(?:$|[?#])/i.test(lowerUrl)) return '3d_glb'
   if (lowerMime.startsWith('video/') || /\.(?:mp4|mov|webm)(?:$|\?)/i.test(lowerUrl)) return 'video'
   if (lowerMime.startsWith('audio/') || /\.(?:mp3|wav|m4a|ogg|aac)(?:$|\?)/i.test(lowerUrl)) return 'audio'
   return 'image'
@@ -1356,6 +1493,7 @@ export function evaluateUniversalInvokeGuardrails({
   approvalToken,
   maxBudgetCeilingUsd,
   dryRunQuoteOnly = false,
+  delegateTokenVerificationToBridge = false,
   tokenManager,
   assetCache
 }) {
@@ -1475,7 +1613,8 @@ export function evaluateUniversalInvokeGuardrails({
   // `pricingUnknown === true` MUST pause for client budget confirmation when no bound approvalToken is provided.
   const requiresApproval = Boolean(schema.pricingUnknown) || (estimatedCostUsd !== null && estimatedCostUsd > 0)
   if (requiresApproval) {
-    if (!approvalToken) {
+    const normalizedToken = typeof approvalToken === 'string' ? approvalToken.trim() : ''
+    if (!normalizedToken) {
       const questionZh = schema.pricingUnknown
         ? `模型 ${modelId} 暂无官方实时单价，请确认本次调用允许并预留单次预算上限（默认推荐预留 $0.50）？`
         : `确认调用外部模型 ${modelId}（预估 $${(estimatedCostUsd ?? 0).toFixed(2)}）并锁定单次预算上限？`
@@ -1538,8 +1677,31 @@ export function evaluateUniversalInvokeGuardrails({
       }
     }
 
+    if (delegateTokenVerificationToBridge) {
+      const requestedCeiling = maxBudgetCeilingUsd ?? estimatedCostUsd ?? 0
+      if (estimatedCostUsd !== null && maxBudgetCeilingUsd !== undefined && estimatedCostUsd > maxBudgetCeilingUsd + 1e-12) {
+        return {
+          proceed: false,
+          result: {
+            ok: false,
+            statusCode: 402,
+            code: 'BUDGET_CAP_EXCEEDED',
+            estimatedCostUsd,
+            budgetRemainingUsd,
+            messageZh: `请求上限 $${maxBudgetCeilingUsd.toFixed(2)} 低于模型预估费用 $${estimatedCostUsd.toFixed(2)}，已拒绝提交（0 扣费）。`
+          }
+        }
+      }
+      return {
+        proceed: true,
+        inputSha256,
+        estimatedCostUsd: estimatedCostUsd ?? 0,
+        approvedCeilingUsd: requestedCeiling
+      }
+    }
+
     const tokenCheck = tokenManager.verifyAndConsumeToken({
-      token: approvalToken,
+      token: normalizedToken,
       projectId: safeProjectId,
       providerId,
       modelId,
@@ -1738,8 +1900,14 @@ function buildComfyNodeSchema(nodeName, nodeInfo) {
     if (isReq) requiredFields.push(fieldName)
   }
 
-  for (const [k, v] of Object.entries(requiredDef)) mapField(k, v, true)
-  for (const [k, v] of Object.entries(optionalDef)) mapField(k, v, false)
+  for (const [k, v] of Object.entries(requiredDef)) {
+    if (FORBIDDEN_PROTO_KEYS.has(k)) continue
+    mapField(k, v, true)
+  }
+  for (const [k, v] of Object.entries(optionalDef)) {
+    if (FORBIDDEN_PROTO_KEYS.has(k)) continue
+    mapField(k, v, false)
+  }
 
   const inputJsonSchema = {
     type: 'object',
@@ -1763,6 +1931,70 @@ function buildComfyNodeSchema(nodeName, nodeInfo) {
 // Main Universal Provider Runtime Factory
 // ============================================================================
 
+function pathExistsNoFollow(targetPath) {
+  try {
+    fs.lstatSync(targetPath)
+    return true
+  } catch {
+    return false
+  }
+}
+
+function resolveCanonicalViaExistingAncestor(targetPath) {
+  const absTarget = path.resolve(targetPath)
+  assertNoSymlinkAncestors(absTarget, { mustExist: false })
+  const missingParts = []
+  let cur = absTarget
+  while (!pathExistsNoFollow(cur)) {
+    const parent = path.dirname(cur)
+    if (parent === cur) break
+    missingParts.unshift(path.basename(cur))
+    cur = parent
+  }
+  let stat
+  try {
+    stat = fs.lstatSync(cur)
+  } catch {
+    throw new UniversalProviderError(
+      'UNAUTHORIZED_LOCAL_PATH',
+      `Local path ancestor cannot be inspected: "${cur}"`,
+      403
+    )
+  }
+  const allowedSysRoot = cur !== absTarget && isMacOsSystemRootSymlink(cur)
+  const isDir = allowedSysRoot ? fs.statSync(cur).isDirectory() : stat.isDirectory()
+  if (!isDir || (stat.isSymbolicLink() && !allowedSysRoot)) {
+    throw new UniversalProviderError(
+      'UNAUTHORIZED_LOCAL_PATH',
+      `Path ancestor must be a real non-symlink directory: "${cur}"`,
+      403
+    )
+  }
+  const canonicalAncestor = fs.realpathSync(cur)
+  return missingParts.length === 0 ? canonicalAncestor : path.join(canonicalAncestor, ...missingParts)
+}
+
+function rethrowScrubbedProviderError(
+  err,
+  extraSecrets = [],
+  fallbackCode = 'PROVIDER_TRANSPORT_ERROR',
+  fallbackStatus = 502
+) {
+  if (err instanceof UniversalProviderError) {
+    throw new UniversalProviderError(
+      err.code,
+      scrubProviderSecrets(err.message, extraSecrets),
+      err.statusCode,
+      scrubProviderValue(err.extra, extraSecrets)
+    )
+  }
+  throw new UniversalProviderError(
+    fallbackCode,
+    scrubProviderSecrets(err instanceof Error ? err.message : String(err), extraSecrets),
+    fallbackStatus
+  )
+}
+
 export function createUniversalProviderRuntime(options = {}) {
   const now = options.now ?? (() => Date.now())
   const sleep = options.sleep ?? defaultSleep
@@ -1771,6 +2003,7 @@ export function createUniversalProviderRuntime(options = {}) {
   const assetCache = options.assetCache ?? new Sha256AssetCache()
   const tokenManager = options.tokenManager ?? new UniversalApprovalTokenManager({ now })
   const comfyUiBaseUrl = options.comfyUiBaseUrl ?? 'http://127.0.0.1:8188'
+  const allowedComfyLocalHosts = options.allowedLocalHosts ?? options.allowedComfyLocalHosts ?? []
   const maxPollAttempts = options.maxPollAttempts ?? DEFAULT_MAX_POLL_ATTEMPTS
 
   const resolveApiKey = async () => {
@@ -1782,7 +2015,23 @@ export function createUniversalProviderRuntime(options = {}) {
     return typeof envKey === 'string' && envKey.trim() ? envKey.trim() : undefined
   }
 
-  const sendValidatedRequest = async ({ method = 'GET', url, headers = {}, body, validator }) => {
+  const resolveComfyApiKey = async () => {
+    if (typeof options.getComfyApiKey === 'function') {
+      const k = await options.getComfyApiKey()
+      return typeof k === 'string' && k.trim() ? k.trim() : undefined
+    }
+    const envKey = process.env.COMFYUI_API_KEY || process.env.OVS_COMFYUI_API_KEY
+    return typeof envKey === 'string' && envKey.trim() ? envKey.trim() : undefined
+  }
+
+  const sendValidatedRequest = async ({
+    method = 'GET',
+    url,
+    headers = {},
+    body,
+    validator,
+    rejectRedirects = false
+  }) => {
     let currentUrl = validator(url)
     let res
     for (let hop = 0; hop <= 3; hop += 1) {
@@ -1794,6 +2043,13 @@ export function createUniversalProviderRuntime(options = {}) {
         redirect: 'manual'
       })
       if (res.status >= 300 && res.status < 400) {
+        if (rejectRedirects) {
+          throw new UniversalProviderError(
+            'SSRF_HOST_BLOCKED',
+            `SSRF_HOST_BLOCKED: redirect (HTTP ${res.status}) blocked on local boundary`,
+            403
+          )
+        }
         const rawLoc = getHeaderCI(res.headers, 'location') ?? ''
         if (!rawLoc || hop >= 3) {
           throw new UniversalProviderError(
@@ -1819,20 +2075,25 @@ export function createUniversalProviderRuntime(options = {}) {
     return res
   }
 
-  const sendFalPlatformGet = async (route, params, apiKey) => {
+  const sendFalPlatformGet = async (route, params, apiKey, extraSecrets = []) => {
     const query = params.map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&')
     const url = query ? `https://api.fal.ai${route}?${query}` : `https://api.fal.ai${route}`
-    const res = await sendValidatedRequest({
-      method: 'GET',
-      url,
-      headers: { Authorization: `Key ${apiKey}`, Accept: 'application/json' },
-      validator: assertFalPlatformApiUrl
-    })
+    let res
+    try {
+      res = await sendValidatedRequest({
+        method: 'GET',
+        url,
+        headers: { Authorization: `Key ${apiKey}`, Accept: 'application/json' },
+        validator: assertFalPlatformApiUrl
+      })
+    } catch (err) {
+      rethrowScrubbedProviderError(err, [apiKey, ...extraSecrets], 'FAL_HTTP_ERROR', 502)
+    }
     let parsed = {}
     if (res.bodyText && res.bodyText.trim()) {
       try {
         parsed = JSON.parse(res.bodyText, (_k, val) =>
-          typeof val === 'string' ? scrubProviderSecrets(val, [apiKey]) : val
+          typeof val === 'string' ? scrubProviderSecrets(val, [apiKey, ...extraSecrets]) : val
         )
       } catch {
         parsed = {}
@@ -1841,23 +2102,45 @@ export function createUniversalProviderRuntime(options = {}) {
     return { status: res.status, ok: res.ok, json: parsed }
   }
 
-  const callDesktopBridge = async (desktopBridgeUrl, suffix, payload) => {
+  const callDesktopBridge = async (desktopBridgeUrl, suffix, payload, extraSecrets = []) => {
     const base = assertLoopbackDesktopBridgeUrl(desktopBridgeUrl)
-    const res = await transport({
-      method: 'POST',
-      url: `${base}${suffix}`,
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify(payload ?? {}),
-      redirect: 'manual'
-    })
+    let res
+    try {
+      res = await transport({
+        method: 'POST',
+        url: `${base}${suffix}`,
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify(payload ?? {}),
+        redirect: 'manual'
+      })
+    } catch (err) {
+      rethrowScrubbedProviderError(err, extraSecrets, 'DESKTOP_BRIDGE_HTTP_ERROR', 502)
+    }
+    if (res.status >= 300 && res.status < 400) {
+      throw new UniversalProviderError(
+        'SSRF_HOST_BLOCKED',
+        `SSRF_HOST_BLOCKED: redirect (HTTP ${res.status}) blocked on desktopBridgeUrl boundary`,
+        403
+      )
+    }
     if (!res.ok) {
+      if (res.bodyText) {
+        try {
+          const errJson = JSON.parse(res.bodyText)
+          if (isPlainObjectStrict(errJson) && typeof errJson.code === 'string') {
+            return scrubProviderValue(errJson, extraSecrets)
+          }
+        } catch {
+          // ignore non-JSON error body
+        }
+      }
       throw new UniversalProviderError(
         'DESKTOP_BRIDGE_HTTP_ERROR',
         `Desktop bridge returned HTTP ${res.status}`,
         res.status >= 400 && res.status < 600 ? res.status : 502
       )
     }
-    return res.bodyText ? JSON.parse(res.bodyText) : {}
+    return res.bodyText ? scrubProviderValue(JSON.parse(res.bodyText), extraSecrets) : {}
   }
 
   const resolveAuthorizedDirs = ({ projectDir, outputDir }) => {
@@ -1876,26 +2159,33 @@ export function createUniversalProviderRuntime(options = {}) {
         ? [resolvedProjectDir]
         : []
 
+    const rawDefaultRoot =
+      typeof options.resolveDefaultOutputRoot === 'function'
+        ? options.resolveDefaultOutputRoot()
+        : (options.defaultOutputRoot ??
+            (process.env.OVS_WORKSPACE_ROOT?.trim()
+              ? path.resolve(process.env.OVS_WORKSPACE_ROOT.trim())
+              : path.join(os.tmpdir(), 'ovs-provider-outputs')))
+    const canonicalAuthorizedRoot =
+      resolvedProjectDir ?? resolveCanonicalViaExistingAncestor(path.resolve(String(rawDefaultRoot)))
+
     let resolvedOutputDir
     if (outputDir !== undefined) {
       const candidate = path.resolve(String(outputDir))
-      assertNoSymlinkAncestors(candidate, { mustExist: false })
-      if (resolvedProjectDir) {
-        const parentCanonical = fs.existsSync(candidate)
-          ? fs.realpathSync(candidate)
-          : path.join(fs.realpathSync(path.dirname(candidate)), path.basename(candidate))
-        if (!isSameOrInsideRoot(parentCanonical, resolvedProjectDir)) {
-          throw new UniversalProviderError(
-            'UNAUTHORIZED_LOCAL_PATH',
-            `outputDir "${candidate}" must stay inside authorized projectDir`,
-            403
-          )
-        }
+      const canonicalCandidate = resolveCanonicalViaExistingAncestor(candidate)
+      if (!isSameOrInsideRoot(canonicalCandidate, canonicalAuthorizedRoot)) {
+        throw new UniversalProviderError(
+          'UNAUTHORIZED_LOCAL_PATH',
+          resolvedProjectDir
+            ? `outputDir "${candidate}" must stay inside authorized projectDir`
+            : `outputDir "${candidate}" must stay inside authorized workspace/temp root`,
+          403
+        )
       }
-      resolvedOutputDir = candidate
+      fs.mkdirSync(canonicalCandidate, { recursive: true, mode: 0o755 })
+      resolvedOutputDir = canonicalCandidate
     } else {
-      const base = resolvedProjectDir ?? path.join(os.tmpdir(), 'ovs-universal-assets')
-      resolvedOutputDir = path.join(base, '.ovs', 'universal-assets')
+      resolvedOutputDir = path.join(canonicalAuthorizedRoot, '.ovs', 'universal-assets')
     }
     return { resolvedProjectDir, allowedInputRoots, resolvedOutputDir }
   }
@@ -1948,24 +2238,40 @@ export function createUniversalProviderRuntime(options = {}) {
           return scrubProviderValue(bridged)
         }
       } catch (err) {
-        if (err instanceof UniversalProviderError && err.code === 'SSRF_HOST_BLOCKED') throw err
+        if (err instanceof UniversalProviderError && err.code === 'SSRF_HOST_BLOCKED') {
+          rethrowScrubbedProviderError(err)
+        }
       }
     }
 
     if (providerId === 'comfyui') {
-      const base = assertComfyUiAuthorizedUrl(comfyUiBaseUrl)
+      const base = assertComfyUiAuthorizedUrl(comfyUiBaseUrl, { allowedLocalHosts: allowedComfyLocalHosts })
+      const comfyOrigin = new URL(base).origin
+      const comfyKey = await resolveComfyApiKey().catch(() => undefined)
       try {
         const res = await sendValidatedRequest({
           method: 'GET',
           url: `${base}/object_info`,
-          headers: { Accept: 'application/json' },
-          validator: assertComfyUiAuthorizedUrl
+          headers: {
+            Accept: 'application/json',
+            ...(comfyKey ? { Authorization: `Bearer ${comfyKey}` } : {})
+          },
+          validator: (u) =>
+            assertComfyUiAuthorizedUrl(u, {
+              configuredOrigin: comfyOrigin,
+              allowedLocalHosts: allowedComfyLocalHosts
+            }),
+          rejectRedirects: true
         })
         if (res.ok && res.bodyText) {
           const info = JSON.parse(res.bodyText)
           const kw = String(rawArgs.q || '').trim().toLowerCase()
           const limit = Math.min(100, Math.max(1, Number(rawArgs.limit) || 20))
           const models = Object.entries(info)
+            .filter(
+              ([nodeName]) =>
+                !FORBIDDEN_PROTO_KEYS.has(nodeName) && Object.prototype.hasOwnProperty.call(info, nodeName)
+            )
             .map(([nodeName, nodeSpec]) => ({
               providerId: 'comfyui',
               modelId: nodeName,
@@ -1987,12 +2293,16 @@ export function createUniversalProviderRuntime(options = {}) {
           }
         }
       } catch (err) {
-        if (err instanceof UniversalProviderError && err.code === 'SSRF_HOST_BLOCKED') throw err
+        if (err instanceof UniversalProviderError && err.code === 'SSRF_HOST_BLOCKED') {
+          const apiKeyHint = await resolveApiKey().catch(() => undefined)
+          rethrowScrubbedProviderError(err, [apiKeyHint, comfyKey])
+        }
       }
       return searchOfflineFeaturedHints(rawArgs)
     }
 
     const apiKey = await resolveApiKey()
+    const comfyKey = await resolveComfyApiKey().catch(() => undefined)
     if (!apiKey) {
       return searchOfflineFeaturedHints(rawArgs)
     }
@@ -2007,7 +2317,7 @@ export function createUniversalProviderRuntime(options = {}) {
     if (typeof rawArgs.cursor === 'string' && rawArgs.cursor.trim()) params.push(['cursor', rawArgs.cursor.trim()])
 
     try {
-      const pageRes = await sendFalPlatformGet('/v1/models', params, apiKey)
+      const pageRes = await sendFalPlatformGet('/v1/models', params, apiKey, [comfyKey])
       if (!pageRes.ok) {
         return searchOfflineFeaturedHints(rawArgs)
       }
@@ -2039,7 +2349,8 @@ export function createUniversalProviderRuntime(options = {}) {
           const priceRes = await sendFalPlatformGet(
             '/v1/models/pricing',
             mapped.slice(0, 50).map((m) => ['endpoint_id', m.modelId]),
-            apiKey
+            apiKey,
+            [comfyKey]
           )
           if (priceRes.ok && Array.isArray(priceRes.json.prices)) {
             const byId = new Map()
@@ -2047,7 +2358,10 @@ export function createUniversalProviderRuntime(options = {}) {
               if (!isPlainObjectStrict(p)) continue
               if (typeof p.endpoint_id === 'string' && String(p.currency ?? '').toUpperCase() === 'USD') {
                 byId.set(p.endpoint_id, {
-                  unitPriceUsd: typeof p.unit_price === 'number' && Number.isFinite(p.unit_price) ? p.unit_price : null,
+                  unitPriceUsd:
+                    typeof p.unit_price === 'number' && Number.isFinite(p.unit_price) && p.unit_price >= 0
+                      ? p.unit_price
+                      : null,
                   pricingUnit: typeof p.unit === 'string' ? p.unit : null
                 })
               }
@@ -2061,7 +2375,9 @@ export function createUniversalProviderRuntime(options = {}) {
             }
           }
         } catch (err) {
-          if (err instanceof UniversalProviderError && err.code === 'SSRF_HOST_BLOCKED') throw err
+          if (err instanceof UniversalProviderError && err.code === 'SSRF_HOST_BLOCKED') {
+            rethrowScrubbedProviderError(err, [apiKey, comfyKey])
+          }
         }
       }
 
@@ -2078,7 +2394,9 @@ export function createUniversalProviderRuntime(options = {}) {
         source: 'live_provider_catalog'
       }
     } catch (err) {
-      if (err instanceof UniversalProviderError && err.code === 'SSRF_HOST_BLOCKED') throw err
+      if (err instanceof UniversalProviderError && err.code === 'SSRF_HOST_BLOCKED') {
+        rethrowScrubbedProviderError(err, [apiKey, comfyKey])
+      }
       return searchOfflineFeaturedHints(rawArgs)
     }
   }
@@ -2114,31 +2432,54 @@ export function createUniversalProviderRuntime(options = {}) {
     }
 
     if (rawArgs.desktopBridgeUrl) {
-      const bridged = await callDesktopBridge(rawArgs.desktopBridgeUrl, '/api/bridge/v1/universal-providers/schema', {
-        providerId,
-        modelId
-      })
+      const apiKeyHint = await resolveApiKey().catch(() => undefined)
+      const comfyKeyHint = await resolveComfyApiKey().catch(() => undefined)
+      const bridged = await callDesktopBridge(
+        rawArgs.desktopBridgeUrl,
+        '/api/bridge/v1/universal-providers/schema',
+        { providerId, modelId },
+        [apiKeyHint, comfyKeyHint]
+      )
       if (bridged && isPlainObjectStrict(bridged.inputJsonSchema)) {
-        const sanitized = scrubProviderValue(bridged)
+        const sanitized = scrubProviderValue(bridged, [apiKeyHint, comfyKeyHint])
         schemaCache.set(cacheKey, sanitized)
         return sanitized
       }
     }
 
     if (providerId === 'comfyui') {
-      const base = assertComfyUiAuthorizedUrl(comfyUiBaseUrl)
-      const res = await sendValidatedRequest({
-        method: 'GET',
-        url: `${base}/object_info`,
-        headers: { Accept: 'application/json' },
-        validator: assertComfyUiAuthorizedUrl
-      })
+      const baseNode = modelId.includes(':') ? modelId.split(':')[0] : modelId
+      if (FORBIDDEN_PROTO_KEYS.has(modelId) || FORBIDDEN_PROTO_KEYS.has(baseNode)) {
+        throw new UniversalProviderError('INVALID_MODEL_ID', `Forbidden comfyui modelId "${modelId}"`, 400)
+      }
+      const base = assertComfyUiAuthorizedUrl(comfyUiBaseUrl, { allowedLocalHosts: allowedComfyLocalHosts })
+      const comfyOrigin = new URL(base).origin
+      const comfyKey = await resolveComfyApiKey().catch(() => undefined)
+      let res
+      try {
+        res = await sendValidatedRequest({
+          method: 'GET',
+          url: `${base}/object_info`,
+          headers: {
+            Accept: 'application/json',
+            ...(comfyKey ? { Authorization: `Bearer ${comfyKey}` } : {})
+          },
+          validator: (u) =>
+            assertComfyUiAuthorizedUrl(u, {
+              configuredOrigin: comfyOrigin,
+              allowedLocalHosts: allowedComfyLocalHosts
+            }),
+          rejectRedirects: true
+        })
+      } catch (err) {
+        const apiKeyHint = await resolveApiKey().catch(() => undefined)
+        rethrowScrubbedProviderError(err, [apiKeyHint, comfyKey], 'COMFYUI_HTTP_ERROR', 502)
+      }
       if (!res.ok || !res.bodyText) {
         throw new UniversalProviderError('COMFYUI_HTTP_ERROR', `ComfyUI /object_info returned HTTP ${res.status}`, 502)
       }
       const info = JSON.parse(res.bodyText)
-      const baseNode = modelId.includes(':') ? modelId.split(':')[0] : modelId
-      if (!isPlainObjectStrict(info[baseNode])) {
+      if (!Object.prototype.hasOwnProperty.call(info, baseNode) || !isPlainObjectStrict(info[baseNode])) {
         throw new UniversalProviderError('MODEL_NOT_FOUND', `ComfyUI node "${baseNode}" not found`, 404)
       }
       const schemaResult = buildComfyNodeSchema(modelId, info[baseNode])
@@ -2147,6 +2488,7 @@ export function createUniversalProviderRuntime(options = {}) {
     }
 
     const apiKey = await resolveApiKey()
+    const comfyKey = await resolveComfyApiKey().catch(() => undefined)
     if (!apiKey) {
       throw new UniversalProviderError(
         'MISSING_FAL_KEY',
@@ -2155,65 +2497,74 @@ export function createUniversalProviderRuntime(options = {}) {
       )
     }
 
-    const res = await sendFalPlatformGet(
-      '/v1/models',
-      [
-        ['endpoint_id', modelId],
-        ['expand', 'openapi-3.0']
-      ],
-      apiKey
-    )
-    if (res.status === 401 || res.status === 403) {
-      throw new UniversalProviderError('FAL_AUTH_INVALID', `fal API 鉴权失败 (HTTP ${res.status})`, res.status)
-    }
-    if (!res.ok) {
-      throw new UniversalProviderError(
-        'FAL_HTTP_ERROR',
-        `无法获取模型 ${modelId} 的 OpenAPI Schema (HTTP ${res.status})`,
-        res.status
-      )
-    }
-
-    const modelsArr = Array.isArray(res.json.models) ? res.json.models : []
-    const firstModel = isPlainObjectStrict(modelsArr[0]) ? modelsArr[0] : undefined
-    const rawOpenApi = firstModel?.openapi ?? res.json.openapi ?? res.json
-    const extracted = extractOpenApi3ModelSchema(rawOpenApi)
-
-    let unitPriceUsd = null
-    let pricingUnit = null
     try {
-      const priceRes = await sendFalPlatformGet('/v1/models/pricing', [['endpoint_id', modelId]], apiKey)
-      if (priceRes.ok && Array.isArray(priceRes.json.prices)) {
-        const match = priceRes.json.prices.find((p) => isPlainObjectStrict(p) && p.endpoint_id === modelId)
-        if (match && String(match.currency ?? 'USD').toUpperCase() === 'USD') {
-          unitPriceUsd =
-            typeof match.unit_price === 'number' && Number.isFinite(match.unit_price) ? match.unit_price : null
-          pricingUnit = typeof match.unit === 'string' && match.unit.trim() ? match.unit : null
+      const res = await sendFalPlatformGet(
+        '/v1/models',
+        [
+          ['endpoint_id', modelId],
+          ['expand', 'openapi-3.0']
+        ],
+        apiKey,
+        [comfyKey]
+      )
+      if (res.status === 401 || res.status === 403) {
+        throw new UniversalProviderError('FAL_AUTH_INVALID', `fal API 鉴权失败 (HTTP ${res.status})`, res.status)
+      }
+      if (!res.ok) {
+        throw new UniversalProviderError(
+          'FAL_HTTP_ERROR',
+          `无法获取模型 ${modelId} 的 OpenAPI Schema (HTTP ${res.status})`,
+          res.status
+        )
+      }
+
+      const modelsArr = Array.isArray(res.json.models) ? res.json.models : []
+      const firstModel = isPlainObjectStrict(modelsArr[0]) ? modelsArr[0] : undefined
+      const rawOpenApi = firstModel?.openapi ?? res.json.openapi ?? res.json
+      const extracted = extractOpenApi3ModelSchema(rawOpenApi)
+
+      let unitPriceUsd = null
+      let pricingUnit = null
+      try {
+        const priceRes = await sendFalPlatformGet('/v1/models/pricing', [['endpoint_id', modelId]], apiKey, [comfyKey])
+        if (priceRes.ok && Array.isArray(priceRes.json.prices)) {
+          const match = priceRes.json.prices.find((p) => isPlainObjectStrict(p) && p.endpoint_id === modelId)
+          if (match && String(match.currency ?? 'USD').toUpperCase() === 'USD') {
+            unitPriceUsd =
+              typeof match.unit_price === 'number' && Number.isFinite(match.unit_price) && match.unit_price >= 0
+                ? match.unit_price
+                : null
+            pricingUnit = typeof match.unit === 'string' && match.unit.trim() ? match.unit : null
+          }
+        }
+      } catch (err) {
+        if (err instanceof UniversalProviderError && err.code === 'SSRF_HOST_BLOCKED') {
+          rethrowScrubbedProviderError(err, [apiKey, comfyKey])
         }
       }
+
+      const pricingUnknown =
+        unitPriceUsd === null ||
+        pricingUnit === null ||
+        pricingUnit.toLowerCase() === 'unknown' ||
+        pricingUnit.toLowerCase() === 'variable'
+
+      const schemaResult = {
+        providerId: 'fal',
+        modelId,
+        inputJsonSchema: extracted.inputJsonSchema,
+        ...(extracted.outputJsonSchema ? { outputJsonSchema: extracted.outputJsonSchema } : {}),
+        requiredFields: extracted.requiredFields,
+        localFileFields: extracted.localFileFields,
+        unitPriceUsd,
+        pricingUnit,
+        pricingUnknown
+      }
+      schemaCache.set(cacheKey, schemaResult)
+      return schemaResult
     } catch (err) {
-      if (err instanceof UniversalProviderError && err.code === 'SSRF_HOST_BLOCKED') throw err
+      rethrowScrubbedProviderError(err, [apiKey, comfyKey], 'FAL_HTTP_ERROR', 502)
     }
-
-    const pricingUnknown =
-      unitPriceUsd === null ||
-      pricingUnit === null ||
-      pricingUnit.toLowerCase() === 'unknown' ||
-      pricingUnit.toLowerCase() === 'variable'
-
-    const schemaResult = {
-      providerId: 'fal',
-      modelId,
-      inputJsonSchema: extracted.inputJsonSchema,
-      ...(extracted.outputJsonSchema ? { outputJsonSchema: extracted.outputJsonSchema } : {}),
-      requiredFields: extracted.requiredFields,
-      localFileFields: extracted.localFileFields,
-      unitPriceUsd,
-      pricingUnit,
-      pricingUnknown
-    }
-    schemaCache.set(cacheKey, schemaResult)
-    return schemaResult
   }
 
   function approveBudget(params) {
@@ -2281,11 +2632,18 @@ export function createUniversalProviderRuntime(options = {}) {
       outputDir: rawArgs.outputDir
     })
 
-    const schema = await getProviderModelSchema({
-      providerId,
-      modelId,
-      ...(rawArgs.desktopBridgeUrl ? { desktopBridgeUrl: rawArgs.desktopBridgeUrl } : {})
-    })
+    let schema
+    try {
+      schema = await getProviderModelSchema({
+        providerId,
+        modelId,
+        ...(rawArgs.desktopBridgeUrl ? { desktopBridgeUrl: rawArgs.desktopBridgeUrl } : {})
+      })
+    } catch (err) {
+      const apiKeyHint = await resolveApiKey().catch(() => undefined)
+      const comfyKeyHint = await resolveComfyApiKey().catch(() => undefined)
+      rethrowScrubbedProviderError(err, [apiKeyHint, comfyKeyHint], 'PROVIDER_SCHEMA_ERROR', 502)
+    }
 
     // Guardrail 1: $0.00 local JSON Schema preflight BEFORE local file reads or approval consumption
     const preflight = validateInputAgainstJsonSchema(rawArgs.input, schema.inputJsonSchema)
@@ -2300,11 +2658,10 @@ export function createUniversalProviderRuntime(options = {}) {
       }
     }
 
-    // Anti-symlink / out-of-root local media input bridging BEFORE approval consumption or network calls
-    const bridgedInput = await bridgeLocalFileFields(rawArgs.input, schema.localFileFields, {
+    // Phase A ($0.00 preflight): validate path/symlink safety & HTTPS media refs WITHOUT reading bytes or uploading
+    validateLocalFileFieldPaths(rawArgs.input, schema.localFileFields, {
       allowedInputRoots,
-      maxLocalFileBytes: options.maxLocalFileBytes,
-      uploadLocalFile: options.uploadLocalFile
+      maxLocalFileBytes: options.maxLocalFileBytes
     })
 
     const projectId =
@@ -2326,6 +2683,7 @@ export function createUniversalProviderRuntime(options = {}) {
       maxBudgetCeilingUsd:
         typeof rawArgs.maxBudgetCeilingUsd === 'number' ? rawArgs.maxBudgetCeilingUsd : undefined,
       dryRunQuoteOnly: Boolean(rawArgs.dryRunQuoteOnly),
+      delegateTokenVerificationToBridge: Boolean(rawArgs.desktopBridgeUrl),
       tokenManager,
       assetCache
     })
@@ -2333,88 +2691,136 @@ export function createUniversalProviderRuntime(options = {}) {
       return guard.result
     }
 
+    // Phase B (post-guard): read bytes & upload / bridge local file fields ONLY after guard.proceed === true
+    const bridgedInput = await bridgeLocalFileFields(rawArgs.input, schema.localFileFields, {
+      allowedInputRoots,
+      maxLocalFileBytes: options.maxLocalFileBytes,
+      uploadLocalFile: options.uploadLocalFile
+    })
+
     if (rawArgs.desktopBridgeUrl) {
-      const bridgedRes = await callDesktopBridge(rawArgs.desktopBridgeUrl, '/api/bridge/v1/universal-providers/invoke', {
-        providerId,
-        modelId,
-        input: bridgedInput,
-        outputDir: resolvedOutputDir,
-        projectId,
-        approvalToken: rawArgs.approvalToken,
-        maxBudgetCeilingUsd: rawArgs.maxBudgetCeilingUsd
-      })
-      return scrubProviderValue(bridgedRes)
+      const apiKeyHint = await resolveApiKey().catch(() => undefined)
+      const comfyKeyHint = await resolveComfyApiKey().catch(() => undefined)
+      const bridgedRes = await callDesktopBridge(
+        rawArgs.desktopBridgeUrl,
+        '/api/bridge/v1/universal-providers/invoke',
+        {
+          providerId,
+          modelId,
+          input: bridgedInput,
+          ...(expectedModality ? { expectedModality } : {}),
+          outputDir: resolvedOutputDir,
+          ...(rawArgs.projectDir !== undefined ? { projectDir: rawArgs.projectDir } : {}),
+          projectId,
+          approvalToken: typeof rawArgs.approvalToken === 'string' ? rawArgs.approvalToken.trim() : rawArgs.approvalToken,
+          maxBudgetCeilingUsd: rawArgs.maxBudgetCeilingUsd
+        },
+        [apiKeyHint, comfyKeyHint]
+      )
+      return scrubProviderValue(bridgedRes, [apiKeyHint, comfyKeyHint])
     }
 
     if (providerId === 'comfyui') {
-      const base = assertComfyUiAuthorizedUrl(comfyUiBaseUrl)
-      const promptRes = await sendValidatedRequest({
-        method: 'POST',
-        url: `${base}/prompt`,
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify({ prompt: { '1': { class_type: modelId, inputs: bridgedInput } } }),
-        validator: assertComfyUiAuthorizedUrl
-      })
-      if (!promptRes.ok || !promptRes.bodyText) {
-        throw new UniversalProviderError('COMFYUI_HTTP_ERROR', `ComfyUI /prompt failed (HTTP ${promptRes.status})`, 502)
+      const baseNode = modelId.includes(':') ? modelId.split(':')[0] : modelId
+      if (FORBIDDEN_PROTO_KEYS.has(modelId) || FORBIDDEN_PROTO_KEYS.has(baseNode)) {
+        throw new UniversalProviderError('INVALID_MODEL_ID', `Forbidden comfyui modelId "${modelId}"`, 400)
       }
-      const { prompt_id: promptId } = JSON.parse(promptRes.bodyText)
-      let historyPayload = null
-      for (let attempt = 0; attempt < 20; attempt += 1) {
-        const histRes = await sendValidatedRequest({
-          method: 'GET',
-          url: `${base}/history/${encodeURIComponent(String(promptId))}`,
-          headers: { Accept: 'application/json' },
-          validator: assertComfyUiAuthorizedUrl
+      const base = assertComfyUiAuthorizedUrl(comfyUiBaseUrl, { allowedLocalHosts: allowedComfyLocalHosts })
+      const comfyOrigin = new URL(base).origin
+      const comfyKey = await resolveComfyApiKey().catch(() => undefined)
+      const comfyValidator = (u) =>
+        assertComfyUiAuthorizedUrl(u, {
+          configuredOrigin: comfyOrigin,
+          allowedLocalHosts: allowedComfyLocalHosts
         })
-        if (histRes.ok && histRes.bodyText) {
-          const parsed = JSON.parse(histRes.bodyText)
-          if (parsed && isPlainObjectStrict(parsed[promptId]?.outputs)) {
-            historyPayload = parsed[promptId]
-            break
+      try {
+        const promptRes = await sendValidatedRequest({
+          method: 'POST',
+          url: `${base}/prompt`,
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+            ...(comfyKey ? { Authorization: `Bearer ${comfyKey}` } : {})
+          },
+          body: JSON.stringify({ prompt: { '1': { class_type: modelId, inputs: bridgedInput } } }),
+          validator: comfyValidator,
+          rejectRedirects: true
+        })
+        if (!promptRes.ok || !promptRes.bodyText) {
+          throw new UniversalProviderError('COMFYUI_HTTP_ERROR', `ComfyUI /prompt failed (HTTP ${promptRes.status})`, 502)
+        }
+        const { prompt_id: promptId } = JSON.parse(promptRes.bodyText)
+        let historyPayload = null
+        for (let attempt = 0; attempt < 20; attempt += 1) {
+          const histRes = await sendValidatedRequest({
+            method: 'GET',
+            url: `${base}/history/${encodeURIComponent(String(promptId))}`,
+            headers: {
+              Accept: 'application/json',
+              ...(comfyKey ? { Authorization: `Bearer ${comfyKey}` } : {})
+            },
+            validator: comfyValidator,
+            rejectRedirects: true
+          })
+          if (histRes.ok && histRes.bodyText) {
+            const parsed = JSON.parse(histRes.bodyText)
+            if (
+              parsed &&
+              Object.prototype.hasOwnProperty.call(parsed, String(promptId)) &&
+              isPlainObjectStrict(parsed[promptId]?.outputs)
+            ) {
+              historyPayload = parsed[promptId]
+              break
+            }
+          }
+          await sleep(250)
+        }
+        if (!historyPayload) {
+          throw new UniversalProviderError('COMFYUI_TIMEOUT', 'ComfyUI execution timed out', 504)
+        }
+        const assets = []
+        for (const nodeOut of Object.values(historyPayload.outputs)) {
+          for (const img of nodeOut?.images ?? []) {
+            const q = `filename=${encodeURIComponent(img.filename)}&subfolder=${encodeURIComponent(img.subfolder || '')}&type=${encodeURIComponent(img.type || 'output')}`
+            const dlRes = await sendValidatedRequest({
+              method: 'GET',
+              url: `${base}/view?${q}`,
+              headers: {
+                ...(comfyKey ? { Authorization: `Bearer ${comfyKey}` } : {})
+              },
+              validator: comfyValidator,
+              rejectRedirects: true
+            })
+            const bytes = dlRes.bodyBytes ?? Buffer.from(dlRes.bodyText || '', 'utf8')
+            const mimeType = getHeaderCI(dlRes.headers, 'content-type') || 'image/png'
+            const kind = inferAssetKind(mimeType, img.filename)
+            const written = writeManagedAssetAtomically({
+              outputDir: resolvedOutputDir,
+              baseNameHint: modelId,
+              bytes,
+              mimeType,
+              kind
+            })
+            assets.push({ kind, ...written, mimeType })
           }
         }
-        await sleep(250)
-      }
-      if (!historyPayload) {
-        throw new UniversalProviderError('COMFYUI_TIMEOUT', 'ComfyUI execution timed out', 504)
-      }
-      const assets = []
-      for (const nodeOut of Object.values(historyPayload.outputs)) {
-        for (const img of nodeOut?.images ?? []) {
-          const q = `filename=${encodeURIComponent(img.filename)}&subfolder=${encodeURIComponent(img.subfolder || '')}&type=${encodeURIComponent(img.type || 'output')}`
-          const dlRes = await sendValidatedRequest({
-            method: 'GET',
-            url: `${base}/view?${q}`,
-            validator: assertComfyUiAuthorizedUrl
-          })
-          const bytes = dlRes.bodyBytes ?? Buffer.from(dlRes.bodyText || '', 'utf8')
-          const mimeType = getHeaderCI(dlRes.headers, 'content-type') || 'image/png'
-          const kind = inferAssetKind(mimeType, img.filename)
-          const written = writeManagedAssetAtomically({
-            outputDir: resolvedOutputDir,
-            baseNameHint: modelId,
-            bytes,
-            mimeType,
-            kind
-          })
-          assets.push({ kind, ...written, mimeType })
+        if (assets.length === 0) {
+          throw new UniversalProviderError('COMFYUI_MEDIA_MISSING', 'ComfyUI produced no output media', 502)
         }
-      }
-      if (assets.length === 0) {
-        throw new UniversalProviderError('COMFYUI_MEDIA_MISSING', 'ComfyUI produced no output media', 502)
-      }
-      assetCache.set(providerId, modelId, guard.inputSha256, { assets, primaryAsset: assets[0] })
-      return {
-        ok: true,
-        statusCode: 200,
-        providerId,
-        modelId,
-        cacheHit: false,
-        assets,
-        primaryAsset: assets[0],
-        estimatedCostUsd: 0,
-        actualCostUsd: 0
+        assetCache.set(providerId, modelId, guard.inputSha256, { assets, primaryAsset: assets[0] })
+        return {
+          ok: true,
+          statusCode: 200,
+          providerId,
+          modelId,
+          cacheHit: false,
+          assets,
+          primaryAsset: assets[0],
+          estimatedCostUsd: 0,
+          actualCostUsd: 0
+        }
+      } catch (err) {
+        rethrowScrubbedProviderError(err, [comfyKey], 'COMFYUI_HTTP_ERROR', 502)
       }
     }
 

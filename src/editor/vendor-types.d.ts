@@ -894,7 +894,7 @@ declare module "*/vendor/workbench-ui.js" {
         }
       | {
           readonly ok: false
-          readonly statusCode: 400 | 402
+          readonly statusCode: 400 | 402 | 403
           readonly code: string
           readonly messageZh: string
         }

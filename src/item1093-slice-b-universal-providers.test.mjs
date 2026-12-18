@@ -6,7 +6,7 @@
 //    SHA-256 cache reuse -> replay rejection -> invalid .glb magic rejection
 // 2. SSRF 403 SSRF_HOST_BLOCKED, dangling symlink / out-of-root 403, secret scrubbing (dynamic .join tokens)
 // 3. Real MCP stdio (`tools/list` === 39 tools, descriptions, loopback desktopBridgeUrl + local guardrails)
-// 4. Provenance pinned to `7f239a5a4fc945343c9616d8fa38d28ed5e53ef7`, 10/10 chunks < 500 KiB, 0 B protected diff
+// 4. Provenance pinned to `861d92ce27e04e4ee27b3ed285028851a54d7bf7`, 10/10 chunks < 500 KiB, 0 B protected diff
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -17,6 +17,7 @@ import path from 'node:path'
 import readline from 'node:readline'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { redactSensitiveText } from './bridge-core.mjs'
 import {
   assertComfyUiAuthorizedUrl,
   assertFalControlPlaneUrl,
@@ -24,15 +25,18 @@ import {
   assertFalPlatformApiUrl,
   assertLoopbackDesktopBridgeUrl,
   createUniversalProviderRuntime,
+  extractOpenApi3ModelSchema,
+  inferAssetKind,
   isValidFalEndpointId,
-  scrubProviderSecrets
+  scrubProviderSecrets,
+  validateInputAgainstJsonSchema
 } from './universal-providers-mcp-core.mjs'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(__dirname, '..')
 const SERVER_PATH = path.join(__dirname, 'mcp-server.mjs')
 const VENDOR_DIR = path.join(__dirname, 'editor', 'vendor')
-const PINNED_CORE_SHA = '7f239a5a4fc945343c9616d8fa38d28ed5e53ef7'
+const PINNED_CORE_SHA = '861d92ce27e04e4ee27b3ed285028851a54d7bf7'
 const CHUNK_LIMIT_500_KIB = 500 * 1024 // 512,000 B
 
 function makeSyntheticFalKey() {
@@ -819,7 +823,7 @@ test('Item #1093 Slice B (3): MCP stdio exposes 39 tools and enforces universal 
   assert.equal(overBudgetInvoke.structuredContent.code, 'BUDGET_CAP_EXCEEDED')
 })
 
-test('Item #1093 Slice B (4): provenance pins 7f239a5a4fc945343c9616d8fa38d28ed5e53ef7, 10/10 chunks < 500 KiB, and 0 B protected diff', () => {
+test('Item #1093 Slice B (4): provenance pins 861d92ce27e04e4ee27b3ed285028851a54d7bf7, 10/10 chunks < 500 KiB, and 0 B protected diff', () => {
   const provenance = JSON.parse(fs.readFileSync(path.join(VENDOR_DIR, 'provenance.json'), 'utf8'))
   assert.equal(provenance.sourceRepo, 'IcestoneTech/video-studio-core')
   assert.equal(provenance.sourceCommit, PINNED_CORE_SHA)
@@ -855,4 +859,527 @@ test('Item #1093 Slice B (4): provenance pins 7f239a5a4fc945343c9616d8fa38d28ed5
     const actualHash = createHash('sha256').update(fs.readFileSync(path.join(REPO_ROOT, relPath))).digest('hex')
     assert.equal(actualHash, expectedHash, `${relPath} must stay 0 B diff`)
   }
+})
+
+test('Item #1093 Slice B R2 (PLG-P1-01): transport exception & fallback secret scrubbing across core, bridge-core, and mcp-server', async (t) => {
+  const synthFalKey = ['custom', 'fal', 'secret', '9911'].join('_')
+  const synthOvsFalKey = ['ovs', 'fal', 'secret', '4422'].join('_')
+  const synthComfyKey = ['comfy', 'bearer', 'secret', '7733'].join('_')
+  const authHeaderPrefix = ['Author', 'ization: Key '].join('')
+
+  // 1. bridge-core redactSensitiveText scrubs FAL_KEY, OVS_FAL_KEY, and Key <secret>
+  const prevFalEnv = process.env.FAL_KEY
+  const prevOvsFalEnv = process.env.OVS_FAL_KEY
+  process.env.FAL_KEY = synthFalKey
+  process.env.OVS_FAL_KEY = synthOvsFalKey
+  t.after(() => {
+    if (prevFalEnv === undefined) delete process.env.FAL_KEY
+    else process.env.FAL_KEY = prevFalEnv
+    if (prevOvsFalEnv === undefined) delete process.env.OVS_FAL_KEY
+    else process.env.OVS_FAL_KEY = prevOvsFalEnv
+  })
+
+  const bridgeMsg = redactSensitiveText(
+    `${authHeaderPrefix}${synthFalKey} and ${synthOvsFalKey} and ${['Key', 'rawtoken999'].join(' ')}`
+  )
+  assert.equal(bridgeMsg.includes(synthFalKey), false)
+  assert.equal(bridgeMsg.includes(synthOvsFalKey), false)
+  assert.equal(bridgeMsg.includes('rawtoken999'), false)
+  assert.match(bridgeMsg, /\[REDACTED\]/)
+
+  // 2. getProviderModelSchema + invokeProviderModel scrub transport exceptions while preserving SSRF 403
+  const errRuntime = createUniversalProviderRuntime({
+    getApiKey: () => synthFalKey,
+    getComfyApiKey: () => synthComfyKey,
+    transport: async () => {
+      throw new Error(`socket hangup ${authHeaderPrefix}${synthFalKey} token=${synthComfyKey}`)
+    }
+  })
+
+  await assert.rejects(
+    () => errRuntime.getProviderModelSchema({ providerId: 'fal', modelId: 'fal-ai/flux/dev' }),
+    (err) => {
+      assert.equal(err.message.includes(synthFalKey), false)
+      assert.equal(err.message.includes(synthComfyKey), false)
+      assert.match(err.message, /\[REDACTED\]/)
+      return true
+    }
+  )
+
+  await assert.rejects(
+    () =>
+      errRuntime.invokeProviderModel({
+        providerId: 'fal',
+        modelId: 'fal-ai/flux/dev',
+        input: { prompt: 'test' }
+      }),
+    (err) => {
+      assert.equal(err.message.includes(synthFalKey), false)
+      assert.equal(err.message.includes(synthComfyKey), false)
+      return true
+    }
+  )
+
+  // 3. Preserves 403 SSRF_HOST_BLOCKED while scrubbing embedded secret
+  const ssrfRuntime = createUniversalProviderRuntime({
+    getApiKey: () => synthFalKey,
+    transport: async () => {
+      const e = new Error(`redirect blocked with ${authHeaderPrefix}${synthFalKey}`)
+      return { status: 302, ok: false, headers: { location: `https://evil.example.com/?k=${synthFalKey}` }, bodyText: e.message }
+    }
+  })
+  await assert.rejects(
+    () => ssrfRuntime.getProviderModelSchema({ providerId: 'fal', modelId: 'fal-ai/flux/dev' }),
+    (err) => err.code === 'SSRF_HOST_BLOCKED' && err.statusCode === 403 && !err.message.includes(synthFalKey)
+  )
+
+  // 4. mcp-server fallback scrubbing when spawned with FAL_KEY / OVS_FAL_KEY
+  const tempRoot = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ovs-1093-r2-scrub-')))
+  t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }))
+  const client = startMcpClient({
+    OVS_STATE_FILE: path.join(tempRoot, 'studio-state.json'),
+    OVS_STATE_DIR: path.join(tempRoot, 'state'),
+    OVS_FAL_KEY: synthOvsFalKey
+  })
+  t.after(() => client.close())
+  await client.request('initialize', {
+    protocolVersion: '2024-11-05',
+    capabilities: {},
+    clientInfo: { name: 'scrub-test', version: '1.0.0' }
+  })
+  const ssrfWithSecret = await client.callTool('ovs_search_provider_models', {
+    providerId: 'fal',
+    desktopBridgeUrl: `https://evil.example.com/?k=${synthOvsFalKey}`
+  })
+  assert.equal(ssrfWithSecret.isError, true)
+  assert.equal(ssrfWithSecret.structuredContent.code, 'SSRF_HOST_BLOCKED')
+  assert.equal(JSON.stringify(ssrfWithSecret).includes(synthOvsFalKey), false)
+})
+
+test('Item #1093 Slice B R2 (PLG-P1-02): omitted projectDir containment + multi-level non-existent outputDir + symlink ancestor escape blocking', async (t) => {
+  const tempRoot = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ovs-1093-r2-out-')))
+  t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }))
+
+  const wsRoot = path.join(tempRoot, 'workspace')
+  const outsideRoot = path.join(tempRoot, 'outside')
+  fs.mkdirSync(wsRoot, { recursive: true })
+  fs.mkdirSync(outsideRoot, { recursive: true })
+
+  const synthKey = makeSyntheticFalKey()
+  const runtime = createUniversalProviderRuntime({
+    getApiKey: () => synthKey,
+    defaultOutputRoot: wsRoot,
+    transport: async (req) => {
+      if (req.url.includes('expand=openapi-3.0')) {
+        return {
+          status: 200,
+          ok: true,
+          bodyText: JSON.stringify({
+            models: [
+              {
+                endpoint_id: 'fal-ai/out-test/v1',
+                openapi: { type: 'object', required: ['prompt'], properties: { prompt: { type: 'string' } } }
+              }
+            ]
+          })
+        }
+      }
+      return { status: 200, ok: true, bodyText: JSON.stringify({ prices: [] }) }
+    }
+  })
+
+  // 1. Omitted projectDir + escape outside authorized root fails closed!
+  await assert.rejects(
+    () =>
+      runtime.invokeProviderModel({
+        providerId: 'fal',
+        modelId: 'fal-ai/out-test/v1',
+        input: { prompt: 'hello' },
+        outputDir: '/tmp/unauthorized-escape-outside'
+      }),
+    (err) => err.code === 'UNAUTHORIZED_LOCAL_PATH' && err.statusCode === 403
+  )
+  assert.equal(fs.existsSync('/tmp/unauthorized-escape-outside'), false)
+
+  // 2. Multi-level non-existent outputDir inside authorized root succeeds cleanly (NO ENOENT!)
+  const deepNested = path.join(wsRoot, 'deep', 'nested', 'out')
+  const quoteRes = await runtime.invokeProviderModel({
+    providerId: 'fal',
+    modelId: 'fal-ai/out-test/v1',
+    input: { prompt: 'hello' },
+    outputDir: deepNested,
+    dryRunQuoteOnly: true
+  })
+  assert.equal(quoteRes.ok, true)
+  assert.equal(quoteRes.dryRunQuoteOnly, true)
+  assert.equal(fs.existsSync(deepNested), true)
+
+  // 3. Symlinked ancestor escape inside authorized root fails closed!
+  const symlinkAncestor = path.join(wsRoot, 'symlink-escape')
+  fs.symlinkSync(outsideRoot, symlinkAncestor)
+  await assert.rejects(
+    () =>
+      runtime.invokeProviderModel({
+        providerId: 'fal',
+        modelId: 'fal-ai/out-test/v1',
+        input: { prompt: 'hello' },
+        outputDir: path.join(symlinkAncestor, 'deep', 'nested')
+      }),
+    (err) => err.code === 'UNAUTHORIZED_LOCAL_PATH' && err.statusCode === 403
+  )
+  assert.equal(fs.existsSync(path.join(outsideRoot, 'deep')), false)
+})
+
+test('Item #1093 Slice B R2 (PLG-P1-03): desktopBridgeUrl enforces local preflight/budget/needs-approval AND forwards Desktop approvalToken', async (t) => {
+  const unknownModelId = 'fal-ai/nextgen-2027-relit-mesh/v1'
+  const desktopIssuedToken = ['dtok', 'desktop', 'signed', 'hmac', '8844'].join('_')
+  const forwardedBodies = []
+
+  const server = http.createServer((req, res) => {
+    let body = ''
+    req.on('data', (chunk) => {
+      body += chunk
+    })
+    req.on('end', () => {
+      if (req.url === '/api/bridge/v1/universal-providers/schema') {
+        res.writeHead(200, { 'Content-Type': 'application/json' })
+        res.end(
+          JSON.stringify({
+            providerId: 'fal',
+            modelId: unknownModelId,
+            inputJsonSchema: {
+              type: 'object',
+              required: ['prompt'],
+              additionalProperties: false,
+              properties: { prompt: { type: 'string', minLength: 3 } }
+            },
+            requiredFields: ['prompt'],
+            localFileFields: [],
+            unitPriceUsd: 0.25,
+            pricingUnit: 'generation',
+            pricingUnknown: false
+          })
+        )
+        return
+      }
+      if (req.url === '/api/bridge/v1/universal-providers/invoke') {
+        const parsed = JSON.parse(body || '{}')
+        forwardedBodies.push(parsed)
+        if (parsed.approvalToken === desktopIssuedToken) {
+          res.writeHead(200, { 'Content-Type': 'application/json' })
+          res.end(
+            JSON.stringify({
+              ok: true,
+              statusCode: 200,
+              providerId: 'fal',
+              modelId: unknownModelId,
+              cacheHit: false,
+              assets: [{ kind: 'image', localPath: '/tmp/desktop-ok.png', mimeType: 'image/png', sizeBytes: 128, sha256: 'a'.repeat(64) }],
+              primaryAsset: { kind: 'image', localPath: '/tmp/desktop-ok.png', mimeType: 'image/png', sizeBytes: 128, sha256: 'a'.repeat(64) },
+              estimatedCostUsd: 0.25,
+              actualCostUsd: 0.25
+            })
+          )
+          return
+        }
+        res.writeHead(403, { 'Content-Type': 'application/json' })
+        res.end(JSON.stringify({ ok: false, statusCode: 403, code: 'APPROVAL_TOKEN_INVALID' }))
+        return
+      }
+      res.writeHead(404, { 'Content-Type': 'application/json' })
+      res.end(JSON.stringify({ ok: false }))
+    })
+  })
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  t.after(() => new Promise((resolve) => server.close(resolve)))
+  const bridgeUrl = `http://127.0.0.1:${server.address().port}`
+
+  const tempRoot = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ovs-1093-r2-bridge-')))
+  t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }))
+  const client = startMcpClient({
+    OVS_STATE_FILE: path.join(tempRoot, 'studio-state.json'),
+    OVS_STATE_DIR: path.join(tempRoot, 'state'),
+    OVS_WORKSPACE_ROOT: tempRoot
+  })
+  t.after(() => client.close())
+  await client.request('initialize', {
+    protocolVersion: '2024-11-05',
+    capabilities: {},
+    clientInfo: { name: 'bridge-forward-test', version: '1.0.0' }
+  })
+
+  // Missing token -> NEEDS_APPROVAL locally (0 bridge invoke calls)
+  const missingToken = await client.callTool('ovs_invoke_provider_model', {
+    providerId: 'fal',
+    modelId: unknownModelId,
+    input: { prompt: 'Studio hero product' },
+    desktopBridgeUrl: bridgeUrl
+  })
+  assert.equal(missingToken.isError, true)
+  assert.equal(missingToken.structuredContent.code, 'NEEDS_APPROVAL')
+  assert.equal(forwardedBodies.length, 0)
+
+  // Desktop-signed token NOT known to plugin local tokenManager MUST be forwarded to bridge!
+  const forwardedRes = await client.callTool('ovs_invoke_provider_model', {
+    providerId: 'fal',
+    modelId: unknownModelId,
+    input: { prompt: 'Studio hero product' },
+    projectId: 'proj_desktop_42',
+    approvalToken: desktopIssuedToken,
+    maxBudgetCeilingUsd: 0.5,
+    desktopBridgeUrl: bridgeUrl
+  })
+  assert.equal(forwardedRes.isError, false)
+  assert.equal(forwardedRes.structuredContent.ok, true)
+  assert.equal(forwardedBodies.length, 1)
+  assert.equal(forwardedBodies[0].approvalToken, desktopIssuedToken)
+  assert.equal(forwardedBodies[0].maxBudgetCeilingUsd, 0.5)
+  assert.equal(forwardedBodies[0].projectId, 'proj_desktop_42')
+})
+
+test('Item #1093 Slice B R2 (PLG-P1-04 & PLG-P2-01..03): Core R2 parity, ComfyUI origin/3xx lock, SKILL.md parity, symlink isDirectMain', async (t) => {
+  // 1. jsonSchemaPreflight: allOf, depth > 32, own-property required, $ref proto block
+  const extracted = extractOpenApi3ModelSchema({
+    type: 'object',
+    allOf: [
+      { required: ['prompt'], properties: { prompt: { type: 'string', minLength: 3 } } },
+      { properties: { badRef: { $ref: '#/components/schemas/__proto__' } } }
+    ]
+  })
+  assert.equal(validateInputAgainstJsonSchema({ prompt: 'ok' }, extracted.inputJsonSchema).valid, false)
+  assert.equal(validateInputAgainstJsonSchema({ prompt: 'toString' }, { type: 'object', required: ['toString'] }).valid, false)
+  let deepSchema = { type: 'string' }
+  for (let i = 0; i < 36; i += 1) deepSchema = { type: 'object', properties: { nested: deepSchema } }
+  let deepInput = 'leaf'
+  for (let i = 0; i < 36; i += 1) deepInput = { nested: deepInput }
+  const depthRes = validateInputAgainstJsonSchema(deepInput, deepSchema)
+  assert.equal(depthRes.valid, false)
+  assert.match(depthRes.issues[0].message, /max depth/i)
+
+  // 2. Presigned .glb?... URL detection even with application/octet-stream
+  assert.equal(
+    inferAssetKind('application/octet-stream', 'https://v3.fal.media/files/mesh/out.glb?X-Amz-Signature=deadbeef'),
+    '3d_glb'
+  )
+
+  // 3. Two-phase local file bridging + pass-through SSRF check + negative unit_price
+  const tempRoot = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ovs-1093-r2-parity-')))
+  t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }))
+  const projDir = path.join(tempRoot, 'proj')
+  fs.mkdirSync(projDir, { recursive: true })
+  const imgFile = path.join(projDir, 'frame.png')
+  fs.writeFileSync(imgFile, new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3, 4]))
+
+  let uploadCalls = 0
+  const synthKey = makeSyntheticFalKey()
+  const parityRuntime = createUniversalProviderRuntime({
+    getApiKey: () => synthKey,
+    uploadLocalFile: async () => {
+      uploadCalls += 1
+      return 'https://v3.fal.media/files/uploaded.png'
+    },
+    transport: async (req) => {
+      if (req.url.includes('expand=openapi-3.0')) {
+        return {
+          status: 200,
+          ok: true,
+          bodyText: JSON.stringify({
+            models: [
+              {
+                endpoint_id: 'fal-ai/parity/v1',
+                openapi: {
+                  type: 'object',
+                  required: ['image_url'],
+                  properties: { image_url: { type: 'string' } }
+                }
+              }
+            ]
+          })
+        }
+      }
+      if (req.url.includes('/pricing')) {
+        return {
+          status: 200,
+          ok: true,
+          bodyText: JSON.stringify({
+            prices: [{ endpoint_id: 'fal-ai/parity/v1', unit_price: -1, unit: 'generation', currency: 'USD' }]
+          })
+        }
+      }
+      return { status: 404, ok: false, bodyText: '' }
+    }
+  })
+
+  const schemaNeg = await parityRuntime.getProviderModelSchema({ providerId: 'fal', modelId: 'fal-ai/parity/v1' })
+  assert.equal(schemaNeg.unitPriceUsd, null)
+  assert.equal(schemaNeg.pricingUnknown, true)
+
+  // dryRunQuoteOnly & NEEDS_APPROVAL MUST NOT trigger uploadLocalFile (uploadCalls === 0)
+  const qRes = await parityRuntime.invokeProviderModel({
+    providerId: 'fal',
+    modelId: 'fal-ai/parity/v1',
+    input: { image_url: imgFile },
+    projectDir: projDir,
+    dryRunQuoteOnly: true
+  })
+  assert.equal(qRes.ok, true)
+  assert.equal(uploadCalls, 0)
+
+  const pauseRes = await parityRuntime.invokeProviderModel({
+    providerId: 'fal',
+    modelId: 'fal-ai/parity/v1',
+    input: { image_url: imgFile },
+    projectDir: projDir
+  })
+  assert.equal(pauseRes.code, 'NEEDS_APPROVAL')
+  assert.equal(uploadCalls, 0)
+
+  // Valid approvalToken -> uploadLocalFile called ONCE (Phase B after guard passes)
+  const okTok = parityRuntime.tokenManager.issueToken({
+    projectId: 'default_project',
+    providerId: 'fal',
+    modelId: 'fal-ai/parity/v1',
+    inputSha256: pauseRes.approvalRequest.inputSha256,
+    maxBudgetCeilingUsd: 0.5
+  })
+  const glbFailRuntime = createUniversalProviderRuntime({
+    getApiKey: () => synthKey,
+    tokenManager: parityRuntime.tokenManager,
+    uploadLocalFile: async () => {
+      uploadCalls += 1
+      return 'https://v3.fal.media/files/uploaded.png'
+    },
+    transport: async (req) => {
+      if (req.url.includes('expand=openapi-3.0')) {
+        return {
+          status: 200,
+          ok: true,
+          bodyText: JSON.stringify({
+            models: [
+              {
+                endpoint_id: 'fal-ai/parity/v1',
+                openapi: { type: 'object', required: ['image_url'], properties: { image_url: { type: 'string' } } }
+              }
+            ]
+          })
+        }
+      }
+      if (req.url.includes('/pricing')) {
+        return { status: 200, ok: true, bodyText: JSON.stringify({ prices: [] }) }
+      }
+      if (req.method === 'POST' && req.url === 'https://queue.fal.run/fal-ai/parity/v1') {
+        return { status: 200, ok: true, bodyText: JSON.stringify({ request_id: 'req_glb_signed' }) }
+      }
+      if (req.url.endsWith('/status')) {
+        return { status: 200, ok: true, bodyText: JSON.stringify({ status: 'COMPLETED' }) }
+      }
+      if (req.url.endsWith('/requests/req_glb_signed')) {
+        return {
+          status: 200,
+          ok: true,
+          bodyText: JSON.stringify({
+            model_mesh: {
+              url: 'https://v3.fal.media/files/mesh/out.glb?X-Amz-Signature=deadbeef',
+              content_type: 'application/octet-stream'
+            }
+          })
+        }
+      }
+      if (req.url.startsWith('https://v3.fal.media/files/mesh/out.glb')) {
+        return {
+          status: 200,
+          ok: true,
+          headers: { 'content-type': 'application/octet-stream' },
+          bodyBytes: new Uint8Array([0xde, 0xad, 0xbe, 0xef, 0, 0, 0, 0, 0, 0, 0, 0, 1])
+        }
+      }
+      return { status: 404, ok: false, bodyText: '' }
+    }
+  })
+  const badSignedGlb = await glbFailRuntime.invokeProviderModel({
+    providerId: 'fal',
+    modelId: 'fal-ai/parity/v1',
+    input: { image_url: imgFile },
+    projectDir: projDir,
+    approvalToken: okTok,
+    maxBudgetCeilingUsd: 0.5
+  })
+  assert.equal(uploadCalls, 1)
+  assert.equal(badSignedGlb.ok, false)
+  assert.equal(badSignedGlb.statusCode, 502)
+  assert.equal(badSignedGlb.code, 'INVALID_GLB_ASSET')
+
+  // Pass-through metadata IP blocked with 403 SSRF_HOST_BLOCKED
+  await assert.rejects(
+    () =>
+      parityRuntime.invokeProviderModel({
+        providerId: 'fal',
+        modelId: 'fal-ai/parity/v1',
+        input: { image_url: 'https://169.254.169.254/latest/meta-data' },
+        projectDir: projDir,
+        dryRunQuoteOnly: true
+      }),
+    (err) => err.code === 'SSRF_HOST_BLOCKED' && err.statusCode === 403
+  )
+
+  // 4. PLG-P2-01: ComfyUI .local blocked unless allowlisted, origin lock, and 3xx redirect blocked
+  assert.throws(
+    () => assertComfyUiAuthorizedUrl('http://studio.local:8188'),
+    (err) => err.code === 'SSRF_HOST_BLOCKED' && err.statusCode === 403
+  )
+  assert.doesNotThrow(() =>
+    assertComfyUiAuthorizedUrl('http://studio.local:8188', { allowedLocalHosts: ['studio.local'] })
+  )
+  assert.throws(
+    () => assertComfyUiAuthorizedUrl('http://127.0.0.1:9999', { configuredOrigin: 'http://127.0.0.1:8188' }),
+    (err) => err.code === 'SSRF_HOST_BLOCKED' && err.statusCode === 403
+  )
+  const comfyRedirectRuntime = createUniversalProviderRuntime({
+    comfyUiBaseUrl: 'http://127.0.0.1:8188',
+    transport: async () => ({ status: 302, ok: false, headers: { location: 'http://127.0.0.1:8188/other' }, bodyText: '' })
+  })
+  await assert.rejects(
+    () => comfyRedirectRuntime.getProviderModelSchema({ providerId: 'comfyui', modelId: 'KSampler' }),
+    (err) => err.code === 'SSRF_HOST_BLOCKED' && err.statusCode === 403
+  )
+  await assert.rejects(
+    () => comfyRedirectRuntime.getProviderModelSchema({ providerId: 'comfyui', modelId: '__proto__' }),
+    (err) => err.code === 'INVALID_MODEL_ID' && err.statusCode === 400
+  )
+
+  // 5. PLG-P2-02: skills/ovs-cinematic-taste/SKILL.md R2 content check
+  const skillText = fs.readFileSync(path.join(REPO_ROOT, 'skills', 'ovs-cinematic-taste', 'SKILL.md'), 'utf8')
+  assert.ok(skillText.split(/\r?\n/).length <= 80)
+  assert.match(skillText, /4-Tier Hybrid Cinema Routing/)
+  assert.match(skillText, /primitiveCgDetected/)
+
+  // 6. PLG-P2-03: symlinked entry invoking mcp-server.mjs resolves isDirectMain cleanly
+  const symlinkServer = path.join(tempRoot, 'mcp-symlink.mjs')
+  fs.symlinkSync(SERVER_PATH, symlinkServer)
+  const symChild = spawn(process.execPath, [symlinkServer], {
+    env: { ...process.env, OVS_ENABLE_LIVE_BRIDGE: '0' },
+    stdio: ['pipe', 'pipe', 'pipe']
+  })
+  const symInit = await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('Symlinked mcp-server timed out')), 10_000)
+    const rl = readline.createInterface({ input: symChild.stdout })
+    rl.on('line', (line) => {
+      if (!line.trim()) return
+      clearTimeout(timer)
+      rl.close()
+      resolve(JSON.parse(line))
+    })
+    symChild.stdin.write(
+      `${JSON.stringify({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'initialize',
+        params: { protocolVersion: '2024-11-05', capabilities: {}, clientInfo: { name: 'symlink-test', version: '1.0.0' } }
+      })}\n`
+    )
+  })
+  symChild.stdin.end()
+  symChild.kill('SIGTERM')
+  assert.equal(symInit.id, 1)
+  assert.equal(symInit.error, undefined)
 })

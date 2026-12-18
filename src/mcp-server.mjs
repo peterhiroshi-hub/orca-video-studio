@@ -8,6 +8,7 @@
 
 import crypto from 'node:crypto'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import readline from 'node:readline'
 import { fileURLToPath } from 'node:url'
@@ -73,6 +74,8 @@ import {
 } from './aesthetic-mcp-core.mjs'
 import {
   createUniversalProviderRuntime,
+  scrubProviderSecrets,
+  scrubProviderValue,
   UNIVERSAL_ASSET_MODALITIES,
   UNIVERSAL_PROVIDER_TOOL_NAMES,
   UniversalProviderError
@@ -1812,7 +1815,12 @@ const UNIVERSAL_PROVIDER_SCHEMAS = new Map(
     new Set(Object.keys(tool.inputSchema.properties))
   ])
 )
-const universalProviderRuntime = createUniversalProviderRuntime()
+const universalProviderRuntime = createUniversalProviderRuntime({
+  resolveDefaultOutputRoot: () =>
+    process.env.OVS_WORKSPACE_ROOT?.trim()
+      ? path.resolve(process.env.OVS_WORKSPACE_ROOT.trim())
+      : path.join(os.tmpdir(), 'ovs-provider-outputs')
+})
 
 function validateUniversalProviderArgs(toolName, args) {
   const allowed = UNIVERSAL_PROVIDER_SCHEMAS.get(toolName)
@@ -2691,13 +2699,14 @@ async function handleToolCall(name, args) {
       } else {
         result = await universalProviderRuntime.invokeProviderModel(args)
       }
-      const safeResult = redactSensitiveValue(result)
+      const safeResult = scrubProviderValue(redactSensitiveValue(result))
       return { ok: true, isToolError: safeResult?.ok === false, result: safeResult }
     } catch (err) {
       if (err instanceof UniversalProviderError) {
-        return { ok: true, isToolError: true, result: redactSensitiveValue(err.toPayload()) }
+        return { ok: true, isToolError: true, result: scrubProviderValue(redactSensitiveValue(err.toPayload())) }
       }
-      throw err
+      const rawMsg = err instanceof Error ? err.message : String(err)
+      throw new Error(scrubProviderSecrets(redactSensitiveText(rawMsg)))
     }
   }
   if (externalSchema) {
@@ -3533,7 +3542,7 @@ async function handleRequest(msg) {
           sendError(
             id,
             -32603,
-            err instanceof Error ? redactSensitiveText(err.message) : 'Internal server error'
+            err instanceof Error ? scrubProviderSecrets(redactSensitiveText(err.message)) : 'Internal server error'
           )
         }
       }
@@ -3576,9 +3585,15 @@ function startStdioServer() {
   // Let Node drain queued stdout writes after stdin closes.
 }
 
-const isDirectMain =
-  Boolean(process.argv[1]) &&
-  path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))
+const isDirectMain = (() => {
+  if (!process.argv[1]) return false
+  const selfPath = fileURLToPath(import.meta.url)
+  try {
+    return fs.realpathSync(path.resolve(process.argv[1])) === fs.realpathSync(path.resolve(selfPath))
+  } catch {
+    return path.resolve(process.argv[1]) === path.resolve(selfPath)
+  }
+})()
 
 if (isDirectMain) {
   startStdioServer()

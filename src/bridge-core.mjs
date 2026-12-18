@@ -129,11 +129,12 @@ export const EXTERNAL_CONNECTOR_CATALOG = [
 ]
 
 const SENSITIVE_KEY_PATTERN =
-  /(api[_-]?key|token|secret|password|passwd|auth|authorization|bearer|cookie|credential|private[_-]?key)/i
+  /(api[_-]?key|fal[_-]?key|ovs[_-]?fal[_-]?key|comfyui[_-]?api[_-]?key|token|secret|password|passwd|auth|authorization|bearer|cookie|credential|private[_-]?key)/i
 const SENSITIVE_VALUE_PATTERN =
-  /(?<![A-Za-z0-9])(Bearer\s+[A-Za-z0-9._~+/=-]+|sk-[A-Za-z0-9_-]{6,}|gh[pousr]_[A-Za-z0-9_]{10,}|github_pat_[A-Za-z0-9_]{10,})/gi
+  /(?<![A-Za-z0-9])(Authorization\s*:\s*(?:Key|Bearer)\s+\S+|Bearer\s+\S+|fal_[A-Za-z0-9._:-]{4,}|sk-[A-Za-z0-9_-]{6,}|gh[pousr]_[A-Za-z0-9_]{10,}|github_pat_[A-Za-z0-9_]{10,})/gi
+const SENSITIVE_KEY_HEADER_PATTERN = /(?<![A-Za-z0-9])Key\s+\S+/g
 const SENSITIVE_ASSIGNMENT_PATTERN =
-  /\b((?:api[_-]?key|access[_-]?token|refresh[_-]?token|auth[_-]?token|token|secret|password|passwd|authorization|cookie|credential|private[_-]?key)\s*[:=]\s*)("[^"\r\n]*"|'[^'\r\n]*'|[^\s,;'"`)}>\]]+)/gi
+  /\b((?:api[_-]?key|fal[_-]?key|ovs[_-]?fal[_-]?key|comfyui[_-]?api[_-]?key|access[_-]?token|refresh[_-]?token|auth[_-]?token|token|secret|password|passwd|authorization|cookie|credential|private[_-]?key)\s*[:=]\s*)("[^"\r\n]*"|'[^'\r\n]*'|[^\s,;'"`)}>\]]+)/gi
 
 function getConfiguredSecretEnvValues() {
   const env =
@@ -167,6 +168,7 @@ export function redactSensitiveText(text) {
   let redacted = text
     .replace(SENSITIVE_ASSIGNMENT_PATTERN, '$1[REDACTED]')
     .replace(SENSITIVE_VALUE_PATTERN, '[REDACTED]')
+    .replace(SENSITIVE_KEY_HEADER_PATTERN, 'Key [REDACTED]')
   const envSecrets = getConfiguredSecretEnvValues()
   for (const secret of envSecrets) {
     if (redacted.includes(secret)) {
