@@ -1,0 +1,2582 @@
+// Pure-Node v22 ESM implementation of OVS Universal Media Provider 3-Primitive Core (`Item #1093 Slice B`).
+// Zero external npm imports (`node:*` built-ins only), zero `document` dependency, strict SSRF host allowlists,
+// $0.00 local OpenAPI 3.0 / JSON Schema preflight, 15m schema LRU cache, BudgetGuardConfig + unconditional
+// pricingUnknown pause, single-use HMAC-bound approvalToken, anti-symlink local file bridging, and .glb magic check.
+
+import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+
+export const UNIVERSAL_PROVIDER_TOOL_NAMES = Object.freeze({
+  SEARCH_PROVIDER_MODELS: 'ovs_search_provider_models',
+  GET_PROVIDER_MODEL_SCHEMA: 'ovs_get_provider_model_schema',
+  INVOKE_PROVIDER_MODEL: 'ovs_invoke_provider_model'
+})
+
+export const DEFAULT_UNKNOWN_PRICING_CEILING_USD = 0.5
+export const DEFAULT_SCHEMA_CACHE_TTL_MS = 15 * 60 * 1000
+const DEFAULT_SCHEMA_CACHE_MAX_ENTRIES = 256
+const DEFAULT_APPROVAL_TTL_MS = 15 * 60 * 1000
+const MAX_APPROVAL_TOKENS = 5000
+const DEFAULT_MAX_LOCAL_FILE_BYTES = 16 * 1024 * 1024
+const DEFAULT_MAX_MEDIA_DOWNLOAD_BYTES = 50 * 1024 * 1024
+const DEFAULT_POLL_BACKOFF_MS = Object.freeze([1000, 2000, 3000])
+const DEFAULT_MAX_POLL_ATTEMPTS = 120
+const GLTF_BINARY_MAGIC_LE = 0x46546c67 // "glTF"
+
+export const DEFAULT_BUDGET_GUARD_CONFIG = Object.freeze({
+  runCostCapUsd: 1.5,
+  projectCostCapUsd: 5.0,
+  cycleCostCapUsd: 20.0,
+  cyclePeriod: 'monthly',
+  maxRetriesPerStep: 2,
+  autoFallbackToAskOnCap: true
+})
+
+export const UNIVERSAL_ASSET_MODALITIES = Object.freeze([
+  'image',
+  'video',
+  '3d',
+  'audio',
+  'upscale',
+  'relight',
+  'segmentation',
+  'any'
+])
+
+export const OFFLINE_FEATURED_FAL_MODELS = Object.freeze([
+  Object.freeze({
+    providerId: 'fal',
+    modelId: 'fal-ai/kling-video/v2.1/master/image-to-video',
+    displayName: 'Kling 2.1 Master (Image-to-Video)',
+    modality: 'video',
+    category: 'image-to-video',
+    description: 'Cinematic video generation from reference frame.',
+    unitPriceUsd: 0.35,
+    pricingUnit: 'generation',
+    source: 'offline_featured_hint'
+  }),
+  Object.freeze({
+    providerId: 'fal',
+    modelId: 'fal-ai/veo3',
+    displayName: 'Google Veo 3 (Commercial Video)',
+    modality: 'video',
+    category: 'text-to-video',
+    description: 'Photoreal commercial video generation.',
+    unitPriceUsd: 0.5,
+    pricingUnit: 'generation',
+    source: 'offline_featured_hint'
+  }),
+  Object.freeze({
+    providerId: 'fal',
+    modelId: 'fal-ai/wan/v2.2/text-to-video',
+    displayName: 'Wan 2.2 (Fast Draft Video)',
+    modality: 'video',
+    category: 'text-to-video',
+    description: 'Fast draft text-to-video generation.',
+    unitPriceUsd: 0.14,
+    pricingUnit: 'generation',
+    source: 'offline_featured_hint'
+  }),
+  Object.freeze({
+    providerId: 'fal',
+    modelId: 'fal-ai/flux-pro/v1.1-ultra',
+    displayName: 'Flux 1.1 Pro Ultra (Still Frame)',
+    modality: 'image',
+    category: 'text-to-image',
+    description: 'High-resolution photoreal keyframe synthesis.',
+    unitPriceUsd: 0.06,
+    pricingUnit: 'generation',
+    source: 'offline_featured_hint'
+  }),
+  Object.freeze({
+    providerId: 'fal',
+    modelId: 'fal-ai/flux/schnell',
+    displayName: 'Flux Schnell (Fast Still Draft)',
+    modality: 'image',
+    category: 'text-to-image',
+    description: 'Ultra-fast keyframe draft.',
+    unitPriceUsd: 0.015,
+    pricingUnit: 'generation',
+    source: 'offline_featured_hint'
+  }),
+  Object.freeze({
+    providerId: 'fal',
+    modelId: 'fal-ai/trellis',
+    displayName: 'TRELLIS (Image-to-3D GLB)',
+    modality: '3d',
+    category: 'image-to-3d',
+    description: '3D mesh (.glb) generation from reference image.',
+    unitPriceUsd: null,
+    pricingUnit: null,
+    source: 'offline_featured_hint'
+  })
+])
+
+const FAL_PLATFORM_API_HOST = 'api.fal.ai'
+const FAL_QUEUE_BASE_URL = 'https://queue.fal.run'
+const FAL_CONTROL_PLANE_HOST = 'queue.fal.run'
+const FAL_MEDIA_ROOT_DOMAIN = 'fal.media'
+
+const IPV4_LITERAL_RE = /^\d{1,3}(?:\.\d{1,3}){3}$/
+const DNS_LABEL_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/
+const FAL_ENDPOINT_ID_REGEX = /^[a-z0-9-]+\/[a-z0-9._/-]+$/
+const FORBIDDEN_PROTO_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
+const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '::1', '[::1]'])
+const FILE_KEY_RE =
+  /(?:^|_)(?:image|start_image|end_image|first_frame|last_frame|video|audio|mask|mesh|glb|file|media|depth|pose|reference_image|reference_video|reference_audio)(?:_url|_urls|_uri|_path)?$/i
+const PEM_PRIVATE_KEY_PATTERN = /-----BEGIN\s+[A-Z0-9 ]*PRIVATE KEY-----/gi
+const SENSITIVE_PATTERN =
+  /(?:Authorization\s*:\s*(?:Key|Bearer)\s+[^\s"',;]+|\b(?:Key|Bearer)\s+[A-Za-z0-9._~+/:-]{6,}|\bfal_[A-Za-z0-9._:-]{4,}|\bsk-[A-Za-z0-9_-]{6,}|(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9_]{6,}|github_pat_[A-Za-z0-9_]{6,})/gi
+
+export class UniversalProviderError extends Error {
+  constructor(code, message, statusCode = 400, extra = {}) {
+    super(scrubProviderSecrets(String(message || code)))
+    this.name = 'UniversalProviderError'
+    this.code = code
+    this.statusCode = statusCode
+    this.extra = extra
+  }
+
+  toPayload(extraSecrets = []) {
+    return {
+      ok: false,
+      statusCode: this.statusCode,
+      code: this.code,
+      messageZh: scrubProviderSecrets(this.message, extraSecrets),
+      ...scrubProviderValue(this.extra, extraSecrets)
+    }
+  }
+}
+
+export function scrubProviderSecrets(text, extraSecrets = []) {
+  if (typeof text !== 'string') return ''
+  let out = text
+    .replace(PEM_PRIVATE_KEY_PATTERN, '[REDACTED_PRIVATE_KEY]')
+    .replace(SENSITIVE_PATTERN, (match) => {
+      if (/^authorization\s*:/i.test(match)) return 'Authorization: [REDACTED]'
+      if (/^key\s+/i.test(match)) return 'Key [REDACTED]'
+      if (/^bearer\s+/i.test(match)) return 'Bearer [REDACTED]'
+      return '[REDACTED]'
+    })
+  const envSecrets = [
+    process.env.FAL_KEY,
+    process.env.FAL_API_KEY,
+    process.env.OVS_FAL_KEY,
+    ...extraSecrets
+  ]
+    .filter((v) => typeof v === 'string' && v.trim().length >= 4)
+    .map((v) => v.trim())
+    .sort((a, b) => b.length - a.length)
+
+  for (const secret of envSecrets) {
+    out = out.split(secret).join('[REDACTED]')
+  }
+  return out
+}
+
+export function scrubProviderValue(value, extraSecrets = [], depth = 0) {
+  if (depth > 10) return '[TRUNCATED]'
+  if (typeof value === 'string') return scrubProviderSecrets(value, extraSecrets)
+  if (Array.isArray(value)) {
+    return value.map((item) => scrubProviderValue(item, extraSecrets, depth + 1))
+  }
+  if (value && typeof value === 'object') {
+    const out = {}
+    for (const [k, v] of Object.entries(value)) {
+      if (FORBIDDEN_PROTO_KEYS.has(k)) continue
+      out[k] = scrubProviderValue(v, extraSecrets, depth + 1)
+    }
+    return out
+  }
+  return value
+}
+
+function isPlainObjectStrict(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false
+  const proto = Object.getPrototypeOf(value)
+  return proto === Object.prototype || proto === null
+}
+
+function assertNoForbiddenKeysRecursive(value, label, depth = 0) {
+  if (depth > 16 || value === null || typeof value !== 'object') return
+  if (Array.isArray(value)) {
+    for (const item of value) assertNoForbiddenKeysRecursive(item, label, depth + 1)
+    return
+  }
+  for (const forbidden of FORBIDDEN_PROTO_KEYS) {
+    if (Object.prototype.hasOwnProperty.call(value, forbidden)) {
+      throw new UniversalProviderError(
+        'INVALID_SCHEMA',
+        `拒绝保留字段 ${forbidden}（${label}）。`,
+        400
+      )
+    }
+  }
+  for (const key of Object.keys(value)) {
+    assertNoForbiddenKeysRecursive(value[key], `${label}.${key}`, depth + 1)
+  }
+}
+
+export function canonicalJsonStringify(value) {
+  if (value === null || typeof value !== 'object') {
+    return JSON.stringify(value)
+  }
+  if (Array.isArray(value)) {
+    return `[${value.map((item) => canonicalJsonStringify(item === undefined ? null : item)).join(',')}]`
+  }
+  const keys = Object.keys(value)
+    .filter((k) => value[k] !== undefined && !FORBIDDEN_PROTO_KEYS.has(k))
+    .sort()
+  return `{${keys.map((k) => `${JSON.stringify(k)}:${canonicalJsonStringify(value[k])}`).join(',')}}`
+}
+
+function sha256Hex(input) {
+  return createHash('sha256').update(input).digest('hex')
+}
+
+export function computeCanonicalInputSha256(input) {
+  return sha256Hex(canonicalJsonStringify(input ?? {}))
+}
+
+function normalizeExactUsd(value, label = 'usd') {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    throw new UniversalProviderError('INVALID_BUDGET', `${label} must be a finite number`, 400)
+  }
+  return Math.round(value * 1_000_000) / 1_000_000
+}
+
+function exceedsUsdCap(amount, cap) {
+  return amount > cap + 1e-9
+}
+
+export function isValidFalEndpointId(endpointId) {
+  if (typeof endpointId !== 'string') return false
+  if (endpointId.length < 3 || endpointId.length > 160) return false
+  if (FORBIDDEN_PROTO_KEYS.has(endpointId)) return false
+  if (!FAL_ENDPOINT_ID_REGEX.test(endpointId)) return false
+  if (
+    endpointId.includes('..') ||
+    endpointId.includes('//') ||
+    endpointId.includes('\\') ||
+    endpointId.includes('?') ||
+    endpointId.includes('#') ||
+    endpointId.includes('@') ||
+    endpointId.includes(':') ||
+    /[\u0000-\u0020\u007f]/.test(endpointId)
+  ) {
+    return false
+  }
+  if (endpointId.startsWith('/') || endpointId.endsWith('/')) return false
+  const segments = endpointId.split('/')
+  if (segments.length < 2) return false
+  for (const seg of segments) {
+    if (
+      !seg ||
+      seg === '.' ||
+      seg === '..' ||
+      seg.startsWith('.') ||
+      seg.endsWith('.') ||
+      FORBIDDEN_PROTO_KEYS.has(seg)
+    ) {
+      return false
+    }
+  }
+  return true
+}
+
+export function isValidComfyModelId(modelId) {
+  if (typeof modelId !== 'string') return false
+  const trimmed = modelId.trim()
+  if (!trimmed || trimmed.length > 200) return false
+  if (FORBIDDEN_PROTO_KEYS.has(trimmed)) return false
+  if (
+    trimmed.includes('..') ||
+    trimmed.includes('//') ||
+    trimmed.includes('\\') ||
+    trimmed.includes('?') ||
+    trimmed.includes('#') ||
+    /[\u0000-\u001f\u007f]/.test(trimmed)
+  ) {
+    return false
+  }
+  return true
+}
+
+function isIpLiteralOrPrivateHost(hostname) {
+  const h = String(hostname || '').toLowerCase().replace(/\.$/, '')
+  if (!h) return true
+  if (h.startsWith('[') || h.includes(':')) return true
+  if (IPV4_LITERAL_RE.test(h)) return true
+  if (/^0x[0-9a-f]+$/i.test(h) || /^\d+$/.test(h)) return true
+  if (h === 'localhost' || h.endsWith('.localhost') || h.endsWith('.local')) return true
+  return false
+}
+
+function parseStrictHttpsUrl(rawUrl, purpose) {
+  if (typeof rawUrl !== 'string' || rawUrl.trim().length === 0) {
+    throw new UniversalProviderError('SSRF_HOST_BLOCKED', `SSRF_HOST_BLOCKED: empty ${purpose} URL`, 403)
+  }
+  if (/[\u0000-\u0020\u007f-\u009f\s]/.test(rawUrl)) {
+    throw new UniversalProviderError(
+      'SSRF_HOST_BLOCKED',
+      `SSRF_HOST_BLOCKED: ${purpose} URL contains whitespace or control characters`,
+      403
+    )
+  }
+  let parsed
+  try {
+    parsed = new URL(rawUrl)
+  } catch {
+    throw new UniversalProviderError('SSRF_HOST_BLOCKED', `SSRF_HOST_BLOCKED: malformed ${purpose} URL`, 403)
+  }
+  if (parsed.protocol !== 'https:') {
+    throw new UniversalProviderError(
+      'SSRF_HOST_BLOCKED',
+      `SSRF_HOST_BLOCKED: ${purpose} URL must use strict https: protocol (received "${parsed.protocol}")`,
+      403
+    )
+  }
+  if (parsed.username.length > 0 || parsed.password.length > 0) {
+    throw new UniversalProviderError(
+      'SSRF_HOST_BLOCKED',
+      `SSRF_HOST_BLOCKED: ${purpose} URL must not embed credentials`,
+      403
+    )
+  }
+  if (parsed.port !== '' && parsed.port !== '443') {
+    throw new UniversalProviderError(
+      'SSRF_HOST_BLOCKED',
+      `SSRF_HOST_BLOCKED: ${purpose} URL must use default HTTPS port 443 (received port "${parsed.port}")`,
+      403
+    )
+  }
+  if (isIpLiteralOrPrivateHost(parsed.hostname)) {
+    throw new UniversalProviderError(
+      'SSRF_HOST_BLOCKED',
+      `SSRF_HOST_BLOCKED: IP literal or loopback/private host "${parsed.hostname}" is strictly forbidden`,
+      403
+    )
+  }
+  return parsed
+}
+
+export function assertFalPlatformApiUrl(rawUrl) {
+  const parsed = parseStrictHttpsUrl(rawUrl, 'fal Platform API')
+  const route = /^https:\/\/api\.fal\.ai(?::443)?(\/v1\/models(?:\/pricing)?)(?:\?([^#]*))?$/.exec(rawUrl)
+  if (parsed.hostname.toLowerCase() !== FAL_PLATFORM_API_HOST || !route) {
+    throw new UniversalProviderError('SSRF_HOST_BLOCKED', 'SSRF_HOST_BLOCKED: invalid fal Platform API route', 403)
+  }
+  const allowed =
+    route[1] === '/v1/models'
+      ? ['status', 'q', 'category', 'cursor', 'limit', 'endpoint_id', 'expand']
+      : ['endpoint_id']
+  const queryPart = route[2]
+  if (queryPart !== undefined) {
+    if (queryPart.length === 0) {
+      throw new UniversalProviderError('SSRF_HOST_BLOCKED', 'SSRF_HOST_BLOCKED: invalid fal Platform API query', 403)
+    }
+    for (const parameter of queryPart.split('&')) {
+      const separator = parameter.indexOf('=')
+      const name = separator > 0 ? parameter.slice(0, separator) : ''
+      const rawValue = separator > 0 ? parameter.slice(separator + 1) : ''
+      let value = ''
+      try {
+        value = decodeURIComponent(rawValue.replace(/\+/g, ' '))
+      } catch {
+        throw new UniversalProviderError('SSRF_HOST_BLOCKED', 'SSRF_HOST_BLOCKED: malformed query encoding', 403)
+      }
+      if (separator <= 0 || !allowed.includes(name) || /(?:^|[\\/])\.\.(?:[\\/]|$)/.test(value)) {
+        throw new UniversalProviderError('SSRF_HOST_BLOCKED', 'SSRF_HOST_BLOCKED: invalid fal Platform API query', 403)
+      }
+      if (name === 'expand' && value !== 'openapi-3.0') {
+        throw new UniversalProviderError(
+          'SSRF_HOST_BLOCKED',
+          "SSRF_HOST_BLOCKED: fal Platform API expand must equal 'openapi-3.0'",
+          403
+        )
+      }
+      if (name === 'endpoint_id' && !isValidFalEndpointId(value)) {
+        throw new UniversalProviderError(
+          'SSRF_HOST_BLOCKED',
+          'SSRF_HOST_BLOCKED: invalid endpoint_id in fal Platform API query',
+          403
+        )
+      }
+    }
+  }
+  return parsed.toString()
+}
+
+export function assertFalControlPlaneUrl(rawUrl) {
+  const parsed = parseStrictHttpsUrl(rawUrl, 'fal control-plane')
+  const host = parsed.hostname.toLowerCase()
+  if (host !== FAL_CONTROL_PLANE_HOST) {
+    throw new UniversalProviderError(
+      'SSRF_HOST_BLOCKED',
+      `SSRF_HOST_BLOCKED: control-plane host "${host}" is not allowlisted (only "${FAL_CONTROL_PLANE_HOST}" is permitted)`,
+      403
+    )
+  }
+  return parsed.toString()
+}
+
+export function assertFalMediaDownloadUrl(rawUrl) {
+  const parsed = parseStrictHttpsUrl(rawUrl, 'fal media download')
+  const host = parsed.hostname.toLowerCase()
+  if (host === FAL_MEDIA_ROOT_DOMAIN) {
+    return parsed.toString()
+  }
+  const suffix = `.${FAL_MEDIA_ROOT_DOMAIN}`
+  if (!host.endsWith(suffix)) {
+    throw new UniversalProviderError(
+      'SSRF_HOST_BLOCKED',
+      `SSRF_HOST_BLOCKED: media download host "${host}" is not allowlisted (only "${FAL_MEDIA_ROOT_DOMAIN}" or "*.${FAL_MEDIA_ROOT_DOMAIN}" is permitted)`,
+      403
+    )
+  }
+  const subPart = host.slice(0, -suffix.length)
+  const labels = subPart.split('.')
+  if (labels.length === 0 || labels.some((label) => !DNS_LABEL_RE.test(label))) {
+    throw new UniversalProviderError('SSRF_HOST_BLOCKED', `SSRF_HOST_BLOCKED: invalid media subdomain "${host}"`, 403)
+  }
+  return parsed.toString()
+}
+
+export function assertComfyUiAuthorizedUrl(rawUrl) {
+  let parsed
+  try {
+    parsed = new URL(String(rawUrl || ''))
+  } catch {
+    throw new UniversalProviderError('SSRF_HOST_BLOCKED', 'SSRF_HOST_BLOCKED: malformed ComfyUI URL', 403)
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    throw new UniversalProviderError('SSRF_HOST_BLOCKED', `SSRF_HOST_BLOCKED: disallowed ComfyUI protocol "${parsed.protocol}"`, 403)
+  }
+  if (parsed.username || parsed.password) {
+    throw new UniversalProviderError('SSRF_HOST_BLOCKED', 'SSRF_HOST_BLOCKED: credentials in ComfyUI URL are forbidden', 403)
+  }
+  if (!LOOPBACK_HOSTS.has(parsed.hostname.toLowerCase())) {
+    throw new UniversalProviderError(
+      'SSRF_HOST_BLOCKED',
+      `SSRF_HOST_BLOCKED: ComfyUI host "${parsed.hostname}" is not loopback`,
+      403
+    )
+  }
+  return parsed.toString().replace(/\/+$/, '')
+}
+
+export function assertLoopbackDesktopBridgeUrl(rawUrl) {
+  if (typeof rawUrl !== 'string' || !rawUrl.trim()) {
+    throw new UniversalProviderError('SSRF_HOST_BLOCKED', 'SSRF_HOST_BLOCKED: empty desktopBridgeUrl', 403)
+  }
+  let parsed
+  try {
+    parsed = new URL(rawUrl.trim())
+  } catch {
+    throw new UniversalProviderError('SSRF_HOST_BLOCKED', 'SSRF_HOST_BLOCKED: malformed desktopBridgeUrl', 403)
+  }
+  if (parsed.protocol !== 'http:') {
+    throw new UniversalProviderError(
+      'SSRF_HOST_BLOCKED',
+      `SSRF_HOST_BLOCKED: desktopBridgeUrl must use http: loopback (received "${parsed.protocol}")`,
+      403
+    )
+  }
+  if (parsed.username || parsed.password) {
+    throw new UniversalProviderError('SSRF_HOST_BLOCKED', 'SSRF_HOST_BLOCKED: credentials in desktopBridgeUrl are forbidden', 403)
+  }
+  if (!LOOPBACK_HOSTS.has(parsed.hostname.toLowerCase())) {
+    throw new UniversalProviderError(
+      'SSRF_HOST_BLOCKED',
+      `SSRF_HOST_BLOCKED: desktopBridgeUrl host "${parsed.hostname}" is not loopback`,
+      403
+    )
+  }
+  return parsed.toString().replace(/\/+$/, '')
+}
+
+function getHeaderCI(headers, name) {
+  if (!headers) return undefined
+  const target = name.toLowerCase()
+  for (const [k, v] of Object.entries(headers)) {
+    if (k.toLowerCase() === target) return v
+  }
+  return undefined
+}
+
+// ============================================================================
+// OpenAPI 3.0 & $0.00 Zero-Dependency JSON Schema Preflight
+// ============================================================================
+
+function resolveRef(node, root, seen = new Set(), depth = 0) {
+  if (depth > 12 || !isPlainObjectStrict(node)) return node
+  if (typeof node.$ref === 'string') {
+    const ref = node.$ref
+    if (seen.has(ref) || !ref.startsWith('#/')) return {}
+    seen.add(ref)
+    let cur = root
+    for (const seg of ref.slice(2).split('/')) {
+      const decodedSeg = seg.replace(/~1/g, '/').replace(/~0/g, '~')
+      if (FORBIDDEN_PROTO_KEYS.has(decodedSeg)) {
+        cur = undefined
+        break
+      }
+      cur = isPlainObjectStrict(cur) && Object.hasOwn(cur, decodedSeg) ? cur[decodedSeg] : undefined
+    }
+    const resolved = resolveRef(cur, root, seen, depth + 1)
+    seen.delete(ref)
+    return isPlainObjectStrict(resolved) ? resolved : {}
+  }
+  const out = {}
+  for (const [k, v] of Object.entries(node)) {
+    if (FORBIDDEN_PROTO_KEYS.has(k)) continue
+    if (k === 'properties' && isPlainObjectStrict(v)) {
+      const props = {}
+      for (const [pk, pv] of Object.entries(v)) {
+        if (!FORBIDDEN_PROTO_KEYS.has(pk)) {
+          props[pk] = resolveRef(pv, root, seen, depth + 1)
+        }
+      }
+      out[k] = props
+    } else if (k === 'items') {
+      out[k] = resolveRef(v, root, seen, depth + 1)
+    } else if ((k === 'anyOf' || k === 'oneOf' || k === 'allOf') && Array.isArray(v)) {
+      out[k] = v.map((item) => resolveRef(item, root, seen, depth + 1))
+    } else if (k === 'additionalProperties' && isPlainObjectStrict(v)) {
+      out[k] = resolveRef(v, root, seen, depth + 1)
+    } else {
+      out[k] = v
+    }
+  }
+  return out
+}
+
+function collectLocalFileFields(schema) {
+  const fields = []
+  const props = isPlainObjectStrict(schema.properties) ? schema.properties : {}
+  for (const [key, rawProp] of Object.entries(props)) {
+    const prop = isPlainObjectStrict(rawProp) ? rawProp : {}
+    const itemProp = isPlainObjectStrict(prop.items) ? prop.items : {}
+    const fmt = prop.format ?? itemProp.format
+    if (FILE_KEY_RE.test(key) || prop['x-fal-file-input'] === true || fmt === 'binary') {
+      fields.push(key)
+    }
+  }
+  return fields
+}
+
+export function extractOpenApi3ModelSchema(rawDoc) {
+  const doc = isPlainObjectStrict(rawDoc) ? rawDoc : {}
+  let rawInput
+  let rawOutput
+  if (isPlainObjectStrict(doc.paths)) {
+    for (const pathItem of Object.values(doc.paths)) {
+      if (!isPlainObjectStrict(pathItem)) continue
+      const op = isPlainObjectStrict(pathItem.post)
+        ? pathItem.post
+        : isPlainObjectStrict(pathItem.put)
+          ? pathItem.put
+          : undefined
+      if (!op) continue
+      const reqBody = isPlainObjectStrict(op.requestBody) ? op.requestBody : undefined
+      const reqContent = isPlainObjectStrict(reqBody?.content) ? reqBody.content : undefined
+      const appJson = isPlainObjectStrict(reqContent?.['application/json'])
+        ? reqContent['application/json']
+        : undefined
+      if (appJson?.schema) rawInput = appJson.schema
+      const responses = isPlainObjectStrict(op.responses) ? op.responses : undefined
+      const okResp = isPlainObjectStrict(responses?.['200']) ? responses['200'] : undefined
+      const okContent = isPlainObjectStrict(okResp?.content) ? okResp.content : undefined
+      const okJson = isPlainObjectStrict(okContent?.['application/json'])
+        ? okContent['application/json']
+        : undefined
+      if (okJson?.schema) rawOutput = okJson.schema
+      if (rawInput) break
+    }
+  }
+  const schemas =
+    isPlainObjectStrict(doc.components) && isPlainObjectStrict(doc.components.schemas)
+      ? doc.components.schemas
+      : undefined
+  if (!rawInput && schemas) {
+    const entry = Object.entries(schemas).find(([k]) => /input$/i.test(k)) ?? Object.entries(schemas)[0]
+    rawInput = entry?.[1]
+  }
+  if (!rawOutput && schemas) {
+    const entry = Object.entries(schemas).find(([k]) => /output$/i.test(k))
+    rawOutput = entry?.[1]
+  }
+  const resolvedInput = rawInput
+    ? resolveRef(rawInput, doc)
+    : isPlainObjectStrict(doc.properties) || typeof doc.type === 'string'
+      ? doc
+      : { type: 'object', properties: {}, additionalProperties: true }
+  const inputJsonSchema = isPlainObjectStrict(resolvedInput) ? resolvedInput : { type: 'object' }
+  const outputJsonSchema = rawOutput ? resolveRef(rawOutput, doc) : undefined
+  const requiredFields = Array.isArray(inputJsonSchema.required)
+    ? inputJsonSchema.required.filter((r) => typeof r === 'string')
+    : []
+  const localFileFields = collectLocalFileFields(inputJsonSchema)
+  return {
+    inputJsonSchema,
+    ...(outputJsonSchema ? { outputJsonSchema } : {}),
+    requiredFields,
+    localFileFields
+  }
+}
+
+function matchesType(value, expected, nullable) {
+  if (value === null) return expected === 'null' || nullable
+  if (expected === 'array') return Array.isArray(value)
+  if (expected === 'object') return isPlainObjectStrict(value)
+  if (expected === 'integer') return typeof value === 'number' && Number.isInteger(value)
+  if (expected === 'number') return typeof value === 'number' && Number.isFinite(value)
+  return typeof value === expected
+}
+
+function validateNode(value, schema, nodePath, issues) {
+  if (!isPlainObjectStrict(schema)) return
+  const branches = Array.isArray(schema.anyOf)
+    ? schema.anyOf
+    : Array.isArray(schema.oneOf)
+      ? schema.oneOf
+      : null
+  if (branches && branches.length > 0) {
+    const hits = branches.filter((b) => {
+      const sub = []
+      validateNode(value, b, nodePath, sub)
+      return sub.length === 0
+    }).length
+    if ((Array.isArray(schema.anyOf) && hits === 0) || (Array.isArray(schema.oneOf) && hits !== 1)) {
+      issues.push({
+        path: nodePath,
+        message: 'value does not match allowed schema variant',
+        hint: `Provide a valid value for ${nodePath}`
+      })
+      return
+    }
+  }
+  const nullable = schema.nullable === true
+  if (schema.type !== undefined) {
+    const types = Array.isArray(schema.type)
+      ? schema.type.filter((t) => typeof t === 'string')
+      : [String(schema.type)]
+    if (!types.some((t) => matchesType(value, t, nullable))) {
+      issues.push({
+        path: nodePath,
+        message: `expected ${types.join('|')}, got ${value === null ? 'null' : Array.isArray(value) ? 'array' : typeof value}`,
+        hint: `Set ${nodePath} to ${types.join(' or ')}`
+      })
+      return
+    }
+  }
+  if (Array.isArray(schema.enum) && !schema.enum.some((e) => Object.is(e, value))) {
+    issues.push({
+      path: nodePath,
+      message: `must be one of ${JSON.stringify(schema.enum)}`,
+      hint: `Choose from: ${schema.enum.join(', ')}`
+    })
+  }
+  if (typeof value === 'number') {
+    if (typeof schema.minimum === 'number' && value < schema.minimum) {
+      issues.push({ path: nodePath, message: `must be >= ${schema.minimum}`, hint: `Use >= ${schema.minimum}` })
+    }
+    if (typeof schema.exclusiveMinimum === 'number' && value <= schema.exclusiveMinimum) {
+      issues.push({
+        path: nodePath,
+        message: `must be > ${schema.exclusiveMinimum}`,
+        hint: `Use > ${schema.exclusiveMinimum}`
+      })
+    }
+    if (typeof schema.maximum === 'number' && value > schema.maximum) {
+      issues.push({ path: nodePath, message: `must be <= ${schema.maximum}`, hint: `Use <= ${schema.maximum}` })
+    }
+    if (typeof schema.exclusiveMaximum === 'number' && value >= schema.exclusiveMaximum) {
+      issues.push({
+        path: nodePath,
+        message: `must be < ${schema.exclusiveMaximum}`,
+        hint: `Use < ${schema.exclusiveMaximum}`
+      })
+    }
+  }
+  if (typeof value === 'string') {
+    if (typeof schema.minLength === 'number' && value.length < schema.minLength) {
+      issues.push({
+        path: nodePath,
+        message: `length must be >= ${schema.minLength}`,
+        hint: `Provide at least ${schema.minLength} characters`
+      })
+    }
+    if (typeof schema.maxLength === 'number' && value.length > schema.maxLength) {
+      issues.push({
+        path: nodePath,
+        message: `length must be <= ${schema.maxLength}`,
+        hint: `Keep under ${schema.maxLength} characters`
+      })
+    }
+  }
+  if (Array.isArray(value)) {
+    if (typeof schema.minItems === 'number' && value.length < schema.minItems) {
+      issues.push({
+        path: nodePath,
+        message: `must have >= ${schema.minItems} items`,
+        hint: `Provide at least ${schema.minItems} items`
+      })
+    }
+    if (typeof schema.maxItems === 'number' && value.length > schema.maxItems) {
+      issues.push({
+        path: nodePath,
+        message: `must have <= ${schema.maxItems} items`,
+        hint: `Keep <= ${schema.maxItems} items`
+      })
+    }
+    if (schema.items) {
+      value.forEach((item, idx) => validateNode(item, schema.items, `${nodePath}[${idx}]`, issues))
+    }
+  }
+  if (isPlainObjectStrict(value)) {
+    if (Array.isArray(schema.required)) {
+      for (const reqKey of schema.required) {
+        if (typeof reqKey === 'string' && value[reqKey] === undefined) {
+          issues.push({
+            path: nodePath === '$' ? reqKey : `${nodePath}.${reqKey}`,
+            message: `missing required field '${reqKey}'`,
+            hint: `Add required field '${reqKey}'`
+          })
+        }
+      }
+    }
+    const props = isPlainObjectStrict(schema.properties) ? schema.properties : {}
+    for (const [k, v] of Object.entries(value)) {
+      if (v === undefined) continue
+      const childPath = nodePath === '$' ? k : `${nodePath}.${k}`
+      if (Object.hasOwn(props, k)) {
+        validateNode(v, props[k], childPath, issues)
+      } else if (schema.additionalProperties === false) {
+        issues.push({
+          path: childPath,
+          message: `unknown field '${k}' is not allowed`,
+          hint: `Remove unsupported field '${k}'`
+        })
+      } else if (isPlainObjectStrict(schema.additionalProperties)) {
+        validateNode(v, schema.additionalProperties, childPath, issues)
+      }
+    }
+  }
+}
+
+export function validateInputAgainstJsonSchema(input, inputJsonSchema) {
+  const issues = []
+  validateNode(input, inputJsonSchema, '$', issues)
+  const hintZh =
+    issues.length === 0
+      ? ''
+      : `参数 Schema 预检未通过（$0.00 本地拦截）：${issues.map((i) => `${i.path}: ${i.hint}`).join('；')}`
+  return { valid: issues.length === 0, issues, hintZh }
+}
+
+// ============================================================================
+// 15m Schema LRU Cache, Bound Single-Use Approval Token, SHA-256 Asset Cache
+// ============================================================================
+
+export class SchemaLruCache {
+  #ttlMs
+  #maxEntries
+  #now
+  #entries = new Map()
+
+  constructor(options = {}) {
+    this.#ttlMs = options.ttlMs ?? DEFAULT_SCHEMA_CACHE_TTL_MS
+    this.#maxEntries = Math.max(1, options.maxEntries ?? DEFAULT_SCHEMA_CACHE_MAX_ENTRIES)
+    this.#now = options.now ?? (() => Date.now())
+  }
+
+  get(key) {
+    const entry = this.#entries.get(key)
+    if (!entry) return undefined
+    if (this.#now() - entry.cachedAtMs >= this.#ttlMs) {
+      this.#entries.delete(key)
+      return undefined
+    }
+    this.#entries.delete(key)
+    this.#entries.set(key, entry)
+    return entry.value
+  }
+
+  set(key, value) {
+    if (this.#entries.has(key)) {
+      this.#entries.delete(key)
+    } else if (this.#entries.size >= this.#maxEntries) {
+      const oldestKey = this.#entries.keys().next().value
+      if (oldestKey !== undefined) this.#entries.delete(oldestKey)
+    }
+    this.#entries.set(key, { value, cachedAtMs: this.#now() })
+  }
+
+  clear() {
+    this.#entries.clear()
+  }
+
+  get size() {
+    return this.#entries.size
+  }
+}
+
+export class UniversalApprovalTokenManager {
+  #hmacKey
+  #now
+  #ttlMs
+  #records = new Map()
+
+  constructor(options = {}) {
+    this.#hmacKey = randomBytes(32)
+    this.#now = options.now ?? (() => Date.now())
+    this.#ttlMs = options.ttlMs ?? DEFAULT_APPROVAL_TTL_MS
+  }
+
+  #signRecord(record) {
+    return createHmac('sha256', this.#hmacKey).update(canonicalJsonStringify(record)).digest('hex')
+  }
+
+  issueToken(params) {
+    const ceiling = normalizeExactUsd(params.maxBudgetCeilingUsd, 'maxBudgetCeilingUsd')
+    if (ceiling <= 0) {
+      throw new UniversalProviderError('INVALID_BUDGET_CEILING', 'maxBudgetCeilingUsd must be > 0', 400)
+    }
+    const tokenId = randomBytes(12).toString('hex')
+    const expiresAtMs = this.#now() + (params.ttlMs ?? this.#ttlMs)
+    const base = {
+      tokenId,
+      projectId: params.projectId,
+      providerId: params.providerId,
+      modelId: params.modelId,
+      inputSha256: params.inputSha256,
+      maxBudgetCeilingUsd: ceiling,
+      expiresAtMs
+    }
+    const hmacHex = this.#signRecord(base)
+    if (this.#records.size >= MAX_APPROVAL_TOKENS) {
+      const oldest = this.#records.keys().next().value
+      if (oldest !== undefined) this.#records.delete(oldest)
+    }
+    this.#records.set(tokenId, { ...base, consumed: false })
+    return `${tokenId}.${hmacHex}`
+  }
+
+  verifyAndConsumeToken(params) {
+    if (typeof params.token !== 'string' || !params.token.includes('.')) {
+      return { ok: false, reasonZh: 'approvalToken 格式无效。' }
+    }
+    const [tokenId, providedSig] = params.token.split('.')
+    if (!tokenId || !providedSig || !/^[0-9a-f]{64}$/.test(providedSig)) {
+      return { ok: false, reasonZh: 'approvalToken 签名格式无效。' }
+    }
+    const record = this.#records.get(tokenId)
+    if (!record) {
+      return { ok: false, reasonZh: 'approvalToken 未签发或已失效。' }
+    }
+    const expectedSig = this.#signRecord({
+      tokenId: record.tokenId,
+      projectId: record.projectId,
+      providerId: record.providerId,
+      modelId: record.modelId,
+      inputSha256: record.inputSha256,
+      maxBudgetCeilingUsd: record.maxBudgetCeilingUsd,
+      expiresAtMs: record.expiresAtMs
+    })
+    const a = Buffer.from(providedSig, 'hex')
+    const b = Buffer.from(expectedSig, 'hex')
+    if (a.byteLength !== b.byteLength || !timingSafeEqual(a, b)) {
+      return { ok: false, reasonZh: 'approvalToken 签名校验失败。' }
+    }
+    if (record.consumed) {
+      return { ok: false, reasonZh: 'approvalToken 仅限单次使用，禁止重放。' }
+    }
+    if (this.#now() >= record.expiresAtMs) {
+      return { ok: false, reasonZh: 'approvalToken 已过期，请重新确认授权。' }
+    }
+    if (
+      record.projectId !== params.projectId ||
+      record.providerId !== params.providerId ||
+      record.modelId !== params.modelId ||
+      record.inputSha256 !== params.inputSha256
+    ) {
+      return {
+        ok: false,
+        reasonZh: 'approvalToken 与当前工程、模型或参数指纹不匹配，已拒绝越权使用。'
+      }
+    }
+    if (
+      params.requiredCeilingUsd !== undefined &&
+      params.requiredCeilingUsd > record.maxBudgetCeilingUsd + 1e-12
+    ) {
+      return {
+        ok: false,
+        reasonZh: `请求上限 $${params.requiredCeilingUsd.toFixed(2)} 超出已批准上限 $${record.maxBudgetCeilingUsd.toFixed(2)}。`
+      }
+    }
+    record.consumed = true
+    return { ok: true, approvedCeilingUsd: record.maxBudgetCeilingUsd }
+  }
+}
+
+export class Sha256AssetCache {
+  #entries = new Map()
+
+  #key(providerId, modelId, inputSha256) {
+    return `${providerId}\0${modelId}\0${inputSha256}`
+  }
+
+  getVerified(providerId, modelId, inputSha256, outputDir) {
+    const k = this.#key(providerId, modelId, inputSha256)
+    const entry = this.#entries.get(k)
+    if (!entry) return undefined
+    let expectedRoot = null
+    if (outputDir) {
+      try {
+        expectedRoot = fs.realpathSync(path.resolve(outputDir))
+      } catch {
+        return undefined
+      }
+    }
+    for (const asset of entry.assets) {
+      try {
+        const st = fs.lstatSync(asset.localPath)
+        if (!st.isFile() || st.isSymbolicLink() || st.size !== asset.sizeBytes) {
+          this.#entries.delete(k)
+          return undefined
+        }
+        if (expectedRoot) {
+          const rel = path.relative(expectedRoot, fs.realpathSync(asset.localPath))
+          if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) {
+            return undefined
+          }
+        }
+        const bytes = fs.readFileSync(asset.localPath)
+        const actualSha = createHash('sha256').update(bytes).digest('hex')
+        if (actualSha !== asset.sha256) {
+          this.#entries.delete(k)
+          return undefined
+        }
+      } catch {
+        this.#entries.delete(k)
+        return undefined
+      }
+    }
+    return entry
+  }
+
+  set(providerId, modelId, inputSha256, entry) {
+    this.#entries.set(this.#key(providerId, modelId, inputSha256), entry)
+  }
+}
+
+// ============================================================================
+// Anti-Symlink Local File Bridge & .glb Magic Verification
+// ============================================================================
+
+function isMacOsSystemRootSymlink(prefix) {
+  if (process.platform !== 'darwin') return false
+  if (prefix !== '/var' && prefix !== '/tmp' && prefix !== '/etc') return false
+  try {
+    const stat = fs.lstatSync(prefix)
+    return stat.isSymbolicLink() && fs.realpathSync(prefix) === `/private${prefix}`
+  } catch {
+    return false
+  }
+}
+
+function hasUnsafePathSegments(targetPath) {
+  if (
+    typeof targetPath !== 'string' ||
+    targetPath.trim().length === 0 ||
+    !path.isAbsolute(targetPath) ||
+    /[\u0000-\u001f\u007f]/.test(targetPath)
+  ) {
+    return true
+  }
+  return targetPath.split(/[\\/]/).some((seg) => seg === '.' || seg === '..')
+}
+
+export function assertNoSymlinkAncestors(targetPath, options = { mustExist: false }) {
+  if (hasUnsafePathSegments(targetPath)) {
+    throw new UniversalProviderError(
+      'INVALID_LOCAL_PATH',
+      `Refusing unsafe or non-absolute local path "${String(targetPath)}"`,
+      403
+    )
+  }
+  const parsed = path.parse(targetPath)
+  const parts = targetPath.slice(parsed.root.length).split(/[\\/]/).filter(Boolean)
+  let cursor = parsed.root
+  for (let i = 0; i < parts.length; i += 1) {
+    const isLast = i === parts.length - 1
+    cursor = path.join(cursor, parts[i])
+    let stat
+    try {
+      stat = fs.lstatSync(cursor)
+    } catch (err) {
+      if (!options.mustExist && err?.code === 'ENOENT') {
+        return
+      }
+      throw new UniversalProviderError(
+        'UNAUTHORIZED_LOCAL_PATH',
+        `Local path does not exist or cannot be inspected: "${cursor}"`,
+        403
+      )
+    }
+    const allowedSysLink = !isLast && isMacOsSystemRootSymlink(cursor)
+    if (stat.isSymbolicLink() && !allowedSysLink) {
+      throw new UniversalProviderError(
+        'UNAUTHORIZED_LOCAL_PATH',
+        `Refusing symlink (or dangling symlink) in local path: "${cursor}"`,
+        403
+      )
+    }
+    if (!isLast) {
+      const isDir = allowedSysLink ? fs.statSync(cursor).isDirectory() : stat.isDirectory()
+      if (!isDir) {
+        throw new UniversalProviderError(
+          'UNAUTHORIZED_LOCAL_PATH',
+          `Refusing non-directory ancestor in local path: "${cursor}"`,
+          403
+        )
+      }
+    }
+  }
+}
+
+function isStrictlyInsideRoot(canonicalTarget, canonicalRoot) {
+  const rel = path.relative(canonicalRoot, canonicalTarget)
+  return Boolean(rel) && rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel)
+}
+
+function isSameOrInsideRoot(canonicalTarget, canonicalRoot) {
+  return canonicalTarget === canonicalRoot || isStrictlyInsideRoot(canonicalTarget, canonicalRoot)
+}
+
+export function inferMimeFromExtension(filePath) {
+  const ext = path.extname(filePath).toLowerCase()
+  switch (ext) {
+    case '.png':
+      return 'image/png'
+    case '.jpg':
+    case '.jpeg':
+      return 'image/jpeg'
+    case '.webp':
+      return 'image/webp'
+    case '.gif':
+      return 'image/gif'
+    case '.mp4':
+      return 'video/mp4'
+    case '.mov':
+      return 'video/quicktime'
+    case '.webm':
+      return 'video/webm'
+    case '.mp3':
+      return 'audio/mpeg'
+    case '.wav':
+      return 'audio/wav'
+    case '.m4a':
+      return 'audio/mp4'
+    case '.glb':
+      return 'model/gltf-binary'
+    default:
+      return 'application/octet-stream'
+  }
+}
+
+export function readAuthorizedLocalFileBytes(
+  rawPath,
+  allowedRoots,
+  maxBytes = DEFAULT_MAX_LOCAL_FILE_BYTES
+) {
+  if (!allowedRoots || allowedRoots.length === 0) {
+    throw new UniversalProviderError(
+      'UNAUTHORIZED_LOCAL_PATH',
+      `Local file bridging denied: no authorized roots configured for "${rawPath}"`,
+      403
+    )
+  }
+  assertNoSymlinkAncestors(rawPath, { mustExist: true })
+  const stat = fs.lstatSync(rawPath)
+  if (!stat.isFile() || stat.isSymbolicLink()) {
+    throw new UniversalProviderError(
+      'UNAUTHORIZED_LOCAL_PATH',
+      `Local media input must be a regular non-symlink file: "${rawPath}"`,
+      403
+    )
+  }
+  if (stat.size > maxBytes) {
+    throw new UniversalProviderError(
+      'INVALID_LOCAL_PATH',
+      `Local media file (${stat.size} bytes) exceeds max allowed upload size (${maxBytes} bytes)`,
+      400
+    )
+  }
+  const canonicalTarget = fs.realpathSync(rawPath)
+  const insideAnyRoot = allowedRoots.some((rootDir) => {
+    try {
+      return isStrictlyInsideRoot(canonicalTarget, fs.realpathSync(rootDir))
+    } catch {
+      return false
+    }
+  })
+  if (!insideAnyRoot) {
+    throw new UniversalProviderError(
+      'UNAUTHORIZED_LOCAL_PATH',
+      `Local media file "${rawPath}" is outside authorized project/media roots`,
+      403
+    )
+  }
+  const fd = fs.openSync(canonicalTarget, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0))
+  try {
+    const bytes = fs.readFileSync(fd)
+    if (bytes.byteLength > maxBytes) {
+      throw new UniversalProviderError(
+        'INVALID_LOCAL_PATH',
+        `Local media file exceeds max allowed size (${maxBytes} bytes)`,
+        400
+      )
+    }
+    return {
+      canonicalPath: canonicalTarget,
+      bytes,
+      mimeType: inferMimeFromExtension(canonicalTarget)
+    }
+  } finally {
+    fs.closeSync(fd)
+  }
+}
+
+export async function bridgeLocalFileFields(input, localFileFields, options = {}) {
+  if (!localFileFields || localFileFields.length === 0) return { ...input }
+  const out = { ...input }
+  const fieldSet = new Set(localFileFields)
+
+  const transformValue = async (fieldName, rawVal) => {
+    const trimmed = rawVal.trim()
+    if (/^https:\/\//i.test(trimmed) || /^data:/i.test(trimmed)) {
+      return trimmed
+    }
+    if (/^http:\/\//i.test(trimmed)) {
+      throw new UniversalProviderError(
+        'UNAUTHORIZED_LOCAL_PATH',
+        `Insecure http:// media reference is forbidden for field '${fieldName}'`,
+        403
+      )
+    }
+    const localPath = trimmed.startsWith('file://') ? trimmed.slice('file://'.length) : trimmed
+    const maxBytes = options.maxLocalFileBytes ?? DEFAULT_MAX_LOCAL_FILE_BYTES
+    const loaded = readAuthorizedLocalFileBytes(localPath, options.allowedInputRoots ?? [], maxBytes)
+    if (options.uploadLocalFile) {
+      return await options.uploadLocalFile({
+        fieldName,
+        filePath: loaded.canonicalPath,
+        bytes: loaded.bytes,
+        mimeType: loaded.mimeType
+      })
+    }
+    const b64 = Buffer.from(loaded.bytes).toString('base64')
+    return `data:${loaded.mimeType};base64,${b64}`
+  }
+
+  for (const key of Object.keys(out)) {
+    if (!fieldSet.has(key)) continue
+    const val = out[key]
+    if (typeof val === 'string') {
+      out[key] = await transformValue(key, val)
+    } else if (Array.isArray(val)) {
+      const nextArr = []
+      for (const item of val) {
+        nextArr.push(typeof item === 'string' ? await transformValue(key, item) : item)
+      }
+      out[key] = nextArr
+    }
+  }
+  return out
+}
+
+export function verifyBinaryGlbMagic(bytes) {
+  if (!(bytes instanceof Uint8Array) || bytes.byteLength < 12) {
+    throw new UniversalProviderError(
+      'INVALID_GLB_ASSET',
+      `Downloaded .glb asset too small (${bytes?.byteLength ?? 0} < 12 bytes)`,
+      502
+    )
+  }
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  const magic = view.getUint32(0, true)
+  const version = view.getUint32(4, true)
+  const declaredLen = view.getUint32(8, true)
+  if (magic !== GLTF_BINARY_MAGIC_LE || version !== 2) {
+    throw new UniversalProviderError(
+      'INVALID_GLB_ASSET',
+      `Invalid binary .glb magic header (expected 0x46546c67 glTF v2, got 0x${magic.toString(16)})`,
+      502
+    )
+  }
+  if (declaredLen < 12 || declaredLen > bytes.byteLength) {
+    throw new UniversalProviderError(
+      'INVALID_GLB_ASSET',
+      `Invalid binary .glb declared length (${declaredLen} > ${bytes.byteLength})`,
+      502
+    )
+  }
+}
+
+export function inferAssetKind(mimeType, sourceUrl = '') {
+  const lowerMime = String(mimeType || '').toLowerCase()
+  const lowerUrl = String(sourceUrl || '').toLowerCase()
+  if (lowerMime.includes('gltf-binary') || lowerUrl.endsWith('.glb')) return '3d_glb'
+  if (lowerMime.startsWith('video/') || /\.(?:mp4|mov|webm)(?:$|\?)/i.test(lowerUrl)) return 'video'
+  if (lowerMime.startsWith('audio/') || /\.(?:mp3|wav|m4a|ogg|aac)(?:$|\?)/i.test(lowerUrl)) return 'audio'
+  return 'image'
+}
+
+function defaultExtensionForKind(kind, mimeType) {
+  if (kind === '3d_glb') return '.glb'
+  if (kind === 'video') return mimeType.includes('webm') ? '.webm' : '.mp4'
+  if (kind === 'audio') return mimeType.includes('wav') ? '.wav' : '.mp3'
+  if (mimeType.includes('jpeg')) return '.jpg'
+  if (mimeType.includes('webp')) return '.webp'
+  return '.png'
+}
+
+export function writeManagedAssetAtomically({ outputDir, baseNameHint, bytes, mimeType, kind }) {
+  if (kind === '3d_glb') {
+    verifyBinaryGlbMagic(bytes)
+  }
+  const cleanDir = path.resolve(outputDir)
+  assertNoSymlinkAncestors(cleanDir, { mustExist: false })
+  fs.mkdirSync(cleanDir, { recursive: true, mode: 0o755 })
+  assertNoSymlinkAncestors(cleanDir, { mustExist: true })
+  const dirStat = fs.lstatSync(cleanDir)
+  if (!dirStat.isDirectory() || dirStat.isSymbolicLink()) {
+    throw new UniversalProviderError(
+      'UNAUTHORIZED_LOCAL_PATH',
+      `outputDir must be a real directory, not a symlink: "${cleanDir}"`,
+      403
+    )
+  }
+  const canonicalDir = fs.realpathSync(cleanDir)
+  const sha256 = createHash('sha256').update(bytes).digest('hex')
+  const safeBase = String(baseNameHint || 'asset').replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 48) || 'asset'
+  const ext = defaultExtensionForKind(kind, mimeType)
+  const finalName = `${safeBase}-${sha256.slice(0, 12)}${ext}`
+  const finalPath = path.join(canonicalDir, finalName)
+  const tempPath = path.join(canonicalDir, `.ovs-tmp-${randomBytes(6).toString('hex')}`)
+
+  const writeFlags =
+    fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL | (fs.constants.O_NOFOLLOW ?? 0)
+  let fd = null
+  let tempCreated = false
+  try {
+    fd = fs.openSync(tempPath, writeFlags, 0o644)
+    tempCreated = true
+    fs.writeFileSync(fd, bytes)
+    fs.closeSync(fd)
+    fd = null
+    fs.renameSync(tempPath, finalPath)
+    tempCreated = false
+  } finally {
+    if (fd !== null) {
+      try {
+        fs.closeSync(fd)
+      } catch {
+        // ignore
+      }
+    }
+    if (tempCreated) {
+      try {
+        fs.unlinkSync(tempPath)
+      } catch {
+        // ignore
+      }
+    }
+  }
+  return {
+    localPath: finalPath,
+    sizeBytes: bytes.byteLength,
+    sha256
+  }
+}
+
+// ============================================================================
+// Guardrail Evaluation & Cost Estimation
+// ============================================================================
+
+export function estimateInvocationCostUsd(schema, input) {
+  if (schema.pricingUnknown || schema.unitPriceUsd === null || schema.unitPriceUsd === undefined) {
+    return null
+  }
+  const unit = String(schema.pricingUnit || '').trim().toLowerCase()
+  if (unit === 'second') {
+    const rawDuration = input?.duration ?? input?.duration_sec ?? input?.durationSec
+    const dur =
+      typeof rawDuration === 'number' && Number.isFinite(rawDuration) && rawDuration > 0 ? rawDuration : 5
+    return normalizeExactUsd(schema.unitPriceUsd * dur, 'estimatedCostUsd')
+  }
+  return normalizeExactUsd(schema.unitPriceUsd, 'estimatedCostUsd')
+}
+
+function normalizeBudgetGuard(rawGuard) {
+  if (!isPlainObjectStrict(rawGuard)) return DEFAULT_BUDGET_GUARD_CONFIG
+  const runCostCapUsd =
+    typeof rawGuard.runCostCapUsd === 'number' && Number.isFinite(rawGuard.runCostCapUsd)
+      ? rawGuard.runCostCapUsd
+      : typeof rawGuard.singleStepCapUsd === 'number' && Number.isFinite(rawGuard.singleStepCapUsd)
+        ? rawGuard.singleStepCapUsd
+        : DEFAULT_BUDGET_GUARD_CONFIG.runCostCapUsd
+  const projectCostCapUsd =
+    typeof rawGuard.projectCostCapUsd === 'number' && Number.isFinite(rawGuard.projectCostCapUsd)
+      ? rawGuard.projectCostCapUsd
+      : typeof rawGuard.sessionCapUsd === 'number' && Number.isFinite(rawGuard.sessionCapUsd)
+        ? rawGuard.sessionCapUsd
+        : DEFAULT_BUDGET_GUARD_CONFIG.projectCostCapUsd
+  return {
+    ...DEFAULT_BUDGET_GUARD_CONFIG,
+    runCostCapUsd,
+    projectCostCapUsd
+  }
+}
+
+export function evaluateUniversalInvokeGuardrails({
+  providerId,
+  modelId,
+  modality = 'any',
+  input,
+  schema,
+  projectId = 'default_project',
+  outputDir,
+  budgetGuard,
+  projectSpentSoFarUsd = 0,
+  approvalToken,
+  maxBudgetCeilingUsd,
+  dryRunQuoteOnly = false,
+  tokenManager,
+  assetCache
+}) {
+  // Guardrail 1: $0.00 Local JSON Schema Preflight
+  const preflight = validateInputAgainstJsonSchema(input, schema.inputJsonSchema)
+  if (!preflight.valid) {
+    return {
+      proceed: false,
+      result: {
+        ok: false,
+        statusCode: 400,
+        code: 'SCHEMA_VALIDATION_FAILED',
+        issues: preflight.issues,
+        hintZh: preflight.hintZh,
+        messageZh: preflight.hintZh
+      }
+    }
+  }
+
+  const safeProjectId = String(projectId || '').trim() || 'default_project'
+  const inputSha256 = computeCanonicalInputSha256(input)
+
+  // Guardrail 1b: SHA-256 local asset cache reuse ($0.00)
+  const cached = !dryRunQuoteOnly
+    ? assetCache?.getVerified(providerId, modelId, inputSha256, outputDir)
+    : undefined
+  if (cached) {
+    return {
+      proceed: false,
+      result: {
+        ok: true,
+        statusCode: 200,
+        providerId,
+        modelId,
+        cacheHit: true,
+        assets: cached.assets,
+        primaryAsset: cached.primaryAsset,
+        estimatedCostUsd: 0,
+        actualCostUsd: 0
+      }
+    }
+  }
+
+  const guardCfg = normalizeBudgetGuard(budgetGuard)
+  const projectSpent = normalizeExactUsd(projectSpentSoFarUsd ?? 0, 'projectSpentSoFarUsd')
+  const runCap = guardCfg.runCostCapUsd
+  const projectCap = guardCfg.projectCostCapUsd
+  const budgetRemainingUsd = Math.max(
+    0,
+    normalizeExactUsd(Math.min(runCap, projectCap - projectSpent), 'budgetRemainingUsd')
+  )
+
+  const estimatedCostUsd = estimateInvocationCostUsd(schema, input)
+  const recommendedCeilingUsd = schema.pricingUnknown
+    ? DEFAULT_UNKNOWN_PRICING_CEILING_USD
+    : Math.max(0.01, estimatedCostUsd ?? DEFAULT_UNKNOWN_PRICING_CEILING_USD)
+
+  // Guardrail 2a: Dry-Run Quote ($0.00 spend, 0 queue calls)
+  if (dryRunQuoteOnly) {
+    const cacheHit = Boolean(assetCache?.getVerified(providerId, modelId, inputSha256, outputDir))
+    return {
+      proceed: false,
+      result: {
+        ok: true,
+        statusCode: 200,
+        dryRunQuoteOnly: true,
+        providerId,
+        modelId,
+        estimatedCostUsd: cacheHit ? 0 : estimatedCostUsd,
+        pricingUnknown: Boolean(schema.pricingUnknown),
+        unitPriceUsd: schema.unitPriceUsd ?? null,
+        pricingUnit: schema.pricingUnit ?? null,
+        recommendedCeilingUsd,
+        budgetRemainingUsd,
+        cacheHit
+      }
+    }
+  }
+
+  // Guardrail 2b: Budget Cap Hard Stop (`402 BUDGET_CAP_EXCEEDED`, 0 queue calls)
+  if (
+    estimatedCostUsd !== null &&
+    (exceedsUsdCap(estimatedCostUsd, runCap) || exceedsUsdCap(projectSpent + estimatedCostUsd, projectCap))
+  ) {
+    return {
+      proceed: false,
+      result: {
+        ok: false,
+        statusCode: 402,
+        code: 'BUDGET_CAP_EXCEEDED',
+        estimatedCostUsd,
+        budgetRemainingUsd,
+        messageZh: `模型 ${modelId} 预估花费 $${estimatedCostUsd.toFixed(2)} 超出预算上限（单次 $${runCap.toFixed(2)} / 项目剩余 $${Math.max(0, projectCap - projectSpent).toFixed(2)}），已拦截调用（0 扣费）。`
+      }
+    }
+  }
+
+  if (
+    maxBudgetCeilingUsd !== undefined &&
+    (exceedsUsdCap(maxBudgetCeilingUsd, runCap) || exceedsUsdCap(projectSpent + maxBudgetCeilingUsd, projectCap))
+  ) {
+    return {
+      proceed: false,
+      result: {
+        ok: false,
+        statusCode: 402,
+        code: 'BUDGET_CAP_EXCEEDED',
+        estimatedCostUsd,
+        budgetRemainingUsd,
+        messageZh: `请求预留预算上限 $${maxBudgetCeilingUsd.toFixed(2)} 超出预算上限（单次 $${runCap.toFixed(2)} / 项目剩余 $${Math.max(0, projectCap - projectSpent).toFixed(2)}），已拦截调用（0 扣费）。`
+      }
+    }
+  }
+
+  // Guardrail 3: Single-use bound `approvalToken` & unconditional `pricingUnknown` pause
+  // Regardless of `permissionMode` (even `full_auto` / `autonomous` / `auto_execute`),
+  // `pricingUnknown === true` MUST pause for client budget confirmation when no bound approvalToken is provided.
+  const requiresApproval = Boolean(schema.pricingUnknown) || (estimatedCostUsd !== null && estimatedCostUsd > 0)
+  if (requiresApproval) {
+    if (!approvalToken) {
+      const questionZh = schema.pricingUnknown
+        ? `模型 ${modelId} 暂无官方实时单价，请确认本次调用允许并预留单次预算上限（默认推荐预留 $0.50）？`
+        : `确认调用外部模型 ${modelId}（预估 $${(estimatedCostUsd ?? 0).toFixed(2)}）并锁定单次预算上限？`
+      const contextSummaryZh = schema.pricingUnknown
+        ? `外部模型 ${modelId} 暂无官方实时单价，无论当前处于何种自动模式，均需你确认单次预算上限后方可执行。`
+        : `即将调用 ${providerId} 模型 ${modelId}，预估花费 $${(estimatedCostUsd ?? 0).toFixed(2)}（当前项目剩余额度 $${budgetRemainingUsd.toFixed(2)}）。`
+      const approvalRequest = {
+        providerId,
+        modelId,
+        modality,
+        projectId: safeProjectId,
+        inputSha256,
+        unitPriceUsd: schema.unitPriceUsd ?? null,
+        pricingUnit: schema.pricingUnit ?? null,
+        pricingUnknown: Boolean(schema.pricingUnknown),
+        estimatedCostUsd,
+        recommendedCeilingUsd,
+        reasonCode: schema.pricingUnknown ? 'PRICING_UNKNOWN_CONFIRMATION' : 'EXTERNAL_PAID_CONFIRMATION',
+        questionZh,
+        contextSummaryZh
+      }
+      const needsMeCard = {
+        decisionId: `needs_provider_${providerId}_${inputSha256.slice(0, 10)}`,
+        triggerKind: 'pre_generation_cost_approval',
+        pausedNodeId: `provider:${providerId}`,
+        contextSummaryZh,
+        questionZh,
+        options: [
+          {
+            optionId: 'opt_approve_provider_budget',
+            labelZh: schema.pricingUnknown
+              ? `允许并预留 $${recommendedCeilingUsd.toFixed(2)} 上限（推荐）`
+              : `确认生成 $${(estimatedCostUsd ?? 0).toFixed(2)}（推荐）`,
+            recommended: true,
+            actionType: 'approve_plan',
+            payload: {
+              maxBudgetCeilingUsd: recommendedCeilingUsd
+            }
+          },
+          {
+            optionId: 'opt_cancel_provider_invoke',
+            labelZh: '取消调用',
+            actionType: 'cancel'
+          }
+        ],
+        allowFreeformReply: true,
+        orcaNativeNeedsYouSync: true,
+        providerBudgetRequest: approvalRequest
+      }
+      return {
+        proceed: false,
+        result: {
+          ok: false,
+          statusCode: 402,
+          code: 'NEEDS_APPROVAL',
+          messageZh: questionZh,
+          approvalRequest,
+          needsMeCard
+        }
+      }
+    }
+
+    const tokenCheck = tokenManager.verifyAndConsumeToken({
+      token: approvalToken,
+      projectId: safeProjectId,
+      providerId,
+      modelId,
+      inputSha256,
+      requiredCeilingUsd: maxBudgetCeilingUsd ?? estimatedCostUsd ?? 0
+    })
+    if (!tokenCheck.ok) {
+      return {
+        proceed: false,
+        result: {
+          ok: false,
+          statusCode: 403,
+          code: 'APPROVAL_TOKEN_INVALID',
+          messageZh: tokenCheck.reasonZh
+        }
+      }
+    }
+    if (
+      exceedsUsdCap(tokenCheck.approvedCeilingUsd, runCap) ||
+      exceedsUsdCap(projectSpent + tokenCheck.approvedCeilingUsd, projectCap) ||
+      (estimatedCostUsd !== null && estimatedCostUsd > tokenCheck.approvedCeilingUsd + 1e-12)
+    ) {
+      return {
+        proceed: false,
+        result: {
+          ok: false,
+          statusCode: 402,
+          code: 'BUDGET_CAP_EXCEEDED',
+          estimatedCostUsd,
+          budgetRemainingUsd,
+          messageZh: `已授权上限 $${tokenCheck.approvedCeilingUsd.toFixed(2)} 超出当前剩余预算或预估费用，已拒绝提交（0 扣费）。`
+        }
+      }
+    }
+    return {
+      proceed: true,
+      inputSha256,
+      estimatedCostUsd: estimatedCostUsd ?? 0,
+      approvedCeilingUsd: tokenCheck.approvedCeilingUsd
+    }
+  }
+
+  return {
+    proceed: true,
+    inputSha256,
+    estimatedCostUsd: estimatedCostUsd ?? 0,
+    approvedCeilingUsd: 0
+  }
+}
+
+// ============================================================================
+// HTTP Transport & Payload Extraction
+// ============================================================================
+
+async function defaultHttpTransport(req) {
+  if (typeof globalThis.fetch !== 'function') {
+    throw new UniversalProviderError('HTTP_UNAVAILABLE', 'Global fetch unavailable', 500)
+  }
+  const res = await globalThis.fetch(req.url, {
+    method: req.method,
+    headers: req.headers,
+    body: req.body,
+    redirect: 'manual',
+    signal: req.signal
+  })
+  const headers = {}
+  res.headers.forEach((v, k) => {
+    headers[k.toLowerCase()] = v
+  })
+  const ct = headers['content-type'] ?? ''
+  const isBinary =
+    ct.startsWith('video/') ||
+    ct.startsWith('image/') ||
+    ct.startsWith('audio/') ||
+    ct.includes('gltf-binary') ||
+    ct.includes('octet-stream')
+  if (isBinary) {
+    return {
+      status: res.status,
+      ok: res.ok,
+      headers,
+      bodyBytes: new Uint8Array(await res.arrayBuffer())
+    }
+  }
+  return {
+    status: res.status,
+    ok: res.ok,
+    headers,
+    bodyText: await res.text()
+  }
+}
+
+async function defaultSleep(ms) {
+  await new Promise((resolve) => setTimeout(resolve, ms))
+}
+
+function mapCategoryToUniversalModality(category, endpointId) {
+  const lowerCat = String(category || '').toLowerCase()
+  const lowerId = String(endpointId || '').toLowerCase()
+  if (
+    lowerCat.includes('3d') ||
+    lowerId.includes('3d') ||
+    lowerId.includes('mesh') ||
+    lowerId.includes('trellis') ||
+    lowerId.includes('tripo')
+  ) {
+    return '3d'
+  }
+  if (lowerCat.includes('upscale') || lowerId.includes('upscal')) return 'upscale'
+  if (lowerCat.includes('relight') || lowerId.includes('relight')) return 'relight'
+  if (lowerCat.includes('segment') || lowerId.includes('sam') || lowerId.includes('segment')) return 'segmentation'
+  if (lowerCat.includes('video')) return 'video'
+  if (lowerCat.includes('audio') || lowerCat.includes('speech')) return 'audio'
+  if (lowerCat.includes('image')) return 'image'
+  return 'any'
+}
+
+function extractAllMediaCandidates(payload) {
+  const seen = new Set()
+  const results = []
+  const push = (url, mimeType) => {
+    if (typeof url === 'string' && url.trim() && !seen.has(url)) {
+      seen.add(url)
+      results.push({ url: url.trim(), mimeType })
+    }
+  }
+  if (isPlainObjectStrict(payload.model_mesh)) {
+    push(payload.model_mesh.url, payload.model_mesh.content_type || 'model/gltf-binary')
+  }
+  if (isPlainObjectStrict(payload.mesh)) {
+    push(payload.mesh.url, payload.mesh.content_type || 'model/gltf-binary')
+  }
+  if (isPlainObjectStrict(payload.video)) {
+    push(payload.video.url, payload.video.content_type || 'video/mp4')
+  }
+  if (isPlainObjectStrict(payload.audio)) {
+    push(payload.audio.url, payload.audio.content_type || 'audio/mpeg')
+  }
+  if (isPlainObjectStrict(payload.audio_file)) {
+    push(payload.audio_file.url, payload.audio_file.content_type || 'audio/mpeg')
+  }
+  if (isPlainObjectStrict(payload.image)) {
+    push(payload.image.url, payload.image.content_type || 'image/png')
+  }
+  if (Array.isArray(payload.images)) {
+    for (const item of payload.images) {
+      if (isPlainObjectStrict(item)) {
+        push(item.url, typeof item.content_type === 'string' ? item.content_type : 'image/png')
+      }
+    }
+  }
+  if (Array.isArray(payload.videos)) {
+    for (const item of payload.videos) {
+      if (isPlainObjectStrict(item)) {
+        push(item.url, typeof item.content_type === 'string' ? item.content_type : 'video/mp4')
+      }
+    }
+  }
+  if (typeof payload.glb_url === 'string') push(payload.glb_url, 'model/gltf-binary')
+  if (typeof payload.video_url === 'string') push(payload.video_url, 'video/mp4')
+  if (typeof payload.image_url === 'string') push(payload.image_url, 'image/png')
+  if (typeof payload.audio_url === 'string') push(payload.audio_url, 'audio/mpeg')
+  return results
+}
+
+function buildComfyNodeSchema(nodeName, nodeInfo) {
+  const inputDef = isPlainObjectStrict(nodeInfo?.input) ? nodeInfo.input : {}
+  const requiredDef = isPlainObjectStrict(inputDef.required) ? inputDef.required : {}
+  const optionalDef = isPlainObjectStrict(inputDef.optional) ? inputDef.optional : {}
+  const properties = {}
+  const requiredFields = []
+
+  const mapField = (fieldName, spec, isReq) => {
+    if (!Array.isArray(spec) || spec.length === 0) return
+    const typeOrEnum = spec[0]
+    const meta = isPlainObjectStrict(spec[1]) ? spec[1] : {}
+    if (Array.isArray(typeOrEnum)) {
+      properties[fieldName] = { type: 'string', enum: typeOrEnum }
+    } else if (typeOrEnum === 'INT') {
+      properties[fieldName] = {
+        type: 'integer',
+        ...(typeof meta.min === 'number' ? { minimum: meta.min } : {}),
+        ...(typeof meta.max === 'number' ? { maximum: meta.max } : {})
+      }
+    } else if (typeOrEnum === 'FLOAT') {
+      properties[fieldName] = {
+        type: 'number',
+        ...(typeof meta.min === 'number' ? { minimum: meta.min } : {}),
+        ...(typeof meta.max === 'number' ? { maximum: meta.max } : {})
+      }
+    } else if (typeOrEnum === 'BOOLEAN') {
+      properties[fieldName] = { type: 'boolean' }
+    } else {
+      properties[fieldName] = { type: 'string' }
+    }
+    if (isReq) requiredFields.push(fieldName)
+  }
+
+  for (const [k, v] of Object.entries(requiredDef)) mapField(k, v, true)
+  for (const [k, v] of Object.entries(optionalDef)) mapField(k, v, false)
+
+  const inputJsonSchema = {
+    type: 'object',
+    required: requiredFields,
+    properties,
+    additionalProperties: false
+  }
+  return {
+    providerId: 'comfyui',
+    modelId: nodeName,
+    inputJsonSchema,
+    requiredFields,
+    localFileFields: collectLocalFileFields(inputJsonSchema),
+    unitPriceUsd: 0,
+    pricingUnit: 'local',
+    pricingUnknown: false
+  }
+}
+
+// ============================================================================
+// Main Universal Provider Runtime Factory
+// ============================================================================
+
+export function createUniversalProviderRuntime(options = {}) {
+  const now = options.now ?? (() => Date.now())
+  const sleep = options.sleep ?? defaultSleep
+  const transport = options.transport ?? defaultHttpTransport
+  const schemaCache = options.schemaCache ?? new SchemaLruCache({ now })
+  const assetCache = options.assetCache ?? new Sha256AssetCache()
+  const tokenManager = options.tokenManager ?? new UniversalApprovalTokenManager({ now })
+  const comfyUiBaseUrl = options.comfyUiBaseUrl ?? 'http://127.0.0.1:8188'
+  const maxPollAttempts = options.maxPollAttempts ?? DEFAULT_MAX_POLL_ATTEMPTS
+
+  const resolveApiKey = async () => {
+    if (typeof options.getApiKey === 'function') {
+      const k = await options.getApiKey()
+      return typeof k === 'string' && k.trim() ? k.trim() : undefined
+    }
+    const envKey = process.env.FAL_KEY || process.env.FAL_API_KEY || process.env.OVS_FAL_KEY
+    return typeof envKey === 'string' && envKey.trim() ? envKey.trim() : undefined
+  }
+
+  const sendValidatedRequest = async ({ method = 'GET', url, headers = {}, body, validator }) => {
+    let currentUrl = validator(url)
+    let res
+    for (let hop = 0; hop <= 3; hop += 1) {
+      res = await transport({
+        method,
+        url: currentUrl,
+        headers,
+        ...(body !== undefined ? { body } : {}),
+        redirect: 'manual'
+      })
+      if (res.status >= 300 && res.status < 400) {
+        const rawLoc = getHeaderCI(res.headers, 'location') ?? ''
+        if (!rawLoc || hop >= 3) {
+          throw new UniversalProviderError(
+            'SSRF_HOST_BLOCKED',
+            `SSRF_HOST_BLOCKED: cross-host or excessive redirect (HTTP ${res.status})`,
+            403
+          )
+        }
+        let nextUrl = rawLoc
+        try {
+          nextUrl = new URL(rawLoc, currentUrl).toString()
+        } catch {
+          throw new UniversalProviderError('SSRF_HOST_BLOCKED', 'SSRF_HOST_BLOCKED: malformed redirect location', 403)
+        }
+        currentUrl = validator(nextUrl)
+        continue
+      }
+      break
+    }
+    if (!res) {
+      throw new UniversalProviderError('PROVIDER_HTTP_ERROR', 'Provider returned no response', 502)
+    }
+    return res
+  }
+
+  const sendFalPlatformGet = async (route, params, apiKey) => {
+    const query = params.map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&')
+    const url = query ? `https://api.fal.ai${route}?${query}` : `https://api.fal.ai${route}`
+    const res = await sendValidatedRequest({
+      method: 'GET',
+      url,
+      headers: { Authorization: `Key ${apiKey}`, Accept: 'application/json' },
+      validator: assertFalPlatformApiUrl
+    })
+    let parsed = {}
+    if (res.bodyText && res.bodyText.trim()) {
+      try {
+        parsed = JSON.parse(res.bodyText, (_k, val) =>
+          typeof val === 'string' ? scrubProviderSecrets(val, [apiKey]) : val
+        )
+      } catch {
+        parsed = {}
+      }
+    }
+    return { status: res.status, ok: res.ok, json: parsed }
+  }
+
+  const callDesktopBridge = async (desktopBridgeUrl, suffix, payload) => {
+    const base = assertLoopbackDesktopBridgeUrl(desktopBridgeUrl)
+    const res = await transport({
+      method: 'POST',
+      url: `${base}${suffix}`,
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify(payload ?? {}),
+      redirect: 'manual'
+    })
+    if (!res.ok) {
+      throw new UniversalProviderError(
+        'DESKTOP_BRIDGE_HTTP_ERROR',
+        `Desktop bridge returned HTTP ${res.status}`,
+        res.status >= 400 && res.status < 600 ? res.status : 502
+      )
+    }
+    return res.bodyText ? JSON.parse(res.bodyText) : {}
+  }
+
+  const resolveAuthorizedDirs = ({ projectDir, outputDir }) => {
+    let resolvedProjectDir = null
+    if (projectDir !== undefined) {
+      assertNoSymlinkAncestors(path.resolve(String(projectDir)), { mustExist: true })
+      const st = fs.lstatSync(path.resolve(String(projectDir)))
+      if (!st.isDirectory() || st.isSymbolicLink()) {
+        throw new UniversalProviderError('UNAUTHORIZED_LOCAL_PATH', 'projectDir must be a real directory', 403)
+      }
+      resolvedProjectDir = fs.realpathSync(path.resolve(String(projectDir)))
+    }
+    const allowedInputRoots = options.allowedInputRoots
+      ? [...options.allowedInputRoots]
+      : resolvedProjectDir
+        ? [resolvedProjectDir]
+        : []
+
+    let resolvedOutputDir
+    if (outputDir !== undefined) {
+      const candidate = path.resolve(String(outputDir))
+      assertNoSymlinkAncestors(candidate, { mustExist: false })
+      if (resolvedProjectDir) {
+        const parentCanonical = fs.existsSync(candidate)
+          ? fs.realpathSync(candidate)
+          : path.join(fs.realpathSync(path.dirname(candidate)), path.basename(candidate))
+        if (!isSameOrInsideRoot(parentCanonical, resolvedProjectDir)) {
+          throw new UniversalProviderError(
+            'UNAUTHORIZED_LOCAL_PATH',
+            `outputDir "${candidate}" must stay inside authorized projectDir`,
+            403
+          )
+        }
+      }
+      resolvedOutputDir = candidate
+    } else {
+      const base = resolvedProjectDir ?? path.join(os.tmpdir(), 'ovs-universal-assets')
+      resolvedOutputDir = path.join(base, '.ovs', 'universal-assets')
+    }
+    return { resolvedProjectDir, allowedInputRoots, resolvedOutputDir }
+  }
+
+  const searchOfflineFeaturedHints = (query = {}) => {
+    const kw = String(query.q || '').trim().toLowerCase()
+    const limit = Math.min(100, Math.max(1, Number(query.limit) || 20))
+    const modality = query.modality && query.modality !== 'any' ? String(query.modality) : null
+    const category = query.category ? String(query.category) : null
+    const filtered = OFFLINE_FEATURED_FAL_MODELS.filter((m) => {
+      if (modality && m.modality !== modality) return false
+      if (category && m.category !== category) return false
+      if (kw && !`${m.modelId} ${m.displayName} ${m.modality} ${m.description}`.toLowerCase().includes(kw)) {
+        return false
+      }
+      return true
+    })
+    return {
+      models: filtered.slice(0, limit),
+      nextCursor: null,
+      hasMore: false,
+      source: 'offline_featured_hint',
+      notice:
+        'Offline or unauthenticated catalog mode: showing curated featured hints only. External models augment/fallback without restricting native capabilities or arbitrary valid modelIds.'
+    }
+  }
+
+  async function searchProviderModels(rawArgs = {}) {
+    if (!isPlainObjectStrict(rawArgs)) {
+      throw new UniversalProviderError('INVALID_SCHEMA', 'search arguments must be a JSON object', 400)
+    }
+    assertNoForbiddenKeysRecursive(rawArgs, 'ovs_search_provider_models')
+    const providerId = rawArgs.providerId ? String(rawArgs.providerId).trim() : 'fal'
+    if (providerId !== 'fal' && providerId !== 'comfyui') {
+      throw new UniversalProviderError('INVALID_PROVIDER', `Unsupported providerId "${providerId}"`, 400)
+    }
+
+    if (rawArgs.desktopBridgeUrl) {
+      assertLoopbackDesktopBridgeUrl(rawArgs.desktopBridgeUrl)
+      try {
+        const bridged = await callDesktopBridge(rawArgs.desktopBridgeUrl, '/api/bridge/v1/universal-providers/search', {
+          providerId,
+          q: rawArgs.q,
+          modality: rawArgs.modality,
+          category: rawArgs.category,
+          limit: rawArgs.limit,
+          cursor: rawArgs.cursor
+        })
+        if (bridged && Array.isArray(bridged.models)) {
+          return scrubProviderValue(bridged)
+        }
+      } catch (err) {
+        if (err instanceof UniversalProviderError && err.code === 'SSRF_HOST_BLOCKED') throw err
+      }
+    }
+
+    if (providerId === 'comfyui') {
+      const base = assertComfyUiAuthorizedUrl(comfyUiBaseUrl)
+      try {
+        const res = await sendValidatedRequest({
+          method: 'GET',
+          url: `${base}/object_info`,
+          headers: { Accept: 'application/json' },
+          validator: assertComfyUiAuthorizedUrl
+        })
+        if (res.ok && res.bodyText) {
+          const info = JSON.parse(res.bodyText)
+          const kw = String(rawArgs.q || '').trim().toLowerCase()
+          const limit = Math.min(100, Math.max(1, Number(rawArgs.limit) || 20))
+          const models = Object.entries(info)
+            .map(([nodeName, nodeSpec]) => ({
+              providerId: 'comfyui',
+              modelId: nodeName,
+              displayName: String(nodeSpec?.display_name || nodeName),
+              modality: 'any',
+              category: typeof nodeSpec?.category === 'string' ? nodeSpec.category : 'comfyui-node',
+              description: typeof nodeSpec?.description === 'string' ? nodeSpec.description : '',
+              unitPriceUsd: 0,
+              pricingUnit: 'local',
+              source: 'local_runtime_introspection'
+            }))
+            .filter((m) => !kw || `${m.modelId} ${m.displayName} ${m.category}`.toLowerCase().includes(kw))
+            .slice(0, limit)
+          return {
+            models,
+            nextCursor: null,
+            hasMore: false,
+            source: 'local_runtime_introspection'
+          }
+        }
+      } catch (err) {
+        if (err instanceof UniversalProviderError && err.code === 'SSRF_HOST_BLOCKED') throw err
+      }
+      return searchOfflineFeaturedHints(rawArgs)
+    }
+
+    const apiKey = await resolveApiKey()
+    if (!apiKey) {
+      return searchOfflineFeaturedHints(rawArgs)
+    }
+
+    const limit = Math.min(100, Math.max(1, Number(rawArgs.limit) || 20))
+    const params = [
+      ['status', 'active'],
+      ['limit', String(limit)]
+    ]
+    if (typeof rawArgs.q === 'string' && rawArgs.q.trim()) params.push(['q', rawArgs.q.trim()])
+    if (typeof rawArgs.category === 'string' && rawArgs.category.trim()) params.push(['category', rawArgs.category.trim()])
+    if (typeof rawArgs.cursor === 'string' && rawArgs.cursor.trim()) params.push(['cursor', rawArgs.cursor.trim()])
+
+    try {
+      const pageRes = await sendFalPlatformGet('/v1/models', params, apiKey)
+      if (!pageRes.ok) {
+        return searchOfflineFeaturedHints(rawArgs)
+      }
+      const rawModels = Array.isArray(pageRes.json.models) ? pageRes.json.models : []
+      const mapped = []
+      for (const item of rawModels) {
+        if (!isPlainObjectStrict(item)) continue
+        const endpointId = typeof item.endpoint_id === 'string' ? item.endpoint_id : ''
+        if (!isValidFalEndpointId(endpointId)) continue
+        const meta = isPlainObjectStrict(item.metadata) ? item.metadata : {}
+        const category = typeof meta.category === 'string' ? meta.category : undefined
+        const modality = mapCategoryToUniversalModality(category, endpointId)
+        if (rawArgs.modality && rawArgs.modality !== 'any' && modality !== rawArgs.modality) continue
+        mapped.push({
+          providerId: 'fal',
+          modelId: endpointId,
+          displayName: typeof meta.display_name === 'string' && meta.display_name.trim() ? meta.display_name : endpointId,
+          modality,
+          ...(category ? { category } : {}),
+          description: typeof meta.description === 'string' ? meta.description : '',
+          unitPriceUsd: null,
+          pricingUnit: null,
+          source: 'live_provider_catalog'
+        })
+      }
+
+      if (mapped.length > 0) {
+        try {
+          const priceRes = await sendFalPlatformGet(
+            '/v1/models/pricing',
+            mapped.slice(0, 50).map((m) => ['endpoint_id', m.modelId]),
+            apiKey
+          )
+          if (priceRes.ok && Array.isArray(priceRes.json.prices)) {
+            const byId = new Map()
+            for (const p of priceRes.json.prices) {
+              if (!isPlainObjectStrict(p)) continue
+              if (typeof p.endpoint_id === 'string' && String(p.currency ?? '').toUpperCase() === 'USD') {
+                byId.set(p.endpoint_id, {
+                  unitPriceUsd: typeof p.unit_price === 'number' && Number.isFinite(p.unit_price) ? p.unit_price : null,
+                  pricingUnit: typeof p.unit === 'string' ? p.unit : null
+                })
+              }
+            }
+            for (const entry of mapped) {
+              const found = byId.get(entry.modelId)
+              if (found) {
+                entry.unitPriceUsd = found.unitPriceUsd
+                entry.pricingUnit = found.pricingUnit
+              }
+            }
+          }
+        } catch (err) {
+          if (err instanceof UniversalProviderError && err.code === 'SSRF_HOST_BLOCKED') throw err
+        }
+      }
+
+      const nextCursor =
+        pageRes.json.has_more === false
+          ? null
+          : typeof pageRes.json.next_cursor === 'string'
+            ? pageRes.json.next_cursor
+            : null
+      return {
+        models: mapped,
+        nextCursor,
+        hasMore: nextCursor !== null,
+        source: 'live_provider_catalog'
+      }
+    } catch (err) {
+      if (err instanceof UniversalProviderError && err.code === 'SSRF_HOST_BLOCKED') throw err
+      return searchOfflineFeaturedHints(rawArgs)
+    }
+  }
+
+  async function getProviderModelSchema(rawArgs = {}) {
+    if (!isPlainObjectStrict(rawArgs)) {
+      throw new UniversalProviderError('INVALID_SCHEMA', 'get_schema arguments must be a JSON object', 400)
+    }
+    assertNoForbiddenKeysRecursive(rawArgs, 'ovs_get_provider_model_schema')
+    const providerId = rawArgs.providerId ? String(rawArgs.providerId).trim() : 'fal'
+    const modelId = typeof rawArgs.modelId === 'string' ? rawArgs.modelId.trim() : ''
+
+    if (providerId === 'fal') {
+      if (!isValidFalEndpointId(modelId)) {
+        throw new UniversalProviderError('INVALID_FAL_ENDPOINT', `Invalid fal endpointId "${modelId}"`, 400)
+      }
+    } else if (providerId === 'comfyui') {
+      if (!isValidComfyModelId(modelId)) {
+        throw new UniversalProviderError('INVALID_MODEL_ID', `Invalid comfyui modelId "${modelId}"`, 400)
+      }
+    } else {
+      throw new UniversalProviderError('INVALID_PROVIDER', `Unsupported providerId "${providerId}"`, 400)
+    }
+
+    if (rawArgs.desktopBridgeUrl) {
+      assertLoopbackDesktopBridgeUrl(rawArgs.desktopBridgeUrl)
+    }
+
+    const cacheKey = `${providerId}:${modelId}`
+    const cached = schemaCache.get(cacheKey)
+    if (cached) {
+      return cached
+    }
+
+    if (rawArgs.desktopBridgeUrl) {
+      const bridged = await callDesktopBridge(rawArgs.desktopBridgeUrl, '/api/bridge/v1/universal-providers/schema', {
+        providerId,
+        modelId
+      })
+      if (bridged && isPlainObjectStrict(bridged.inputJsonSchema)) {
+        const sanitized = scrubProviderValue(bridged)
+        schemaCache.set(cacheKey, sanitized)
+        return sanitized
+      }
+    }
+
+    if (providerId === 'comfyui') {
+      const base = assertComfyUiAuthorizedUrl(comfyUiBaseUrl)
+      const res = await sendValidatedRequest({
+        method: 'GET',
+        url: `${base}/object_info`,
+        headers: { Accept: 'application/json' },
+        validator: assertComfyUiAuthorizedUrl
+      })
+      if (!res.ok || !res.bodyText) {
+        throw new UniversalProviderError('COMFYUI_HTTP_ERROR', `ComfyUI /object_info returned HTTP ${res.status}`, 502)
+      }
+      const info = JSON.parse(res.bodyText)
+      const baseNode = modelId.includes(':') ? modelId.split(':')[0] : modelId
+      if (!isPlainObjectStrict(info[baseNode])) {
+        throw new UniversalProviderError('MODEL_NOT_FOUND', `ComfyUI node "${baseNode}" not found`, 404)
+      }
+      const schemaResult = buildComfyNodeSchema(modelId, info[baseNode])
+      schemaCache.set(cacheKey, schemaResult)
+      return schemaResult
+    }
+
+    const apiKey = await resolveApiKey()
+    if (!apiKey) {
+      throw new UniversalProviderError(
+        'MISSING_FAL_KEY',
+        '未配置 fal API 密钥，无法获取线上 OpenAPI Schema。',
+        401
+      )
+    }
+
+    const res = await sendFalPlatformGet(
+      '/v1/models',
+      [
+        ['endpoint_id', modelId],
+        ['expand', 'openapi-3.0']
+      ],
+      apiKey
+    )
+    if (res.status === 401 || res.status === 403) {
+      throw new UniversalProviderError('FAL_AUTH_INVALID', `fal API 鉴权失败 (HTTP ${res.status})`, res.status)
+    }
+    if (!res.ok) {
+      throw new UniversalProviderError(
+        'FAL_HTTP_ERROR',
+        `无法获取模型 ${modelId} 的 OpenAPI Schema (HTTP ${res.status})`,
+        res.status
+      )
+    }
+
+    const modelsArr = Array.isArray(res.json.models) ? res.json.models : []
+    const firstModel = isPlainObjectStrict(modelsArr[0]) ? modelsArr[0] : undefined
+    const rawOpenApi = firstModel?.openapi ?? res.json.openapi ?? res.json
+    const extracted = extractOpenApi3ModelSchema(rawOpenApi)
+
+    let unitPriceUsd = null
+    let pricingUnit = null
+    try {
+      const priceRes = await sendFalPlatformGet('/v1/models/pricing', [['endpoint_id', modelId]], apiKey)
+      if (priceRes.ok && Array.isArray(priceRes.json.prices)) {
+        const match = priceRes.json.prices.find((p) => isPlainObjectStrict(p) && p.endpoint_id === modelId)
+        if (match && String(match.currency ?? 'USD').toUpperCase() === 'USD') {
+          unitPriceUsd =
+            typeof match.unit_price === 'number' && Number.isFinite(match.unit_price) ? match.unit_price : null
+          pricingUnit = typeof match.unit === 'string' && match.unit.trim() ? match.unit : null
+        }
+      }
+    } catch (err) {
+      if (err instanceof UniversalProviderError && err.code === 'SSRF_HOST_BLOCKED') throw err
+    }
+
+    const pricingUnknown =
+      unitPriceUsd === null ||
+      pricingUnit === null ||
+      pricingUnit.toLowerCase() === 'unknown' ||
+      pricingUnit.toLowerCase() === 'variable'
+
+    const schemaResult = {
+      providerId: 'fal',
+      modelId,
+      inputJsonSchema: extracted.inputJsonSchema,
+      ...(extracted.outputJsonSchema ? { outputJsonSchema: extracted.outputJsonSchema } : {}),
+      requiredFields: extracted.requiredFields,
+      localFileFields: extracted.localFileFields,
+      unitPriceUsd,
+      pricingUnit,
+      pricingUnknown
+    }
+    schemaCache.set(cacheKey, schemaResult)
+    return schemaResult
+  }
+
+  function approveBudget(params) {
+    const budgetGuard = normalizeBudgetGuard(options.getBudgetGuard?.())
+    const projectSpent = normalizeExactUsd(options.getProjectSpentUsd?.(params.projectId) ?? 0)
+    if (typeof params.maxBudgetCeilingUsd !== 'number' || !Number.isFinite(params.maxBudgetCeilingUsd) || params.maxBudgetCeilingUsd <= 0) {
+      return {
+        ok: false,
+        statusCode: 400,
+        code: 'INVALID_BUDGET_CEILING',
+        messageZh: '单次预算上限必须大于 $0.00。'
+      }
+    }
+    const ceiling = normalizeExactUsd(params.maxBudgetCeilingUsd, 'maxBudgetCeilingUsd')
+    if (exceedsUsdCap(ceiling, budgetGuard.runCostCapUsd) || exceedsUsdCap(projectSpent + ceiling, budgetGuard.projectCostCapUsd)) {
+      return {
+        ok: false,
+        statusCode: 402,
+        code: 'BUDGET_CAP_EXCEEDED',
+        messageZh: `批准上限 $${ceiling.toFixed(2)} 超出单次 ($${budgetGuard.runCostCapUsd.toFixed(2)}) 或项目剩余 ($${Math.max(0, budgetGuard.projectCostCapUsd - projectSpent).toFixed(2)}) 上限。`
+      }
+    }
+    const inputSha256 = params.inputSha256 ?? computeCanonicalInputSha256(params.input ?? {})
+    const approvalToken = tokenManager.issueToken({
+      projectId: params.projectId,
+      providerId: params.providerId,
+      modelId: params.modelId,
+      inputSha256,
+      maxBudgetCeilingUsd: ceiling
+    })
+    return {
+      ok: true,
+      approvalToken,
+      projectId: params.projectId,
+      providerId: params.providerId,
+      modelId: params.modelId,
+      inputSha256,
+      maxBudgetCeilingUsd: ceiling
+    }
+  }
+
+  async function invokeProviderModel(rawArgs = {}) {
+    if (!isPlainObjectStrict(rawArgs)) {
+      throw new UniversalProviderError('INVALID_SCHEMA', 'invoke arguments must be a JSON object', 400)
+    }
+    assertNoForbiddenKeysRecursive(rawArgs, 'ovs_invoke_provider_model')
+
+    const providerId = rawArgs.providerId ? String(rawArgs.providerId).trim() : 'fal'
+    const modelId = typeof rawArgs.modelId === 'string' ? rawArgs.modelId.trim() : ''
+    if (!isPlainObjectStrict(rawArgs.input)) {
+      throw new UniversalProviderError('INVALID_SCHEMA', 'input must be a plain JSON object', 400)
+    }
+
+    if (rawArgs.desktopBridgeUrl) {
+      assertLoopbackDesktopBridgeUrl(rawArgs.desktopBridgeUrl)
+    }
+
+    const expectedModality =
+      typeof rawArgs.expectedModality === 'string' && UNIVERSAL_ASSET_MODALITIES.includes(rawArgs.expectedModality)
+        ? rawArgs.expectedModality
+        : undefined
+
+    const { allowedInputRoots, resolvedOutputDir } = resolveAuthorizedDirs({
+      projectDir: rawArgs.projectDir,
+      outputDir: rawArgs.outputDir
+    })
+
+    const schema = await getProviderModelSchema({
+      providerId,
+      modelId,
+      ...(rawArgs.desktopBridgeUrl ? { desktopBridgeUrl: rawArgs.desktopBridgeUrl } : {})
+    })
+
+    // Guardrail 1: $0.00 local JSON Schema preflight BEFORE local file reads or approval consumption
+    const preflight = validateInputAgainstJsonSchema(rawArgs.input, schema.inputJsonSchema)
+    if (!preflight.valid) {
+      return {
+        ok: false,
+        statusCode: 400,
+        code: 'SCHEMA_VALIDATION_FAILED',
+        issues: preflight.issues,
+        hintZh: preflight.hintZh,
+        messageZh: preflight.hintZh
+      }
+    }
+
+    // Anti-symlink / out-of-root local media input bridging BEFORE approval consumption or network calls
+    const bridgedInput = await bridgeLocalFileFields(rawArgs.input, schema.localFileFields, {
+      allowedInputRoots,
+      maxLocalFileBytes: options.maxLocalFileBytes,
+      uploadLocalFile: options.uploadLocalFile
+    })
+
+    const projectId =
+      typeof rawArgs.projectId === 'string' && rawArgs.projectId.trim()
+        ? rawArgs.projectId.trim()
+        : 'default_project'
+
+    const guard = evaluateUniversalInvokeGuardrails({
+      providerId,
+      modelId,
+      modality: expectedModality ?? mapCategoryToUniversalModality(undefined, modelId),
+      input: rawArgs.input,
+      schema,
+      projectId,
+      outputDir: resolvedOutputDir,
+      budgetGuard: options.getBudgetGuard?.(),
+      projectSpentSoFarUsd: options.getProjectSpentUsd?.(projectId) ?? 0,
+      approvalToken: typeof rawArgs.approvalToken === 'string' ? rawArgs.approvalToken : undefined,
+      maxBudgetCeilingUsd:
+        typeof rawArgs.maxBudgetCeilingUsd === 'number' ? rawArgs.maxBudgetCeilingUsd : undefined,
+      dryRunQuoteOnly: Boolean(rawArgs.dryRunQuoteOnly),
+      tokenManager,
+      assetCache
+    })
+    if (!guard.proceed) {
+      return guard.result
+    }
+
+    if (rawArgs.desktopBridgeUrl) {
+      const bridgedRes = await callDesktopBridge(rawArgs.desktopBridgeUrl, '/api/bridge/v1/universal-providers/invoke', {
+        providerId,
+        modelId,
+        input: bridgedInput,
+        outputDir: resolvedOutputDir,
+        projectId,
+        approvalToken: rawArgs.approvalToken,
+        maxBudgetCeilingUsd: rawArgs.maxBudgetCeilingUsd
+      })
+      return scrubProviderValue(bridgedRes)
+    }
+
+    if (providerId === 'comfyui') {
+      const base = assertComfyUiAuthorizedUrl(comfyUiBaseUrl)
+      const promptRes = await sendValidatedRequest({
+        method: 'POST',
+        url: `${base}/prompt`,
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ prompt: { '1': { class_type: modelId, inputs: bridgedInput } } }),
+        validator: assertComfyUiAuthorizedUrl
+      })
+      if (!promptRes.ok || !promptRes.bodyText) {
+        throw new UniversalProviderError('COMFYUI_HTTP_ERROR', `ComfyUI /prompt failed (HTTP ${promptRes.status})`, 502)
+      }
+      const { prompt_id: promptId } = JSON.parse(promptRes.bodyText)
+      let historyPayload = null
+      for (let attempt = 0; attempt < 20; attempt += 1) {
+        const histRes = await sendValidatedRequest({
+          method: 'GET',
+          url: `${base}/history/${encodeURIComponent(String(promptId))}`,
+          headers: { Accept: 'application/json' },
+          validator: assertComfyUiAuthorizedUrl
+        })
+        if (histRes.ok && histRes.bodyText) {
+          const parsed = JSON.parse(histRes.bodyText)
+          if (parsed && isPlainObjectStrict(parsed[promptId]?.outputs)) {
+            historyPayload = parsed[promptId]
+            break
+          }
+        }
+        await sleep(250)
+      }
+      if (!historyPayload) {
+        throw new UniversalProviderError('COMFYUI_TIMEOUT', 'ComfyUI execution timed out', 504)
+      }
+      const assets = []
+      for (const nodeOut of Object.values(historyPayload.outputs)) {
+        for (const img of nodeOut?.images ?? []) {
+          const q = `filename=${encodeURIComponent(img.filename)}&subfolder=${encodeURIComponent(img.subfolder || '')}&type=${encodeURIComponent(img.type || 'output')}`
+          const dlRes = await sendValidatedRequest({
+            method: 'GET',
+            url: `${base}/view?${q}`,
+            validator: assertComfyUiAuthorizedUrl
+          })
+          const bytes = dlRes.bodyBytes ?? Buffer.from(dlRes.bodyText || '', 'utf8')
+          const mimeType = getHeaderCI(dlRes.headers, 'content-type') || 'image/png'
+          const kind = inferAssetKind(mimeType, img.filename)
+          const written = writeManagedAssetAtomically({
+            outputDir: resolvedOutputDir,
+            baseNameHint: modelId,
+            bytes,
+            mimeType,
+            kind
+          })
+          assets.push({ kind, ...written, mimeType })
+        }
+      }
+      if (assets.length === 0) {
+        throw new UniversalProviderError('COMFYUI_MEDIA_MISSING', 'ComfyUI produced no output media', 502)
+      }
+      assetCache.set(providerId, modelId, guard.inputSha256, { assets, primaryAsset: assets[0] })
+      return {
+        ok: true,
+        statusCode: 200,
+        providerId,
+        modelId,
+        cacheHit: false,
+        assets,
+        primaryAsset: assets[0],
+        estimatedCostUsd: 0,
+        actualCostUsd: 0
+      }
+    }
+
+    // fal.ai control-plane submit -> poll -> download from *.fal.media
+    const apiKey = await resolveApiKey()
+    if (!apiKey) {
+      throw new UniversalProviderError('MISSING_FAL_KEY', '未配置 fal API 密钥，无法调用远程队列。', 401)
+    }
+
+    try {
+      const submitUrl = `${FAL_QUEUE_BASE_URL}/${modelId}`
+      const submitRes = await sendValidatedRequest({
+        method: 'POST',
+        url: submitUrl,
+        headers: {
+          Authorization: `Key ${apiKey}`,
+          'Content-Type': 'application/json',
+          Accept: 'application/json'
+        },
+        body: JSON.stringify(bridgedInput),
+        validator: assertFalControlPlaneUrl
+      })
+      if (submitRes.status === 401 || submitRes.status === 403) {
+        throw new UniversalProviderError('FAL_AUTH_INVALID', `fal API 鉴权失败 (HTTP ${submitRes.status})`, submitRes.status)
+      }
+      if (!submitRes.ok || !submitRes.bodyText) {
+        throw new UniversalProviderError('FAL_HTTP_ERROR', `fal queue submit failed (HTTP ${submitRes.status})`, 502)
+      }
+      const submitJson = JSON.parse(submitRes.bodyText)
+      const requestId = String(submitJson.request_id || '')
+      const statusUrl = assertFalControlPlaneUrl(
+        submitJson.status_url || `${FAL_QUEUE_BASE_URL}/${modelId}/requests/${encodeURIComponent(requestId)}/status`
+      )
+      const responseUrl = assertFalControlPlaneUrl(
+        submitJson.response_url || `${FAL_QUEUE_BASE_URL}/${modelId}/requests/${encodeURIComponent(requestId)}`
+      )
+
+      let completed = false
+      for (let attempt = 0; attempt < maxPollAttempts; attempt += 1) {
+        const pollRes = await sendValidatedRequest({
+          method: 'GET',
+          url: statusUrl,
+          headers: { Authorization: `Key ${apiKey}`, Accept: 'application/json' },
+          validator: assertFalControlPlaneUrl
+        })
+        if (!pollRes.ok || !pollRes.bodyText) {
+          throw new UniversalProviderError('FAL_HTTP_ERROR', `fal poll failed (HTTP ${pollRes.status})`, 502)
+        }
+        const pollJson = JSON.parse(pollRes.bodyText)
+        const st = String(pollJson.status || '').toUpperCase()
+        if (st === 'COMPLETED') {
+          completed = true
+          break
+        }
+        if (st === 'FAILED') {
+          throw new UniversalProviderError('FAL_JOB_FAILED', 'fal queue job failed', 502)
+        }
+        if (st === 'CANCELLED') {
+          throw new UniversalProviderError('FAL_JOB_CANCELLED', 'fal queue job cancelled', 422)
+        }
+        const backoff = DEFAULT_POLL_BACKOFF_MS[Math.min(attempt, DEFAULT_POLL_BACKOFF_MS.length - 1)]
+        await sleep(backoff)
+      }
+      if (!completed) {
+        throw new UniversalProviderError('FAL_TIMEOUT', 'fal queue job polling timed out', 504)
+      }
+
+      const resultRes = await sendValidatedRequest({
+        method: 'GET',
+        url: responseUrl,
+        headers: { Authorization: `Key ${apiKey}`, Accept: 'application/json' },
+        validator: assertFalControlPlaneUrl
+      })
+      if (!resultRes.ok || !resultRes.bodyText) {
+        throw new UniversalProviderError('FAL_HTTP_ERROR', `fal result fetch failed (HTTP ${resultRes.status})`, 502)
+      }
+      const responsePayload = JSON.parse(resultRes.bodyText)
+      const candidates = extractAllMediaCandidates(responsePayload)
+      if (candidates.length === 0) {
+        throw new UniversalProviderError('FAL_MEDIA_MISSING', 'fal result payload contained no downloadable media URL', 502)
+      }
+
+      const assets = []
+      for (let i = 0; i < candidates.length; i += 1) {
+        const cand = candidates[i]
+        const dlRes = await sendValidatedRequest({
+          method: 'GET',
+          url: cand.url,
+          headers: { Accept: '*/*' },
+          validator: assertFalMediaDownloadUrl
+        })
+        if (!dlRes.ok) {
+          throw new UniversalProviderError('FAL_HTTP_ERROR', `fal media download failed (HTTP ${dlRes.status})`, 502)
+        }
+        const bytes = dlRes.bodyBytes ?? Buffer.from(dlRes.bodyText || '', 'utf8')
+        if (bytes.byteLength > DEFAULT_MAX_MEDIA_DOWNLOAD_BYTES) {
+          throw new UniversalProviderError('FAL_MEDIA_TOO_LARGE', 'Downloaded media exceeds 50 MiB limit', 502)
+        }
+        const headerMime = getHeaderCI(dlRes.headers, 'content-type')
+        const mimeType =
+          headerMime && headerMime !== 'application/octet-stream' ? headerMime : cand.mimeType
+        const kind = inferAssetKind(mimeType, cand.url)
+        const written = writeManagedAssetAtomically({
+          outputDir: resolvedOutputDir,
+          baseNameHint: `${modelId.split('/').pop() || 'fal'}-${i + 1}`,
+          bytes,
+          mimeType,
+          kind
+        })
+        assets.push({
+          kind,
+          localPath: written.localPath,
+          mimeType,
+          sizeBytes: written.sizeBytes,
+          sha256: written.sha256,
+          sourceUrl: cand.url
+        })
+      }
+
+      const primaryAsset = assets[0]
+      if (expectedModality === '3d' && primaryAsset.kind !== '3d_glb') {
+        throw new UniversalProviderError(
+          'INVALID_GLB_ASSET',
+          `Expected 3d_glb asset for expectedModality="3d", received "${primaryAsset.kind}"`,
+          502
+        )
+      }
+      assetCache.set(providerId, modelId, guard.inputSha256, { assets, primaryAsset })
+      const actualCostUsd = schema.pricingUnknown ? guard.approvedCeilingUsd : guard.estimatedCostUsd
+      return {
+        ok: true,
+        statusCode: 200,
+        providerId,
+        modelId,
+        cacheHit: false,
+        assets,
+        primaryAsset,
+        estimatedCostUsd: guard.estimatedCostUsd,
+        actualCostUsd,
+        requestId,
+        outputPayload: scrubProviderValue(responsePayload, [apiKey])
+      }
+    } catch (err) {
+      if (err instanceof UniversalProviderError) {
+        return err.toPayload([apiKey])
+      }
+      return {
+        ok: false,
+        statusCode: 502,
+        code: 'FAL_INVOKE_ERROR',
+        messageZh: scrubProviderSecrets(err instanceof Error ? err.message : String(err), [apiKey])
+      }
+    }
+  }
+
+  return {
+    searchProviderModels,
+    getProviderModelSchema,
+    invokeProviderModel,
+    approveBudget,
+    tokenManager,
+    schemaCache,
+    assetCache
+  }
+}

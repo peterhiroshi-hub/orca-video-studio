@@ -16,7 +16,7 @@ import { findForbiddenVendorPackage } from '../scripts/offline-vendor-license.mj
 const server = fileURLToPath(new URL('./mcp-server.mjs', import.meta.url))
 const probeTool = 'ovs_probe_external_video_engines'
 const importTool = 'ovs_import_rendered_clip'
-const pin = '69f81dd47d011aff0683e350567a8d976c11ad33'
+const pin = '8fed5c9cb8cbece4d5cfc84595b89a2c93aaeecc'
 
 function fixture(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ovs-951-'))
@@ -126,7 +126,7 @@ test('Item #951: read-only discovery uses trusted skill files and an isolated ex
   const { root, skills, bin, rpc, call, stateFile } = fixture(t)
   const before = fs.readFileSync(stateFile, 'utf8')
   const names = rpc('tools/list').tools.map((tool) => tool.name)
-  assert.equal(new Set(names).size, 36)
+  assert.equal(new Set(names).size, 39)
   assert.ok(names.includes(probeTool) && names.includes(importTool))
   const probe = (args = {}) => call(probeTool, args, { PATH: `.:${bin}` })
   const [emptyHyperFrames, emptyRemotion] = probe().engines

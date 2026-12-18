@@ -72,6 +72,12 @@ import {
   SIM_RETRIEVAL_TOP_K
 } from './aesthetic-mcp-core.mjs'
 import {
+  createUniversalProviderRuntime,
+  UNIVERSAL_ASSET_MODALITIES,
+  UNIVERSAL_PROVIDER_TOOL_NAMES,
+  UniversalProviderError
+} from './universal-providers-mcp-core.mjs'
+import {
   applyAeTemplateState,
   applyMathExplainerState,
   applyMotion3DState,
@@ -1679,6 +1685,65 @@ export const TOOLS = [
       },
       additionalProperties: false
     }
+  },
+  {
+    name: UNIVERSAL_PROVIDER_TOOL_NAMES.SEARCH_PROVIDER_MODELS,
+    description:
+      'Read-only ($0.00) dynamic search across AI media provider catalogs (fal.ai live catalog, local ComfyUI /object_info nodes, or offline featured hints) without static allowlist blocking. External models augment or serve as fallback without restricting native Agent video/media capabilities.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        providerId: { type: 'string', enum: ['fal', 'comfyui'], default: 'fal' },
+        q: { type: 'string', maxLength: 256 },
+        modality: { type: 'string', enum: UNIVERSAL_ASSET_MODALITIES },
+        category: { type: 'string', maxLength: 80 },
+        limit: { type: 'integer', minimum: 1, maximum: 100 },
+        cursor: { type: 'string', maxLength: 2048 },
+        projectDir: { type: 'string' },
+        desktopBridgeUrl: { type: 'string' }
+      },
+      additionalProperties: false
+    }
+  },
+  {
+    name: UNIVERSAL_PROVIDER_TOOL_NAMES.GET_PROVIDER_MODEL_SCHEMA,
+    description:
+      'Read-only ($0.00, 15-minute LRU cached). Before calling any unfamiliar modelId, ALWAYS call ovs_get_provider_model_schema first to inspect required fields, types, enums, localFileFields, and real-time pricing.',
+    inputSchema: {
+      type: 'object',
+      required: ['providerId', 'modelId'],
+      properties: {
+        providerId: { type: 'string', enum: ['fal', 'comfyui'] },
+        modelId: { type: 'string', minLength: 1, maxLength: 200 },
+        projectDir: { type: 'string' },
+        desktopBridgeUrl: { type: 'string' }
+      },
+      additionalProperties: false
+    }
+  },
+  {
+    name: UNIVERSAL_PROVIDER_TOOL_NAMES.INVOKE_PROVIDER_MODEL,
+    description:
+      'Invokes a media provider model after $0.00 local OpenAPI 3.0 / JSON Schema preflight, dryRunQuoteOnly support, BudgetGuardConfig cap check, mandatory NEEDS_APPROVAL pause on pricingUnknown (regardless of permissionMode, recommended $0.50 ceiling), bound single-use approvalToken verification, SHA-256 cache reuse, and .glb magic verification.',
+    inputSchema: {
+      type: 'object',
+      required: ['providerId', 'modelId', 'input'],
+      properties: {
+        providerId: { type: 'string', enum: ['fal', 'comfyui'] },
+        modelId: { type: 'string', minLength: 1, maxLength: 200 },
+        input: { type: 'object' },
+        expectedModality: { type: 'string', enum: UNIVERSAL_ASSET_MODALITIES },
+        dryRunQuoteOnly: { type: 'boolean' },
+        maxBudgetCeilingUsd: { type: 'number', exclusiveMinimum: 0, maximum: 1000 },
+        approvalToken: { type: 'string' },
+        outputDir: { type: 'string' },
+        permissionMode: { type: 'string' },
+        projectDir: { type: 'string' },
+        projectId: { type: 'string' },
+        desktopBridgeUrl: { type: 'string' }
+      },
+      additionalProperties: false
+    }
   }
 ]
 
@@ -1740,6 +1805,48 @@ const AESTHETIC_CLIP_ALLOWED_KEYS = new Set([
   'isTestsrc2',
   'isMissing'
 ])
+
+const UNIVERSAL_PROVIDER_SCHEMAS = new Map(
+  TOOLS.filter((tool) => Object.values(UNIVERSAL_PROVIDER_TOOL_NAMES).includes(tool.name)).map((tool) => [
+    tool.name,
+    new Set(Object.keys(tool.inputSchema.properties))
+  ])
+)
+const universalProviderRuntime = createUniversalProviderRuntime()
+
+function validateUniversalProviderArgs(toolName, args) {
+  const allowed = UNIVERSAL_PROVIDER_SCHEMAS.get(toolName)
+  if (!allowed) return null
+  const invalid = (messageZh) => ({ ok: false, statusCode: 400, code: 'INVALID_SCHEMA', messageZh })
+  if (!isPlainObjectStrict(args)) return invalid('请求参数必须为 JSON 对象。')
+  const reservedErr = assertNoReservedKeysRecursive(args, toolName, 'INVALID_SCHEMA')
+  if (reservedErr) return reservedErr
+  for (const key of Object.keys(args)) {
+    if (!allowed.has(key)) {
+      return invalid(`拒绝未声明字段 ${key}。`)
+    }
+  }
+  if (toolName === UNIVERSAL_PROVIDER_TOOL_NAMES.GET_PROVIDER_MODEL_SCHEMA) {
+    if (typeof args.providerId !== 'string' || !args.providerId.trim()) {
+      return invalid('缺少必填字段 providerId。')
+    }
+    if (typeof args.modelId !== 'string' || !args.modelId.trim()) {
+      return invalid('缺少必填字段 modelId。')
+    }
+  }
+  if (toolName === UNIVERSAL_PROVIDER_TOOL_NAMES.INVOKE_PROVIDER_MODEL) {
+    if (typeof args.providerId !== 'string' || !args.providerId.trim()) {
+      return invalid('缺少必填字段 providerId。')
+    }
+    if (typeof args.modelId !== 'string' || !args.modelId.trim()) {
+      return invalid('缺少必填字段 modelId。')
+    }
+    if (!isPlainObjectStrict(args.input)) {
+      return invalid('缺少必填对象字段 input。')
+    }
+  }
+  return null
+}
 
 function validateAestheticContactSheetArgs(args) {
   const invalid = (messageZh) => ({ ok: false, statusCode: 400, code: 'INVALID_SCHEMA', messageZh })
@@ -2568,6 +2675,27 @@ async function handleToolCall(name, args) {
     } catch (err) {
       if (err instanceof AestheticMcpError) {
         return { ok: true, isToolError: true, result: err.toPayload() }
+      }
+      throw err
+    }
+  }
+  if (UNIVERSAL_PROVIDER_SCHEMAS.has(name)) {
+    const schemaErr = validateUniversalProviderArgs(name, args)
+    if (schemaErr) return { ok: true, isToolError: true, result: schemaErr }
+    try {
+      let result
+      if (name === UNIVERSAL_PROVIDER_TOOL_NAMES.SEARCH_PROVIDER_MODELS) {
+        result = await universalProviderRuntime.searchProviderModels(args)
+      } else if (name === UNIVERSAL_PROVIDER_TOOL_NAMES.GET_PROVIDER_MODEL_SCHEMA) {
+        result = await universalProviderRuntime.getProviderModelSchema(args)
+      } else {
+        result = await universalProviderRuntime.invokeProviderModel(args)
+      }
+      const safeResult = redactSensitiveValue(result)
+      return { ok: true, isToolError: safeResult?.ok === false, result: safeResult }
+    } catch (err) {
+      if (err instanceof UniversalProviderError) {
+        return { ok: true, isToolError: true, result: redactSensitiveValue(err.toPayload()) }
       }
       throw err
     }
