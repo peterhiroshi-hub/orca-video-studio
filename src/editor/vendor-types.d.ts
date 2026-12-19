@@ -1894,13 +1894,11 @@ declare module "*/vendor/workbench-ui-styles.js" {
 
 declare module "*/vendor/core-schema.js" {
   export const OvsChatActionSchema: { safeParse(input: unknown): { success: boolean } }
-  export type ImportLocalMediaAction = import("*/vendor/workbench-ui.js").ImportLocalMediaAction
   export const ImportLocalMediaActionSchema: {
     parse(input: unknown): ImportLocalMediaAction
     safeParse(input: unknown): { success: true; data: ImportLocalMediaAction } | { success: false; error: unknown }
   }
   export type NeedsMeDecisionCard = import("*/vendor/workbench-ui.js").NeedsMeDecisionCard
-  export const NeedsMeDecisionCardSchema: typeof import("*/vendor/workbench-ui.js").NeedsMeDecisionCardSchema
   export function parseOvsActionsFromReply(reply: string): {
     displayText: string
     actions: unknown[]

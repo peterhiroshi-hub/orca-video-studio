@@ -1509,10 +1509,10 @@ export function readAuthorizedLocalFileBytes(
   }
   assertNoSymlinkAncestors(rawPath, { mustExist: true })
   const stat = fs.lstatSync(rawPath)
-  if (!stat.isFile() || stat.isSymbolicLink()) {
+  if (!stat.isFile() || stat.isSymbolicLink() || stat.nlink !== 1) {
     throw new UniversalProviderError(
       'UNAUTHORIZED_LOCAL_PATH',
-      `Local media input must be a regular non-symlink file: "${rawPath}"`,
+      `Local media input must be a regular single-link non-symlink file: "${rawPath}"`,
       403
     )
   }
@@ -1540,6 +1540,14 @@ export function readAuthorizedLocalFileBytes(
   }
   const fd = fs.openSync(canonicalTarget, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0))
   try {
+    const fdStat = fs.fstatSync(fd)
+    if (!fdStat.isFile() || fdStat.nlink !== 1) {
+      throw new UniversalProviderError(
+        'UNAUTHORIZED_LOCAL_PATH',
+        `Local media input must be a regular single-link non-symlink file: "${rawPath}"`,
+        403
+      )
+    }
     const bytes = fs.readFileSync(fd)
     if (bytes.byteLength > maxBytes) {
       throw new UniversalProviderError(
@@ -1577,10 +1585,10 @@ function authorizeSingleLocalFilePath(fieldName, rawVal, options = {}) {
   const maxBytes = options.maxLocalFileBytes ?? DEFAULT_MAX_LOCAL_FILE_BYTES
   assertNoSymlinkAncestors(localPath, { mustExist: true })
   const st = fs.lstatSync(localPath)
-  if (!st.isFile() || st.isSymbolicLink()) {
+  if (!st.isFile() || st.isSymbolicLink() || st.nlink !== 1) {
     throw new UniversalProviderError(
       'UNAUTHORIZED_LOCAL_PATH',
-      `Local media input must be a regular non-symlink file: "${localPath}"`,
+      `Local media input must be a regular single-link non-symlink file: "${localPath}"`,
       403
     )
   }
@@ -1650,6 +1658,14 @@ export async function bridgeLocalFileFields(input, localFileFields, options = {}
     const fd = fs.openSync(canonicalPath, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0))
     let bytes
     try {
+      const fdStat = fs.fstatSync(fd)
+      if (!fdStat.isFile() || fdStat.nlink !== 1) {
+        throw new UniversalProviderError(
+          'UNAUTHORIZED_LOCAL_PATH',
+          `Local media input must be a regular single-link non-symlink file: "${rawVal}"`,
+          403
+        )
+      }
       bytes = fs.readFileSync(fd)
       if (bytes.byteLength > maxBytes) {
         throw new UniversalProviderError(
@@ -2300,8 +2316,8 @@ export function resolveProjectAssetLocalFiles(options) {
       try {
         assertNoSymlinkAncestors(absCandidate, { mustExist: true })
         const st = fs.lstatSync(absCandidate)
-        if (!st.isFile() || st.isSymbolicLink()) {
-          lastReason = `Asset file '${absCandidate}' is not a regular non-symlink file`
+        if (!st.isFile() || st.isSymbolicLink() || st.nlink !== 1) {
+          lastReason = `Asset file '${absCandidate}' is not a regular single-link non-symlink file`
           continue
         }
         const canonicalCandidate = fs.realpathSync(absCandidate)
@@ -2824,17 +2840,21 @@ export function parsePositiveDurationSeconds(input, fallbackSeconds = DEFAULT_DU
 }
 
 export function estimateInvocationCostUsd(schema, input = {}) {
-  if (schema.pricingUnknown || schema.unitPriceUsd === null || schema.unitPriceUsd === undefined) {
+  if (
+    schema.pricingUnknown ||
+    typeof schema.unitPriceUsd !== 'number' ||
+    !Number.isFinite(schema.unitPriceUsd) ||
+    schema.unitPriceUsd < 0
+  ) {
     return null
   }
-  if (typeof schema.unitPriceUsd !== 'number' || !Number.isFinite(schema.unitPriceUsd) || schema.unitPriceUsd < 0) {
+  const rawTotal = isPerSecondPricingUnit(schema.pricingUnit)
+    ? schema.unitPriceUsd * parsePositiveDurationSeconds(input, DEFAULT_DURATION_SECONDS)
+    : schema.unitPriceUsd
+  if (!Number.isFinite(rawTotal) || rawTotal < 0) {
     return null
   }
-  if (isPerSecondPricingUnit(schema.pricingUnit)) {
-    const dur = parsePositiveDurationSeconds(input, DEFAULT_DURATION_SECONDS)
-    return normalizeExactUsd(schema.unitPriceUsd * dur, 'estimatedCostUsd')
-  }
-  return normalizeExactUsd(schema.unitPriceUsd, 'estimatedCostUsd')
+  return normalizeExactUsd(rawTotal, 'estimatedCostUsd')
 }
 
 export function normalizeBudgetGuard(rawGuard) {
@@ -3081,9 +3101,10 @@ export function evaluateUniversalInvokeGuardrails({
       )
 
   const estimatedCostUsd = estimateInvocationCostUsd(schema, input)
-  const recommendedCeilingUsd = schema.pricingUnknown
+  const effectivePricingUnknown = Boolean(schema.pricingUnknown) || estimatedCostUsd === null
+  const recommendedCeilingUsd = effectivePricingUnknown
     ? DEFAULT_UNKNOWN_PRICING_CEILING_USD
-    : Math.max(0.01, estimatedCostUsd ?? DEFAULT_UNKNOWN_PRICING_CEILING_USD)
+    : Math.max(0.01, estimatedCostUsd)
 
   // Guardrail 2a: Dry-Run Quote ($0.00 spend, 0 queue calls)
   if (dryRunQuoteOnly) {
@@ -3097,8 +3118,11 @@ export function evaluateUniversalInvokeGuardrails({
         providerId,
         modelId,
         estimatedCostUsd: cacheHit ? 0 : estimatedCostUsd,
-        pricingUnknown: Boolean(schema.pricingUnknown),
-        unitPriceUsd: schema.unitPriceUsd ?? null,
+        pricingUnknown: effectivePricingUnknown,
+        unitPriceUsd:
+          typeof schema.unitPriceUsd === 'number' && Number.isFinite(schema.unitPriceUsd) && schema.unitPriceUsd >= 0
+            ? schema.unitPriceUsd
+            : null,
         pricingUnit: schema.pricingUnit ?? null,
         recommendedCeilingUsd,
         budgetRemainingUsd,
@@ -3110,9 +3134,8 @@ export function evaluateUniversalInvokeGuardrails({
   // Guardrail 2b: Budget Cap Hard Stop (`402 BUDGET_CAP_EXCEEDED`, 0 queue calls)
   if (
     localOnlyMode &&
-    (schema.pricingUnknown ||
-      estimatedCostUsd === null ||
-      estimatedCostUsd > 0 ||
+    (effectivePricingUnknown ||
+      (estimatedCostUsd !== null && estimatedCostUsd > 0) ||
       (maxBudgetCeilingUsd !== undefined && maxBudgetCeilingUsd > 0))
   ) {
     return {
@@ -3128,7 +3151,7 @@ export function evaluateUniversalInvokeGuardrails({
     }
   }
 
-  if (budgetRemainingUsd <= 0 && schema.pricingUnknown) {
+  if (budgetRemainingUsd <= 0 && effectivePricingUnknown) {
     return {
       proceed: false,
       result: {
@@ -3192,35 +3215,52 @@ export function evaluateUniversalInvokeGuardrails({
   )
   const normalizedToken = typeof approvalToken === 'string' ? approvalToken.trim() : ''
   const requiresApproval =
-    Boolean(schema.pricingUnknown) ||
+    effectivePricingUnknown ||
     (estimatedCostUsd !== null &&
       estimatedCostUsd > 0 &&
       (effectiveRequirePerCallApproval || Boolean(normalizedToken)))
   if (requiresApproval) {
     if (!normalizedToken) {
-      const questionZh = schema.pricingUnknown
+      const questionZh = effectivePricingUnknown
         ? `模型 ${modelId} 暂无官方实时单价，请确认本次调用允许并预留单次预算上限（默认推荐预留 $0.50）？`
         : `确认调用外部模型 ${modelId}（预估 $${(estimatedCostUsd ?? 0).toFixed(2)}）并锁定单次预算上限？`
-      const contextSummaryZh = schema.pricingUnknown
+      const contextSummaryZh = effectivePricingUnknown
         ? `外部模型 ${modelId} 暂无官方实时单价，无论当前处于何种自动模式，均需你确认单次预算上限后方可执行。`
         : `即将调用 ${providerId} 模型 ${modelId}，预估花费 $${(estimatedCostUsd ?? 0).toFixed(2)}（当前项目剩余额度 $${budgetRemainingUsd.toFixed(2)}）。`
+      const safeUnitPriceUsd =
+        typeof schema.unitPriceUsd === 'number' &&
+        Number.isFinite(schema.unitPriceUsd) &&
+        schema.unitPriceUsd >= 0
+          ? schema.unitPriceUsd
+          : null
       const approvalRequest = {
         providerId,
         modelId,
         modality,
         projectId: safeProjectId,
         inputSha256,
-        unitPriceUsd: schema.unitPriceUsd ?? null,
+        unitPriceUsd: safeUnitPriceUsd,
         pricingUnit: schema.pricingUnit ?? null,
-        pricingUnknown: Boolean(schema.pricingUnknown),
+        pricingUnknown: effectivePricingUnknown,
         estimatedCostUsd,
         recommendedCeilingUsd,
-        reasonCode: schema.pricingUnknown ? 'PRICING_UNKNOWN_CONFIRMATION' : 'EXTERNAL_PAID_CONFIRMATION',
+        reasonCode: effectivePricingUnknown ? 'PRICING_UNKNOWN_CONFIRMATION' : 'EXTERNAL_PAID_CONFIRMATION',
         questionZh,
         contextSummaryZh
       }
+      const decisionScopeHash = createHash('sha256')
+        .update(
+          canonicalJsonStringify({
+            projectId: safeProjectId,
+            providerId,
+            modelId,
+            inputSha256
+          })
+        )
+        .digest('hex')
+        .slice(0, 16)
       const needsMeCard = {
-        decisionId: `needs_provider_${providerId}_${inputSha256.slice(0, 10)}`,
+        decisionId: `needs_provider_${providerId}_${decisionScopeHash}`,
         triggerKind: 'pre_generation_cost_approval',
         pausedNodeId: `provider:${providerId}`,
         contextSummaryZh,
@@ -3228,7 +3268,7 @@ export function evaluateUniversalInvokeGuardrails({
         options: [
           {
             optionId: 'opt_approve_provider_budget',
-            labelZh: schema.pricingUnknown
+            labelZh: effectivePricingUnknown
               ? `允许并预留 $${recommendedCeilingUsd.toFixed(2)} 上限（推荐）`
               : `确认生成 $${(estimatedCostUsd ?? 0).toFixed(2)}（推荐）`,
             recommended: true,
@@ -3279,7 +3319,8 @@ export function evaluateUniversalInvokeGuardrails({
         proceed: true,
         inputSha256,
         estimatedCostUsd: estimatedCostUsd ?? 0,
-        approvedCeilingUsd: requestedCeiling
+        approvedCeilingUsd: requestedCeiling,
+        pricingUnknown: effectivePricingUnknown
       }
     }
 
@@ -3327,7 +3368,8 @@ export function evaluateUniversalInvokeGuardrails({
       proceed: true,
       inputSha256,
       estimatedCostUsd: estimatedCostUsd ?? 0,
-      approvedCeilingUsd: tokenCheck.approvedCeilingUsd
+      approvedCeilingUsd: tokenCheck.approvedCeilingUsd,
+      pricingUnknown: effectivePricingUnknown
     }
   }
 
@@ -3335,7 +3377,8 @@ export function evaluateUniversalInvokeGuardrails({
     proceed: true,
     inputSha256,
     estimatedCostUsd: estimatedCostUsd ?? 0,
-    approvedCeilingUsd: estimatedCostUsd ?? 0
+    approvedCeilingUsd: estimatedCostUsd ?? 0,
+    pricingUnknown: effectivePricingUnknown
   }
 }
 
@@ -3807,7 +3850,38 @@ export function createUniversalProviderRuntime(options = {}) {
   }
 
   const pendingSpend = new Map()
+  const pendingDecisions = new Map()
+  const inFlightSchemas = new Map()
   const getPendingSpendUsd = (projectId = 'default_project') => pendingSpend.get(projectId) ?? 0
+
+  const recordAndEmitNeedsMeCard = (card, projectId, providerId, modelId, input) => {
+    if (!card || typeof card.decisionId !== 'string' || !card.decisionId) return
+    const existingDecision = pendingDecisions.get(card.decisionId)
+    if (existingDecision?.status === 'pending') return
+    if (pendingDecisions.size >= 5000) {
+      for (const [k, rec] of pendingDecisions) {
+        if (rec.status !== 'pending') pendingDecisions.delete(k)
+        if (pendingDecisions.size < 5000) break
+      }
+      if (pendingDecisions.size >= 5000) {
+        const oldestKey = pendingDecisions.keys().next().value
+        if (oldestKey !== undefined) pendingDecisions.delete(oldestKey)
+      }
+    }
+    pendingDecisions.set(card.decisionId, {
+      status: 'pending',
+      projectId,
+      providerId,
+      modelId,
+      inputSha256: card.providerBudgetRequest?.inputSha256 ?? computeCanonicalInputSha256(input ?? {}),
+      createdAt: now()
+    })
+    try {
+      options.onNeedsMeCard?.(card)
+    } catch {
+      // Non-fatal UI notification failure must never mask the 402 response
+    }
+  }
 
   const getBudgetSnapshot = (projectId = 'default_project') =>
     buildUniversalProviderBudgetSnapshot({
@@ -3828,17 +3902,14 @@ export function createUniversalProviderRuntime(options = {}) {
         : {}
     const models = Array.isArray(result?.models)
       ? result.models.map((model) => {
-          const estimatedCostUsd =
-            model?.unitPriceUsd === null || model?.unitPriceUsd === undefined
-              ? null
-              : estimateInvocationCostUsd(
-                  {
-                    pricingUnknown: Boolean(model?.pricingUnknown),
-                    unitPriceUsd: model.unitPriceUsd,
-                    pricingUnit: model.pricingUnit ?? null
-                  },
-                  durationInput
-                )
+          const estimatedCostUsd = estimateInvocationCostUsd(
+            {
+              pricingUnknown: Boolean(model?.pricingUnknown),
+              unitPriceUsd: model?.unitPriceUsd ?? null,
+              pricingUnit: model?.pricingUnit ?? null
+            },
+            durationInput
+          )
           return {
             ...model,
             fitsRemainingBudget:
@@ -3861,18 +3932,18 @@ export function createUniversalProviderRuntime(options = {}) {
       typeof durationSeconds === 'number' && Number.isFinite(durationSeconds) && durationSeconds > 0
         ? { duration: durationSeconds }
         : {}
-    const estimatedCostUsd = schemaResult?.pricingUnknown
-      ? null
-      : estimateInvocationCostUsd(
-          {
-            pricingUnknown: Boolean(schemaResult?.pricingUnknown),
-            unitPriceUsd: schemaResult?.unitPriceUsd ?? null,
-            pricingUnit: schemaResult?.pricingUnit ?? null
-          },
-          durationInput
-        )
+    const estimatedCostUsd = estimateInvocationCostUsd(
+      {
+        pricingUnknown: Boolean(schemaResult?.pricingUnknown),
+        unitPriceUsd: schemaResult?.unitPriceUsd ?? null,
+        pricingUnit: schemaResult?.pricingUnit ?? null
+      },
+      durationInput
+    )
+    const effectivePricingUnknown = Boolean(schemaResult?.pricingUnknown) || estimatedCostUsd === null
     return {
       ...schemaResult,
+      pricingUnknown: effectivePricingUnknown,
       budgetSnapshot,
       fitsRemainingBudget: computeFitsRemainingBudget(estimatedCostUsd, budgetSnapshot)
     }
@@ -4181,175 +4252,212 @@ export function createUniversalProviderRuntime(options = {}) {
       return attachBudgetToSchemaResult(cached, projectId, durationSeconds)
     }
 
-    if (rawArgs.desktopBridgeUrl) {
-      const apiKeyHint = await resolveApiKey().catch(() => undefined)
-      const comfyKeyHint = await resolveComfyApiKey().catch(() => undefined)
-      const bridged = await callDesktopBridge(
-        rawArgs.desktopBridgeUrl,
-        '/api/bridge/v1/universal-providers/schema',
-        { providerId, modelId, ...(durationSeconds !== undefined ? { durationSeconds } : {}) },
-        [apiKeyHint, comfyKeyHint]
-      )
-      if (bridged && bridged.ok !== false && isPlainObjectStrict(bridged.inputJsonSchema)) {
-        const sanitized = scrubProviderValue(bridged, [apiKeyHint, comfyKeyHint])
-        const baseSchema = { ...sanitized }
-        delete baseSchema.budgetSnapshot
-        delete baseSchema.fitsRemainingBudget
-        schemaCache.set(cacheKey, baseSchema)
-        const durationInput = durationSeconds !== undefined ? { duration: durationSeconds } : {}
-        return isPlainObjectStrict(sanitized.budgetSnapshot)
-          ? {
-              ...sanitized,
-              fitsRemainingBudget:
-                typeof sanitized.fitsRemainingBudget !== 'undefined'
-                  ? sanitized.fitsRemainingBudget
-                  : computeFitsRemainingBudget(
-                      sanitized.pricingUnknown
-                        ? null
-                        : estimateInvocationCostUsd(
-                            {
-                              pricingUnknown: Boolean(sanitized.pricingUnknown),
-                              unitPriceUsd: sanitized.unitPriceUsd ?? null,
-                              pricingUnit: sanitized.pricingUnit ?? null
-                            },
-                            durationInput
-                          ),
-                      sanitized.budgetSnapshot
-                    )
-            }
-          : attachBudgetToSchemaResult(sanitized, projectId, durationSeconds)
-      }
-    }
+    const fetchKey = rawArgs.desktopBridgeUrl
+      ? `${cacheKey}::bridge::${String(rawArgs.desktopBridgeUrl)}`
+      : `${cacheKey}::direct`
 
-    if (providerId === 'comfyui') {
-      const baseNode = modelId.includes(':') ? modelId.split(':')[0] : modelId
-      if (FORBIDDEN_PROTO_KEYS.has(modelId) || FORBIDDEN_PROTO_KEYS.has(baseNode)) {
-        throw new UniversalProviderError('INVALID_MODEL_ID', `Forbidden comfyui modelId "${modelId}"`, 400)
-      }
-      const base = assertComfyUiAuthorizedUrl(comfyUiBaseUrl, { allowedLocalHosts: allowedComfyLocalHosts })
-      const comfyOrigin = new URL(base).origin
-      const comfyKey = await resolveComfyApiKey().catch(() => undefined)
-      let res
-      try {
-        res = await sendValidatedRequest({
-          method: 'GET',
-          url: `${base}/object_info`,
-          headers: {
-            Accept: 'application/json',
-            ...(comfyKey ? { Authorization: `Bearer ${comfyKey}` } : {})
-          },
-          validator: (u) =>
-            assertComfyUiAuthorizedUrl(u, {
-              configuredOrigin: comfyOrigin,
-              allowedLocalHosts: allowedComfyLocalHosts
-            }),
-          rejectRedirects: true
-        })
-      } catch (err) {
+    const fetchUncachedSchema = async () => {
+      if (rawArgs.desktopBridgeUrl) {
         const apiKeyHint = await resolveApiKey().catch(() => undefined)
-        rethrowScrubbedProviderError(err, [apiKeyHint, comfyKey], 'COMFYUI_HTTP_ERROR', 502)
+        const comfyKeyHint = await resolveComfyApiKey().catch(() => undefined)
+        const bridged = await callDesktopBridge(
+          rawArgs.desktopBridgeUrl,
+          '/api/bridge/v1/universal-providers/schema',
+          { providerId, modelId, ...(durationSeconds !== undefined ? { durationSeconds } : {}) },
+          [apiKeyHint, comfyKeyHint]
+        )
+        if (bridged && bridged.ok !== false && isPlainObjectStrict(bridged.inputJsonSchema)) {
+          const sanitized = scrubProviderValue(bridged, [apiKeyHint, comfyKeyHint])
+          const safeUnitPriceUsd =
+            typeof sanitized.unitPriceUsd === 'number' &&
+            Number.isFinite(sanitized.unitPriceUsd) &&
+            sanitized.unitPriceUsd >= 0
+              ? sanitized.unitPriceUsd
+              : null
+          const safePricingUnit =
+            typeof sanitized.pricingUnit === 'string' && sanitized.pricingUnit.trim()
+              ? sanitized.pricingUnit.trim()
+              : null
+          const normalizedPricingUnknown = Boolean(sanitized.pricingUnknown) || safeUnitPriceUsd === null
+          const baseSchema = {
+            ...sanitized,
+            requiredFields: Array.isArray(sanitized.requiredFields) ? sanitized.requiredFields : [],
+            localFileFields: Array.isArray(sanitized.localFileFields)
+              ? sanitized.localFileFields
+              : collectLocalFileFields(sanitized.inputJsonSchema),
+            unitPriceUsd: safeUnitPriceUsd,
+            pricingUnit: safePricingUnit,
+            pricingUnknown: normalizedPricingUnknown
+          }
+          delete baseSchema.budgetSnapshot
+          delete baseSchema.fitsRemainingBudget
+          schemaCache.set(cacheKey, baseSchema)
+          return { baseSchema, rawSanitized: sanitized }
+        }
       }
-      if (!res.ok || !res.bodyText) {
-        throw new UniversalProviderError('COMFYUI_HTTP_ERROR', `ComfyUI /object_info returned HTTP ${res.status}`, 502)
-      }
-      const info = JSON.parse(res.bodyText)
-      if (!Object.prototype.hasOwnProperty.call(info, baseNode) || !isPlainObjectStrict(info[baseNode])) {
-        throw new UniversalProviderError('MODEL_NOT_FOUND', `ComfyUI node "${baseNode}" not found`, 404)
-      }
-      const schemaResult = buildComfyNodeSchema(modelId, info[baseNode])
-      schemaCache.set(cacheKey, schemaResult)
-      return attachBudgetToSchemaResult(schemaResult, projectId, durationSeconds)
-    }
 
-    const apiKey = await resolveApiKey()
-    const comfyKey = await resolveComfyApiKey().catch(() => undefined)
-    if (!apiKey) {
-      throw new UniversalProviderError(
-        'MISSING_FAL_KEY',
-        '未配置 fal API 密钥，无法获取线上 OpenAPI Schema。',
-        401
-      )
-    }
-
-    try {
-      const res = await sendFalPlatformGet(
-        '/v1/models',
-        [
-          ['endpoint_id', modelId],
-          ['expand', 'openapi-3.0']
-        ],
-        apiKey,
-        [comfyKey]
-      )
-      if (res.status === 401 || res.status === 403) {
-        throw new UniversalProviderError('FAL_AUTH_INVALID', `fal API 鉴权失败 (HTTP ${res.status})`, res.status)
+      if (providerId === 'comfyui') {
+        const baseNode = modelId.includes(':') ? modelId.split(':')[0] : modelId
+        if (FORBIDDEN_PROTO_KEYS.has(modelId) || FORBIDDEN_PROTO_KEYS.has(baseNode)) {
+          throw new UniversalProviderError('INVALID_MODEL_ID', `Forbidden comfyui modelId "${modelId}"`, 400)
+        }
+        const base = assertComfyUiAuthorizedUrl(comfyUiBaseUrl, { allowedLocalHosts: allowedComfyLocalHosts })
+        const comfyOrigin = new URL(base).origin
+        const comfyKey = await resolveComfyApiKey().catch(() => undefined)
+        let res
+        try {
+          res = await sendValidatedRequest({
+            method: 'GET',
+            url: `${base}/object_info`,
+            headers: {
+              Accept: 'application/json',
+              ...(comfyKey ? { Authorization: `Bearer ${comfyKey}` } : {})
+            },
+            validator: (u) =>
+              assertComfyUiAuthorizedUrl(u, {
+                configuredOrigin: comfyOrigin,
+                allowedLocalHosts: allowedComfyLocalHosts
+              }),
+            rejectRedirects: true
+          })
+        } catch (err) {
+          const apiKeyHint = await resolveApiKey().catch(() => undefined)
+          rethrowScrubbedProviderError(err, [apiKeyHint, comfyKey], 'COMFYUI_HTTP_ERROR', 502)
+        }
+        if (!res.ok || !res.bodyText) {
+          throw new UniversalProviderError('COMFYUI_HTTP_ERROR', `ComfyUI /object_info returned HTTP ${res.status}`, 502)
+        }
+        const info = JSON.parse(res.bodyText)
+        if (!Object.prototype.hasOwnProperty.call(info, baseNode) || !isPlainObjectStrict(info[baseNode])) {
+          throw new UniversalProviderError('MODEL_NOT_FOUND', `ComfyUI node "${baseNode}" not found`, 404)
+        }
+        const schemaResult = buildComfyNodeSchema(modelId, info[baseNode])
+        schemaCache.set(cacheKey, schemaResult)
+        return { baseSchema: schemaResult }
       }
-      if (!res.ok) {
+
+      const apiKey = await resolveApiKey()
+      const comfyKey = await resolveComfyApiKey().catch(() => undefined)
+      if (!apiKey) {
         throw new UniversalProviderError(
-          'FAL_HTTP_ERROR',
-          `无法获取模型 ${modelId} 的 OpenAPI Schema (HTTP ${res.status})`,
-          res.status
+          'MISSING_FAL_KEY',
+          '未配置 fal API 密钥，无法获取线上 OpenAPI Schema。',
+          401
         )
       }
 
-      const modelsArr = Array.isArray(res.json.models) ? res.json.models : []
-      const firstModel = isPlainObjectStrict(modelsArr[0]) ? modelsArr[0] : undefined
-      const rawOpenApi = firstModel?.openapi ?? res.json.openapi ?? res.json
-      const extracted = extractOpenApi3ModelSchema(rawOpenApi)
-
-      let unitPriceUsd = null
-      let pricingUnit = null
       try {
-        const priceRes = await sendFalPlatformGet('/v1/models/pricing', [['endpoint_id', modelId]], apiKey, [comfyKey])
-        if (priceRes.ok && Array.isArray(priceRes.json.prices)) {
-          const match = priceRes.json.prices.find((p) => isPlainObjectStrict(p) && p.endpoint_id === modelId)
-          if (match && String(match.currency ?? 'USD').toUpperCase() === 'USD') {
-            unitPriceUsd =
-              typeof match.unit_price === 'number' && Number.isFinite(match.unit_price) && match.unit_price >= 0
-                ? match.unit_price
-                : null
-            pricingUnit = typeof match.unit === 'string' && match.unit.trim() ? match.unit : null
+        const res = await sendFalPlatformGet(
+          '/v1/models',
+          [
+            ['endpoint_id', modelId],
+            ['expand', 'openapi-3.0']
+          ],
+          apiKey,
+          [comfyKey]
+        )
+        if (res.status === 401 || res.status === 403) {
+          throw new UniversalProviderError('FAL_AUTH_INVALID', `fal API 鉴权失败 (HTTP ${res.status})`, res.status)
+        }
+        if (!res.ok) {
+          throw new UniversalProviderError(
+            'FAL_HTTP_ERROR',
+            `无法获取模型 ${modelId} 的 OpenAPI Schema (HTTP ${res.status})`,
+            res.status
+          )
+        }
+
+        const modelsArr = Array.isArray(res.json.models) ? res.json.models : []
+        const firstModel = isPlainObjectStrict(modelsArr[0]) ? modelsArr[0] : undefined
+        const rawOpenApi = firstModel?.openapi ?? res.json.openapi ?? res.json
+        const extracted = extractOpenApi3ModelSchema(rawOpenApi)
+
+        let unitPriceUsd = null
+        let pricingUnit = null
+        try {
+          const priceRes = await sendFalPlatformGet('/v1/models/pricing', [['endpoint_id', modelId]], apiKey, [comfyKey])
+          if (priceRes.ok && Array.isArray(priceRes.json.prices)) {
+            const match = priceRes.json.prices.find((p) => isPlainObjectStrict(p) && p.endpoint_id === modelId)
+            if (match && String(match.currency ?? 'USD').toUpperCase() === 'USD') {
+              unitPriceUsd =
+                typeof match.unit_price === 'number' && Number.isFinite(match.unit_price) && match.unit_price >= 0
+                  ? match.unit_price
+                  : null
+              pricingUnit = typeof match.unit === 'string' && match.unit.trim() ? match.unit : null
+            }
+          }
+        } catch (err) {
+          if (err instanceof UniversalProviderError && err.code === 'SSRF_HOST_BLOCKED') {
+            rethrowScrubbedProviderError(err, [apiKey, comfyKey])
           }
         }
-      } catch (err) {
-        if (err instanceof UniversalProviderError && err.code === 'SSRF_HOST_BLOCKED') {
-          rethrowScrubbedProviderError(err, [apiKey, comfyKey])
+
+        const pricingUnknown =
+          unitPriceUsd === null ||
+          pricingUnit === null ||
+          pricingUnit.toLowerCase() === 'unknown' ||
+          pricingUnit.toLowerCase() === 'variable'
+
+        const schemaResult = {
+          providerId: 'fal',
+          modelId,
+          inputJsonSchema: extracted.inputJsonSchema,
+          ...(extracted.outputJsonSchema ? { outputJsonSchema: extracted.outputJsonSchema } : {}),
+          requiredFields: extracted.requiredFields,
+          localFileFields: extracted.localFileFields,
+          unitPriceUsd,
+          pricingUnit,
+          pricingUnknown
         }
+        schemaCache.set(cacheKey, schemaResult)
+        return { baseSchema: schemaResult }
+      } catch (err) {
+        rethrowScrubbedProviderError(err, [apiKey, comfyKey], 'FAL_HTTP_ERROR', 502)
       }
-
-      const pricingUnknown =
-        unitPriceUsd === null ||
-        pricingUnit === null ||
-        pricingUnit.toLowerCase() === 'unknown' ||
-        pricingUnit.toLowerCase() === 'variable'
-
-      const schemaResult = {
-        providerId: 'fal',
-        modelId,
-        inputJsonSchema: extracted.inputJsonSchema,
-        ...(extracted.outputJsonSchema ? { outputJsonSchema: extracted.outputJsonSchema } : {}),
-        requiredFields: extracted.requiredFields,
-        localFileFields: extracted.localFileFields,
-        unitPriceUsd,
-        pricingUnit,
-        pricingUnknown
-      }
-      schemaCache.set(cacheKey, schemaResult)
-      return attachBudgetToSchemaResult(schemaResult, projectId, durationSeconds)
-    } catch (err) {
-      rethrowScrubbedProviderError(err, [apiKey, comfyKey], 'FAL_HTTP_ERROR', 502)
     }
+
+    let pendingFetch = inFlightSchemas.get(fetchKey)
+    if (!pendingFetch) {
+      pendingFetch = fetchUncachedSchema().finally(() => {
+        if (inFlightSchemas.get(fetchKey) === pendingFetch) {
+          inFlightSchemas.delete(fetchKey)
+        }
+      })
+      inFlightSchemas.set(fetchKey, pendingFetch)
+    }
+    const fetched = await pendingFetch
+    if (fetched.rawSanitized && isPlainObjectStrict(fetched.rawSanitized.budgetSnapshot)) {
+      const durationInput = durationSeconds !== undefined ? { duration: durationSeconds } : {}
+      const normalizedCost = estimateInvocationCostUsd(
+        {
+          pricingUnknown: fetched.baseSchema.pricingUnknown,
+          unitPriceUsd: fetched.baseSchema.unitPriceUsd,
+          pricingUnit: fetched.baseSchema.pricingUnit
+        },
+        durationInput
+      )
+      return {
+        ...fetched.rawSanitized,
+        unitPriceUsd: fetched.baseSchema.unitPriceUsd,
+        pricingUnit: fetched.baseSchema.pricingUnit,
+        pricingUnknown: fetched.baseSchema.pricingUnknown,
+        fitsRemainingBudget:
+          !fetched.baseSchema.pricingUnknown && typeof fetched.rawSanitized.fitsRemainingBudget !== 'undefined'
+            ? fetched.rawSanitized.fitsRemainingBudget
+            : computeFitsRemainingBudget(normalizedCost, fetched.rawSanitized.budgetSnapshot)
+      }
+    }
+    return attachBudgetToSchemaResult(fetched.baseSchema, projectId, durationSeconds)
   }
 
   function approveBudget(params) {
     const budgetGuard = normalizeBudgetGuard(options.getBudgetGuard?.())
-    const projectSpent = normalizeExactUsd(
-      (options.getProjectSpentUsd?.(params.projectId) ?? 0) + getPendingSpendUsd(params.projectId),
-      'projectSpentUsd'
-    )
+    const settledProjectSpent = options.getProjectSpentUsd?.(params.projectId) ?? 0
+    const settledCycleSpent = options.getCycleSpentUsd?.(params.projectId) ?? 0
+    const pendingUsd = getPendingSpendUsd(params.projectId)
+    const projectSpent = normalizeExactUsd(settledProjectSpent + pendingUsd, 'projectSpentUsd')
     const cycleSpent = normalizeExactUsd(
-      Math.max(options.getCycleSpentUsd?.(params.projectId) ?? 0, projectSpent) +
-        getPendingSpendUsd(params.projectId),
+      Math.max(settledCycleSpent, settledProjectSpent) + pendingUsd,
       'cycleSpentUsd'
     )
     if (typeof params.maxBudgetCeilingUsd !== 'number' || !Number.isFinite(params.maxBudgetCeilingUsd) || params.maxBudgetCeilingUsd <= 0) {
@@ -4369,6 +4477,50 @@ export function createUniversalProviderRuntime(options = {}) {
         messageZh: '当前为 $0 纯本地模式，禁止批准外部付费预算上限。'
       }
     }
+    const inputSha256 = params.inputSha256 ?? computeCanonicalInputSha256(params.input ?? {})
+    let pendingDecisionToConsume
+    if (params.decisionId !== undefined) {
+      const decisionId = typeof params.decisionId === 'string' ? params.decisionId.trim() : ''
+      if (!decisionId) {
+        return {
+          ok: false,
+          statusCode: 403,
+          code: 'DECISION_ID_REQUIRED',
+          messageZh: '缺少有效的待审批决策 ID（decisionId），拒绝签发预算授权。'
+        }
+      }
+      const pendingDecision = pendingDecisions.get(decisionId)
+      if (!pendingDecision) {
+        return {
+          ok: false,
+          statusCode: 403,
+          code: 'DECISION_NOT_FOUND',
+          messageZh: `未找到对应的待审批决策 "${decisionId}"，拒绝签发预算授权。`
+        }
+      }
+      if (pendingDecision.status !== 'pending') {
+        return {
+          ok: false,
+          statusCode: 403,
+          code: 'DECISION_ALREADY_CONSUMED',
+          messageZh: `审批决策 "${decisionId}" 已处理，禁止重复签发预算授权。`
+        }
+      }
+      if (
+        pendingDecision.projectId !== params.projectId ||
+        pendingDecision.providerId !== params.providerId ||
+        pendingDecision.modelId !== params.modelId ||
+        pendingDecision.inputSha256 !== inputSha256
+      ) {
+        return {
+          ok: false,
+          statusCode: 403,
+          code: 'DECISION_MISMATCH',
+          messageZh: `审批决策 "${decisionId}" 与请求的工程、模型或输入哈希不匹配。`
+        }
+      }
+      pendingDecisionToConsume = pendingDecision
+    }
     const cycleCap =
       typeof budgetGuard.cycleCostCapUsd === 'number' && Number.isFinite(budgetGuard.cycleCostCapUsd)
         ? budgetGuard.cycleCostCapUsd
@@ -4385,7 +4537,9 @@ export function createUniversalProviderRuntime(options = {}) {
         messageZh: `批准上限 $${ceiling.toFixed(2)} 超出单次 ($${budgetGuard.runCostCapUsd.toFixed(2)}) 或项目剩余 ($${Math.max(0, budgetGuard.projectCostCapUsd - projectSpent).toFixed(2)}) 上限。`
       }
     }
-    const inputSha256 = params.inputSha256 ?? computeCanonicalInputSha256(params.input ?? {})
+    if (pendingDecisionToConsume) {
+      pendingDecisionToConsume.status = 'consumed'
+    }
     const approvalToken = tokenManager.issueToken({
       projectId: params.projectId,
       providerId: params.providerId,
@@ -4558,6 +4712,14 @@ export function createUniversalProviderRuntime(options = {}) {
     const fd = fs.openSync(primary.localPath, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0))
     let assetBytes
     try {
+      const fdStat = fs.fstatSync(fd)
+      if (!fdStat.isFile() || fdStat.nlink !== 1) {
+        throw new UniversalProviderError(
+          'UNAUTHORIZED_LOCAL_PATH',
+          `Refusing non-regular or hardlinked asset file: "${primary.localPath}"`,
+          403
+        )
+      }
       assetBytes = fs.readFileSync(fd)
     } finally {
       fs.closeSync(fd)
@@ -4701,6 +4863,20 @@ export function createUniversalProviderRuntime(options = {}) {
       throw new UniversalProviderError('INVALID_SCHEMA', 'input must be a plain JSON object', 400)
     }
 
+    if (
+      rawArgs.maxBudgetCeilingUsd !== undefined &&
+      (typeof rawArgs.maxBudgetCeilingUsd !== 'number' ||
+        !Number.isFinite(rawArgs.maxBudgetCeilingUsd) ||
+        rawArgs.maxBudgetCeilingUsd <= 0)
+    ) {
+      return await scrubDirectError({
+        ok: false,
+        statusCode: 400,
+        code: 'INVALID_BUDGET_CEILING',
+        messageZh: 'maxBudgetCeilingUsd 必须是大于 $0.00 的有限数字。'
+      })
+    }
+
     let validatedRegisterAsAsset
     if (rawArgs.registerAsAsset !== undefined) {
       const regCheck = validateRegisterAsAssetInput(rawArgs.registerAsAsset)
@@ -4836,11 +5012,13 @@ export function createUniversalProviderRuntime(options = {}) {
       })
       if (!bridgeGuard.proceed) {
         if (bridgeGuard.result.code === 'NEEDS_APPROVAL' && bridgeGuard.result.needsMeCard) {
-          try {
-            options.onNeedsMeCard?.(bridgeGuard.result.needsMeCard)
-          } catch {
-            // Non-fatal UI notification failure must never mask the 402 response
-          }
+          recordAndEmitNeedsMeCard(
+            bridgeGuard.result.needsMeCard,
+            projectId,
+            providerId,
+            modelId,
+            rawArgs.input
+          )
         }
         return bridgeGuard.result.ok ? bridgeGuard.result : await scrubDirectError(bridgeGuard.result)
       }
@@ -5042,7 +5220,7 @@ export function createUniversalProviderRuntime(options = {}) {
         if (!rawArgs.dryRunQuoteOnly) {
           const budgetGuard = normalizeBudgetGuard(options.getBudgetGuard?.())
           const est = estimateInvocationCostUsd(schema, rawArgs.input)
-          if (isLocalOnlyBudgetMode(budgetGuard) && (schema.pricingUnknown || (est !== null && est > 0))) {
+          if (isLocalOnlyBudgetMode(budgetGuard) && (schema.pricingUnknown || est === null || est > 0)) {
             return await scrubDirectError({
               ok: false,
               statusCode: 402,
@@ -5156,11 +5334,13 @@ export function createUniversalProviderRuntime(options = {}) {
           })
         }
         if (guard.result.code === 'NEEDS_APPROVAL' && guard.result.needsMeCard) {
-          try {
-            options.onNeedsMeCard?.(guard.result.needsMeCard)
-          } catch {
-            // Non-fatal UI notification failure must never mask the 402 response
-          }
+          recordAndEmitNeedsMeCard(
+            guard.result.needsMeCard,
+            projectId,
+            providerId,
+            modelId,
+            effectiveInput
+          )
         }
         return guard.result.ok ? guard.result : await scrubDirectError(guard.result)
       }
@@ -5444,19 +5624,22 @@ export function createUniversalProviderRuntime(options = {}) {
           )
         }
         assetCache.set(providerId, modelId, guard.inputSha256, { assets, primaryAsset })
-        const actualCostUsd = schema.pricingUnknown ? guard.approvedCeilingUsd : guard.estimatedCostUsd
-        setCallReservation(0)
-        if (actualCostUsd > 0 && typeof options.recordCostLedgerEntry === 'function') {
-          await options.recordCostLedgerEntry({
-            entryId: `led_univ_${randomBytes(6).toString('hex')}`,
-            planId: `univ_${providerId}_${Date.now()}`,
-            stepId: modelId,
-            providerId,
-            estimatedCostUsd: guard.estimatedCostUsd,
-            actualCostUsd,
-            approvedBy: normalizedApprovalToken ? 'human_manual' : 'auto_within_budget_cap',
-            createdAtIso: new Date(now()).toISOString()
-          })
+        const actualCostUsd = guard.pricingUnknown ? guard.approvedCeilingUsd : guard.estimatedCostUsd
+        try {
+          if (actualCostUsd > 0 && typeof options.recordCostLedgerEntry === 'function') {
+            await options.recordCostLedgerEntry({
+              entryId: `led_univ_${randomBytes(6).toString('hex')}`,
+              planId: `univ_${providerId}_${Date.now()}`,
+              stepId: modelId,
+              providerId,
+              estimatedCostUsd: guard.estimatedCostUsd,
+              actualCostUsd,
+              approvedBy: normalizedApprovalToken ? 'human_manual' : 'auto_within_budget_cap',
+              createdAtIso: new Date(now()).toISOString()
+            })
+          }
+        } finally {
+          setCallReservation(0)
         }
         const assetInjection = buildAssetInjectionSummary(assetPlan, resolvedLocalAssets, bridgedInput)
         const falRes = {

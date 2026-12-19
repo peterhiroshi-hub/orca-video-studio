@@ -5,7 +5,7 @@
 // 2. MCP stdio schema (`requirePerCallApproval` on `ovs_invoke_provider_model`, strictly 39 tools) & bridge/standalone parity.
 // 3. Pillar 3-6 Synced Bundle Parity: zero `propose_only` stagnation text in `[OVS-Context]` & team templates,
 //    `pos`/`dur` shorthand & `replaceTrack` on `import_local_media`, `pending-media-batch-bar`/`confirm-all-pending-media-btn`
-//    UI markers, `SKILL.md` <= 80 lines & Core parity, `provenance.json` pin `a7c3f19f6676e369045960b2a35085f3d104ea99`,
+//    UI markers, `SKILL.md` <= 80 lines & Core parity, `provenance.json` pin `238e4d0c741c02ec7fbd8646e16f4fb49b8dc369`,
 //    10/10 vendor chunks < 500 KiB, and 0 B protected file diff.
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
@@ -24,13 +24,16 @@ import {
 } from './editor/vendor/core-schema.js'
 import {
   UniversalApprovalTokenManager,
-  createUniversalProviderRuntime
+  createUniversalProviderRuntime,
+  estimateInvocationCostUsd,
+  evaluateUniversalInvokeGuardrails,
+  readAuthorizedLocalFileBytes
 } from './universal-providers-mcp-core.mjs'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(__dirname, '..')
 const VENDOR_DIR = path.join(REPO_ROOT, 'src', 'editor', 'vendor')
-const PINNED_CORE_SHA = 'a7c3f19f6676e369045960b2a35085f3d104ea99'
+const PINNED_CORE_SHA = '238e4d0c741c02ec7fbd8646e16f4fb49b8dc369'
 const CHUNK_LIMIT_500_KIB = 500 * 1024
 
 function makeSyntheticFalKey() {
@@ -834,7 +837,7 @@ test('Item #1141 Pillars 3-6: Synced bundle team/context stagnation removal, pos
   for (const token of ['V1', 'V2', 'A1', 'A2', 'S1', '@成员名']) {
     assert.ok(skillText.includes(token), `SKILL.md missing ${token}`)
   }
-  const coreSkillPath = '/Users/mahao/orca/workspaces/video-studio-core/item-1141-core-budget-multitrack/skills/ovs-cinematic-taste/SKILL.md'
+  const coreSkillPath = '/Users/mahao/orca/workspaces/video-studio-core/item-1141-r2-core-fix/skills/ovs-cinematic-taste/SKILL.md'
   if (fs.existsSync(coreSkillPath)) {
     assert.equal(Buffer.compare(fs.readFileSync(skillPath), fs.readFileSync(coreSkillPath)), 0)
   }
@@ -850,4 +853,508 @@ test('Item #1141 Pillars 3-6: Synced bundle team/context stagnation removal, pos
     const content = fs.readFileSync(path.join(REPO_ROOT, relPath))
     assert.equal(createHash('sha256').update(content).digest('hex'), expectedHash)
   }
+})
+
+test('Item #1141 R2 (P1-01): non-finite/negative/missing unitPriceUsd with pricingUnknown=false never bypasses at $0', async (t) => {
+  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'ovs-1141-r2-p1-01-'))
+  t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }))
+  const outDir = path.join(tempRoot, 'out')
+  fs.mkdirSync(outDir, { recursive: true })
+  const tokenManager = new UniversalApprovalTokenManager()
+
+  const baseSchema = {
+    providerId: 'fal',
+    modelId: 'fal-ai/bad-price/v1',
+    inputJsonSchema: { type: 'object', required: ['prompt'], properties: { prompt: { type: 'string' } } },
+    requiredFields: ['prompt'],
+    localFileFields: [],
+    pricingUnit: 'generation',
+    pricingUnknown: false
+  }
+
+  for (const badPrice of [null, undefined, Number.NaN, Number.POSITIVE_INFINITY, -0.5]) {
+    const schema = { ...baseSchema, unitPriceUsd: badPrice }
+    assert.equal(estimateInvocationCostUsd(schema, { prompt: 'hello' }), null)
+
+    const paidOutcome = evaluateUniversalInvokeGuardrails({
+      providerId: 'fal',
+      modelId: 'fal-ai/bad-price/v1',
+      input: { prompt: 'hello' },
+      schema,
+      projectId: 'proj_bad_price',
+      outputDir: outDir,
+      budgetGuard: { runCostCapUsd: 1.5, projectCostCapUsd: 5.0, cycleCostCapUsd: 10.0, requirePerCallApproval: false },
+      tokenManager
+    })
+    assert.equal(paidOutcome.proceed, false, `unitPriceUsd=${String(badPrice)} must NEVER proceed at $0`)
+    assert.equal(paidOutcome.result.statusCode, 402)
+    assert.equal(paidOutcome.result.code, 'NEEDS_APPROVAL')
+    assert.equal(paidOutcome.result.approvalRequest.pricingUnknown, true)
+
+    const localOutcome = evaluateUniversalInvokeGuardrails({
+      providerId: 'fal',
+      modelId: 'fal-ai/bad-price/v1',
+      input: { prompt: 'hello' },
+      schema,
+      projectId: 'proj_bad_price',
+      outputDir: outDir,
+      budgetGuard: { runCostCapUsd: 0, projectCostCapUsd: 0, cycleCostCapUsd: 0, requirePerCallApproval: false },
+      tokenManager
+    })
+    assert.equal(localOutcome.proceed, false)
+    assert.equal(localOutcome.result.statusCode, 402)
+    assert.equal(localOutcome.result.code, 'BUDGET_CAP_EXCEEDED')
+  }
+
+  // Per-second overflow to Infinity must also fail closed to null / NEEDS_APPROVAL
+  const overflowSchema = {
+    ...baseSchema,
+    unitPriceUsd: Number.MAX_VALUE,
+    pricingUnit: 'second'
+  }
+  assert.equal(estimateInvocationCostUsd(overflowSchema, { prompt: 'hi', duration: 10 }), null)
+  const overflowOutcome = evaluateUniversalInvokeGuardrails({
+    providerId: 'fal',
+    modelId: 'fal-ai/bad-price/v1',
+    input: { prompt: 'hi', duration: 10 },
+    schema: overflowSchema,
+    projectId: 'proj_bad_price',
+    outputDir: outDir,
+    budgetGuard: { runCostCapUsd: 1.5, projectCostCapUsd: 5.0, cycleCostCapUsd: 10.0 },
+    tokenManager
+  })
+  assert.equal(overflowOutcome.proceed, false)
+  assert.equal(overflowOutcome.result.code, 'NEEDS_APPROVAL')
+
+  // Genuine $0 local ComfyUI still passes under $0 local-only mode
+  const comfySchema = {
+    providerId: 'comfyui',
+    modelId: 'KSampler',
+    inputJsonSchema: { type: 'object', required: ['prompt'], properties: { prompt: { type: 'string' } } },
+    requiredFields: ['prompt'],
+    localFileFields: [],
+    unitPriceUsd: 0,
+    pricingUnit: 'local',
+    pricingUnknown: false
+  }
+  assert.equal(estimateInvocationCostUsd(comfySchema, { prompt: 'local' }), 0)
+  const comfyOutcome = evaluateUniversalInvokeGuardrails({
+    providerId: 'comfyui',
+    modelId: 'KSampler',
+    input: { prompt: 'local' },
+    schema: comfySchema,
+    projectId: 'proj_bad_price',
+    outputDir: outDir,
+    budgetGuard: { runCostCapUsd: 0, projectCostCapUsd: 0, cycleCostCapUsd: 0 },
+    tokenManager
+  })
+  assert.equal(comfyOutcome.proceed, true)
+  assert.equal(comfyOutcome.estimatedCostUsd, 0)
+  assert.equal(comfyOutcome.pricingUnknown, false)
+
+  // Bridged schema returning unitPriceUsd: null with pricingUnknown: false must also be normalized & blocked
+  let bridgeCalls = 0
+  const bridgeServer = http.createServer((req, res) => {
+    if (req.url === '/api/bridge/v1/universal-providers/schema') {
+      res.writeHead(200, { 'Content-Type': 'application/json' })
+      res.end(
+        JSON.stringify({
+          ok: true,
+          providerId: 'fal',
+          modelId: 'fal-ai/bridge-null/v1',
+          inputJsonSchema: { type: 'object', required: ['prompt'], properties: { prompt: { type: 'string' } } },
+          requiredFields: ['prompt'],
+          localFileFields: [],
+          unitPriceUsd: null,
+          pricingUnit: null,
+          pricingUnknown: false
+        })
+      )
+      return
+    }
+    bridgeCalls += 1
+    res.writeHead(200, { 'Content-Type': 'application/json' })
+    res.end(JSON.stringify({ ok: true }))
+  })
+  await new Promise((resolve) => bridgeServer.listen(0, '127.0.0.1', resolve))
+  t.after(() => new Promise((resolve) => bridgeServer.close(resolve)))
+  const bridgeUrl = `http://127.0.0.1:${bridgeServer.address().port}`
+
+  const rt = createUniversalProviderRuntime({
+    defaultOutputRoot: tempRoot,
+    authorizedProjectRoots: [tempRoot],
+    getProjectDir: () => tempRoot,
+    getBudgetGuard: () => ({ runCostCapUsd: 1.5, projectCostCapUsd: 5.0, cycleCostCapUsd: 10.0 })
+  })
+  const bridgedSchema = await rt.getProviderModelSchema({
+    providerId: 'fal',
+    modelId: 'fal-ai/bridge-null/v1',
+    desktopBridgeUrl: bridgeUrl
+  })
+  assert.equal(bridgedSchema.pricingUnknown, true)
+  const bridgedInvoke = await rt.invokeProviderModel({
+    providerId: 'fal',
+    modelId: 'fal-ai/bridge-null/v1',
+    input: { prompt: 'bridge null price' },
+    desktopBridgeUrl: bridgeUrl
+  })
+  assert.equal(bridgedInvoke.ok, false)
+  assert.equal(bridgedInvoke.statusCode, 402)
+  assert.equal(bridgedInvoke.code, 'NEEDS_APPROVAL')
+  assert.equal(bridgeCalls, 0)
+})
+
+test('Item #1141 R2 (P1-02): approveBudget counts in-flight pendingSpend strictly once into cycleSpent', async (t) => {
+  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'ovs-1141-r2-p1-02-'))
+  t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }))
+  const projectDir = path.join(tempRoot, 'proj')
+  fs.mkdirSync(projectDir, { recursive: true })
+
+  let settledProjectSpent = 0
+  let settledCycleSpent = 0
+  let releaseInFlight
+  const runtime = createUniversalProviderRuntime({
+    getApiKey: () => makeSyntheticFalKey(),
+    sleep: async () => {},
+    defaultOutputRoot: projectDir,
+    authorizedProjectRoots: [tempRoot],
+    getProjectDir: () => projectDir,
+    getBudgetGuard: () => ({
+      runCostCapUsd: 2.0,
+      projectCostCapUsd: 2.0,
+      cycleCostCapUsd: 2.0,
+      requirePerCallApproval: false
+    }),
+    getProjectSpentUsd: () => settledProjectSpent,
+    getCycleSpentUsd: () => settledCycleSpent,
+    recordCostLedgerEntry: (entry) => {
+      settledProjectSpent = Number((settledProjectSpent + entry.actualCostUsd).toFixed(6))
+      settledCycleSpent = Number((settledCycleSpent + entry.actualCostUsd).toFixed(6))
+    },
+    transport: async ({ url, method }) => {
+      if (url.startsWith('https://api.fal.ai/v1/models?')) {
+        return {
+          status: 200,
+          ok: true,
+          bodyText: JSON.stringify({
+            models: [{ endpoint_id: 'fal-ai/p1-02/v1', openapi: makeFalOpenApiResponse('fal-ai/p1-02/v1') }]
+          })
+        }
+      }
+      if (url.startsWith('https://api.fal.ai/v1/models/pricing?')) {
+        return {
+          status: 200,
+          ok: true,
+          bodyText: JSON.stringify({
+            prices: [{ endpoint_id: 'fal-ai/p1-02/v1', unit_price: 1.0, unit: 'generation', currency: 'USD' }]
+          })
+        }
+      }
+      if (url.startsWith('https://queue.fal.run/fal-ai/p1-02')) {
+        if (method === 'POST') {
+          await new Promise((resolve) => {
+            releaseInFlight = resolve
+          })
+        }
+        return {
+          status: 200,
+          ok: true,
+          bodyText: JSON.stringify({ status: 'COMPLETED', video: { url: 'https://v3.fal.media/files/synth/p102.mp4' } })
+        }
+      }
+      if (url === 'https://v3.fal.media/files/synth/p102.mp4') {
+        return { status: 200, ok: true, bodyBytes: makeTinyMp4Bytes() }
+      }
+      throw new Error(`Unexpected URL: ${url}`)
+    }
+  })
+
+  await runtime.getProviderModelSchema({ providerId: 'fal', modelId: 'fal-ai/p1-02/v1' })
+  const inFlightPromise = runtime.invokeProviderModel({
+    providerId: 'fal',
+    modelId: 'fal-ai/p1-02/v1',
+    projectId: 'proj_p102',
+    input: { prompt: 'in-flight $1.00' }
+  })
+  assert.equal(runtime.getPendingSpendUsd('proj_p102'), 1.0)
+
+  // settled(0) + pending(1.0) + ceiling(1.0) = 2.0 <= cycleCap(2.0) MUST succeed!
+  const approveOk = runtime.approveBudget({
+    projectId: 'proj_p102',
+    providerId: 'fal',
+    modelId: 'fal-ai/p1-02/v1',
+    input: { prompt: 'second $1.00' },
+    maxBudgetCeilingUsd: 1.0
+  })
+  assert.equal(approveOk.ok, true)
+
+  // Over cycle cap when settled(0) + pending(1.0) + ceiling(1.01) > 2.0 MUST fail
+  const approveOver = runtime.approveBudget({
+    projectId: 'proj_p102',
+    providerId: 'fal',
+    modelId: 'fal-ai/p1-02/v1',
+    input: { prompt: 'over $1.01' },
+    maxBudgetCeilingUsd: 1.01
+  })
+  assert.equal(approveOver.ok, false)
+  assert.equal(approveOver.code, 'BUDGET_CAP_EXCEEDED')
+
+  for (let i = 0; i < 40 && !releaseInFlight; i += 1) {
+    await new Promise((r) => setTimeout(r, 5))
+  }
+  releaseInFlight()
+  const finished = await inFlightPromise
+  assert.equal(finished.ok, true)
+  assert.equal(runtime.getPendingSpendUsd('proj_p102'), 0)
+})
+
+test('Item #1141 R2 (P2-02 & Core R2 Parity): cold-schema concurrency lock, reservation held across async ledger, decisionId project/model hash, hardlink nlink!==1 rejection, and decisionId validation', async (t) => {
+  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'ovs-1141-r2-parity-'))
+  t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }))
+  const projectDir = path.join(tempRoot, 'proj')
+  const outsideDir = path.join(tempRoot, 'outside')
+  fs.mkdirSync(projectDir, { recursive: true })
+  fs.mkdirSync(outsideDir, { recursive: true })
+
+  let projectSpent = 0
+  let schemaCalls = 0
+  let queueCalls = 0
+  let pendingDuringLedger = null
+  const needsMeCards = []
+
+  const runtime = createUniversalProviderRuntime({
+    getApiKey: () => makeSyntheticFalKey(),
+    sleep: async () => {},
+    defaultOutputRoot: projectDir,
+    authorizedProjectRoots: [projectDir],
+    getProjectDir: () => projectDir,
+    getBudgetGuard: () => ({
+      runCostCapUsd: 2.0,
+      projectCostCapUsd: 3.0,
+      cycleCostCapUsd: 10.0,
+      requirePerCallApproval: false
+    }),
+    getProjectSpentUsd: () => projectSpent,
+    getCycleSpentUsd: () => projectSpent,
+    recordCostLedgerEntry: async (entry) => {
+      // Reservation MUST still be held while async ledger write is in flight
+      pendingDuringLedger = runtime.getPendingSpendUsd('proj_r2_conc')
+      await new Promise((r) => setTimeout(r, 15))
+      projectSpent = Number((projectSpent + entry.actualCostUsd).toFixed(6))
+    },
+    onNeedsMeCard: (card) => needsMeCards.push(card),
+    uploadLocalFile: async () => 'https://v3.fal.media/files/synth/up.png',
+    transport: async ({ url, method }) => {
+      if (url.startsWith('https://api.fal.ai/v1/models?')) {
+        schemaCalls += 1
+        await new Promise((r) => setTimeout(r, 10))
+        const isUnknown = url.includes('unknown-r2')
+        const eid = isUnknown ? 'fal-ai/unknown-r2/v1' : 'fal-ai/dollar-r2/v1'
+        return {
+          status: 200,
+          ok: true,
+          bodyText: JSON.stringify({
+            models: [{ endpoint_id: eid, openapi: makeFalOpenApiResponse(eid) }]
+          })
+        }
+      }
+      if (url.startsWith('https://api.fal.ai/v1/models/pricing?')) {
+        const isUnknown = url.includes('unknown-r2')
+        return {
+          status: 200,
+          ok: true,
+          bodyText: JSON.stringify({
+            prices: isUnknown
+              ? []
+              : [{ endpoint_id: 'fal-ai/dollar-r2/v1', unit_price: 1.0, unit: 'generation', currency: 'USD' }]
+          })
+        }
+      }
+      if (url.startsWith('https://queue.fal.run/')) {
+        if (method === 'POST') {
+          queueCalls += 1
+          const n = queueCalls
+          await new Promise((r) => setTimeout(r, n === 1 ? 5 : 25))
+        }
+        return {
+          status: 200,
+          ok: true,
+          bodyText: JSON.stringify({
+            status: 'COMPLETED',
+            video: { url: 'https://v3.fal.media/files/synth/r2.mp4' }
+          })
+        }
+      }
+      if (url === 'https://v3.fal.media/files/synth/r2.mp4') {
+        return { status: 200, ok: true, bodyBytes: makeTinyMp4Bytes() }
+      }
+      throw new Error(`Unexpected URL: ${url}`)
+    }
+  })
+
+  // 1. P2-02 + Core P0-01: Cold schemaCache, 4 x $1.00 concurrent calls against $3.00 cap
+  const concurrent = await Promise.all(
+    [1, 2, 3, 4].map((idx) =>
+      runtime.invokeProviderModel({
+        providerId: 'fal',
+        modelId: 'fal-ai/dollar-r2/v1',
+        projectId: 'proj_r2_conc',
+        input: { prompt: `cold concurrent ${idx}` }
+      })
+    )
+  )
+  assert.equal(schemaCalls, 1, 'cold-schema concurrent fetches must deduplicate to 1 HTTP fetch')
+  const passed = concurrent.filter((r) => r.ok)
+  const capped = concurrent.filter((r) => !r.ok && r.code === 'BUDGET_CAP_EXCEEDED')
+  assert.ok(passed.length <= 3)
+  assert.equal(passed.length, 3)
+  assert.equal(capped.length, 1)
+  assert.ok(projectSpent <= 3.0)
+  assert.equal(projectSpent, 3.0)
+  assert.equal(runtime.getPendingSpendUsd('proj_r2_conc'), 0)
+  assert.ok(pendingDuringLedger !== null && pendingDuringLedger > 0, 'reservation must remain held until after recordCostLedgerEntry resolves')
+
+  // 2. Core P2-02: Non-finite / non-positive maxBudgetCeilingUsd rejected with 400 INVALID_BUDGET_CEILING
+  for (const badCeiling of [Number.NaN, Number.POSITIVE_INFINITY, -1, 0]) {
+    const badRes = await runtime.invokeProviderModel({
+      providerId: 'fal',
+      modelId: 'fal-ai/dollar-r2/v1',
+      projectId: 'proj_r2_conc',
+      input: { prompt: 'bad ceiling' },
+      maxBudgetCeilingUsd: badCeiling
+    })
+    assert.equal(badRes.ok, false)
+    assert.equal(badRes.statusCode, 400)
+    assert.equal(badRes.code, 'INVALID_BUDGET_CEILING')
+  }
+
+  // 3. Core P0-04: Hardlink (nlink !== 1) inside authorized projectDir rejected across readAuthorizedLocalFileBytes & invokeProviderModel
+  projectSpent = 0
+  const secretOutside = path.join(outsideDir, 'outside-secret.png')
+  const hardlinkInside = path.join(projectDir, 'leaked-hardlink.png')
+  fs.writeFileSync(secretOutside, makeTinyPngBytes())
+  fs.linkSync(secretOutside, hardlinkInside)
+  assert.throws(
+    () => readAuthorizedLocalFileBytes(hardlinkInside, [projectDir]),
+    /single-link|hardlink|UNAUTHORIZED_LOCAL_PATH/i
+  )
+  await assert.rejects(
+    () =>
+      runtime.invokeProviderModel({
+        providerId: 'fal',
+        modelId: 'fal-ai/dollar-r2/v1',
+        projectId: 'proj_r2_other',
+        input: { prompt: 'hardlink upload attempt', image_url: hardlinkInside }
+      }),
+    (err) => err.code === 'UNAUTHORIZED_LOCAL_PATH' && err.statusCode === 403
+  )
+  assert.equal(runtime.getPendingSpendUsd('proj_r2_other'), 0)
+
+  // 4. Core P1-01: decisionId hash includes projectId, providerId & modelId
+  const tm = new UniversalApprovalTokenManager()
+  const unknownSchemaA = {
+    providerId: 'fal',
+    modelId: 'fal-ai/model-a/v1',
+    inputJsonSchema: { type: 'object', required: ['prompt'], properties: { prompt: { type: 'string' } } },
+    requiredFields: ['prompt'],
+    localFileFields: [],
+    unitPriceUsd: null,
+    pricingUnit: null,
+    pricingUnknown: true
+  }
+  const unknownSchemaB = { ...unknownSchemaA, modelId: 'fal-ai/model-b/v1' }
+  const gA = evaluateUniversalInvokeGuardrails({
+    providerId: 'fal',
+    modelId: 'fal-ai/model-a/v1',
+    input: { prompt: 'identical prompt' },
+    schema: unknownSchemaA,
+    projectId: 'proj_alpha',
+    outputDir: projectDir,
+    tokenManager: tm
+  })
+  const gB = evaluateUniversalInvokeGuardrails({
+    providerId: 'fal',
+    modelId: 'fal-ai/model-b/v1',
+    input: { prompt: 'identical prompt' },
+    schema: unknownSchemaB,
+    projectId: 'proj_alpha',
+    outputDir: projectDir,
+    tokenManager: tm
+  })
+  const gProjB = evaluateUniversalInvokeGuardrails({
+    providerId: 'fal',
+    modelId: 'fal-ai/model-a/v1',
+    input: { prompt: 'identical prompt' },
+    schema: unknownSchemaA,
+    projectId: 'proj_beta',
+    outputDir: projectDir,
+    tokenManager: tm
+  })
+  assert.notEqual(gA.result.needsMeCard.decisionId, gB.result.needsMeCard.decisionId)
+  assert.notEqual(gA.result.needsMeCard.decisionId, gProjB.result.needsMeCard.decisionId)
+
+  // 5. Core P1-02 & P1-03: Duplicate NEEDS_APPROVAL pushes onNeedsMeCard strictly once; approveBudget validates supplied decisionId
+  projectSpent = 0
+  const unknownInput = { prompt: 'dedupe unknown decision' }
+  const pause1 = await runtime.invokeProviderModel({
+    providerId: 'fal',
+    modelId: 'fal-ai/unknown-r2/v1',
+    projectId: 'proj_r2_dec',
+    input: unknownInput
+  })
+  const pause2 = await runtime.invokeProviderModel({
+    providerId: 'fal',
+    modelId: 'fal-ai/unknown-r2/v1',
+    projectId: 'proj_r2_dec',
+    input: unknownInput
+  })
+  assert.equal(pause1.code, 'NEEDS_APPROVAL')
+  assert.equal(pause2.code, 'NEEDS_APPROVAL')
+  assert.equal(needsMeCards.length, 1)
+
+  const forgedApprove = runtime.approveBudget({
+    projectId: 'proj_r2_dec',
+    providerId: 'fal',
+    modelId: 'fal-ai/unknown-r2/v1',
+    input: unknownInput,
+    maxBudgetCeilingUsd: 0.5,
+    decisionId: 'needs_provider_fal_forged_000'
+  })
+  assert.equal(forgedApprove.ok, false)
+  assert.equal(forgedApprove.statusCode, 403)
+  assert.equal(forgedApprove.code, 'DECISION_NOT_FOUND')
+
+  const mismatchApprove = runtime.approveBudget({
+    projectId: 'proj_r2_dec',
+    providerId: 'fal',
+    modelId: 'fal-ai/dollar-r2/v1',
+    input: unknownInput,
+    maxBudgetCeilingUsd: 0.5,
+    decisionId: pause1.needsMeCard.decisionId
+  })
+  assert.equal(mismatchApprove.ok, false)
+  assert.equal(mismatchApprove.statusCode, 403)
+  assert.equal(mismatchApprove.code, 'DECISION_MISMATCH')
+
+  const validApprove = runtime.approveBudget({
+    projectId: 'proj_r2_dec',
+    providerId: 'fal',
+    modelId: 'fal-ai/unknown-r2/v1',
+    inputSha256: pause1.approvalRequest.inputSha256,
+    maxBudgetCeilingUsd: 0.5,
+    decisionId: pause1.needsMeCard.decisionId
+  })
+  assert.equal(validApprove.ok, true)
+
+  const replayApprove = runtime.approveBudget({
+    projectId: 'proj_r2_dec',
+    providerId: 'fal',
+    modelId: 'fal-ai/unknown-r2/v1',
+    inputSha256: pause1.approvalRequest.inputSha256,
+    maxBudgetCeilingUsd: 0.5,
+    decisionId: pause1.needsMeCard.decisionId
+  })
+  assert.equal(replayApprove.ok, false)
+  assert.equal(replayApprove.statusCode, 403)
+  assert.equal(replayApprove.code, 'DECISION_ALREADY_CONSUMED')
 })
