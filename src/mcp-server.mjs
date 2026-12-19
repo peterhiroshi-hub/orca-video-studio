@@ -1736,7 +1736,7 @@ export const TOOLS = [
   {
     name: UNIVERSAL_PROVIDER_TOOL_NAMES.INVOKE_PROVIDER_MODEL,
     description:
-      'Invokes a media provider model after $0.00 local OpenAPI 3.0 / JSON Schema preflight, dryRunQuoteOnly support, BudgetGuardConfig cap check, mandatory NEEDS_APPROVAL pause on pricingUnknown (regardless of permissionMode, recommended $0.50 ceiling), bound single-use approvalToken verification, SHA-256 cache reuse, and .glb magic verification. Supports assetIds for automatic OpenAPI 3.0 reference asset injection (evaluated strictly after preflight/budget/approval, never overwriting explicit caller fields) and registerAsAsset for structured <project>/assets/ persistence & idempotent .ovs.json upsert on success.',
+      'Invokes a media provider model after $0.00 local OpenAPI 3.0 / JSON Schema preflight, dryRunQuoteOnly support, BudgetGuardConfig cap check (autonomous atomic pre-deduction within outer run/project/cycle caps unless requirePerCallApproval=true), mandatory NEEDS_APPROVAL pause on pricingUnknown (regardless of permissionMode, recommended $0.50 ceiling), bound single-use approvalToken verification, SHA-256 cache reuse, and .glb magic verification. Supports assetIds for automatic OpenAPI 3.0 reference asset injection (evaluated strictly after preflight/budget/approval, never overwriting explicit caller fields) and registerAsAsset for structured <project>/assets/ persistence & idempotent .ovs.json upsert on success.',
     inputSchema: {
       type: 'object',
       required: ['providerId', 'modelId', 'input'],
@@ -1746,6 +1746,7 @@ export const TOOLS = [
         input: { type: 'object' },
         expectedModality: { type: 'string', enum: UNIVERSAL_ASSET_MODALITIES },
         dryRunQuoteOnly: { type: 'boolean' },
+        requirePerCallApproval: { type: 'boolean' },
         maxBudgetCeilingUsd: { type: 'number', exclusiveMinimum: 0, maximum: 1000 },
         approvalToken: { type: 'string' },
         outputDir: { type: 'string' },
@@ -1848,6 +1849,20 @@ const UNIVERSAL_PROVIDER_SCHEMAS = new Map(
     new Set(Object.keys(tool.inputSchema.properties))
   ])
 )
+const sessionCostLedgerEntries = []
+
+function sumCostLedgerEntries(entries) {
+  let total = 0
+  for (const entry of entries) {
+    if (!entry || typeof entry !== 'object') continue
+    const amount = entry.actualCostUsd ?? entry.estimatedCostUsd
+    if (typeof amount === 'number' && Number.isFinite(amount) && amount >= 0) {
+      total += amount
+    }
+  }
+  return Math.round(total * 1_000_000) / 1_000_000
+}
+
 function readActiveStudioBudgetState() {
   try {
     const bridgeConfig = resolveLiveBridgeConfig()
@@ -1862,18 +1877,30 @@ function readActiveStudioBudgetState() {
       }
     }
     const budgetGuard = activeProject?.budgetGuard ?? state?.budgetGuard
-    const costLedger = Array.isArray(activeProject?.costLedger)
+    const diskLedger = Array.isArray(activeProject?.costLedger)
       ? activeProject.costLedger
       : Array.isArray(state?.costLedger)
         ? state.costLedger
         : []
+    const seenIds = new Set(diskLedger.map((e) => e?.entryId).filter(Boolean))
+    const costLedger = [
+      ...diskLedger,
+      ...sessionCostLedgerEntries.filter((e) => e?.entryId && !seenIds.has(e.entryId))
+    ]
+    const cycleSpentUsd =
+      typeof activeProject?.cycleSpentUsd === 'number' && Number.isFinite(activeProject.cycleSpentUsd)
+        ? activeProject.cycleSpentUsd
+        : typeof state?.cycleSpentUsd === 'number' && Number.isFinite(state.cycleSpentUsd)
+          ? state.cycleSpentUsd
+          : 0
     const assetReferences = Array.isArray(activeProject?.assetReferences) ? activeProject.assetReferences : []
     const modelPoolConfig = activeProject?.modelPoolConfig ?? state?.modelPoolConfig
-    return { budgetGuard, costLedger, activeProjectPath, assetReferences, modelPoolConfig }
+    return { budgetGuard, costLedger, cycleSpentUsd, activeProjectPath, assetReferences, modelPoolConfig }
   } catch {
     return {
       budgetGuard: undefined,
-      costLedger: [],
+      costLedger: [...sessionCostLedgerEntries],
+      cycleSpentUsd: 0,
       activeProjectPath: undefined,
       assetReferences: [],
       modelPoolConfig: undefined
@@ -1901,17 +1928,39 @@ const universalProviderRuntime = createUniversalProviderRuntime({
     return p ? path.dirname(p) : undefined
   },
   getProjectAssetReferences: () => readActiveStudioBudgetState().assetReferences,
-  getProjectSpentUsd: () => {
-    const { costLedger } = readActiveStudioBudgetState()
-    let total = 0
-    for (const entry of costLedger) {
-      if (!entry || typeof entry !== 'object') continue
-      const amount = entry.actualCostUsd ?? entry.estimatedCostUsd
-      if (typeof amount === 'number' && Number.isFinite(amount) && amount >= 0) {
-        total += amount
-      }
+  getProjectSpentUsd: () => sumCostLedgerEntries(readActiveStudioBudgetState().costLedger),
+  getCycleSpentUsd: () => {
+    const st = readActiveStudioBudgetState()
+    return Math.round(Math.max(st.cycleSpentUsd ?? 0, sumCostLedgerEntries(st.costLedger)) * 1_000_000) / 1_000_000
+  },
+  recordCostLedgerEntry: async (entry) => {
+    if (!entry || typeof entry !== 'object') return
+    sessionCostLedgerEntries.push(entry)
+    try {
+      const stateFile = resolveStateFilePath()
+      if (!fs.existsSync(stateFile)) return
+      const bridgeConfig = resolveLiveBridgeConfig()
+      await withStateFileLock(stateFile, async (lockContext) => {
+        const cur = readStateSnapshot(stateFile, standaloneStateOptions(bridgeConfig.workbenchUrl))
+        if (!cur) return
+        const prevLedger = Array.isArray(cur.costLedger) ? cur.costLedger : []
+        if (prevLedger.some((e) => e?.entryId === entry.entryId)) return
+        const nextLedger = [...prevLedger, entry]
+        const nextCycleSpent =
+          Math.round(
+            (Math.max(cur.cycleSpentUsd ?? 0, sumCostLedgerEntries(prevLedger)) +
+              (entry.actualCostUsd ?? entry.estimatedCostUsd ?? 0)) *
+              1_000_000
+          ) / 1_000_000
+        await writeStateAtomic(
+          stateFile,
+          { ...cur, costLedger: nextLedger, cycleSpentUsd: nextCycleSpent },
+          lockContext
+        )
+      })
+    } catch {
+      // Non-fatal persistence failure; sessionCostLedgerEntries retains the spend in-process
     }
-    return Math.round(total * 1_000_000) / 1_000_000
   }
 })
 
@@ -1953,6 +2002,9 @@ function validateUniversalProviderArgs(toolName, args) {
     }
     if (!isPlainObjectStrict(args.input)) {
       return invalid('缺少必填对象字段 input。')
+    }
+    if (args.requirePerCallApproval !== undefined && typeof args.requirePerCallApproval !== 'boolean') {
+      return invalid('requirePerCallApproval 必须为布尔值。')
     }
     if (args.assetIds !== undefined && (!Array.isArray(args.assetIds) || args.assetIds.length > 32)) {
       return invalid('assetIds 必须为长度 <= 32 的数组。')

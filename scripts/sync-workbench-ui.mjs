@@ -3,7 +3,7 @@
  * Reproducible offline bundler for `@ovs/workbench-ui` (`IcestoneTech/video-studio-core`).
  *
  * Reads `video-studio-core` strictly read-only at pinned commit
- * `e508e21500d7fba2f2f147f5ee95964223da19a8`, bundles `@ovs/workbench-ui` and its
+ * `a7c3f19f6676e369045960b2a35085f3d104ea99`, bundles `@ovs/workbench-ui` and its
  * pure browser dependencies into chunked production ESM files under `src/editor/vendor/`
  * with every single file strictly < 505 KiB (target < 500 KiB for UI component/modal chunks,
  * comfortably below the 512 KiB strict cap and Orca's 1 MiB hard limit),
@@ -23,8 +23,8 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { findForbiddenVendorPackage, forbiddenPackageModulePath, forbiddenPackageSpecifier } from './offline-vendor-license.mjs'
 
-const PINNED_CORE_SHA = 'e508e21500d7fba2f2f147f5ee95964223da19a8'
-const DEFAULT_CORE_DIR = '/Users/mahao/orca/workspaces/video-studio-core/item-1130-core-asset-storage'
+const PINNED_CORE_SHA = 'a7c3f19f6676e369045960b2a35085f3d104ea99'
+const DEFAULT_CORE_DIR = '/Users/mahao/orca/workspaces/video-studio-core/item-1141-core-budget-multitrack'
 const MAX_CHUNK_BYTES = 512 * 1024 // 512 KiB strict budget (< 1 MiB Orca hard limit)
 const PROACTIVE_CHUNK_BYTES = 505 * 1024 // 517,120 B proactive safety ceiling for every vendor file
 const COMPONENT_CHUNK_TARGET_BYTES = 500 * 1024 // 512,000 B target for workbench-components & workbench-modals
@@ -545,7 +545,7 @@ export type {
             // Keep the headless API's stable names in the existing schema entry.
             return `${code}
               export * from "./mathExplainer.js";
-              export { OvsChatActionSchema, formatOvsChatContext, parseOvsActionsFromReply } from "./ovsChatActions.js";
+              export { OvsChatActionSchema, ImportLocalMediaActionSchema, formatOvsChatContext, parseOvsActionsFromReply } from "./ovsChatActions.js";
               export { orcaHistoryFingerprint, parseOrcaCreatorTurn } from "./orcaGroupHistory.js";
               export { BROADCAST_MENTION_ALIASES, routeRoomMessage, extractRawMentionHandles } from "./dualCarrierCollab.js";
               export * from "./orchestrationProvider.js";

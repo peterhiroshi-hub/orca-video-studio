@@ -1,4 +1,4 @@
-/* Bundled offline from IcestoneTech/video-studio-core@e508e21500d7fba2f2f147f5ee95964223da19a8 (@ovs/workbench-ui) */
+/* Bundled offline from IcestoneTech/video-studio-core@a7c3f19f6676e369045960b2a35085f3d104ea99 (@ovs/workbench-ui) */
 :root {
   color-scheme: dark;
   --bg-app: #0c0e13;
@@ -5032,7 +5032,7 @@ body,
 }
 .ovs-chat-markdown th { background: #1e293b; }
 
-.aio-preview-canvas[hidden], .aio-preview-motion-canvas[hidden] { display: none; }
+.aio-preview-canvas[hidden], .aio-preview-video-overlay-canvas[hidden], .aio-preview-motion-canvas[hidden] { display: none; }
 .aio-preview-media-status {
   position: absolute;
   inset: 0;
@@ -6742,6 +6742,15 @@ body,
 /* ==========================================================================
    Item #809 Phase A — Motion Graphics & Transitions (Pro Drawer, Timeline, Preview)
    ========================================================================== */
+
+.aio-preview-video-overlay-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 1;
+}
 
 .aio-preview-motion-canvas {
   position: absolute;

@@ -1225,11 +1225,11 @@ export class UniversalApprovalTokenManager {
       const oldest = this.#records.keys().next().value
       if (oldest !== undefined) this.#records.delete(oldest)
     }
-    this.#records.set(tokenId, { ...base, consumed: false })
+    this.#records.set(tokenId, { ...base, consumed: false, inFlight: false })
     return `${tokenId}.${hmacHex}`
   }
 
-  verifyAndConsumeToken(params) {
+  #validateRecord(params) {
     if (typeof params.token !== 'string' || !params.token.includes('.')) {
       return { ok: false, reasonZh: 'approvalToken 格式无效。' }
     }
@@ -1255,17 +1255,17 @@ export class UniversalApprovalTokenManager {
     if (a.byteLength !== b.byteLength || !timingSafeEqual(a, b)) {
       return { ok: false, reasonZh: 'approvalToken 签名校验失败。' }
     }
-    if (record.consumed) {
+    if (record.consumed || record.inFlight) {
       return { ok: false, reasonZh: 'approvalToken 仅限单次使用，禁止重放。' }
     }
     if (this.#now() >= record.expiresAtMs) {
       return { ok: false, reasonZh: 'approvalToken 已过期，请重新确认授权。' }
     }
     if (
-      record.projectId !== params.projectId ||
-      record.providerId !== params.providerId ||
-      record.modelId !== params.modelId ||
-      record.inputSha256 !== params.inputSha256
+      (params.projectId !== undefined && record.projectId !== params.projectId) ||
+      (params.providerId !== undefined && record.providerId !== params.providerId) ||
+      (params.modelId !== undefined && record.modelId !== params.modelId) ||
+      (params.inputSha256 !== undefined && record.inputSha256 !== params.inputSha256)
     ) {
       return {
         ok: false,
@@ -1281,8 +1281,51 @@ export class UniversalApprovalTokenManager {
         reasonZh: `请求上限 $${params.requiredCeilingUsd.toFixed(2)} 超出已批准上限 $${record.maxBudgetCeilingUsd.toFixed(2)}。`
       }
     }
-    record.consumed = true
-    return { ok: true, approvedCeilingUsd: record.maxBudgetCeilingUsd }
+    return { ok: true, record }
+  }
+
+  peekToken(token) {
+    const check = this.#validateRecord({ token })
+    if (!check.ok) return check
+    const { record } = check
+    return {
+      ok: true,
+      projectId: record.projectId,
+      providerId: record.providerId,
+      modelId: record.modelId,
+      inputSha256: record.inputSha256,
+      maxBudgetCeilingUsd: record.maxBudgetCeilingUsd
+    }
+  }
+
+  claimToken(params) {
+    const check = this.#validateRecord(params)
+    if (!check.ok) return check
+    const { record } = check
+    record.inFlight = true
+    let settled = false
+    return {
+      ok: true,
+      approvedCeilingUsd: record.maxBudgetCeilingUsd,
+      commit: () => {
+        if (settled) return
+        settled = true
+        record.inFlight = false
+        record.consumed = true
+      },
+      release: () => {
+        if (settled) return
+        settled = true
+        record.inFlight = false
+      }
+    }
+  }
+
+  verifyAndConsumeToken(params) {
+    const check = this.#validateRecord(params)
+    if (!check.ok) return check
+    check.record.consumed = true
+    return { ok: true, approvedCeilingUsd: check.record.maxBudgetCeilingUsd }
   }
 }
 
@@ -2864,6 +2907,17 @@ export function normalizeBudgetGuard(rawGuard) {
       400
     )
   }
+  if (
+    Object.prototype.hasOwnProperty.call(rawGuard, 'requirePerCallApproval') &&
+    rawGuard.requirePerCallApproval !== undefined &&
+    typeof rawGuard.requirePerCallApproval !== 'boolean'
+  ) {
+    throw new UniversalProviderError(
+      'INVALID_BUDGET_GUARD',
+      'budgetGuard.requirePerCallApproval must be a boolean',
+      400
+    )
+  }
 
   const runCostCapUsd =
     runExplicit ?? singleStepExplicit ?? DEFAULT_BUDGET_GUARD_CONFIG.runCostCapUsd
@@ -2895,6 +2949,9 @@ export function normalizeBudgetGuard(rawGuard) {
       : {}),
     ...(rawGuard.autoFallbackToAskOnCap !== undefined
       ? { autoFallbackToAskOnCap: rawGuard.autoFallbackToAskOnCap }
+      : {}),
+    ...(rawGuard.requirePerCallApproval !== undefined
+      ? { requirePerCallApproval: rawGuard.requirePerCallApproval }
       : {}),
     runCostCapUsd,
     projectCostCapUsd,
@@ -2950,11 +3007,14 @@ export function evaluateUniversalInvokeGuardrails({
   outputDir,
   budgetGuard,
   projectSpentSoFarUsd = 0,
+  cycleSpentSoFarUsd = 0,
   approvalToken,
   maxBudgetCeilingUsd,
   dryRunQuoteOnly = false,
+  requirePerCallApproval,
   delegateTokenVerificationToBridge = false,
   tokenManager,
+  preClaimedToken,
   assetCache
 }) {
   // Guardrail 1: $0.00 Local JSON Schema Preflight
@@ -3001,11 +3061,22 @@ export function evaluateUniversalInvokeGuardrails({
   const projectSpent = normalizeExactUsd(projectSpentSoFarUsd ?? 0, 'projectSpentSoFarUsd')
   const runCap = guardCfg.runCostCapUsd
   const projectCap = guardCfg.projectCostCapUsd
+  const cycleCap =
+    typeof guardCfg.cycleCostCapUsd === 'number' && Number.isFinite(guardCfg.cycleCostCapUsd)
+      ? guardCfg.cycleCostCapUsd
+      : Number.POSITIVE_INFINITY
+  const cycleSpent = normalizeExactUsd(
+    Math.max(cycleSpentSoFarUsd ?? 0, projectSpent),
+    'cycleSpentSoFarUsd'
+  )
+  const cycleRemaining = Number.isFinite(cycleCap)
+    ? Math.max(0, cycleCap - cycleSpent)
+    : Number.POSITIVE_INFINITY
   const localOnlyMode = isLocalOnlyBudgetMode(guardCfg)
   const budgetRemainingUsd = localOnlyMode
     ? 0
     : normalizeExactUsd(
-        Math.max(0, Math.min(runCap, projectCap - projectSpent)),
+        Math.max(0, Math.min(runCap, projectCap - projectSpent, cycleRemaining)),
         'budgetRemainingUsd'
       )
 
@@ -3073,7 +3144,10 @@ export function evaluateUniversalInvokeGuardrails({
 
   if (
     estimatedCostUsd !== null &&
-    (exceedsUsdCap(estimatedCostUsd, runCap) || exceedsUsdCap(projectSpent + estimatedCostUsd, projectCap))
+    estimatedCostUsd > 0 &&
+    (exceedsUsdCap(estimatedCostUsd, runCap) ||
+      exceedsUsdCap(projectSpent + estimatedCostUsd, projectCap) ||
+      (Number.isFinite(cycleCap) && exceedsUsdCap(cycleSpent + estimatedCostUsd, cycleCap)))
   ) {
     return {
       proceed: false,
@@ -3083,14 +3157,17 @@ export function evaluateUniversalInvokeGuardrails({
         code: 'BUDGET_CAP_EXCEEDED',
         estimatedCostUsd,
         budgetRemainingUsd,
-        messageZh: `模型 ${modelId} 预估花费 $${estimatedCostUsd.toFixed(2)} 超出预算上限（单次 $${runCap.toFixed(2)} / 项目剩余 $${Math.max(0, projectCap - projectSpent).toFixed(2)}），已拦截调用（0 扣费）。`
+        messageZh: `模型 ${modelId} 预估花费 $${estimatedCostUsd.toFixed(2)} 超出预算上限（单次 $${runCap.toFixed(2)} / 剩余 $${budgetRemainingUsd.toFixed(2)}），已拦截调用（0 扣费）。`
       }
     }
   }
 
   if (
     maxBudgetCeilingUsd !== undefined &&
-    (exceedsUsdCap(maxBudgetCeilingUsd, runCap) || exceedsUsdCap(projectSpent + maxBudgetCeilingUsd, projectCap))
+    (exceedsUsdCap(maxBudgetCeilingUsd, runCap) ||
+      exceedsUsdCap(projectSpent + maxBudgetCeilingUsd, projectCap) ||
+      (Number.isFinite(cycleCap) && exceedsUsdCap(cycleSpent + maxBudgetCeilingUsd, cycleCap)) ||
+      (estimatedCostUsd !== null && estimatedCostUsd > maxBudgetCeilingUsd + 1e-12))
   ) {
     return {
       proceed: false,
@@ -3100,7 +3177,7 @@ export function evaluateUniversalInvokeGuardrails({
         code: 'BUDGET_CAP_EXCEEDED',
         estimatedCostUsd,
         budgetRemainingUsd,
-        messageZh: `请求预留预算上限 $${maxBudgetCeilingUsd.toFixed(2)} 超出预算上限（单次 $${runCap.toFixed(2)} / 项目剩余 $${Math.max(0, projectCap - projectSpent).toFixed(2)}），已拦截调用（0 扣费）。`
+        messageZh: `请求预留预算上限 $${maxBudgetCeilingUsd.toFixed(2)} 超出预算上限或低于预估费用（单次 $${runCap.toFixed(2)} / 剩余 $${budgetRemainingUsd.toFixed(2)}），已拦截调用（0 扣费）。`
       }
     }
   }
@@ -3108,9 +3185,18 @@ export function evaluateUniversalInvokeGuardrails({
   // Guardrail 3: Single-use bound `approvalToken` & unconditional `pricingUnknown` pause
   // Regardless of `permissionMode` (even `full_auto` / `autonomous` / `auto_execute`),
   // `pricingUnknown === true` MUST pause for client budget confirmation when no bound approvalToken is provided.
-  const requiresApproval = Boolean(schema.pricingUnknown) || (estimatedCostUsd !== null && estimatedCostUsd > 0)
+  // Known-price models within outer budget auto-execute immediately unless `requirePerCallApproval` is enabled
+  // or a caller explicitly supplies an `approvalToken`.
+  const effectiveRequirePerCallApproval = Boolean(
+    requirePerCallApproval ?? guardCfg.requirePerCallApproval
+  )
+  const normalizedToken = typeof approvalToken === 'string' ? approvalToken.trim() : ''
+  const requiresApproval =
+    Boolean(schema.pricingUnknown) ||
+    (estimatedCostUsd !== null &&
+      estimatedCostUsd > 0 &&
+      (effectiveRequirePerCallApproval || Boolean(normalizedToken)))
   if (requiresApproval) {
-    const normalizedToken = typeof approvalToken === 'string' ? approvalToken.trim() : ''
     if (!normalizedToken) {
       const questionZh = schema.pricingUnknown
         ? `模型 ${modelId} 暂无官方实时单价，请确认本次调用允许并预留单次预算上限（默认推荐预留 $0.50）？`
@@ -3197,14 +3283,16 @@ export function evaluateUniversalInvokeGuardrails({
       }
     }
 
-    const tokenCheck = tokenManager.verifyAndConsumeToken({
-      token: normalizedToken,
-      projectId: safeProjectId,
-      providerId,
-      modelId,
-      inputSha256,
-      requiredCeilingUsd: maxBudgetCeilingUsd ?? estimatedCostUsd ?? 0
-    })
+    const tokenCheck = preClaimedToken
+      ? { ok: true, approvedCeilingUsd: preClaimedToken.approvedCeilingUsd }
+      : tokenManager.verifyAndConsumeToken({
+          token: normalizedToken,
+          projectId: safeProjectId,
+          providerId,
+          modelId,
+          inputSha256,
+          requiredCeilingUsd: maxBudgetCeilingUsd ?? estimatedCostUsd ?? 0
+        })
     if (!tokenCheck.ok) {
       return {
         proceed: false,
@@ -3219,6 +3307,7 @@ export function evaluateUniversalInvokeGuardrails({
     if (
       exceedsUsdCap(tokenCheck.approvedCeilingUsd, runCap) ||
       exceedsUsdCap(projectSpent + tokenCheck.approvedCeilingUsd, projectCap) ||
+      (Number.isFinite(cycleCap) && exceedsUsdCap(cycleSpent + tokenCheck.approvedCeilingUsd, cycleCap)) ||
       (estimatedCostUsd !== null && estimatedCostUsd > tokenCheck.approvedCeilingUsd + 1e-12)
     ) {
       return {
@@ -3233,6 +3322,7 @@ export function evaluateUniversalInvokeGuardrails({
         }
       }
     }
+    preClaimedToken?.commit()
     return {
       proceed: true,
       inputSha256,
@@ -3245,7 +3335,7 @@ export function evaluateUniversalInvokeGuardrails({
     proceed: true,
     inputSha256,
     estimatedCostUsd: estimatedCostUsd ?? 0,
-    approvedCeilingUsd: 0
+    approvedCeilingUsd: estimatedCostUsd ?? 0
   }
 }
 
@@ -3716,10 +3806,16 @@ export function createUniversalProviderRuntime(options = {}) {
     return { resolvedProjectDir, allowedInputRoots, resolvedOutputDir }
   }
 
+  const pendingSpend = new Map()
+  const getPendingSpendUsd = (projectId = 'default_project') => pendingSpend.get(projectId) ?? 0
+
   const getBudgetSnapshot = (projectId = 'default_project') =>
     buildUniversalProviderBudgetSnapshot({
       budgetGuard: options.getBudgetGuard?.(),
-      projectSpentUsd: options.getProjectSpentUsd?.(projectId) ?? 0
+      projectSpentUsd: normalizeExactUsd(
+        (options.getProjectSpentUsd?.(projectId) ?? 0) + getPendingSpendUsd(projectId),
+        'projectSpentUsd'
+      )
     })
 
   const attachBudgetToSearchResult = (result, projectId = 'default_project', durationSeconds) => {
@@ -4247,7 +4343,15 @@ export function createUniversalProviderRuntime(options = {}) {
 
   function approveBudget(params) {
     const budgetGuard = normalizeBudgetGuard(options.getBudgetGuard?.())
-    const projectSpent = normalizeExactUsd(options.getProjectSpentUsd?.(params.projectId) ?? 0)
+    const projectSpent = normalizeExactUsd(
+      (options.getProjectSpentUsd?.(params.projectId) ?? 0) + getPendingSpendUsd(params.projectId),
+      'projectSpentUsd'
+    )
+    const cycleSpent = normalizeExactUsd(
+      Math.max(options.getCycleSpentUsd?.(params.projectId) ?? 0, projectSpent) +
+        getPendingSpendUsd(params.projectId),
+      'cycleSpentUsd'
+    )
     if (typeof params.maxBudgetCeilingUsd !== 'number' || !Number.isFinite(params.maxBudgetCeilingUsd) || params.maxBudgetCeilingUsd <= 0) {
       return {
         ok: false,
@@ -4265,7 +4369,15 @@ export function createUniversalProviderRuntime(options = {}) {
         messageZh: '当前为 $0 纯本地模式，禁止批准外部付费预算上限。'
       }
     }
-    if (exceedsUsdCap(ceiling, budgetGuard.runCostCapUsd) || exceedsUsdCap(projectSpent + ceiling, budgetGuard.projectCostCapUsd)) {
+    const cycleCap =
+      typeof budgetGuard.cycleCostCapUsd === 'number' && Number.isFinite(budgetGuard.cycleCostCapUsd)
+        ? budgetGuard.cycleCostCapUsd
+        : Number.POSITIVE_INFINITY
+    if (
+      exceedsUsdCap(ceiling, budgetGuard.runCostCapUsd) ||
+      exceedsUsdCap(projectSpent + ceiling, budgetGuard.projectCostCapUsd) ||
+      (Number.isFinite(cycleCap) && exceedsUsdCap(cycleSpent + ceiling, cycleCap))
+    ) {
       return {
         ok: false,
         statusCode: 402,
@@ -4553,26 +4665,26 @@ export function createUniversalProviderRuntime(options = {}) {
     return scrubProviderValue(payload, [apiKeyHint, comfyKeyHint])
   }
 
-  const checkFalModelPoolPolicy = async (modelId, pool) => {
+  const checkFalModelPoolPolicySync = (modelId, pool) => {
     if (!pool || typeof pool !== 'object') return null
     if (Array.isArray(pool.blockedModelIds) && pool.blockedModelIds.includes(modelId)) {
-      return await scrubDirectError({
+      return {
         ok: false,
         statusCode: 403,
         code: 'MODEL_BLOCKED_BY_POLICY',
         messageZh: `模型 ${modelId} 已被工作台策略禁用。`
-      })
+      }
     }
     if (
       pool.allowAllProviderModels === false &&
       !(Array.isArray(pool.enabledModelIds) && pool.enabledModelIds.includes(modelId))
     ) {
-      return await scrubDirectError({
+      return {
         ok: false,
         statusCode: 403,
         code: 'MODEL_NOT_IN_ALLOWLIST',
         messageZh: `当前处于白名单模式，模型 ${modelId} 未在已勾选模型池中（0 扣费）。`
-      })
+      }
     }
     return null
   }
@@ -4662,8 +4774,8 @@ export function createUniversalProviderRuntime(options = {}) {
       const effectivePool = preferDiskFromExplicitDir
         ? (projectModelPoolConfig ?? optionPool)
         : (optionPool ?? projectModelPoolConfig)
-      const poolDenied = await checkFalModelPoolPolicy(modelId, effectivePool)
-      if (poolDenied) return poolDenied
+      const poolDeniedRaw = checkFalModelPoolPolicySync(modelId, effectivePool)
+      if (poolDeniedRaw) return await scrubDirectError(poolDeniedRaw)
     }
     const effectiveAllowedInputRoots =
       allowedInputRoots.length > 0
@@ -4711,15 +4823,25 @@ export function createUniversalProviderRuntime(options = {}) {
         outputDir: resolvedOutputDir,
         budgetGuard: options.getBudgetGuard?.(),
         projectSpentSoFarUsd: options.getProjectSpentUsd?.(projectId) ?? 0,
+        cycleSpentSoFarUsd: options.getCycleSpentUsd?.(projectId) ?? 0,
         approvalToken: typeof rawArgs.approvalToken === 'string' ? rawArgs.approvalToken : undefined,
         maxBudgetCeilingUsd:
           typeof rawArgs.maxBudgetCeilingUsd === 'number' ? rawArgs.maxBudgetCeilingUsd : undefined,
         dryRunQuoteOnly: Boolean(rawArgs.dryRunQuoteOnly),
+        requirePerCallApproval:
+          typeof rawArgs.requirePerCallApproval === 'boolean' ? rawArgs.requirePerCallApproval : undefined,
         delegateTokenVerificationToBridge: true,
         tokenManager,
         assetCache: undefined
       })
       if (!bridgeGuard.proceed) {
+        if (bridgeGuard.result.code === 'NEEDS_APPROVAL' && bridgeGuard.result.needsMeCard) {
+          try {
+            options.onNeedsMeCard?.(bridgeGuard.result.needsMeCard)
+          } catch {
+            // Non-fatal UI notification failure must never mask the 402 response
+          }
+        }
         return bridgeGuard.result.ok ? bridgeGuard.result : await scrubDirectError(bridgeGuard.result)
       }
 
@@ -4737,6 +4859,9 @@ export function createUniversalProviderRuntime(options = {}) {
           ...(rawArgs.projectDir !== undefined ? { projectDir: rawArgs.projectDir } : {}),
           projectId,
           ...(rawArgs.dryRunQuoteOnly !== undefined ? { dryRunQuoteOnly: Boolean(rawArgs.dryRunQuoteOnly) } : {}),
+          ...(rawArgs.requirePerCallApproval !== undefined
+            ? { requirePerCallApproval: Boolean(rawArgs.requirePerCallApproval) }
+            : {}),
           ...(rawArgs.permissionMode !== undefined ? { permissionMode: rawArgs.permissionMode } : {}),
           approvalToken: typeof rawArgs.approvalToken === 'string' ? rawArgs.approvalToken.trim() : rawArgs.approvalToken,
           maxBudgetCeilingUsd: rawArgs.maxBudgetCeilingUsd,
@@ -4769,249 +4894,587 @@ export function createUniversalProviderRuntime(options = {}) {
       resolvedLocalAssets = resolution.resolvedAssets
     }
 
-    let schema
-    try {
-      schema = await getProviderModelSchema({
-        providerId,
-        modelId,
-        ...(rawArgs.desktopBridgeUrl ? { desktopBridgeUrl: rawArgs.desktopBridgeUrl } : {})
-      })
-    } catch (err) {
-      const apiKeyHint = await resolveApiKey().catch(() => undefined)
-      const comfyKeyHint = await resolveComfyApiKey().catch(() => undefined)
-      rethrowScrubbedProviderError(err, [apiKeyHint, comfyKeyHint], 'PROVIDER_SCHEMA_ERROR', 502)
-    }
-
-    const assetPlan =
-      resolvedLocalAssets.length > 0
-        ? planOpenApiAssetInjection({
-            inputJsonSchema: schema.inputJsonSchema,
-            input: rawArgs.input,
-            resolvedAssets: resolvedLocalAssets
-          })
-        : null
-
-    if (assetPlan && !assetPlan.ok) {
-      if (!rawArgs.dryRunQuoteOnly) {
-        const budgetGuard = normalizeBudgetGuard(options.getBudgetGuard?.())
-        const est = estimateInvocationCostUsd(schema, rawArgs.input)
-        if (isLocalOnlyBudgetMode(budgetGuard) && (schema.pricingUnknown || (est !== null && est > 0))) {
-          return await scrubDirectError({
-            ok: false,
-            statusCode: 402,
-            code: 'BUDGET_CAP_EXCEEDED',
-            estimatedCostUsd: est,
-            budgetRemainingUsd: 0,
-            messageZh: `当前处于 $0 纯本地模式，已拦截外部付费模型 ${modelId}（0 扣费）。`
-          })
-        }
-      }
-      return await scrubDirectError({
-        ok: false,
-        statusCode: 400,
-        code: assetPlan.code,
-        messageZh: assetPlan.messageZh,
-        missingAssetIds: assetPlan.unmappedAssetIds
-      })
-    }
-
-    const effectiveInput = assetPlan?.ok ? assetPlan.plannedInput : rawArgs.input
-    const effectiveLocalFileFields = assetPlan?.ok
-      ? Array.from(new Set([...schema.localFileFields, ...assetPlan.extraLocalFileFields]))
-      : schema.localFileFields
-
-    // Guardrail 1: $0.00 local JSON Schema preflight BEFORE local file reads or approval consumption
-    const preflight = validateInputAgainstJsonSchema(effectiveInput, schema.inputJsonSchema)
-    if (!preflight.valid) {
-      return await scrubDirectError({
-        ok: false,
-        statusCode: 400,
-        code: 'SCHEMA_VALIDATION_FAILED',
-        issues: preflight.issues,
-        hintZh: preflight.hintZh,
-        messageZh: preflight.hintZh
-      })
-    }
-
-    // Phase A ($0.00 preflight): validate path/symlink safety & HTTPS media refs WITHOUT reading bytes or uploading
-    validateLocalFileFieldPaths(effectiveInput, effectiveLocalFileFields, {
-      allowedInputRoots: effectiveAllowedInputRoots,
-      maxLocalFileBytes: options.maxLocalFileBytes
-    })
-
     const projectId =
       typeof rawArgs.projectId === 'string' && rawArgs.projectId.trim()
         ? rawArgs.projectId.trim()
         : 'default_project'
 
-    const guard = evaluateUniversalInvokeGuardrails({
-      providerId,
-      modelId,
-      modality: expectedModality ?? mapCategoryToUniversalModality(undefined, modelId),
-      input: effectiveInput,
-      schema,
-      projectId,
-      outputDir: resolvedOutputDir,
-      budgetGuard: options.getBudgetGuard?.(),
-      projectSpentSoFarUsd: options.getProjectSpentUsd?.(projectId) ?? 0,
-      approvalToken: typeof rawArgs.approvalToken === 'string' ? rawArgs.approvalToken : undefined,
-      maxBudgetCeilingUsd:
-        typeof rawArgs.maxBudgetCeilingUsd === 'number' ? rawArgs.maxBudgetCeilingUsd : undefined,
-      dryRunQuoteOnly: Boolean(rawArgs.dryRunQuoteOnly),
-      delegateTokenVerificationToBridge: Boolean(rawArgs.desktopBridgeUrl),
-      tokenManager,
-      assetCache
-    })
-    if (!guard.proceed) {
-      if (guard.result.ok && !guard.result.dryRunQuoteOnly) {
-        const assetInjection = buildAssetInjectionSummary(assetPlan, resolvedLocalAssets, effectiveInput)
-        const withInjection = assetInjection ? { ...guard.result, assetInjection } : guard.result
-        return await persistRegisteredAssetIfNeeded({
-          result: withInjection,
-          validatedRegisterAsAsset,
-          effectiveProjectDir,
-          resolvedOutputDir,
-          projectFilePath,
-          providerId,
-          modelId
-        })
-      }
-      return guard.result.ok ? guard.result : await scrubDirectError(guard.result)
+    let callReservedUsd = 0
+    let claimedToken
+    const setCallReservation = (nextUsd) => {
+      const target = normalizeExactUsd(Math.max(0, nextUsd), 'reservationUsd')
+      const curTotal = pendingSpend.get(projectId) ?? 0
+      const nextTotal = Math.max(0, curTotal - callReservedUsd + target)
+      if (nextTotal <= 1e-12) pendingSpend.delete(projectId)
+      else pendingSpend.set(projectId, normalizeExactUsd(nextTotal, 'pendingSpend'))
+      callReservedUsd = target
     }
 
-    // Phase B (post-guard): read bytes & upload / bridge local file fields ONLY after guard.proceed === true
-    const bridgedInput = await bridgeLocalFileFields(effectiveInput, effectiveLocalFileFields, {
-      allowedInputRoots: effectiveAllowedInputRoots,
-      maxLocalFileBytes: options.maxLocalFileBytes,
-      uploadLocalFile: options.uploadLocalFile
-    })
+    try {
+      // Synchronously compute & reserve budget BEFORE the first `await` when schemaCache is warm to eliminate Promise.all TOCTOU races
+      if (!rawArgs.dryRunQuoteOnly && !rawArgs.desktopBridgeUrl && providerId === 'fal') {
+        let tokenCeiling = 0
+        const normalizedRawTok = typeof rawArgs.approvalToken === 'string' ? rawArgs.approvalToken.trim() : ''
+        if (normalizedRawTok) {
+          const peeked = tokenManager.peekToken(normalizedRawTok)
+          if (!peeked.ok) {
+            return await scrubDirectError({
+              ok: false,
+              statusCode: 403,
+              code: 'APPROVAL_TOKEN_INVALID',
+              messageZh: peeked.reasonZh
+            })
+          }
+          if (
+            peeked.projectId === projectId &&
+            peeked.providerId === providerId &&
+            peeked.modelId === modelId
+          ) {
+            tokenCeiling = peeked.maxBudgetCeilingUsd
+          }
+        }
+        const cachedSchema = schemaCache.get(`${providerId}:${modelId}`)
+        if (cachedSchema) {
+          let effectiveReservationInput = rawArgs.input
+          if (resolvedLocalAssets.length > 0) {
+            const syncPlan = planOpenApiAssetInjection({
+              inputJsonSchema: cachedSchema.inputJsonSchema,
+              input: rawArgs.input,
+              resolvedAssets: resolvedLocalAssets
+            })
+            if (syncPlan.ok) effectiveReservationInput = syncPlan.plannedInput
+          }
+          let isVerifiedCacheHit = false
+          try {
+            const inputSha256 = computeCanonicalInputSha256(effectiveReservationInput)
+            isVerifiedCacheHit = Boolean(
+              assetCache.getVerified(providerId, modelId, inputSha256, resolvedOutputDir)
+            )
+          } catch {
+            isVerifiedCacheHit = false
+          }
+          const preflightCheck = validateInputAgainstJsonSchema(
+            effectiveReservationInput,
+            cachedSchema.inputJsonSchema
+          )
+          if (!isVerifiedCacheHit && preflightCheck.valid) {
+            const cachedEstimated = estimateInvocationCostUsd(cachedSchema, effectiveReservationInput)
+            const requestedCeiling = Math.max(
+              tokenCeiling,
+              typeof rawArgs.maxBudgetCeilingUsd === 'number' ? rawArgs.maxBudgetCeilingUsd : 0,
+              cachedEstimated ?? 0
+            )
+            if (requestedCeiling > 0) {
+              const candidateReservationUsd = normalizeExactUsd(requestedCeiling, 'reservationUsd')
+              const budgetGuard = normalizeBudgetGuard(options.getBudgetGuard?.())
+              const spentAndReserved = normalizeExactUsd(
+                (options.getProjectSpentUsd?.(projectId) ?? 0) + getPendingSpendUsd(projectId),
+                'projectSpentUsd'
+              )
+              const cycleSpentAndReserved = normalizeExactUsd(
+                Math.max(options.getCycleSpentUsd?.(projectId) ?? 0, options.getProjectSpentUsd?.(projectId) ?? 0) +
+                  getPendingSpendUsd(projectId),
+                'cycleSpentUsd'
+              )
+              const cycleCap =
+                typeof budgetGuard.cycleCostCapUsd === 'number' && Number.isFinite(budgetGuard.cycleCostCapUsd)
+                  ? budgetGuard.cycleCostCapUsd
+                  : Number.POSITIVE_INFINITY
+              if (
+                exceedsUsdCap(candidateReservationUsd, budgetGuard.runCostCapUsd) ||
+                exceedsUsdCap(spentAndReserved + candidateReservationUsd, budgetGuard.projectCostCapUsd) ||
+                (Number.isFinite(cycleCap) && exceedsUsdCap(cycleSpentAndReserved + candidateReservationUsd, cycleCap))
+              ) {
+                const cycleRemaining = Number.isFinite(cycleCap)
+                  ? Math.max(0, cycleCap - cycleSpentAndReserved)
+                  : Number.POSITIVE_INFINITY
+                const budgetRemainingUsd = isLocalOnlyBudgetMode(budgetGuard)
+                  ? 0
+                  : normalizeExactUsd(
+                      Math.max(
+                        0,
+                        Math.min(
+                          budgetGuard.runCostCapUsd,
+                          budgetGuard.projectCostCapUsd - spentAndReserved,
+                          cycleRemaining
+                        )
+                      ),
+                      'budgetRemainingUsd'
+                    )
+                return await scrubDirectError({
+                  ok: false,
+                  statusCode: 402,
+                  code: 'BUDGET_CAP_EXCEEDED',
+                  estimatedCostUsd: cachedEstimated ?? candidateReservationUsd,
+                  budgetRemainingUsd,
+                  messageZh: `请求预留预算上限 $${candidateReservationUsd.toFixed(2)} 超出预算上限（单次 $${budgetGuard.runCostCapUsd.toFixed(2)} / 剩余 $${budgetRemainingUsd.toFixed(2)}），已拦截调用（0 扣费）。`
+                })
+              }
+              setCallReservation(candidateReservationUsd)
+            }
+          }
+        }
+      }
 
-    if (rawArgs.desktopBridgeUrl) {
-      const apiKeyHint = await resolveApiKey().catch(() => undefined)
-      const comfyKeyHint = await resolveComfyApiKey().catch(() => undefined)
-      const bridgedRes = await callDesktopBridge(
-        rawArgs.desktopBridgeUrl,
-        '/api/bridge/v1/universal-providers/invoke',
-        {
+      let schema
+      try {
+        schema = await getProviderModelSchema({
           providerId,
           modelId,
-          input: bridgedInput,
-          ...(expectedModality ? { expectedModality } : {}),
-          outputDir: resolvedOutputDir,
-          ...(rawArgs.projectDir !== undefined ? { projectDir: rawArgs.projectDir } : {}),
-          projectId,
-          approvalToken: typeof rawArgs.approvalToken === 'string' ? rawArgs.approvalToken.trim() : rawArgs.approvalToken,
-          maxBudgetCeilingUsd: rawArgs.maxBudgetCeilingUsd,
-          ...(validatedRegisterAsAsset ? { registerAsAsset: validatedRegisterAsAsset } : {})
-        },
-        [apiKeyHint, comfyKeyHint]
-      )
-      return scrubProviderValue(bridgedRes, [apiKeyHint, comfyKeyHint])
-    }
-
-    if (providerId === 'comfyui') {
-      const baseNode = modelId.includes(':') ? modelId.split(':')[0] : modelId
-      if (FORBIDDEN_PROTO_KEYS.has(modelId) || FORBIDDEN_PROTO_KEYS.has(baseNode)) {
-        throw new UniversalProviderError('INVALID_MODEL_ID', `Forbidden comfyui modelId "${modelId}"`, 400)
+          ...(rawArgs.desktopBridgeUrl ? { desktopBridgeUrl: rawArgs.desktopBridgeUrl } : {})
+        })
+      } catch (err) {
+        const apiKeyHint = await resolveApiKey().catch(() => undefined)
+        const comfyKeyHint = await resolveComfyApiKey().catch(() => undefined)
+        rethrowScrubbedProviderError(err, [apiKeyHint, comfyKeyHint], 'PROVIDER_SCHEMA_ERROR', 502)
       }
-      const base = assertComfyUiAuthorizedUrl(comfyUiBaseUrl, { allowedLocalHosts: allowedComfyLocalHosts })
-      const comfyOrigin = new URL(base).origin
-      const comfyKey = await resolveComfyApiKey().catch(() => undefined)
-      const comfyValidator = (u) =>
-        assertComfyUiAuthorizedUrl(u, {
-          configuredOrigin: comfyOrigin,
-          allowedLocalHosts: allowedComfyLocalHosts
-        })
-      try {
-        const promptRes = await sendValidatedRequest({
-          method: 'POST',
-          url: `${base}/prompt`,
-          headers: {
-            'Content-Type': 'application/json',
-            Accept: 'application/json',
-            ...(comfyKey ? { Authorization: `Bearer ${comfyKey}` } : {})
-          },
-          body: JSON.stringify({ prompt: { '1': { class_type: modelId, inputs: bridgedInput } } }),
-          validator: comfyValidator,
-          rejectRedirects: true
-        })
-        if (!promptRes.ok || !promptRes.bodyText) {
-          throw new UniversalProviderError('COMFYUI_HTTP_ERROR', `ComfyUI /prompt failed (HTTP ${promptRes.status})`, 502)
+
+      const assetPlan =
+        resolvedLocalAssets.length > 0
+          ? planOpenApiAssetInjection({
+              inputJsonSchema: schema.inputJsonSchema,
+              input: rawArgs.input,
+              resolvedAssets: resolvedLocalAssets
+            })
+          : null
+
+      if (assetPlan && !assetPlan.ok) {
+        if (!rawArgs.dryRunQuoteOnly) {
+          const budgetGuard = normalizeBudgetGuard(options.getBudgetGuard?.())
+          const est = estimateInvocationCostUsd(schema, rawArgs.input)
+          if (isLocalOnlyBudgetMode(budgetGuard) && (schema.pricingUnknown || (est !== null && est > 0))) {
+            return await scrubDirectError({
+              ok: false,
+              statusCode: 402,
+              code: 'BUDGET_CAP_EXCEEDED',
+              estimatedCostUsd: est,
+              budgetRemainingUsd: 0,
+              messageZh: `当前处于 $0 纯本地模式，已拦截外部付费模型 ${modelId}（0 扣费）。`
+            })
+          }
         }
-        const { prompt_id: promptId } = JSON.parse(promptRes.bodyText)
-        let historyPayload = null
-        for (let attempt = 0; attempt < 20; attempt += 1) {
-          const histRes = await sendValidatedRequest({
-            method: 'GET',
-            url: `${base}/history/${encodeURIComponent(String(promptId))}`,
+        return await scrubDirectError({
+          ok: false,
+          statusCode: 400,
+          code: assetPlan.code,
+          messageZh: assetPlan.messageZh,
+          missingAssetIds: assetPlan.unmappedAssetIds
+        })
+      }
+
+      const effectiveInput = assetPlan?.ok ? assetPlan.plannedInput : rawArgs.input
+      const effectiveLocalFileFields = assetPlan?.ok
+        ? Array.from(new Set([...schema.localFileFields, ...assetPlan.extraLocalFileFields]))
+        : schema.localFileFields
+
+      // Guardrail 1: $0.00 local JSON Schema preflight BEFORE local file reads or approval consumption
+      const preflight = validateInputAgainstJsonSchema(effectiveInput, schema.inputJsonSchema)
+      if (!preflight.valid) {
+        return await scrubDirectError({
+          ok: false,
+          statusCode: 400,
+          code: 'SCHEMA_VALIDATION_FAILED',
+          issues: preflight.issues,
+          hintZh: preflight.hintZh,
+          messageZh: preflight.hintZh
+        })
+      }
+
+      // Phase A ($0.00 preflight): validate path/symlink safety & HTTPS media refs WITHOUT reading bytes or uploading
+      validateLocalFileFieldPaths(effectiveInput, effectiveLocalFileFields, {
+        allowedInputRoots: effectiveAllowedInputRoots,
+        maxLocalFileBytes: options.maxLocalFileBytes
+      })
+
+      const normalizedApprovalToken =
+        typeof rawArgs.approvalToken === 'string' && rawArgs.approvalToken.trim()
+          ? rawArgs.approvalToken.trim()
+          : undefined
+
+      if (!rawArgs.dryRunQuoteOnly && !rawArgs.desktopBridgeUrl && normalizedApprovalToken) {
+        const claim = tokenManager.claimToken({
+          token: normalizedApprovalToken,
+          projectId,
+          providerId,
+          modelId,
+          inputSha256: computeCanonicalInputSha256(effectiveInput),
+          requiredCeilingUsd:
+            typeof rawArgs.maxBudgetCeilingUsd === 'number' ? rawArgs.maxBudgetCeilingUsd : undefined
+        })
+        if (!claim.ok) {
+          return await scrubDirectError({
+            ok: false,
+            statusCode: 403,
+            code: 'APPROVAL_TOKEN_INVALID',
+            messageZh: claim.reasonZh
+          })
+        }
+        claimedToken = claim
+      }
+
+      const externalSpent = options.getProjectSpentUsd?.(projectId) ?? 0
+      const externalCycleSpent = options.getCycleSpentUsd?.(projectId) ?? externalSpent
+      const otherPending = Math.max(0, getPendingSpendUsd(projectId) - callReservedUsd)
+
+      const guard = evaluateUniversalInvokeGuardrails({
+        providerId,
+        modelId,
+        modality: expectedModality ?? mapCategoryToUniversalModality(undefined, modelId),
+        input: effectiveInput,
+        schema,
+        projectId,
+        outputDir: resolvedOutputDir,
+        budgetGuard: options.getBudgetGuard?.(),
+        projectSpentSoFarUsd: normalizeExactUsd(externalSpent + otherPending, 'projectSpentSoFarUsd'),
+        cycleSpentSoFarUsd: normalizeExactUsd(
+          Math.max(externalCycleSpent, externalSpent) + otherPending,
+          'cycleSpentSoFarUsd'
+        ),
+        approvalToken: normalizedApprovalToken,
+        maxBudgetCeilingUsd:
+          typeof rawArgs.maxBudgetCeilingUsd === 'number' ? rawArgs.maxBudgetCeilingUsd : undefined,
+        dryRunQuoteOnly: Boolean(rawArgs.dryRunQuoteOnly),
+        requirePerCallApproval:
+          typeof rawArgs.requirePerCallApproval === 'boolean' ? rawArgs.requirePerCallApproval : undefined,
+        delegateTokenVerificationToBridge: Boolean(rawArgs.desktopBridgeUrl),
+        tokenManager,
+        preClaimedToken: claimedToken,
+        assetCache
+      })
+      if (!guard.proceed) {
+        if (guard.result.ok && !guard.result.dryRunQuoteOnly) {
+          const assetInjection = buildAssetInjectionSummary(assetPlan, resolvedLocalAssets, effectiveInput)
+          const withInjection = assetInjection ? { ...guard.result, assetInjection } : guard.result
+          return await persistRegisteredAssetIfNeeded({
+            result: withInjection,
+            validatedRegisterAsAsset,
+            effectiveProjectDir,
+            resolvedOutputDir,
+            projectFilePath,
+            providerId,
+            modelId
+          })
+        }
+        if (guard.result.code === 'NEEDS_APPROVAL' && guard.result.needsMeCard) {
+          try {
+            options.onNeedsMeCard?.(guard.result.needsMeCard)
+          } catch {
+            // Non-fatal UI notification failure must never mask the 402 response
+          }
+        }
+        return guard.result.ok ? guard.result : await scrubDirectError(guard.result)
+      }
+
+      if (!rawArgs.desktopBridgeUrl && providerId === 'fal') {
+        const targetReservation = guard.approvedCeilingUsd > 0 ? guard.approvedCeilingUsd : guard.estimatedCostUsd
+        setCallReservation(targetReservation)
+      }
+
+      // Phase B (post-guard): read bytes & upload / bridge local file fields ONLY after guard.proceed === true
+      const bridgedInput = await bridgeLocalFileFields(effectiveInput, effectiveLocalFileFields, {
+        allowedInputRoots: effectiveAllowedInputRoots,
+        maxLocalFileBytes: options.maxLocalFileBytes,
+        uploadLocalFile: options.uploadLocalFile
+      })
+
+      if (rawArgs.desktopBridgeUrl) {
+        const apiKeyHint = await resolveApiKey().catch(() => undefined)
+        const comfyKeyHint = await resolveComfyApiKey().catch(() => undefined)
+        const bridgedRes = await callDesktopBridge(
+          rawArgs.desktopBridgeUrl,
+          '/api/bridge/v1/universal-providers/invoke',
+          {
+            providerId,
+            modelId,
+            input: bridgedInput,
+            ...(expectedModality ? { expectedModality } : {}),
+            outputDir: resolvedOutputDir,
+            ...(rawArgs.projectDir !== undefined ? { projectDir: rawArgs.projectDir } : {}),
+            projectId,
+            ...(rawArgs.requirePerCallApproval !== undefined
+              ? { requirePerCallApproval: Boolean(rawArgs.requirePerCallApproval) }
+              : {}),
+            approvalToken: typeof rawArgs.approvalToken === 'string' ? rawArgs.approvalToken.trim() : rawArgs.approvalToken,
+            maxBudgetCeilingUsd: rawArgs.maxBudgetCeilingUsd,
+            ...(validatedRegisterAsAsset ? { registerAsAsset: validatedRegisterAsAsset } : {})
+          },
+          [apiKeyHint, comfyKeyHint]
+        )
+        return scrubProviderValue(bridgedRes, [apiKeyHint, comfyKeyHint])
+      }
+
+      if (providerId === 'comfyui') {
+        const baseNode = modelId.includes(':') ? modelId.split(':')[0] : modelId
+        if (FORBIDDEN_PROTO_KEYS.has(modelId) || FORBIDDEN_PROTO_KEYS.has(baseNode)) {
+          throw new UniversalProviderError('INVALID_MODEL_ID', `Forbidden comfyui modelId "${modelId}"`, 400)
+        }
+        const base = assertComfyUiAuthorizedUrl(comfyUiBaseUrl, { allowedLocalHosts: allowedComfyLocalHosts })
+        const comfyOrigin = new URL(base).origin
+        const comfyKey = await resolveComfyApiKey().catch(() => undefined)
+        const comfyValidator = (u) =>
+          assertComfyUiAuthorizedUrl(u, {
+            configuredOrigin: comfyOrigin,
+            allowedLocalHosts: allowedComfyLocalHosts
+          })
+        try {
+          const promptRes = await sendValidatedRequest({
+            method: 'POST',
+            url: `${base}/prompt`,
             headers: {
+              'Content-Type': 'application/json',
               Accept: 'application/json',
               ...(comfyKey ? { Authorization: `Bearer ${comfyKey}` } : {})
             },
+            body: JSON.stringify({ prompt: { '1': { class_type: modelId, inputs: bridgedInput } } }),
             validator: comfyValidator,
             rejectRedirects: true
           })
-          if (histRes.ok && histRes.bodyText) {
-            const parsed = JSON.parse(histRes.bodyText)
-            if (
-              parsed &&
-              Object.prototype.hasOwnProperty.call(parsed, String(promptId)) &&
-              isPlainObjectStrict(parsed[promptId]?.outputs)
-            ) {
-              historyPayload = parsed[promptId]
-              break
-            }
+          if (!promptRes.ok || !promptRes.bodyText) {
+            throw new UniversalProviderError('COMFYUI_HTTP_ERROR', `ComfyUI /prompt failed (HTTP ${promptRes.status})`, 502)
           }
-          await sleep(250)
-        }
-        if (!historyPayload) {
-          throw new UniversalProviderError('COMFYUI_TIMEOUT', 'ComfyUI execution timed out', 504)
-        }
-        const assets = []
-        for (const nodeOut of Object.values(historyPayload.outputs)) {
-          for (const img of nodeOut?.images ?? []) {
-            const q = `filename=${encodeURIComponent(img.filename)}&subfolder=${encodeURIComponent(img.subfolder || '')}&type=${encodeURIComponent(img.type || 'output')}`
-            const dlRes = await sendValidatedRequest({
+          const { prompt_id: promptId } = JSON.parse(promptRes.bodyText)
+          let historyPayload = null
+          for (let attempt = 0; attempt < 20; attempt += 1) {
+            const histRes = await sendValidatedRequest({
               method: 'GET',
-              url: `${base}/view?${q}`,
+              url: `${base}/history/${encodeURIComponent(String(promptId))}`,
               headers: {
+                Accept: 'application/json',
                 ...(comfyKey ? { Authorization: `Bearer ${comfyKey}` } : {})
               },
               validator: comfyValidator,
               rejectRedirects: true
             })
-            const bytes = dlRes.bodyBytes ?? Buffer.from(dlRes.bodyText || '', 'utf8')
-            const mimeType = getHeaderCI(dlRes.headers, 'content-type') || 'image/png'
-            const kind = inferAssetKind(mimeType, img.filename)
-            const written = writeManagedAssetAtomically({
-              outputDir: resolvedOutputDir,
-              baseNameHint: modelId,
-              bytes,
-              mimeType,
-              kind
-            })
-            assets.push({ kind, ...written, mimeType })
+            if (histRes.ok && histRes.bodyText) {
+              const parsed = JSON.parse(histRes.bodyText)
+              if (
+                parsed &&
+                Object.prototype.hasOwnProperty.call(parsed, String(promptId)) &&
+                isPlainObjectStrict(parsed[promptId]?.outputs)
+              ) {
+                historyPayload = parsed[promptId]
+                break
+              }
+            }
+            await sleep(250)
           }
+          if (!historyPayload) {
+            throw new UniversalProviderError('COMFYUI_TIMEOUT', 'ComfyUI execution timed out', 504)
+          }
+          const assets = []
+          for (const nodeOut of Object.values(historyPayload.outputs)) {
+            for (const img of nodeOut?.images ?? []) {
+              const q = `filename=${encodeURIComponent(img.filename)}&subfolder=${encodeURIComponent(img.subfolder || '')}&type=${encodeURIComponent(img.type || 'output')}`
+              const dlRes = await sendValidatedRequest({
+                method: 'GET',
+                url: `${base}/view?${q}`,
+                headers: {
+                  ...(comfyKey ? { Authorization: `Bearer ${comfyKey}` } : {})
+                },
+                validator: comfyValidator,
+                rejectRedirects: true
+              })
+              const bytes = dlRes.bodyBytes ?? Buffer.from(dlRes.bodyText || '', 'utf8')
+              const mimeType = getHeaderCI(dlRes.headers, 'content-type') || 'image/png'
+              const kind = inferAssetKind(mimeType, img.filename)
+              const written = writeManagedAssetAtomically({
+                outputDir: resolvedOutputDir,
+                baseNameHint: modelId,
+                bytes,
+                mimeType,
+                kind
+              })
+              assets.push({ kind, ...written, mimeType })
+            }
+          }
+          if (assets.length === 0) {
+            throw new UniversalProviderError('COMFYUI_MEDIA_MISSING', 'ComfyUI produced no output media', 502)
+          }
+          assetCache.set(providerId, modelId, guard.inputSha256, { assets, primaryAsset: assets[0] })
+          const assetInjection = buildAssetInjectionSummary(assetPlan, resolvedLocalAssets, bridgedInput)
+          const comfyRes = {
+            ok: true,
+            statusCode: 200,
+            providerId,
+            modelId,
+            cacheHit: false,
+            assets,
+            primaryAsset: assets[0],
+            estimatedCostUsd: 0,
+            actualCostUsd: 0,
+            ...(assetInjection ? { assetInjection } : {})
+          }
+          return await persistRegisteredAssetIfNeeded({
+            result: comfyRes,
+            validatedRegisterAsAsset,
+            effectiveProjectDir,
+            resolvedOutputDir,
+            projectFilePath,
+            providerId,
+            modelId
+          })
+        } catch (err) {
+          rethrowScrubbedProviderError(err, [comfyKey], 'COMFYUI_HTTP_ERROR', 502)
         }
-        if (assets.length === 0) {
-          throw new UniversalProviderError('COMFYUI_MEDIA_MISSING', 'ComfyUI produced no output media', 502)
+      }
+
+      // fal.ai control-plane submit -> poll -> download from *.fal.media
+      const apiKey = await resolveApiKey()
+      if (!apiKey) {
+        throw new UniversalProviderError('MISSING_FAL_KEY', '未配置 fal API 密钥，无法调用远程队列。', 401)
+      }
+
+      try {
+        const submitUrl = `${FAL_QUEUE_BASE_URL}/${modelId}`
+        const submitRes = await sendValidatedRequest({
+          method: 'POST',
+          url: submitUrl,
+          headers: {
+            Authorization: `Key ${apiKey}`,
+            'Content-Type': 'application/json',
+            Accept: 'application/json'
+          },
+          body: JSON.stringify(bridgedInput),
+          validator: assertFalControlPlaneUrl
+        })
+        if (submitRes.status === 401 || submitRes.status === 403) {
+          throw new UniversalProviderError('FAL_AUTH_INVALID', `fal API 鉴权失败 (HTTP ${submitRes.status})`, submitRes.status)
         }
-        assetCache.set(providerId, modelId, guard.inputSha256, { assets, primaryAsset: assets[0] })
+        if (!submitRes.ok || !submitRes.bodyText) {
+          throw new UniversalProviderError('FAL_HTTP_ERROR', `fal queue submit failed (HTTP ${submitRes.status})`, 502)
+        }
+        const submitJson = JSON.parse(submitRes.bodyText)
+        const requestId = String(submitJson.request_id || '')
+        const baseAppId = resolveFalQueueBaseAppId(modelId)
+        const statusUrl = assertFalControlPlaneUrl(
+          submitJson.status_url || `${FAL_QUEUE_BASE_URL}/${baseAppId}/requests/${encodeURIComponent(requestId)}/status`
+        )
+        const responseUrl = assertFalControlPlaneUrl(
+          submitJson.response_url || `${FAL_QUEUE_BASE_URL}/${baseAppId}/requests/${encodeURIComponent(requestId)}`
+        )
+
+        let completed = false
+        for (let attempt = 0; attempt < maxPollAttempts; attempt += 1) {
+          const pollRes = await sendValidatedRequest({
+            method: 'GET',
+            url: statusUrl,
+            headers: { Authorization: `Key ${apiKey}`, Accept: 'application/json' },
+            validator: assertFalControlPlaneUrl
+          })
+          if (!pollRes.ok || !pollRes.bodyText) {
+            throw new UniversalProviderError('FAL_HTTP_ERROR', `fal poll failed (HTTP ${pollRes.status})`, 502)
+          }
+          const pollJson = JSON.parse(pollRes.bodyText)
+          const st = String(pollJson.status || '').toUpperCase()
+          if (st === 'COMPLETED') {
+            completed = true
+            break
+          }
+          if (st === 'FAILED') {
+            throw new UniversalProviderError('FAL_JOB_FAILED', 'fal queue job failed', 502)
+          }
+          if (st === 'CANCELLED') {
+            throw new UniversalProviderError('FAL_JOB_CANCELLED', 'fal queue job cancelled', 422)
+          }
+          const backoff = DEFAULT_POLL_BACKOFF_MS[Math.min(attempt, DEFAULT_POLL_BACKOFF_MS.length - 1)]
+          await sleep(backoff)
+        }
+        if (!completed) {
+          throw new UniversalProviderError('FAL_TIMEOUT', 'fal queue job polling timed out', 504)
+        }
+
+        const resultRes = await sendValidatedRequest({
+          method: 'GET',
+          url: responseUrl,
+          headers: { Authorization: `Key ${apiKey}`, Accept: 'application/json' },
+          validator: assertFalControlPlaneUrl
+        })
+        if (!resultRes.ok || !resultRes.bodyText) {
+          throw new UniversalProviderError('FAL_HTTP_ERROR', `fal result fetch failed (HTTP ${resultRes.status})`, 502)
+        }
+        const responsePayload = JSON.parse(resultRes.bodyText)
+        const candidates = extractAllMediaCandidates(responsePayload)
+        if (candidates.length === 0) {
+          throw new UniversalProviderError('FAL_MEDIA_MISSING', 'fal result payload contained no downloadable media URL', 502)
+        }
+
+        const assets = []
+        for (let i = 0; i < candidates.length; i += 1) {
+          const cand = candidates[i]
+          const dlRes = await sendValidatedRequest({
+            method: 'GET',
+            url: cand.url,
+            headers: { Accept: '*/*' },
+            validator: assertFalMediaDownloadUrl
+          })
+          if (!dlRes.ok) {
+            throw new UniversalProviderError('FAL_HTTP_ERROR', `fal media download failed (HTTP ${dlRes.status})`, 502)
+          }
+          const bytes = dlRes.bodyBytes ?? Buffer.from(dlRes.bodyText || '', 'utf8')
+          if (bytes.byteLength > DEFAULT_MAX_MEDIA_DOWNLOAD_BYTES) {
+            throw new UniversalProviderError('FAL_MEDIA_TOO_LARGE', 'Downloaded media exceeds 50 MiB limit', 502)
+          }
+          const headerMime = getHeaderCI(dlRes.headers, 'content-type')
+          const mimeType =
+            headerMime && headerMime !== 'application/octet-stream' ? headerMime : cand.mimeType
+          const kind = inferAssetKind(mimeType, cand.url)
+          const written = writeManagedAssetAtomically({
+            outputDir: resolvedOutputDir,
+            baseNameHint: `${modelId.split('/').pop() || 'fal'}-${i + 1}`,
+            bytes,
+            mimeType,
+            kind
+          })
+          assets.push({
+            kind,
+            localPath: written.localPath,
+            mimeType,
+            sizeBytes: written.sizeBytes,
+            sha256: written.sha256,
+            sourceUrl: cand.url
+          })
+        }
+
+        const primaryAsset = assets[0]
+        if (expectedModality === '3d' && primaryAsset.kind !== '3d_glb') {
+          throw new UniversalProviderError(
+            'INVALID_GLB_ASSET',
+            `Expected 3d_glb asset for expectedModality="3d", received "${primaryAsset.kind}"`,
+            502
+          )
+        }
+        assetCache.set(providerId, modelId, guard.inputSha256, { assets, primaryAsset })
+        const actualCostUsd = schema.pricingUnknown ? guard.approvedCeilingUsd : guard.estimatedCostUsd
+        setCallReservation(0)
+        if (actualCostUsd > 0 && typeof options.recordCostLedgerEntry === 'function') {
+          await options.recordCostLedgerEntry({
+            entryId: `led_univ_${randomBytes(6).toString('hex')}`,
+            planId: `univ_${providerId}_${Date.now()}`,
+            stepId: modelId,
+            providerId,
+            estimatedCostUsd: guard.estimatedCostUsd,
+            actualCostUsd,
+            approvedBy: normalizedApprovalToken ? 'human_manual' : 'auto_within_budget_cap',
+            createdAtIso: new Date(now()).toISOString()
+          })
+        }
         const assetInjection = buildAssetInjectionSummary(assetPlan, resolvedLocalAssets, bridgedInput)
-        const comfyRes = {
+        const falRes = {
           ok: true,
           statusCode: 200,
           providerId,
           modelId,
           cacheHit: false,
           assets,
-          primaryAsset: assets[0],
-          estimatedCostUsd: 0,
-          actualCostUsd: 0,
+          primaryAsset,
+          estimatedCostUsd: guard.estimatedCostUsd,
+          actualCostUsd,
+          requestId,
+          outputPayload: scrubProviderValue(responsePayload, [apiKey]),
           ...(assetInjection ? { assetInjection } : {})
         }
         return await persistRegisteredAssetIfNeeded({
-          result: comfyRes,
+          result: falRes,
           validatedRegisterAsAsset,
           effectiveProjectDir,
           resolvedOutputDir,
@@ -5020,183 +5483,19 @@ export function createUniversalProviderRuntime(options = {}) {
           modelId
         })
       } catch (err) {
-        rethrowScrubbedProviderError(err, [comfyKey], 'COMFYUI_HTTP_ERROR', 502)
-      }
-    }
-
-    // fal.ai control-plane submit -> poll -> download from *.fal.media
-    const apiKey = await resolveApiKey()
-    if (!apiKey) {
-      throw new UniversalProviderError('MISSING_FAL_KEY', '未配置 fal API 密钥，无法调用远程队列。', 401)
-    }
-
-    try {
-      const submitUrl = `${FAL_QUEUE_BASE_URL}/${modelId}`
-      const submitRes = await sendValidatedRequest({
-        method: 'POST',
-        url: submitUrl,
-        headers: {
-          Authorization: `Key ${apiKey}`,
-          'Content-Type': 'application/json',
-          Accept: 'application/json'
-        },
-        body: JSON.stringify(bridgedInput),
-        validator: assertFalControlPlaneUrl
-      })
-      if (submitRes.status === 401 || submitRes.status === 403) {
-        throw new UniversalProviderError('FAL_AUTH_INVALID', `fal API 鉴权失败 (HTTP ${submitRes.status})`, submitRes.status)
-      }
-      if (!submitRes.ok || !submitRes.bodyText) {
-        throw new UniversalProviderError('FAL_HTTP_ERROR', `fal queue submit failed (HTTP ${submitRes.status})`, 502)
-      }
-      const submitJson = JSON.parse(submitRes.bodyText)
-      const requestId = String(submitJson.request_id || '')
-      const baseAppId = resolveFalQueueBaseAppId(modelId)
-      const statusUrl = assertFalControlPlaneUrl(
-        submitJson.status_url || `${FAL_QUEUE_BASE_URL}/${baseAppId}/requests/${encodeURIComponent(requestId)}/status`
-      )
-      const responseUrl = assertFalControlPlaneUrl(
-        submitJson.response_url || `${FAL_QUEUE_BASE_URL}/${baseAppId}/requests/${encodeURIComponent(requestId)}`
-      )
-
-      let completed = false
-      for (let attempt = 0; attempt < maxPollAttempts; attempt += 1) {
-        const pollRes = await sendValidatedRequest({
-          method: 'GET',
-          url: statusUrl,
-          headers: { Authorization: `Key ${apiKey}`, Accept: 'application/json' },
-          validator: assertFalControlPlaneUrl
-        })
-        if (!pollRes.ok || !pollRes.bodyText) {
-          throw new UniversalProviderError('FAL_HTTP_ERROR', `fal poll failed (HTTP ${pollRes.status})`, 502)
+        if (err instanceof UniversalProviderError) {
+          return err.toPayload([apiKey])
         }
-        const pollJson = JSON.parse(pollRes.bodyText)
-        const st = String(pollJson.status || '').toUpperCase()
-        if (st === 'COMPLETED') {
-          completed = true
-          break
+        return {
+          ok: false,
+          statusCode: 502,
+          code: 'FAL_INVOKE_ERROR',
+          messageZh: scrubProviderSecrets(err instanceof Error ? err.message : String(err), [apiKey])
         }
-        if (st === 'FAILED') {
-          throw new UniversalProviderError('FAL_JOB_FAILED', 'fal queue job failed', 502)
-        }
-        if (st === 'CANCELLED') {
-          throw new UniversalProviderError('FAL_JOB_CANCELLED', 'fal queue job cancelled', 422)
-        }
-        const backoff = DEFAULT_POLL_BACKOFF_MS[Math.min(attempt, DEFAULT_POLL_BACKOFF_MS.length - 1)]
-        await sleep(backoff)
       }
-      if (!completed) {
-        throw new UniversalProviderError('FAL_TIMEOUT', 'fal queue job polling timed out', 504)
-      }
-
-      const resultRes = await sendValidatedRequest({
-        method: 'GET',
-        url: responseUrl,
-        headers: { Authorization: `Key ${apiKey}`, Accept: 'application/json' },
-        validator: assertFalControlPlaneUrl
-      })
-      if (!resultRes.ok || !resultRes.bodyText) {
-        throw new UniversalProviderError('FAL_HTTP_ERROR', `fal result fetch failed (HTTP ${resultRes.status})`, 502)
-      }
-      const responsePayload = JSON.parse(resultRes.bodyText)
-      const candidates = extractAllMediaCandidates(responsePayload)
-      if (candidates.length === 0) {
-        throw new UniversalProviderError('FAL_MEDIA_MISSING', 'fal result payload contained no downloadable media URL', 502)
-      }
-
-      const assets = []
-      for (let i = 0; i < candidates.length; i += 1) {
-        const cand = candidates[i]
-        const dlRes = await sendValidatedRequest({
-          method: 'GET',
-          url: cand.url,
-          headers: { Accept: '*/*' },
-          validator: assertFalMediaDownloadUrl
-        })
-        if (!dlRes.ok) {
-          throw new UniversalProviderError('FAL_HTTP_ERROR', `fal media download failed (HTTP ${dlRes.status})`, 502)
-        }
-        const bytes = dlRes.bodyBytes ?? Buffer.from(dlRes.bodyText || '', 'utf8')
-        if (bytes.byteLength > DEFAULT_MAX_MEDIA_DOWNLOAD_BYTES) {
-          throw new UniversalProviderError('FAL_MEDIA_TOO_LARGE', 'Downloaded media exceeds 50 MiB limit', 502)
-        }
-        const headerMime = getHeaderCI(dlRes.headers, 'content-type')
-        const mimeType =
-          headerMime && headerMime !== 'application/octet-stream' ? headerMime : cand.mimeType
-        const kind = inferAssetKind(mimeType, cand.url)
-        const written = writeManagedAssetAtomically({
-          outputDir: resolvedOutputDir,
-          baseNameHint: `${modelId.split('/').pop() || 'fal'}-${i + 1}`,
-          bytes,
-          mimeType,
-          kind
-        })
-        assets.push({
-          kind,
-          localPath: written.localPath,
-          mimeType,
-          sizeBytes: written.sizeBytes,
-          sha256: written.sha256,
-          sourceUrl: cand.url
-        })
-      }
-
-      const primaryAsset = assets[0]
-      if (expectedModality === '3d' && primaryAsset.kind !== '3d_glb') {
-        throw new UniversalProviderError(
-          'INVALID_GLB_ASSET',
-          `Expected 3d_glb asset for expectedModality="3d", received "${primaryAsset.kind}"`,
-          502
-        )
-      }
-      assetCache.set(providerId, modelId, guard.inputSha256, { assets, primaryAsset })
-      const actualCostUsd = schema.pricingUnknown ? guard.approvedCeilingUsd : guard.estimatedCostUsd
-      if (actualCostUsd > 0 && typeof options.recordCostLedgerEntry === 'function') {
-        options.recordCostLedgerEntry({
-          entryId: `led_univ_${randomBytes(6).toString('hex')}`,
-          planId: `univ_${providerId}_${Date.now()}`,
-          stepId: modelId,
-          providerId,
-          estimatedCostUsd: guard.estimatedCostUsd,
-          actualCostUsd,
-          approvedBy: 'human_manual',
-          createdAtIso: new Date().toISOString()
-        })
-      }
-      const assetInjection = buildAssetInjectionSummary(assetPlan, resolvedLocalAssets, bridgedInput)
-      const falRes = {
-        ok: true,
-        statusCode: 200,
-        providerId,
-        modelId,
-        cacheHit: false,
-        assets,
-        primaryAsset,
-        estimatedCostUsd: guard.estimatedCostUsd,
-        actualCostUsd,
-        requestId,
-        outputPayload: scrubProviderValue(responsePayload, [apiKey]),
-        ...(assetInjection ? { assetInjection } : {})
-      }
-      return await persistRegisteredAssetIfNeeded({
-        result: falRes,
-        validatedRegisterAsAsset,
-        effectiveProjectDir,
-        resolvedOutputDir,
-        projectFilePath,
-        providerId,
-        modelId
-      })
-    } catch (err) {
-      if (err instanceof UniversalProviderError) {
-        return err.toPayload([apiKey])
-      }
-      return {
-        ok: false,
-        statusCode: 502,
-        code: 'FAL_INVOKE_ERROR',
-        messageZh: scrubProviderSecrets(err instanceof Error ? err.message : String(err), [apiKey])
-      }
+    } finally {
+      claimedToken?.release()
+      setCallReservation(0)
     }
   }
 
@@ -5205,6 +5504,7 @@ export function createUniversalProviderRuntime(options = {}) {
     getProviderModelSchema,
     invokeProviderModel,
     approveBudget,
+    getPendingSpendUsd,
     tokenManager,
     schemaCache,
     assetCache
