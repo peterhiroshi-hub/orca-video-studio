@@ -1,7 +1,7 @@
 // Item #1139 Surgical Hotfix + Addendum Regression Tests:
 // 1. `resolveFalQueueBaseAppId` normalization/validation & fallback queue URL stripping (`queue.fal.run/<baseAppId>/requests/<id>`)
 // 2. Backend Allowlist Policy Parity (`403 MODEL_NOT_IN_ALLOWLIST` when `allowAllProviderModels === false`, 0 uploads, 0 provider calls, $0.00)
-// 3. Core SHA `e508e21500d7fba2f2f147f5ee95964223da19a8` pin, 10/10 vendor chunks < 500 KiB, autonomous UI markers, and 0 B protected diff
+// 3. Core SHA `e31f0759404ebf186d13a4421b10b9a487fc749c` pin, 10/10 vendor chunks < 500 KiB, autonomous UI markers, and 0 B protected diff
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -21,7 +21,7 @@ import {
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(__dirname, '..')
 const VENDOR_DIR = path.join(REPO_ROOT, 'src', 'editor', 'vendor')
-const PINNED_CORE_SHA = 'e508e21500d7fba2f2f147f5ee95964223da19a8'
+const PINNED_CORE_SHA = 'e31f0759404ebf186d13a4421b10b9a487fc749c'
 const CHUNK_LIMIT_500_KIB = 500 * 1024
 
 function makeSyntheticFalKey() {
@@ -257,7 +257,8 @@ test('Item #1139 (1b): fallback queue polling/response URLs strip subpaths via r
     providerId: 'fal',
     modelId: klingId,
     input: { prompt: 'cinematic sunset' },
-    outputDir: tempRoot
+    outputDir: tempRoot,
+    requirePerCallApproval: true
   })
   assert.equal(pause1.code, 'NEEDS_APPROVAL')
   const approved1 = rt.approveBudget({
@@ -286,7 +287,8 @@ test('Item #1139 (1b): fallback queue polling/response URLs strip subpaths via r
     providerId: 'fal',
     modelId: wfId,
     input: { prompt: 'workflow run' },
-    outputDir: tempRoot
+    outputDir: tempRoot,
+    requirePerCallApproval: true
   })
   assert.equal(pause2.code, 'NEEDS_APPROVAL')
   const approved2 = rt.approveBudget({
@@ -433,7 +435,8 @@ test('Item #1139 (2): allowAllProviderModels=false returns 403 MODEL_NOT_IN_ALLO
     providerId: 'fal',
     modelId: listedModelId,
     input: { prompt: 'listed allowed', image_url: refImg },
-    outputDir: outDir
+    outputDir: outDir,
+    requirePerCallApproval: true
   })
   assert.equal(pauseListed.code, 'NEEDS_APPROVAL')
   const approvedListed = rt.approveBudget({
@@ -460,7 +463,8 @@ test('Item #1139 (2): allowAllProviderModels=false returns 403 MODEL_NOT_IN_ALLO
     providerId: 'fal',
     modelId: unlistedModelId,
     input: { prompt: 'autonomous allowed', image_url: refImg },
-    outputDir: outDir
+    outputDir: outDir,
+    requirePerCallApproval: true
   })
   assert.equal(pauseUnlisted.code, 'NEEDS_APPROVAL')
   const approvedUnlisted = rt.approveBudget({
@@ -741,7 +745,7 @@ test('Item #1139 R2 (P1-01): explicit projectDir manual allowlist overrides acti
   assert.equal(uploadCalls, 0)
 })
 
-test('Item #1139 (3): Core SHA e508e21500d7fba2f2f147f5ee95964223da19a8 pin, 10/10 chunks < 500 KiB, autonomous UI markers, and 0 B protected diff', () => {
+test('Item #1139 (3): Core SHA e31f0759404ebf186d13a4421b10b9a487fc749c pin, 10/10 chunks < 500 KiB, autonomous UI markers, and 0 B protected diff', () => {
   const provenance = JSON.parse(fs.readFileSync(path.join(VENDOR_DIR, 'provenance.json'), 'utf8'))
   assert.equal(provenance.sourceCommit, PINNED_CORE_SHA)
   assert.equal(provenance.pinnedCommit, PINNED_CORE_SHA)

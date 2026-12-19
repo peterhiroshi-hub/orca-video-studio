@@ -29,7 +29,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(__dirname, '..')
 const SERVER_PATH = path.join(REPO_ROOT, 'src', 'mcp-server.mjs')
 const VENDOR_DIR = path.join(REPO_ROOT, 'src', 'editor', 'vendor')
-const PINNED_CORE_SHA = 'e508e21500d7fba2f2f147f5ee95964223da19a8'
+const PINNED_CORE_SHA = 'e31f0759404ebf186d13a4421b10b9a487fc749c'
 
 const PNG_BYTES = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4])
 const WAV_BYTES = new Uint8Array([0x52, 0x49, 0x46, 0x46, 0x24, 0x00, 0x00, 0x00, 0x57, 0x41, 0x56, 0x45])
@@ -443,13 +443,14 @@ test('Item #1130 (3): runtime registerAsAsset writes 0 files/0 .ovs.json on dryR
   assert.equal(fs.existsSync(path.join(projDir, 'assets')), false)
   assert.equal(fs.readFileSync(projectFilePath, 'utf8'), diskBefore)
 
-  // 2. NEEDS_APPROVAL -> 0 disk writes, 0 .ovs.json edits
+  // 2. NEEDS_APPROVAL (when requirePerCallApproval=true) -> 0 disk writes, 0 .ovs.json edits
   const pauseRes = await rt.invokeProviderModel({
     providerId: 'fal',
     modelId: genModel,
     input: { prompt: 'driver portrait' },
     projectDir: projDir,
     projectId: 'proj_rt_reg',
+    requirePerCallApproval: true,
     registerAsAsset: regPayload
   })
   assert.equal(pauseRes.ok, false)
@@ -479,6 +480,7 @@ test('Item #1130 (3): runtime registerAsAsset writes 0 files/0 .ovs.json on dryR
     input: { prompt: 'fail portrait' },
     projectDir: projDir,
     projectId: 'proj_rt_reg',
+    requirePerCallApproval: true,
     registerAsAsset: regPayload
   })
   const failApproved = rt.approveBudget({
@@ -794,6 +796,7 @@ test('Item #1130 (4): assetIds preflight 400, budget/approval before upload, nev
     input: { prompt: 'hero drift' },
     projectDir: projDir,
     projectId: 'proj_inject',
+    requirePerCallApproval: true,
     assetIds: ['hero_img']
   })
   assert.equal(pauseRes.ok, false)
@@ -832,6 +835,7 @@ test('Item #1130 (4): assetIds preflight 400, budget/approval before upload, nev
     input: { prompt: 'explicit', image_url: 'https://cdn.example.com/custom.png' },
     projectDir: projDir,
     projectId: 'proj_inject',
+    requirePerCallApproval: true,
     assetIds: ['hero_img']
   })
   const expApproved = rt.approveBudget({
@@ -874,6 +878,7 @@ test('Item #1130 (4): assetIds preflight 400, budget/approval before upload, nev
     input: { prompt: 'multi ref' },
     projectDir: projDir,
     projectId: 'proj_inject',
+    requirePerCallApproval: true,
     assetIds: ['hero_img', 'scene_img']
   })
   const multiApproved = rt.approveBudget({
@@ -905,6 +910,7 @@ test('Item #1130 (4): assetIds preflight 400, budget/approval before upload, nev
     input: { prompt: 'relight coupe' },
     projectDir: projDir,
     projectId: 'proj_inject',
+    requirePerCallApproval: true,
     assetIds: ['coupe_3d']
   })
   const meshApproved = rt.approveBudget({
@@ -933,6 +939,7 @@ test('Item #1130 (4): assetIds preflight 400, budget/approval before upload, nev
     input: { prompt: 'engine roar', audio: true },
     projectDir: projDir,
     projectId: 'proj_inject',
+    requirePerCallApproval: true,
     assetIds: ['roar_wav']
   })
   const audioApproved = rt.approveBudget({
@@ -1185,7 +1192,7 @@ test('Item #1130 (6): [OVS-Context] 1-line asset index via synced vendor bundle,
   assert.ok(skillText.includes('registerAsAsset'))
   assert.ok(skillText.includes('assetIds'))
 
-  // 4. Vendor provenance pinned to e508e21500d7fba2f2f147f5ee95964223da19a8 & all 10 chunks < 500 KiB
+  // 4. Vendor provenance pinned to e31f0759404ebf186d13a4421b10b9a487fc749c & all 10 chunks < 500 KiB
   const prov = JSON.parse(fs.readFileSync(path.join(VENDOR_DIR, 'provenance.json'), 'utf8'))
   assert.equal(prov.sourceCommit, PINNED_CORE_SHA)
   assert.equal(prov.pinnedCommit, PINNED_CORE_SHA)
@@ -1327,7 +1334,7 @@ test('Item #1130 R2 (P1-01): desktopBridgeUrl + assetIds never uploads before 40
   assert.equal(uploadCalls, 0)
   assert.equal(bridgeInvokeBodies.length, 0)
 
-  // 3. Missing approvalToken short-circuits locally with 402 NEEDS_APPROVAL, 0 uploads, 0 bridge invoke calls
+  // 3. Missing approvalToken when requirePerCallApproval=true short-circuits locally with 402 NEEDS_APPROVAL, 0 uploads, 0 bridge invoke calls
   budgetMode = 'standard'
   const noTokRes = await rt.invokeProviderModel({
     providerId: 'fal',
@@ -1335,6 +1342,7 @@ test('Item #1130 R2 (P1-01): desktopBridgeUrl + assetIds never uploads before 40
     input: { prompt: 'pan', tail_image_url: explicitImg },
     projectDir: projDir,
     assetIds: ['hero_img'],
+    requirePerCallApproval: true,
     desktopBridgeUrl: bridgeUrl
   })
   assert.equal(noTokRes.ok, false)
