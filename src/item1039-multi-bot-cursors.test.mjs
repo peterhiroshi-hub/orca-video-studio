@@ -11,7 +11,7 @@ import {
 import { WORKBENCH_UI_CSS } from './editor/vendor/workbench-ui-styles.js'
 
 const VENDOR_DIR = new URL('./editor/vendor/', import.meta.url)
-const PINNED_CORE_SHA = 'c50292efeb93e34d5105b4b655342c8b395a8903'
+const PINNED_CORE_SHA = '02c735f12e2fef7bd7280213caf3ef1df0bed824'
 
 test('Item #1039 pins all ten offline vendor chunks < 505 KiB (components & modals < 500 KiB) with choreography CSS rules', () => {
   const provenance = JSON.parse(fs.readFileSync(new URL('provenance.json', VENDOR_DIR), 'utf8'))
@@ -43,9 +43,12 @@ test('Item #1066 renews working turns, tolerates transient failures and clears c
   const ui = bundle.replace(/\s+/g, '')
   assert.ok(/\.failures=0,\w+&&\((\w+)\.expiresAt=Math\.min\(\1\.maxWallClockAt,Date\.now\(\)\+\w+\)/.test(ui))
   assert.ok(/\+\+(\w+)\.failures<3\)return;\1\.blocked=!0/.test(ui))
-  const history = ui.slice(0, ui.lastIndexOf('.mergeOrcaGroupHistory(')).slice(-600)
-  assert.match(history, /\.turnTrace\.state!=="done"\)continue/)
-  assert.match(history, /\.target\.botId!==\w+\.senderId\|\|\(\w+\.delete\((\w+)\),\w+\.updateCollaborationMessageTurnState\(\1,"done"/)
+  const mergeIdx = ui.lastIndexOf('.mergeOrcaGroupHistory(')
+  const historyBeforeMerge = ui.slice(0, mergeIdx).slice(-300)
+  const historyAfterMerge = ui.slice(mergeIdx, mergeIdx + 600)
+  assert.match(historyBeforeMerge, /\.turnTrace\?\.state==="working"/)
+  assert.match(historyAfterMerge, /\.findConvergedCollaborationMessage\((\w+),\w+\.target\.turnTag\)/)
+  assert.match(historyAfterMerge, /\.delete\(\w+\)/)
 })
 
 function makeUiToolWorkingMessage(messageId, botId, senderName, toolName, label, createdAtIso) {
