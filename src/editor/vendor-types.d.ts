@@ -639,6 +639,9 @@ declare module "*/vendor/workbench-ui.js" {
   export interface ModelPoolSelectionConfig {
     localMotionGraphicAlwaysOn: true
     preferMotionGraphicForGraphics: boolean
+    allowAllProviderModels?: boolean
+    pinnedFavoriteModelIds?: string[]
+    blockedModelIds?: string[]
     enabledModelIds: string[]
     defaultDispatchMode: 'single' | 'multi_model'
     maxConcurrentCompareModels: number

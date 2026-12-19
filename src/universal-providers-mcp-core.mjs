@@ -512,9 +512,10 @@ export function isValidFalEndpointId(endpointId) {
   ) {
     return false
   }
-  if (endpointId.startsWith('/') || endpointId.endsWith('/')) return false
+  if (endpointId.startsWith('-') || endpointId.startsWith('/') || endpointId.endsWith('/')) return false
   const segments = endpointId.split('/')
   if (segments.length < 2) return false
+  if ((segments[0] === 'workflows' || segments[0] === 'comfy') && segments.length < 3) return false
   for (const seg of segments) {
     if (
       !seg ||
@@ -528,6 +529,33 @@ export function isValidFalEndpointId(endpointId) {
     }
   }
   return true
+}
+
+/**
+ * Resolves the canonical queue base app ID (`<owner>/<app>`, or
+ * `workflows/<owner>/<app>` / `comfy/<owner>/<app>`) used by `queue.fal.run`
+ * for `/requests/{request_id}` status, response, and cancel routes.
+ */
+export function resolveFalQueueBaseAppId(modelId) {
+  if (!isValidFalEndpointId(modelId)) {
+    throw new UniversalProviderError(
+      'INVALID_FAL_ENDPOINT',
+      `Invalid fal endpointId "${String(modelId ?? '')}"`,
+      400
+    )
+  }
+  const segments = modelId.split('/')
+  if (segments[0] === 'workflows' || segments[0] === 'comfy') {
+    if (segments.length < 3) {
+      throw new UniversalProviderError(
+        'INVALID_FAL_ENDPOINT',
+        `Invalid fal endpointId "${modelId}"`,
+        400
+      )
+    }
+    return segments.slice(0, 3).join('/')
+  }
+  return segments.slice(0, 2).join('/')
 }
 
 export function isValidComfyModelId(modelId) {
@@ -3754,12 +3782,18 @@ export function createUniversalProviderRuntime(options = {}) {
     }
   }
 
+  const resolveModelPoolConfig = () =>
+    typeof options.getModelPoolConfig === 'function' ? options.getModelPoolConfig() : undefined
+
   const searchOfflineFeaturedHints = (query = {}) => {
     const kw = String(query.q || '').trim().toLowerCase()
     const limit = Math.min(100, Math.max(1, Number(query.limit) || 20))
     const modality = query.modality && query.modality !== 'any' ? String(query.modality) : null
     const category = query.category ? String(query.category) : null
+    const pool = resolveModelPoolConfig()
+    const blocked = new Set(Array.isArray(pool?.blockedModelIds) ? pool.blockedModelIds : [])
     const filtered = OFFLINE_FEATURED_FAL_MODELS.filter((m) => {
+      if (blocked.has(m.modelId)) return false
       if (modality && m.modality !== modality) return false
       if (category && m.category !== category) return false
       if (kw && !`${m.modelId} ${m.displayName} ${m.modality} ${m.description}`.toLowerCase().includes(kw)) {
@@ -3914,12 +3948,14 @@ export function createUniversalProviderRuntime(options = {}) {
       if (!pageRes.ok) {
         return attachBudgetToSearchResult(searchOfflineFeaturedHints(rawArgs), projectId, durationSeconds)
       }
+      const pool = resolveModelPoolConfig()
+      const blocked = new Set(Array.isArray(pool?.blockedModelIds) ? pool.blockedModelIds : [])
       const rawModels = Array.isArray(pageRes.json.models) ? pageRes.json.models : []
       const mapped = []
       for (const item of rawModels) {
         if (!isPlainObjectStrict(item)) continue
         const endpointId = typeof item.endpoint_id === 'string' ? item.endpoint_id : ''
-        if (!isValidFalEndpointId(endpointId)) continue
+        if (!isValidFalEndpointId(endpointId) || blocked.has(endpointId)) continue
         const meta = isPlainObjectStrict(item.metadata) ? item.metadata : {}
         const category = typeof meta.category === 'string' ? meta.category : undefined
         const modality = mapCategoryToUniversalModality(category, endpointId)
@@ -4331,6 +4367,8 @@ export function createUniversalProviderRuntime(options = {}) {
     }
 
     let assetReferences = []
+    let projectModelPoolConfig
+    const poolFromOption = resolveModelPoolConfig()
     const preferDiskFromExplicitDir =
       rawProjectDirArg !== undefined &&
       Boolean(projectFilePath) &&
@@ -4339,23 +4377,34 @@ export function createUniversalProviderRuntime(options = {}) {
     if (!preferDiskFromExplicitDir && typeof options.getProjectAssetReferences === 'function') {
       const refs = options.getProjectAssetReferences()
       if (Array.isArray(refs)) assetReferences = refs
-    } else if (projectFilePath) {
+    }
+    if (projectFilePath && (preferDiskFromExplicitDir || typeof options.getProjectAssetReferences !== 'function' || !poolFromOption)) {
       try {
         const fd = fs.openSync(projectFilePath, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0))
         try {
           const parsed = JSON.parse(Buffer.from(fs.readFileSync(fd)).toString('utf8'))
-          if (isPlainObjectStrict(parsed) && Array.isArray(parsed.assetReferences)) {
-            assetReferences = parsed.assetReferences
+          if (isPlainObjectStrict(parsed)) {
+            if (
+              (preferDiskFromExplicitDir || typeof options.getProjectAssetReferences !== 'function') &&
+              Array.isArray(parsed.assetReferences)
+            ) {
+              assetReferences = parsed.assetReferences
+            }
+            if (isPlainObjectStrict(parsed.modelPoolConfig)) {
+              projectModelPoolConfig = parsed.modelPoolConfig
+            }
           }
         } finally {
           fs.closeSync(fd)
         }
       } catch {
-        assetReferences = []
+        if (preferDiskFromExplicitDir || typeof options.getProjectAssetReferences !== 'function') {
+          assetReferences = []
+        }
       }
     }
 
-    return { effectiveProjectDir, projectFilePath, assetReferences }
+    return { effectiveProjectDir, projectFilePath, assetReferences, projectModelPoolConfig, preferDiskFromExplicitDir }
   }
 
   const buildAssetInjectionSummary = (assetPlan, resolvedLocalAssets, payloadForUris) => {
@@ -4504,6 +4553,30 @@ export function createUniversalProviderRuntime(options = {}) {
     return scrubProviderValue(payload, [apiKeyHint, comfyKeyHint])
   }
 
+  const checkFalModelPoolPolicy = async (modelId, pool) => {
+    if (!pool || typeof pool !== 'object') return null
+    if (Array.isArray(pool.blockedModelIds) && pool.blockedModelIds.includes(modelId)) {
+      return await scrubDirectError({
+        ok: false,
+        statusCode: 403,
+        code: 'MODEL_BLOCKED_BY_POLICY',
+        messageZh: `模型 ${modelId} 已被工作台策略禁用。`
+      })
+    }
+    if (
+      pool.allowAllProviderModels === false &&
+      !(Array.isArray(pool.enabledModelIds) && pool.enabledModelIds.includes(modelId))
+    ) {
+      return await scrubDirectError({
+        ok: false,
+        statusCode: 403,
+        code: 'MODEL_NOT_IN_ALLOWLIST',
+        messageZh: `当前处于白名单模式，模型 ${modelId} 未在已勾选模型池中（0 扣费）。`
+      })
+    }
+    return null
+  }
+
   async function invokeProviderModel(rawArgs = {}) {
     if (!isPlainObjectStrict(rawArgs)) {
       throw new UniversalProviderError('INVALID_SCHEMA', 'invoke arguments must be a JSON object', 400)
@@ -4563,6 +4636,11 @@ export function createUniversalProviderRuntime(options = {}) {
       assertLoopbackDesktopBridgeUrl(rawArgs.desktopBridgeUrl)
     }
 
+    const optionPool = providerId === 'fal' ? resolveModelPoolConfig() : undefined
+    if (providerId === 'fal' && !isValidFalEndpointId(modelId)) {
+      throw new UniversalProviderError('INVALID_FAL_ENDPOINT', `Invalid fal endpointId "${modelId}"`, 400)
+    }
+
     const expectedModality =
       typeof rawArgs.expectedModality === 'string' && UNIVERSAL_ASSET_MODALITIES.includes(rawArgs.expectedModality)
         ? rawArgs.expectedModality
@@ -4573,10 +4651,20 @@ export function createUniversalProviderRuntime(options = {}) {
       outputDir: rawArgs.outputDir
     })
 
-    const { effectiveProjectDir, projectFilePath, assetReferences } = resolveActiveProjectContext(
-      rawArgs.projectDir,
-      resolvedProjectDir
-    )
+    const {
+      effectiveProjectDir,
+      projectFilePath,
+      assetReferences,
+      projectModelPoolConfig,
+      preferDiskFromExplicitDir
+    } = resolveActiveProjectContext(rawArgs.projectDir, resolvedProjectDir)
+    if (providerId === 'fal') {
+      const effectivePool = preferDiskFromExplicitDir
+        ? (projectModelPoolConfig ?? optionPool)
+        : (optionPool ?? projectModelPoolConfig)
+      const poolDenied = await checkFalModelPoolPolicy(modelId, effectivePool)
+      if (poolDenied) return poolDenied
+    }
     const effectiveAllowedInputRoots =
       allowedInputRoots.length > 0
         ? allowedInputRoots
@@ -4963,11 +5051,12 @@ export function createUniversalProviderRuntime(options = {}) {
       }
       const submitJson = JSON.parse(submitRes.bodyText)
       const requestId = String(submitJson.request_id || '')
+      const baseAppId = resolveFalQueueBaseAppId(modelId)
       const statusUrl = assertFalControlPlaneUrl(
-        submitJson.status_url || `${FAL_QUEUE_BASE_URL}/${modelId}/requests/${encodeURIComponent(requestId)}/status`
+        submitJson.status_url || `${FAL_QUEUE_BASE_URL}/${baseAppId}/requests/${encodeURIComponent(requestId)}/status`
       )
       const responseUrl = assertFalControlPlaneUrl(
-        submitJson.response_url || `${FAL_QUEUE_BASE_URL}/${modelId}/requests/${encodeURIComponent(requestId)}`
+        submitJson.response_url || `${FAL_QUEUE_BASE_URL}/${baseAppId}/requests/${encodeURIComponent(requestId)}`
       )
 
       let completed = false

@@ -1868,9 +1868,16 @@ function readActiveStudioBudgetState() {
         ? state.costLedger
         : []
     const assetReferences = Array.isArray(activeProject?.assetReferences) ? activeProject.assetReferences : []
-    return { budgetGuard, costLedger, activeProjectPath, assetReferences }
+    const modelPoolConfig = activeProject?.modelPoolConfig ?? state?.modelPoolConfig
+    return { budgetGuard, costLedger, activeProjectPath, assetReferences, modelPoolConfig }
   } catch {
-    return { budgetGuard: undefined, costLedger: [], activeProjectPath: undefined, assetReferences: [] }
+    return {
+      budgetGuard: undefined,
+      costLedger: [],
+      activeProjectPath: undefined,
+      assetReferences: [],
+      modelPoolConfig: undefined
+    }
   }
 }
 
@@ -1887,6 +1894,7 @@ const universalProviderRuntime = createUniversalProviderRuntime({
       ? [path.resolve(process.env.OVS_WORKSPACE_ROOT.trim())]
       : undefined,
   getBudgetGuard: () => readActiveStudioBudgetState().budgetGuard,
+  getModelPoolConfig: () => readActiveStudioBudgetState().modelPoolConfig,
   getProjectFilePath: () => readActiveStudioBudgetState().activeProjectPath,
   getProjectDir: () => {
     const p = readActiveStudioBudgetState().activeProjectPath
