@@ -6,6 +6,7 @@ import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
+import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
@@ -13,6 +14,7 @@ import { fileURLToPath } from 'node:url'
 import {
   UniversalProviderError,
   createUniversalProviderRuntime,
+  isValidFalEndpointId,
   resolveFalQueueBaseAppId
 } from './universal-providers-mcp-core.mjs'
 
@@ -127,7 +129,7 @@ test('Item #1139 (1a): resolveFalQueueBaseAppId normalizes 2/3/4+ segment, workf
   assert.equal(resolveFalQueueBaseAppId('comfy/owner/app'), 'comfy/owner/app')
   assert.equal(resolveFalQueueBaseAppId('comfy/owner/app/sub/node'), 'comfy/owner/app')
 
-  for (const badId of [
+  const invalidIds = [
     '',
     '   ',
     null,
@@ -138,8 +140,14 @@ test('Item #1139 (1a): resolveFalQueueBaseAppId normalizes 2/3/4+ segment, workf
     'fal-ai/flux?evil=1',
     'fal-ai/flux#frag',
     'FAL-AI/UPPER',
-    'fal-ai//flux'
-  ]) {
+    'fal-ai//flux',
+    'workflows/owner',
+    'comfy/owner',
+    '-fal-ai/flux',
+    ' fal-ai/flux '
+  ]
+  for (const badId of invalidIds) {
+    assert.equal(isValidFalEndpointId(badId), false, `expected isValidFalEndpointId(${JSON.stringify(badId)}) === false`)
     assert.throws(
       () => resolveFalQueueBaseAppId(badId),
       (err) => err instanceof UniversalProviderError && err.code === 'INVALID_FAL_ENDPOINT' && err.statusCode === 400
@@ -549,6 +557,188 @@ test('Item #1139 (2b): MCP server enforces project modelPoolConfig allowAllProvi
   assert.equal(res.isError, true)
   assert.equal(res.structuredContent.statusCode, 403)
   assert.equal(res.structuredContent.code, 'MODEL_NOT_IN_ALLOWLIST')
+})
+
+test('Item #1139 R2 (P1-01): explicit projectDir manual allowlist overrides active autonomous project with 403 MODEL_NOT_IN_ALLOWLIST (0 bridge hits, 0 uploads)', async (t) => {
+  const tempRoot = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ovs-1139-r2-p1-01-')))
+  t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }))
+  const projADir = path.join(tempRoot, 'proj-a')
+  const projBDir = path.join(tempRoot, 'proj-b')
+  const homeDir = path.join(tempRoot, 'home')
+  const stateDir = path.join(tempRoot, 'state')
+  fs.mkdirSync(projADir, { recursive: true })
+  fs.mkdirSync(projBDir, { recursive: true })
+  fs.mkdirSync(homeDir, { recursive: true })
+  fs.mkdirSync(stateDir, { recursive: true })
+
+  const projAPath = path.join(projADir, 'project.ovs.json')
+  fs.writeFileSync(
+    projAPath,
+    JSON.stringify({
+      schemaVersion: 'ovs.bridge.v1',
+      projectId: 'proj_a_auto',
+      name: 'Project A Autonomous',
+      revision: 1,
+      tracks: [],
+      modelPoolConfig: {
+        localMotionGraphicAlwaysOn: true,
+        preferMotionGraphicForGraphics: true,
+        allowAllProviderModels: true,
+        enabledModelIds: [],
+        blockedModelIds: []
+      }
+    }),
+    'utf8'
+  )
+
+  const projBPath = path.join(projBDir, 'project.ovs.json')
+  fs.writeFileSync(
+    projBPath,
+    JSON.stringify({
+      schemaVersion: 'ovs.bridge.v1',
+      projectId: 'proj_b_manual',
+      name: 'Project B Manual Allowlist',
+      revision: 1,
+      tracks: [],
+      modelPoolConfig: {
+        localMotionGraphicAlwaysOn: true,
+        preferMotionGraphicForGraphics: true,
+        allowAllProviderModels: false,
+        enabledModelIds: ['fal-ai/flux-pro/v1.1'],
+        blockedModelIds: ['fal-ai/blocked-model/v1']
+      }
+    }),
+    'utf8'
+  )
+
+  const refImg = path.join(projBDir, 'ref.png')
+  fs.writeFileSync(refImg, makeTinyPngBytes())
+
+  const stateFile = path.join(stateDir, 'mcp-state.json')
+  fs.writeFileSync(
+    stateFile,
+    JSON.stringify({
+      schemaVersion: 'ovs.bridge.v1',
+      projectId: 'proj_a_auto',
+      activeProjectPath: projAPath,
+      revision: 1,
+      tracks: [],
+      batches: []
+    }),
+    'utf8'
+  )
+
+  let bridgeHits = 0
+  const bridgeServer = http.createServer((req, res) => {
+    bridgeHits += 1
+    res.writeHead(200, { 'Content-Type': 'application/json' })
+    res.end(
+      JSON.stringify({
+        ok: true,
+        providerId: 'fal',
+        modelId: 'fal-ai/unlisted-remote/v1',
+        inputJsonSchema: {
+          type: 'object',
+          required: ['prompt'],
+          properties: { prompt: { type: 'string' }, image_url: { type: 'string', format: 'uri' } }
+        },
+        requiredFields: ['prompt'],
+        localFileFields: ['image_url'],
+        unitPriceUsd: 0.05,
+        pricingUnit: 'image',
+        pricingUnknown: false
+      })
+    )
+  })
+  await new Promise((resolve) => bridgeServer.listen(0, '127.0.0.1', resolve))
+  t.after(() => new Promise((resolve) => bridgeServer.close(resolve)))
+  const bridgeUrl = `http://127.0.0.1:${bridgeServer.address().port}`
+
+  const client = startMcpClient({
+    HOME: homeDir,
+    OVS_WORKSPACE_ROOT: tempRoot,
+    OVS_STATE_FILE: stateFile,
+    FAL_KEY: makeSyntheticFalKey()
+  })
+  t.after(() => client.close())
+  await client.initialize()
+
+  const res = await client.callTool('ovs_invoke_provider_model', {
+    providerId: 'fal',
+    modelId: 'fal-ai/unlisted-remote/v1',
+    input: { prompt: 'explicit projectDir must enforce Project B allowlist', image_url: refImg },
+    projectDir: projBDir,
+    desktopBridgeUrl: bridgeUrl
+  })
+  assert.equal(res.isError, true)
+  assert.equal(res.structuredContent.statusCode, 403)
+  assert.equal(res.structuredContent.code, 'MODEL_NOT_IN_ALLOWLIST')
+  assert.equal(bridgeHits, 0)
+
+  const resDryRun = await client.callTool('ovs_invoke_provider_model', {
+    providerId: 'fal',
+    modelId: 'fal-ai/unlisted-remote/v1',
+    input: { prompt: 'dry run must also fail closed on allowlist', image_url: refImg },
+    projectDir: projBDir,
+    desktopBridgeUrl: bridgeUrl,
+    dryRunQuoteOnly: true
+  })
+  assert.equal(resDryRun.isError, true)
+  assert.equal(resDryRun.structuredContent.statusCode, 403)
+  assert.equal(resDryRun.structuredContent.code, 'MODEL_NOT_IN_ALLOWLIST')
+  assert.equal(bridgeHits, 0)
+
+  let uploadCalls = 0
+  const rt = createUniversalProviderRuntime({
+    getApiKey: () => makeSyntheticFalKey(),
+    sleep: async () => {},
+    defaultOutputRoot: tempRoot,
+    authorizedProjectRoots: [tempRoot],
+    getProjectDir: () => projADir,
+    getProjectFilePath: () => projAPath,
+    getModelPoolConfig: () => ({
+      localMotionGraphicAlwaysOn: true,
+      preferMotionGraphicForGraphics: true,
+      allowAllProviderModels: true,
+      enabledModelIds: [],
+      blockedModelIds: []
+    }),
+    uploadLocalFile: async () => {
+      uploadCalls += 1
+      return 'https://v3.fal.media/files/should-not-upload.png'
+    },
+    transport: async () => {
+      bridgeHits += 1
+      return { status: 500, ok: false, bodyText: '' }
+    }
+  })
+
+  const rtBlocked = await rt.invokeProviderModel({
+    providerId: 'fal',
+    modelId: 'fal-ai/unlisted-remote/v1',
+    input: { prompt: 'runtime parity check', image_url: refImg },
+    projectDir: projBDir,
+    desktopBridgeUrl: bridgeUrl
+  })
+  assert.equal(rtBlocked.ok, false)
+  assert.equal(rtBlocked.statusCode, 403)
+  assert.equal(rtBlocked.code, 'MODEL_NOT_IN_ALLOWLIST')
+  assert.equal(bridgeHits, 0)
+  assert.equal(uploadCalls, 0)
+
+  const rtPolicyBlocked = await rt.invokeProviderModel({
+    providerId: 'fal',
+    modelId: 'fal-ai/blocked-model/v1',
+    input: { prompt: 'blocked policy check', image_url: refImg },
+    projectDir: projBDir,
+    desktopBridgeUrl: bridgeUrl,
+    dryRunQuoteOnly: true
+  })
+  assert.equal(rtPolicyBlocked.ok, false)
+  assert.equal(rtPolicyBlocked.statusCode, 403)
+  assert.equal(rtPolicyBlocked.code, 'MODEL_BLOCKED_BY_POLICY')
+  assert.equal(bridgeHits, 0)
+  assert.equal(uploadCalls, 0)
 })
 
 test('Item #1139 (3): Core SHA e508e21500d7fba2f2f147f5ee95964223da19a8 pin, 10/10 chunks < 500 KiB, autonomous UI markers, and 0 B protected diff', () => {

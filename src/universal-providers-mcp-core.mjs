@@ -512,9 +512,10 @@ export function isValidFalEndpointId(endpointId) {
   ) {
     return false
   }
-  if (endpointId.startsWith('/') || endpointId.endsWith('/')) return false
+  if (endpointId.startsWith('-') || endpointId.startsWith('/') || endpointId.endsWith('/')) return false
   const segments = endpointId.split('/')
   if (segments.length < 2) return false
+  if ((segments[0] === 'workflows' || segments[0] === 'comfy') && segments.length < 3) return false
   for (const seg of segments) {
     if (
       !seg ||
@@ -536,16 +537,22 @@ export function isValidFalEndpointId(endpointId) {
  * for `/requests/{request_id}` status, response, and cancel routes.
  */
 export function resolveFalQueueBaseAppId(modelId) {
-  const normalized = typeof modelId === 'string' ? modelId.trim() : ''
-  if (!isValidFalEndpointId(normalized)) {
+  if (!isValidFalEndpointId(modelId)) {
     throw new UniversalProviderError(
       'INVALID_FAL_ENDPOINT',
       `Invalid fal endpointId "${String(modelId ?? '')}"`,
       400
     )
   }
-  const segments = normalized.split('/')
-  if ((segments[0] === 'workflows' || segments[0] === 'comfy') && segments.length >= 3) {
+  const segments = modelId.split('/')
+  if (segments[0] === 'workflows' || segments[0] === 'comfy') {
+    if (segments.length < 3) {
+      throw new UniversalProviderError(
+        'INVALID_FAL_ENDPOINT',
+        `Invalid fal endpointId "${modelId}"`,
+        400
+      )
+    }
     return segments.slice(0, 3).join('/')
   }
   return segments.slice(0, 2).join('/')
@@ -4397,7 +4404,7 @@ export function createUniversalProviderRuntime(options = {}) {
       }
     }
 
-    return { effectiveProjectDir, projectFilePath, assetReferences, projectModelPoolConfig }
+    return { effectiveProjectDir, projectFilePath, assetReferences, projectModelPoolConfig, preferDiskFromExplicitDir }
   }
 
   const buildAssetInjectionSummary = (assetPlan, resolvedLocalAssets, payloadForUris) => {
@@ -4630,12 +4637,8 @@ export function createUniversalProviderRuntime(options = {}) {
     }
 
     const optionPool = providerId === 'fal' ? resolveModelPoolConfig() : undefined
-    if (providerId === 'fal') {
-      if (!isValidFalEndpointId(modelId)) {
-        throw new UniversalProviderError('INVALID_FAL_ENDPOINT', `Invalid fal endpointId "${modelId}"`, 400)
-      }
-      const optionDenied = await checkFalModelPoolPolicy(modelId, optionPool)
-      if (optionDenied) return optionDenied
+    if (providerId === 'fal' && !isValidFalEndpointId(modelId)) {
+      throw new UniversalProviderError('INVALID_FAL_ENDPOINT', `Invalid fal endpointId "${modelId}"`, 400)
     }
 
     const expectedModality =
@@ -4648,13 +4651,19 @@ export function createUniversalProviderRuntime(options = {}) {
       outputDir: rawArgs.outputDir
     })
 
-    const { effectiveProjectDir, projectFilePath, assetReferences, projectModelPoolConfig } = resolveActiveProjectContext(
-      rawArgs.projectDir,
-      resolvedProjectDir
-    )
-    if (providerId === 'fal' && !optionPool && projectModelPoolConfig) {
-      const diskDenied = await checkFalModelPoolPolicy(modelId, projectModelPoolConfig)
-      if (diskDenied) return diskDenied
+    const {
+      effectiveProjectDir,
+      projectFilePath,
+      assetReferences,
+      projectModelPoolConfig,
+      preferDiskFromExplicitDir
+    } = resolveActiveProjectContext(rawArgs.projectDir, resolvedProjectDir)
+    if (providerId === 'fal') {
+      const effectivePool = preferDiskFromExplicitDir
+        ? (projectModelPoolConfig ?? optionPool)
+        : (optionPool ?? projectModelPoolConfig)
+      const poolDenied = await checkFalModelPoolPolicy(modelId, effectivePool)
+      if (poolDenied) return poolDenied
     }
     const effectiveAllowedInputRoots =
       allowedInputRoots.length > 0
