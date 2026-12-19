@@ -29,7 +29,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(__dirname, '..')
 const SERVER_PATH = path.join(REPO_ROOT, 'src', 'mcp-server.mjs')
 const VENDOR_DIR = path.join(REPO_ROOT, 'src', 'editor', 'vendor')
-const PINNED_CORE_SHA = 'e31f0759404ebf186d13a4421b10b9a487fc749c'
+const PINNED_CORE_SHA = 'c50292efeb93e34d5105b4b655342c8b395a8903'
 
 const PNG_BYTES = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4])
 const WAV_BYTES = new Uint8Array([0x52, 0x49, 0x46, 0x46, 0x24, 0x00, 0x00, 0x00, 0x57, 0x41, 0x56, 0x45])
@@ -1192,7 +1192,7 @@ test('Item #1130 (6): [OVS-Context] 1-line asset index via synced vendor bundle,
   assert.ok(skillText.includes('registerAsAsset'))
   assert.ok(skillText.includes('assetIds'))
 
-  // 4. Vendor provenance pinned to e31f0759404ebf186d13a4421b10b9a487fc749c & all 10 chunks < 500 KiB
+  // 4. Vendor provenance pinned to c50292efeb93e34d5105b4b655342c8b395a8903 & all 10 chunks < 500 KiB
   const prov = JSON.parse(fs.readFileSync(path.join(VENDOR_DIR, 'provenance.json'), 'utf8'))
   assert.equal(prov.sourceCommit, PINNED_CORE_SHA)
   assert.equal(prov.pinnedCommit, PINNED_CORE_SHA)

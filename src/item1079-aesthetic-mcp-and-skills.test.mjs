@@ -3,7 +3,7 @@
 // 2. Real FFmpeg 1920x1080 4x3 PNG contact sheet + telemetry <= 5.0s, 12-slot distribution, symlink & %03d guards
 // 3. Atomic SIM store (`0700`/`0600`), secret rejection, <= 3 mutations/cycle, RRSI pruning, top-K retrieval & rollback
 // 4. Bundled `skills/ovs-cinematic-taste/SKILL.md` contract & zero banned tokens
-// 5. Pinned Core SHA `e31f0759404ebf186d13a4421b10b9a487fc749c`, 10/10 vendor chunks < 500 KiB, UI symbols & 0 B protected diff
+// 5. Pinned Core SHA `c50292efeb93e34d5105b4b655342c8b395a8903`, 10/10 vendor chunks < 500 KiB, UI symbols & 0 B protected diff
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -27,7 +27,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(__dirname, '..')
 const SERVER_PATH = path.join(__dirname, 'mcp-server.mjs')
 const VENDOR_DIR = path.join(__dirname, 'editor', 'vendor')
-const PINNED_CORE_SHA = 'e31f0759404ebf186d13a4421b10b9a487fc749c'
+const PINNED_CORE_SHA = 'c50292efeb93e34d5105b4b655342c8b395a8903'
 const CHUNK_LIMIT_500_KIB = 500 * 1024 // 512,000 B
 
 function resolveFfmpegBin() {
@@ -406,7 +406,7 @@ test('Item #1079 BO-210 (2): skills/ovs-cinematic-taste/SKILL.md satisfies contr
   assert.match(content, /\bD6_visual_purity\b/)
 })
 
-test('Item #1079 BO-210 (3): provenance pins e31f0759404ebf186d13a4421b10b9a487fc749c, 10/10 chunks < 500 KiB, exact SHA-256, and UI exports aesthetic symbols', async () => {
+test('Item #1079 BO-210 (3): provenance pins c50292efeb93e34d5105b4b655342c8b395a8903, 10/10 chunks < 500 KiB, exact SHA-256, and UI exports aesthetic symbols', async () => {
   const provenancePath = path.join(VENDOR_DIR, 'provenance.json')
   const provenance = JSON.parse(fs.readFileSync(provenancePath, 'utf8'))
   assert.equal(provenance.sourceRepo, 'IcestoneTech/video-studio-core')
