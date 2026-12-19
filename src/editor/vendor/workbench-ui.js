@@ -1,4 +1,4 @@
-/* Bundled offline from IcestoneTech/video-studio-core@2b63e009d951abbba756c12be739a3e3306931fa (@ovs/workbench-ui) */
+/* Bundled offline from IcestoneTech/video-studio-core@e508e21500d7fba2f2f147f5ee95964223da19a8 (@ovs/workbench-ui) */
 import { r as I, j as Y, c as On, R as Ns } from "./react-vendor.js";
 import { aG as No, D as Fo, createTimeRange as ae, ClipSchema as St, S as $n, B as nt, aH as Dn, M as ii, createRationalTime as V, aI as ni, aJ as ai, v as Ee, aK as Be, o as ri, t as Ln, aL as jn, createBlankStudioProject as Fn, ProjectDocumentSchema as st, AssetReferenceSchema as Po, l as Un, aM as Gn, aN as Hn, aO as Zn, MathExplainerSceneSchema as Vn, e as zn, d as Kn, aP as Wn, _ as he, af as qn, aQ as Qn, aR as Jn, aS as Xn, aT as Yn, a as ea, aU as ta, aV as oa, aW as sa, aX as ia, a7 as Os, aE as na, ab as aa, aY as ra, ah as Oo, aZ as ca, a_ as la, a4 as da, a$ as ua, b0 as $s, b1 as pa, b2 as Ro, b3 as ha, b4 as ma, b5 as ga, b6 as fa, a9 as He, b7 as Ge, b8 as Ds, b9 as va, parseOvsActionsFromReply as ba, ba as $o, routeRoomMessage as ya, ac as Sa, orcaHistoryFingerprint as Ls, bb as Ft, bc as Ia, a8 as js, ar as Ca, aa as ka, bd as Pa, be as Ra, bf as xa, bg as Ta, bh as Ma, bi as Fs, ai as _a, extractRawMentionHandles as Ea, bj as $t, O as Ba } from "./core-schema.js";
 import { bk as fc, bl as vc, bm as bc, BUILTIN_DIRECTOR_SKILL_IDS as yc, bn as Sc, bo as Ic, BuiltinDirectorSkillIdSchema as Cc, X as kc, bp as Pc, bq as Rc, ax as xc, br as Tc, DIRECTOR_SKILLS_CATALOG as Mc, DIRECTOR_SKILLS_UPSTREAM_SOURCE as _c, DirectorSkillCatalogEntrySchema as Ec, DirectorSkillUpstreamSourceSchema as Bc, bs as Ac, MATH_EXPLAINER_TEMPLATES as wc, MATH_EXPLAINER_TEMPLATE_IDS as Nc, x as Oc, bt as $c, bu as Dc, bv as Lc, bw as jc, bx as Fc, aF as Uc, by as Gc, bz as Hc, c as Zc, bA as Vc, bB as zc, bC as Kc, bD as Wc, bE as qc, bF as Qc, bG as Jc, bH as Xc, as as Yc, bI as el, bJ as tl, createInitialProject as ol, bK as sl, getDirectorSkillById as il, getDirectorSkillsForRole as nl, E as al, isBuiltinDirectorSkillId as rl, bL as cl, matchExplicitDirectorSkillIdInText as ll, bM as dl, aw as ul, am as pl } from "./core-schema.js";
@@ -6381,7 +6381,7 @@ ${P}`);
 }
 const pc = Object.freeze({
   coreRepo: "IcestoneTech/video-studio-core",
-  coreCommit: "2b63e009d951abbba756c12be739a3e3306931fa",
+  coreCommit: "e508e21500d7fba2f2f147f5ee95964223da19a8",
   packageName: "@ovs/workbench-ui",
   coreSchemaVersion: Ba
 });
