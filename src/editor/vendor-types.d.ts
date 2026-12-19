@@ -995,6 +995,21 @@ declare module "*/vendor/workbench-ui.js" {
           readonly messageZh: string
         }
     >
+    rejectUniversalProviderBudget?: (input: {
+      readonly decisionId: string
+    }) => Promise<
+      | {
+          readonly ok: true
+          readonly decisionId: string
+          readonly status: 'rejected'
+        }
+      | {
+          readonly ok: false
+          readonly statusCode: 400 | 403 | 404
+          readonly code: string
+          readonly messageZh: string
+        }
+    >
     onProviderNeedsMeCard?: (
       listener: (card: NeedsMeDecisionCard) => void
     ) => () => void

@@ -5,7 +5,7 @@
 // 2. MCP stdio schema (`requirePerCallApproval` on `ovs_invoke_provider_model`, strictly 39 tools) & bridge/standalone parity.
 // 3. Pillar 3-6 Synced Bundle Parity: zero `propose_only` stagnation text in `[OVS-Context]` & team templates,
 //    `pos`/`dur` shorthand & `replaceTrack` on `import_local_media`, `pending-media-batch-bar`/`confirm-all-pending-media-btn`
-//    UI markers, `SKILL.md` <= 80 lines & Core parity, `provenance.json` pin `238e4d0c741c02ec7fbd8646e16f4fb49b8dc369`,
+//    UI markers, `SKILL.md` <= 80 lines & Core parity, `provenance.json` pin `e31f0759404ebf186d13a4421b10b9a487fc749c`,
 //    10/10 vendor chunks < 500 KiB, and 0 B protected file diff.
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
@@ -33,7 +33,7 @@ import {
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(__dirname, '..')
 const VENDOR_DIR = path.join(REPO_ROOT, 'src', 'editor', 'vendor')
-const PINNED_CORE_SHA = '238e4d0c741c02ec7fbd8646e16f4fb49b8dc369'
+const PINNED_CORE_SHA = 'e31f0759404ebf186d13a4421b10b9a487fc749c'
 const CHUNK_LIMIT_500_KIB = 500 * 1024
 
 function makeSyntheticFalKey() {
@@ -837,7 +837,7 @@ test('Item #1141 Pillars 3-6: Synced bundle team/context stagnation removal, pos
   for (const token of ['V1', 'V2', 'A1', 'A2', 'S1', '@成员名']) {
     assert.ok(skillText.includes(token), `SKILL.md missing ${token}`)
   }
-  const coreSkillPath = '/Users/mahao/orca/workspaces/video-studio-core/item-1141-r2-core-fix/skills/ovs-cinematic-taste/SKILL.md'
+  const coreSkillPath = '/Users/mahao/orca/workspaces/video-studio-core/item-1141-r3-core-fix/skills/ovs-cinematic-taste/SKILL.md'
   if (fs.existsSync(coreSkillPath)) {
     assert.equal(Buffer.compare(fs.readFileSync(skillPath), fs.readFileSync(coreSkillPath)), 0)
   }
@@ -1357,4 +1357,110 @@ test('Item #1141 R2 (P2-02 & Core R2 Parity): cold-schema concurrency lock, rese
   assert.equal(replayApprove.ok, false)
   assert.equal(replayApprove.statusCode, 403)
   assert.equal(replayApprove.code, 'DECISION_ALREADY_CONSUMED')
+
+  // 6. Core R3 P1-01: rejectDecision pending->rejected idempotently, never overwrites consumed, approveBudget rejects rejected, retry mints fresh decisionId & re-notifies
+  assert.equal(runtime.getDecisionStatus(pause1.needsMeCard.decisionId), 'consumed')
+  const rejectConsumed = runtime.rejectDecision(pause1.needsMeCard.decisionId)
+  assert.equal(rejectConsumed.ok, false)
+  assert.equal(rejectConsumed.statusCode, 403)
+  assert.equal(rejectConsumed.code, 'DECISION_ALREADY_CONSUMED')
+  assert.equal(runtime.getDecisionStatus(pause1.needsMeCard.decisionId), 'consumed')
+
+  const emptyReject = runtime.rejectDecision('   ')
+  assert.equal(emptyReject.ok, false)
+  assert.equal(emptyReject.statusCode, 400)
+  assert.equal(emptyReject.code, 'DECISION_ID_REQUIRED')
+
+  const missingReject = runtime.rejectDecision('needs_provider_fal_missing_999')
+  assert.equal(missingReject.ok, false)
+  assert.equal(missingReject.statusCode, 404)
+  assert.equal(missingReject.code, 'DECISION_NOT_FOUND')
+
+  const retryInput = { prompt: 'retry after reject r3' }
+  const pauseR3First = await runtime.invokeProviderModel({
+    providerId: 'fal',
+    modelId: 'fal-ai/unknown-r2/v1',
+    projectId: 'proj_r2_dec',
+    input: retryInput
+  })
+  const pauseR3FirstDup = await runtime.invokeProviderModel({
+    providerId: 'fal',
+    modelId: 'fal-ai/unknown-r2/v1',
+    projectId: 'proj_r2_dec',
+    input: retryInput
+  })
+  assert.equal(pauseR3First.code, 'NEEDS_APPROVAL')
+  assert.equal(pauseR3FirstDup.needsMeCard.decisionId, pauseR3First.needsMeCard.decisionId)
+  assert.equal(needsMeCards.length, 2)
+  assert.equal(runtime.getDecisionStatus(pauseR3First.needsMeCard.decisionId), 'pending')
+
+  const mismatchReject = runtime.rejectDecision(pauseR3First.needsMeCard.decisionId, 'proj_other')
+  assert.equal(mismatchReject.ok, false)
+  assert.equal(mismatchReject.statusCode, 403)
+  assert.equal(mismatchReject.code, 'PROJECT_ID_MISMATCH')
+  assert.equal(runtime.getDecisionStatus(pauseR3First.needsMeCard.decisionId), 'pending')
+
+  const rej1 = runtime.rejectDecision(pauseR3First.needsMeCard.decisionId)
+  assert.deepEqual(rej1, {
+    ok: true,
+    decisionId: pauseR3First.needsMeCard.decisionId,
+    status: 'rejected'
+  })
+  assert.equal(runtime.getDecisionStatus(pauseR3First.needsMeCard.decisionId), 'rejected')
+  const rej2 = runtime.rejectDecision(pauseR3First.needsMeCard.decisionId)
+  assert.deepEqual(rej2, {
+    ok: true,
+    decisionId: pauseR3First.needsMeCard.decisionId,
+    status: 'rejected'
+  })
+
+  const approveRejected = runtime.approveBudget({
+    projectId: 'proj_r2_dec',
+    providerId: 'fal',
+    modelId: 'fal-ai/unknown-r2/v1',
+    inputSha256: pauseR3First.approvalRequest.inputSha256,
+    maxBudgetCeilingUsd: 0.5,
+    decisionId: pauseR3First.needsMeCard.decisionId
+  })
+  assert.equal(approveRejected.ok, false)
+  assert.equal(approveRejected.statusCode, 403)
+  assert.equal(approveRejected.code, 'DECISION_ALREADY_REJECTED')
+
+  const pauseR3Retry = await runtime.invokeProviderModel({
+    providerId: 'fal',
+    modelId: 'fal-ai/unknown-r2/v1',
+    projectId: 'proj_r2_dec',
+    input: retryInput
+  })
+  assert.equal(pauseR3Retry.code, 'NEEDS_APPROVAL')
+  assert.notEqual(pauseR3Retry.needsMeCard.decisionId, pauseR3First.needsMeCard.decisionId)
+  assert.equal(needsMeCards.length, 3)
+  assert.equal(needsMeCards[2].decisionId, pauseR3Retry.needsMeCard.decisionId)
+  assert.equal(runtime.getDecisionStatus(pauseR3Retry.needsMeCard.decisionId), 'pending')
+  assert.equal(runtime.getDecisionStatus(pauseR3First.needsMeCard.decisionId), 'rejected')
+
+  const pauseR3RetryDup = await runtime.invokeProviderModel({
+    providerId: 'fal',
+    modelId: 'fal-ai/unknown-r2/v1',
+    projectId: 'proj_r2_dec',
+    input: retryInput
+  })
+  assert.equal(pauseR3RetryDup.needsMeCard.decisionId, pauseR3Retry.needsMeCard.decisionId)
+  assert.equal(needsMeCards.length, 3)
+
+  const approveRetried = runtime.approveBudget({
+    projectId: 'proj_r2_dec',
+    providerId: 'fal',
+    modelId: 'fal-ai/unknown-r2/v1',
+    inputSha256: pauseR3Retry.approvalRequest.inputSha256,
+    maxBudgetCeilingUsd: 0.5,
+    decisionId: pauseR3Retry.needsMeCard.decisionId
+  })
+  assert.equal(approveRetried.ok, true)
+  assert.equal(runtime.getDecisionStatus(pauseR3Retry.needsMeCard.decisionId), 'consumed')
+  const rejectAfterApprove = runtime.rejectDecision(pauseR3Retry.needsMeCard.decisionId)
+  assert.equal(rejectAfterApprove.ok, false)
+  assert.equal(rejectAfterApprove.statusCode, 403)
+  assert.equal(rejectAfterApprove.code, 'DECISION_ALREADY_CONSUMED')
+  assert.equal(runtime.getDecisionStatus(pauseR3Retry.needsMeCard.decisionId), 'consumed')
 })

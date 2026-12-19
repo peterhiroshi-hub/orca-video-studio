@@ -3851,13 +3851,26 @@ export function createUniversalProviderRuntime(options = {}) {
 
   const pendingSpend = new Map()
   const pendingDecisions = new Map()
+  const activeScopeDecisions = new Map()
+  const decisionScopeGeneration = new Map()
   const inFlightSchemas = new Map()
   const getPendingSpendUsd = (projectId = 'default_project') => pendingSpend.get(projectId) ?? 0
 
   const recordAndEmitNeedsMeCard = (card, projectId, providerId, modelId, input) => {
-    if (!card || typeof card.decisionId !== 'string' || !card.decisionId) return
-    const existingDecision = pendingDecisions.get(card.decisionId)
-    if (existingDecision?.status === 'pending') return
+    if (!card || typeof card.decisionId !== 'string' || !card.decisionId) return card
+    const inputSha256 =
+      card.providerBudgetRequest?.inputSha256 ?? computeCanonicalInputSha256(input ?? {})
+    const scopeKey = JSON.stringify([projectId, providerId, modelId, inputSha256])
+    const existingActiveId = activeScopeDecisions.get(scopeKey)
+    const existingActiveDecision = existingActiveId
+      ? pendingDecisions.get(existingActiveId)
+      : undefined
+    if (existingActiveDecision?.status === 'pending' && existingActiveId) {
+      return {
+        ...card,
+        decisionId: existingActiveId
+      }
+    }
     if (pendingDecisions.size >= 5000) {
       for (const [k, rec] of pendingDecisions) {
         if (rec.status !== 'pending') pendingDecisions.delete(k)
@@ -3868,19 +3881,39 @@ export function createUniversalProviderRuntime(options = {}) {
         if (oldestKey !== undefined) pendingDecisions.delete(oldestKey)
       }
     }
-    pendingDecisions.set(card.decisionId, {
+    const generation = (decisionScopeGeneration.get(scopeKey) ?? 0) + 1
+    if (decisionScopeGeneration.size >= 5000 && !decisionScopeGeneration.has(scopeKey)) {
+      const oldestScope = decisionScopeGeneration.keys().next().value
+      if (oldestScope !== undefined) decisionScopeGeneration.delete(oldestScope)
+    }
+    decisionScopeGeneration.set(scopeKey, generation)
+    if (activeScopeDecisions.size >= 5000 && !activeScopeDecisions.has(scopeKey)) {
+      const oldestScope = activeScopeDecisions.keys().next().value
+      if (oldestScope !== undefined) activeScopeDecisions.delete(oldestScope)
+    }
+    const nextDecisionId =
+      generation === 1 && !pendingDecisions.has(card.decisionId)
+        ? card.decisionId
+        : `${card.decisionId}_r${generation}_${randomBytes(3).toString('hex')}`
+    const finalCard = {
+      ...card,
+      decisionId: nextDecisionId
+    }
+    pendingDecisions.set(nextDecisionId, {
       status: 'pending',
       projectId,
       providerId,
       modelId,
-      inputSha256: card.providerBudgetRequest?.inputSha256 ?? computeCanonicalInputSha256(input ?? {}),
+      inputSha256,
       createdAt: now()
     })
+    activeScopeDecisions.set(scopeKey, nextDecisionId)
     try {
-      options.onNeedsMeCard?.(card)
+      options.onNeedsMeCard?.(finalCard)
     } catch {
       // Non-fatal UI notification failure must never mask the 402 response
     }
+    return finalCard
   }
 
   const getBudgetSnapshot = (projectId = 'default_project') =>
@@ -4498,6 +4531,14 @@ export function createUniversalProviderRuntime(options = {}) {
           messageZh: `未找到对应的待审批决策 "${decisionId}"，拒绝签发预算授权。`
         }
       }
+      if (pendingDecision.status === 'rejected') {
+        return {
+          ok: false,
+          statusCode: 403,
+          code: 'DECISION_ALREADY_REJECTED',
+          messageZh: `审批决策 "${decisionId}" 已被取消，请重新发起调用以获取新的审批请求。`
+        }
+      }
       if (pendingDecision.status !== 'pending') {
         return {
           ok: false,
@@ -4556,6 +4597,59 @@ export function createUniversalProviderRuntime(options = {}) {
       inputSha256,
       maxBudgetCeilingUsd: ceiling
     }
+  }
+
+  function rejectDecision(decisionId, projectId) {
+    const id = typeof decisionId === 'string' ? decisionId.trim() : ''
+    if (!id) {
+      return {
+        ok: false,
+        statusCode: 400,
+        code: 'DECISION_ID_REQUIRED',
+        messageZh: '缺少有效的待审批决策 ID（decisionId），无法取消。'
+      }
+    }
+    const record = pendingDecisions.get(id)
+    if (!record) {
+      return {
+        ok: false,
+        statusCode: 404,
+        code: 'DECISION_NOT_FOUND',
+        messageZh: `未找到对应的待审批决策 "${id}"。`
+      }
+    }
+    const expectedProjectId =
+      typeof projectId === 'string' && projectId.trim()
+        ? projectId.trim()
+        : (typeof options.getProjectId === 'function' ? options.getProjectId() : undefined)
+    if (expectedProjectId && record.projectId !== expectedProjectId) {
+      return {
+        ok: false,
+        statusCode: 403,
+        code: 'PROJECT_ID_MISMATCH',
+        messageZh: `项目 ID 不匹配：当前工程为 "${expectedProjectId}"，拒绝修改 "${record.projectId}" 的审批决策。`
+      }
+    }
+    if (record.status === 'consumed') {
+      return {
+        ok: false,
+        statusCode: 403,
+        code: 'DECISION_ALREADY_CONSUMED',
+        messageZh: `审批决策 "${id}" 已批准并消费，不可回退为已取消。`
+      }
+    }
+    if (record.status !== 'rejected') {
+      record.status = 'rejected'
+    }
+    return {
+      ok: true,
+      decisionId: id,
+      status: 'rejected'
+    }
+  }
+
+  function getDecisionStatus(decisionId) {
+    return pendingDecisions.get(decisionId)?.status ?? null
   }
 
   const resolveActiveProjectContext = (rawProjectDirArg, resolvedProjectDir) => {
@@ -5012,13 +5106,16 @@ export function createUniversalProviderRuntime(options = {}) {
       })
       if (!bridgeGuard.proceed) {
         if (bridgeGuard.result.code === 'NEEDS_APPROVAL' && bridgeGuard.result.needsMeCard) {
-          recordAndEmitNeedsMeCard(
-            bridgeGuard.result.needsMeCard,
-            projectId,
-            providerId,
-            modelId,
-            rawArgs.input
-          )
+          bridgeGuard.result = {
+            ...bridgeGuard.result,
+            needsMeCard: recordAndEmitNeedsMeCard(
+              bridgeGuard.result.needsMeCard,
+              projectId,
+              providerId,
+              modelId,
+              rawArgs.input
+            )
+          }
         }
         return bridgeGuard.result.ok ? bridgeGuard.result : await scrubDirectError(bridgeGuard.result)
       }
@@ -5334,13 +5431,16 @@ export function createUniversalProviderRuntime(options = {}) {
           })
         }
         if (guard.result.code === 'NEEDS_APPROVAL' && guard.result.needsMeCard) {
-          recordAndEmitNeedsMeCard(
-            guard.result.needsMeCard,
-            projectId,
-            providerId,
-            modelId,
-            effectiveInput
-          )
+          guard.result = {
+            ...guard.result,
+            needsMeCard: recordAndEmitNeedsMeCard(
+              guard.result.needsMeCard,
+              projectId,
+              providerId,
+              modelId,
+              effectiveInput
+            )
+          }
         }
         return guard.result.ok ? guard.result : await scrubDirectError(guard.result)
       }
@@ -5687,6 +5787,8 @@ export function createUniversalProviderRuntime(options = {}) {
     getProviderModelSchema,
     invokeProviderModel,
     approveBudget,
+    rejectDecision,
+    getDecisionStatus,
     getPendingSpendUsd,
     tokenManager,
     schemaCache,
