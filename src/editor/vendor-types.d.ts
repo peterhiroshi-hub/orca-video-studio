@@ -255,7 +255,7 @@ declare module "*/vendor/workbench-ui.js" {
     allowFreeformReply: boolean
     orcaNativeNeedsYouSync: boolean
     providerBudgetRequest?: UniversalApprovalRequest
-    createdAtIso: string
+    createdAtIso?: string
     [key: string]: unknown
   }
 
@@ -402,6 +402,7 @@ declare module "*/vendor/workbench-ui.js" {
     readonly approvalToken?: string
     readonly maxBudgetCeilingUsd?: number
     readonly dryRunQuoteOnly?: boolean
+    readonly requirePerCallApproval?: boolean
     readonly permissionMode?: string
     readonly assetIds?: readonly string[]
     readonly registerAsAsset?: RegisterAsAssetInput
@@ -572,6 +573,7 @@ declare module "*/vendor/workbench-ui.js" {
         startFrame?: number
         startSec?: number
         title?: string
+        replaceTrack?: boolean
       }>
     }
   }
@@ -634,6 +636,7 @@ declare module "*/vendor/workbench-ui.js" {
     cyclePeriod: 'daily' | 'weekly' | 'monthly'
     maxRetriesPerStep: number
     autoFallbackToAskOnCap: true
+    requirePerCallApproval?: boolean
   }
 
   export interface ModelPoolSelectionConfig {
@@ -962,6 +965,7 @@ declare module "*/vendor/workbench-ui.js" {
       readonly approvalToken?: string
       readonly maxBudgetCeilingUsd?: number
       readonly dryRunQuoteOnly?: boolean
+      readonly requirePerCallApproval?: boolean
       readonly permissionMode?: string
       readonly assetIds?: readonly string[]
       readonly registerAsAsset?: RegisterAsAssetInput
@@ -991,6 +995,24 @@ declare module "*/vendor/workbench-ui.js" {
           readonly messageZh: string
         }
     >
+    rejectUniversalProviderBudget?: (input: {
+      readonly decisionId: string
+    }) => Promise<
+      | {
+          readonly ok: true
+          readonly decisionId: string
+          readonly status: 'rejected'
+        }
+      | {
+          readonly ok: false
+          readonly statusCode: 400 | 403 | 404
+          readonly code: string
+          readonly messageZh: string
+        }
+    >
+    onProviderNeedsMeCard?: (
+      listener: (card: NeedsMeDecisionCard) => void
+    ) => () => void
     discoverStudioBots?: (input?: {
       readonly forceRefresh?: boolean
       readonly activeProjectPath?: string | null
@@ -1188,6 +1210,7 @@ declare module "*/vendor/workbench-ui.js" {
     muted: boolean
     solo: boolean
     locked: boolean
+    volumeDb?: number
     markers: Array<{ id: string; [key: string]: unknown }>
     clips: CoreClip[]
     [key: string]: unknown
@@ -1261,6 +1284,7 @@ declare module "*/vendor/workbench-ui.js" {
     }
     readonly ephemeralBotPresence?: readonly BotPresenceState[]
     readonly choreoEnteringTargets?: Readonly<Record<string, number>>
+    readonly pendingNeedsMeCards?: readonly NeedsMeDecisionCard[]
   }
 
   export interface FourBotDemoResult {
@@ -1298,6 +1322,17 @@ declare module "*/vendor/workbench-ui.js" {
       readonly proposal?: unknown
     }
     acceptBotPatch(patchId: string): { readonly ok: boolean; readonly error?: string }
+    upsertPendingNeedsMeCard(card: NeedsMeDecisionCard): void
+    removePendingNeedsMeCard(decisionId: string): void
+    dismissNeedsMeCard(decisionId: string): void
+    confirmAllChatMedia?(
+      messageId: string,
+      authorizeDirectory: boolean,
+      confirm?: unknown,
+      prepare?: unknown,
+      probe?: unknown,
+      importMedia?: unknown
+    ): Promise<void>
     applyMotion3DScene(clipId: string, sceneInput: Motion3DSceneInput): boolean
     clearMotion3DScene(clipId: string): boolean
     applyProgrammaticMotionTemplate(
@@ -1874,6 +1909,11 @@ declare module "*/vendor/workbench-ui-styles.js" {
 
 declare module "*/vendor/core-schema.js" {
   export const OvsChatActionSchema: { safeParse(input: unknown): { success: boolean } }
+  export const ImportLocalMediaActionSchema: {
+    parse(input: unknown): ImportLocalMediaAction
+    safeParse(input: unknown): { success: true; data: ImportLocalMediaAction } | { success: false; error: unknown }
+  }
+  export type NeedsMeDecisionCard = import("*/vendor/workbench-ui.js").NeedsMeDecisionCard
   export function parseOvsActionsFromReply(reply: string): {
     displayText: string
     actions: unknown[]
@@ -1999,6 +2039,16 @@ declare module "*/vendor/core-schema.js" {
   export const SafeAssetIdSchema: { safeParse(input: unknown): { success: boolean; data?: string } }
   export const SafeAssetIdsSchema: { safeParse(input: unknown): { success: boolean; data?: readonly string[] } }
   export const UniversalProviderInvokeRequestSchema: { parse(input: unknown): import("*/vendor/workbench-ui.js").UniversalProviderInvokeRequest; safeParse(input: unknown): { success: boolean; data?: import("*/vendor/workbench-ui.js").UniversalProviderInvokeRequest } }
+  export interface ImportLocalMediaAction {
+    readonly type: 'import_local_media'
+    readonly filePath: string
+    readonly targetTrack?: string
+    readonly startFrame?: number
+    readonly startSec?: number
+    readonly title?: string
+    readonly replaceTrack?: boolean
+  }
+
   export const OVS_CINEMA_QUALITY_INVARIANT_ZH: string
   export function formatOvsChatContext(input: {
     project: import("*/vendor/workbench-ui.js").CoreProjectDocument
