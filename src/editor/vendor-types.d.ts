@@ -1302,6 +1302,7 @@ declare module "*/vendor/workbench-ui.js" {
     )
     subscribe(listener: () => void): () => void
     getSnapshot(): WorkbenchStoreSnapshot
+    findConvergedCollaborationMessage(messageId: string, turnId?: string): CollaborationRoomMessage | undefined
     mergeOrcaGroupHistory(messages: readonly CollaborationRoomMessage[]): void
     setStage(stage: WorkbenchStage): void
     applyExternalProjectDocument(doc: CoreProjectDocument): void

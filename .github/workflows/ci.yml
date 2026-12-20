@@ -108,6 +108,7 @@ jobs:
           node --check src/item1130-asset-storage-and-injection.test.mjs
           node --check src/item1139-fal-queue-and-allowlist.test.mjs
           node --check src/item1141-budget-multitrack-parity.test.mjs
+          node --check src/item1152-bubble-and-subtitle-dedupe.test.mjs
           node --check src/external-code-video.mjs
           node --check src/rendered-clip-project.mjs
           node --check src/adapters/generic-mcp-node-storage.mjs
@@ -141,7 +142,7 @@ jobs:
       - name: Run skills, host boundary, team provisioning, editor, motion and offline vendor regressions
         if: steps.changes.outputs.docs_only != 'true'
         run: |
-          node --test src/skills-contract.test.mjs src/host-boundary.test.mjs src/ovs25-team-provisioning.test.mjs src/item682-honest-handoff-and-panel.test.mjs src/item701-clipboard-and-real-groups.test.mjs src/item795-plugin-resizable-zoom.test.mjs src/item809-motion-transitions.test.mjs src/item809-phase-b.test.mjs src/item809-phase-c.test.mjs src/item882-happy-wan-plugin.test.mjs src/item924-plugin-e2e-pipeline.test.mjs src/item1035-passthrough-sync.test.mjs src/item1039-multi-bot-cursors.test.mjs src/item1068-sidechat-cursors-and-chunks.test.mjs src/item1091-virtual-group-sync.test.mjs src/item1106-director-skills-sync.test.mjs
+          node --test src/skills-contract.test.mjs src/host-boundary.test.mjs src/ovs25-team-provisioning.test.mjs src/item682-honest-handoff-and-panel.test.mjs src/item701-clipboard-and-real-groups.test.mjs src/item795-plugin-resizable-zoom.test.mjs src/item809-motion-transitions.test.mjs src/item809-phase-b.test.mjs src/item809-phase-c.test.mjs src/item882-happy-wan-plugin.test.mjs src/item924-plugin-e2e-pipeline.test.mjs src/item1035-passthrough-sync.test.mjs src/item1039-multi-bot-cursors.test.mjs src/item1068-sidechat-cursors-and-chunks.test.mjs src/item1091-virtual-group-sync.test.mjs src/item1106-director-skills-sync.test.mjs src/item1152-bubble-and-subtitle-dedupe.test.mjs
           snapshot=$(mktemp -d "$RUNNER_TEMP/ovs955-snapshot.XXXXXX")
           mkdir -p "$RUNNER_TEMP/ovs955-home" "$RUNNER_TEMP/ovs955-tmp"
           git archive HEAD | tar -x -C "$snapshot"
@@ -283,7 +284,7 @@ jobs:
               throw new Error("Missing src/editor/vendor/provenance.json");
             }
             const prov = JSON.parse(fs.readFileSync(provPath, "utf8"));
-            const EXPECTED_CORE_SHA = "e31f0759404ebf186d13a4421b10b9a487fc749c";
+            const EXPECTED_CORE_SHA = "815dc94e438f45213373dcc313b5bb81bad26408";
             if (prov.pinnedCommit !== EXPECTED_CORE_SHA || prov.sourceCommit !== EXPECTED_CORE_SHA) {
               throw new Error(`Unexpected vendor commit: pinned=${prov.pinnedCommit} source=${prov.sourceCommit}`);
             }
