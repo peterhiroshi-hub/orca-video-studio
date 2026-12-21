@@ -5,7 +5,7 @@
 // 2. MCP stdio schema (`requirePerCallApproval` on `ovs_invoke_provider_model`, strictly 39 tools) & bridge/standalone parity.
 // 3. Pillar 3-6 Synced Bundle Parity: zero `propose_only` stagnation text in `[OVS-Context]` & team templates,
 //    `pos`/`dur` shorthand & `replaceTrack` on `import_local_media`, `pending-media-batch-bar`/`confirm-all-pending-media-btn`
-//    UI markers, `SKILL.md` <= 80 lines & Core parity, `provenance.json` pin `3560cb859a26153008ef17add40cd503b8b97f7b`,
+//    UI markers, `SKILL.md` <= 80 lines & Core parity, `provenance.json` pin `51f5f744daffb51db9cc77c76e68ecd30421c63c`,
 //    10/10 vendor chunks < 500 KiB, and 0 B protected file diff.
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
@@ -33,7 +33,7 @@ import {
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(__dirname, '..')
 const VENDOR_DIR = path.join(REPO_ROOT, 'src', 'editor', 'vendor')
-const PINNED_CORE_SHA = '3560cb859a26153008ef17add40cd503b8b97f7b'
+const PINNED_CORE_SHA = '51f5f744daffb51db9cc77c76e68ecd30421c63c'
 const CHUNK_LIMIT_500_KIB = 500 * 1024
 
 function makeSyntheticFalKey() {

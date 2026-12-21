@@ -7,7 +7,7 @@
 // 2. Pillar 6 & Core Sync: verbatim `skills/ovs-cinematic-taste/SKILL.md` (72 lines <= 80),
 //    `core-schema.js` vendor bundle (`parseOvsActionsFromReply` ```json/```jsonc with 0 warnings on ordinary JSON,
 //    `extractFallbackLocalMediaActionsFromReply`, `PlaceOnTrackInputSchema`, `UniversalProviderInvokeResponseSchema`),
-//    Core SHA `3560cb859a26153008ef17add40cd503b8b97f7b` provenance, 10/10 chunks < 500 KiB, and 0 B protected diff.
+//    Core SHA `51f5f744daffb51db9cc77c76e68ecd30421c63c` provenance, 10/10 chunks < 500 KiB, and 0 B protected diff.
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -39,7 +39,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(__dirname, '..')
 const SERVER_PATH = path.join(REPO_ROOT, 'src', 'mcp-server.mjs')
 const VENDOR_DIR = path.join(REPO_ROOT, 'src', 'editor', 'vendor')
-const PINNED_CORE_SHA = '3560cb859a26153008ef17add40cd503b8b97f7b'
+const PINNED_CORE_SHA = '51f5f744daffb51db9cc77c76e68ecd30421c63c'
 const STRICT_500_KIB = 500 * 1024 // 512,000 B
 
 const PNG_BYTES = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4])
@@ -796,7 +796,7 @@ test('Item #1163 (4): synced core-schema.js supports json/jsonc OVS action block
   )
 })
 
-test('Item #1163 (5): SKILL.md parity (72 lines <= 80), provenance 3560cb859a26153008ef17add40cd503b8b97f7b, 10/10 chunks < 500 KiB, and 0 B protected diff', () => {
+test('Item #1163 (5): SKILL.md parity (72 lines <= 80), provenance 51f5f744daffb51db9cc77c76e68ecd30421c63c, 10/10 chunks < 500 KiB, and 0 B protected diff', () => {
   const skillPath = path.join(REPO_ROOT, 'skills', 'ovs-cinematic-taste', 'SKILL.md')
   const skillBytes = fs.readFileSync(skillPath)
   const skillText = skillBytes.toString('utf8')

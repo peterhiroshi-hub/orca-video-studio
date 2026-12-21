@@ -1,4 +1,4 @@
-/* Bundled offline from IcestoneTech/video-studio-core@3560cb859a26153008ef17add40cd503b8b97f7b (@ovs/workbench-ui) */
+/* Bundled offline from IcestoneTech/video-studio-core@51f5f744daffb51db9cc77c76e68ecd30421c63c (@ovs/workbench-ui) */
 import { C as xi, P as wa, O as ki, a as Ii, OVS_UNIVERSAL_PROVIDER_TOOL_NAMES as _o, b as So, M as Wt, c as bn, d as Xt, e as wo, MathExplainerSceneSchema as To, f as de, v as Ta, G as $n, g as Eo, createTimeRange as be, s as an, createRationalTime as Q, T as Ao, H as Co, h as Ro, i as Oo, F as No, V as Ea, A as _i, j as Si, k as $o, AssetReferenceSchema as Po, l as Do, r as Lo, m as on, FramingAnchorSchema as wi, ProjectDocumentSchema as Pn, n as Fo, o as oe, p as Ce, t as Le, q as Uo, u as We, w as tt, x as Ti, L as Ei, y as Bo, z as ra, B as Ue, D as De, E as Ai, R as Dn, I as zo, J as En, W as Un, S as sa, K as Vo, ClipSchema as jo, N as Ho, Q as Go, U as Wo, X as Xo } from "./core-schema.js";
 import { e as Oe, d as mn, s as U, n as X, b as Ie, g as Ci, r as Ln, o as me, a as ue, l as Ye, f as qo, Z as Qt, u as Ri } from "./zod-vendor.js";
 import { c as Ko } from "./anime-vendor.js";
@@ -3646,7 +3646,7 @@ function gs(t) {
   const e = ms.parse(t.templateId), n = hs(e), a = Zi.parse({
     ...n.defaultParams,
     ...t.params ?? {}
-  }), i = Math.max(32, Math.round(t.width)), o = Math.max(32, Math.round(t.height)), r = Math.max(500, Math.round(a.durationSec * 1e3)), s = Math.min(800, Math.round(r * 0.35)), c = Math.min(220, Math.round(r * 0.1)), l = Math.max(s, r - Math.min(350, Math.round(r * 0.15))), u = {
+  }), i = Math.max(32, Math.round(t.width ?? 480)), o = Math.max(32, Math.round(t.height ?? 270)), r = Math.max(500, Math.round(a.durationSec * 1e3)), s = Math.min(800, Math.round(r * 0.35)), c = Math.min(220, Math.round(r * 0.1)), l = Math.max(s, r - Math.min(350, Math.round(r * 0.15))), u = {
     intro: 0,
     subIntro: 0,
     slideOffset: 1,
@@ -14979,16 +14979,16 @@ export {
   fd as ad,
   Ia as b,
   Rl as c,
-  ms as d,
+  pd as d,
   ko as e,
-  Zi as f,
-  hs as g,
-  pd as h,
-  sd as i,
-  md as j,
-  hd as k,
-  ld as l,
-  ud as m,
+  sd as f,
+  md as g,
+  hd as h,
+  ld as i,
+  ud as j,
+  ms as k,
+  hs as l,
+  Zi as m,
   Ms as n,
   Oa as o,
   nd as p,
