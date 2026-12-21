@@ -1,4 +1,4 @@
-/* Bundled offline from IcestoneTech/video-studio-core@5c3c7910f393c9362fb05eb28086b5b3c7c8dec3 (@ovs/workbench-ui) */
+/* Bundled offline from IcestoneTech/video-studio-core@d1ee6cbf460733cde732181df83b75f2f740a087 (@ovs/workbench-ui) */
 import { r as l, j as t } from "./react-vendor.js";
 import { Y as Ba, B as ie, Z as cn, y as xn, o as Ci, u as Mi, createRationalTime as Mt, D as Ps, w as Ka, _ as aa, $ as Si, a0 as Ii, createTimeRange as as, a1 as Xa, a2 as ns, a3 as ss, a4 as ji, a5 as Ti, a6 as $i, a7 as Ei, a8 as is, a9 as _i, BROADCAST_MENTION_ALIASES as Di, aa as Ri, ab as Fi, ac as Ai, isBuiltinDirectorSkillId as rs, ad as Pi, z as St, E as os, ae as Bi, af as Oi, ag as Li, getMathExplainerTemplate as cs, e as zi, d as Hi, ah as Wi, ai as Zi, H as ls, i as ds } from "./core-schema.js";
 import { A as Ui, s as Vi, C as qi, a as Ki, b as Xi, c as Gi, M as Ji } from "./workbench-modals.js";
@@ -6750,7 +6750,7 @@ function $o(e, n, a) {
   return { width: e, height: n, data: i };
 }
 function ai(e) {
-  return e === void 0 || !Number.isFinite(e) ? 1 : e <= -120 ? 0 : Math.pow(10, e / 20);
+  return e === -1 / 0 ? 0 : e === void 0 || !Number.isFinite(e) ? 1 : e <= -120 ? 0 : Math.pow(10, e / 20);
 }
 function Eo(e, n) {
   const a = Math.max(0, ie(n)), s = e.filter(
