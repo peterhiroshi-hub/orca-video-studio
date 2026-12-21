@@ -3,7 +3,7 @@
  * Reproducible offline bundler for `@ovs/workbench-ui` (`IcestoneTech/video-studio-core`).
  *
  * Reads `video-studio-core` strictly read-only at pinned commit
- * `d1ee6cbf460733cde732181df83b75f2f740a087`, bundles `@ovs/workbench-ui` and its
+ * `7cd0ca76a766ca00620e43d3e755e8b4564d388c`, bundles `@ovs/workbench-ui` and its
  * pure browser dependencies into chunked production ESM files under `src/editor/vendor/`
  * with every single file strictly < 505 KiB (target < 500 KiB for UI component/modal chunks,
  * comfortably below the 512 KiB strict cap and Orca's 1 MiB hard limit),
@@ -23,8 +23,8 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { findForbiddenVendorPackage, forbiddenPackageModulePath, forbiddenPackageSpecifier } from './offline-vendor-license.mjs'
 
-const PINNED_CORE_SHA = 'd1ee6cbf460733cde732181df83b75f2f740a087'
-const DEFAULT_CORE_DIR = '/Users/mahao/orca/workspaces/video-studio-core/item-1165-core-audio-fix'
+const PINNED_CORE_SHA = '7cd0ca76a766ca00620e43d3e755e8b4564d388c'
+const DEFAULT_CORE_DIR = '/Users/mahao/orca/workspaces/video-studio-core/item-1163-merge-align-core'
 const MAX_CHUNK_BYTES = 512 * 1024 // 512 KiB strict budget (< 1 MiB Orca hard limit)
 const PROACTIVE_CHUNK_BYTES = 505 * 1024 // 517,120 B proactive safety ceiling for every vendor file
 const COMPONENT_CHUNK_TARGET_BYTES = 500 * 1024 // 512,000 B target for workbench-components & workbench-modals
@@ -57,6 +57,7 @@ const REQUIRED_HEADLESS_EXPORTS = [
   'OvsChatActionSchema',
   'formatOvsChatContext',
   'parseOvsActionsFromReply',
+  'extractFallbackLocalMediaActionsFromReply',
   'orcaHistoryFingerprint',
   'parseOrcaCreatorTurn',
   'createBlankStudioProject',
@@ -79,9 +80,11 @@ const REQUIRED_HEADLESS_EXPORTS = [
   'getAssetSubdirForKind',
   'AssetReferenceSchema',
   'RegisterAsAssetInputSchema',
+  'PlaceOnTrackInputSchema',
   'SafeAssetIdSchema',
   'SafeAssetIdsSchema',
   'UniversalProviderInvokeRequestSchema',
+  'UniversalProviderInvokeResponseSchema',
   'OVS_CINEMA_QUALITY_INVARIANT_ZH'
 ]
 
@@ -545,7 +548,7 @@ export type {
             // Keep the headless API's stable names in the existing schema entry.
             return `${code}
               export * from "./mathExplainer.js";
-              export { OvsChatActionSchema, ImportLocalMediaActionSchema, formatOvsChatContext, parseOvsActionsFromReply } from "./ovsChatActions.js";
+              export { OvsChatActionSchema, ImportLocalMediaActionSchema, formatOvsChatContext, parseOvsActionsFromReply, extractFallbackLocalMediaActionsFromReply } from "./ovsChatActions.js";
               export { orcaHistoryFingerprint, parseOrcaCreatorTurn } from "./orcaGroupHistory.js";
               export { BROADCAST_MENTION_ALIASES, routeRoomMessage, extractRawMentionHandles } from "./dualCarrierCollab.js";
               export * from "./orchestrationProvider.js";
