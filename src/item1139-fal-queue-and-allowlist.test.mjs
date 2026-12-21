@@ -1,7 +1,7 @@
 // Item #1139 Surgical Hotfix + Addendum Regression Tests:
 // 1. `resolveFalQueueBaseAppId` normalization/validation & fallback queue URL stripping (`queue.fal.run/<baseAppId>/requests/<id>`)
 // 2. Backend Allowlist Policy Parity (`403 MODEL_NOT_IN_ALLOWLIST` when `allowAllProviderModels === false`, 0 uploads, 0 provider calls, $0.00)
-// 3. Core SHA `974c734a9b88a88f5f5737f66548a8c5a9fb4c23` pin, 10/10 vendor chunks < 500 KiB, autonomous UI markers, and 0 B protected diff
+// 3. Core SHA `98382cc82f761064c4e7dcb35598ba8fe33ab96b` pin, 10/10 vendor chunks < 500 KiB, autonomous UI markers, and 0 B protected diff
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -21,7 +21,7 @@ import {
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(__dirname, '..')
 const VENDOR_DIR = path.join(REPO_ROOT, 'src', 'editor', 'vendor')
-const PINNED_CORE_SHA = '974c734a9b88a88f5f5737f66548a8c5a9fb4c23'
+const PINNED_CORE_SHA = '98382cc82f761064c4e7dcb35598ba8fe33ab96b'
 const CHUNK_LIMIT_500_KIB = 500 * 1024
 
 function makeSyntheticFalKey() {
@@ -745,7 +745,7 @@ test('Item #1139 R2 (P1-01): explicit projectDir manual allowlist overrides acti
   assert.equal(uploadCalls, 0)
 })
 
-test('Item #1139 (3): Core SHA 974c734a9b88a88f5f5737f66548a8c5a9fb4c23 pin, 10/10 chunks < 500 KiB, autonomous UI markers, and 0 B protected diff', () => {
+test('Item #1139 (3): Core SHA 98382cc82f761064c4e7dcb35598ba8fe33ab96b pin, 10/10 chunks < 500 KiB, autonomous UI markers, and 0 B protected diff', () => {
   const provenance = JSON.parse(fs.readFileSync(path.join(VENDOR_DIR, 'provenance.json'), 'utf8'))
   assert.equal(provenance.sourceCommit, PINNED_CORE_SHA)
   assert.equal(provenance.pinnedCommit, PINNED_CORE_SHA)

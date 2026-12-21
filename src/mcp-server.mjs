@@ -163,6 +163,116 @@ function resolveWorkspaceRoot() {
   return path.resolve(process.env.OVS_WORKSPACE_ROOT?.trim() || process.cwd())
 }
 
+function isBroadSystemRoot(dirPath) {
+  const resolved = path.resolve(dirPath)
+  let canonical = resolved
+  try {
+    canonical = fs.realpathSync(resolved)
+  } catch {
+    // Keep lexical path if realpath fails
+  }
+  if (resolved === path.parse(resolved).root || canonical === path.parse(canonical).root) {
+    return true
+  }
+
+  const homeDir = os.homedir()
+  const exactProtectedRoots = [
+    os.tmpdir(),
+    '/tmp',
+    '/private',
+    '/private/tmp',
+    '/var',
+    '/private/var',
+    '/var/tmp',
+    '/private/var/tmp',
+    '/Users',
+    '/home'
+  ]
+  if (homeDir) {
+    const resolvedHome = path.resolve(homeDir)
+    exactProtectedRoots.push(resolvedHome)
+    try {
+      const canonicalHome = fs.realpathSync(resolvedHome)
+      exactProtectedRoots.push(canonicalHome)
+    } catch {
+      // Ignore unresolvable homeDir
+    }
+    exactProtectedRoots.push(
+      path.join(resolvedHome, 'Documents'),
+      path.join(resolvedHome, 'Desktop'),
+      path.join(resolvedHome, 'Downloads')
+    )
+  }
+  for (const candidate of exactProtectedRoots) {
+    if (!candidate) continue
+    const resolvedCand = path.resolve(candidate)
+    let canonicalCand = resolvedCand
+    try {
+      canonicalCand = fs.realpathSync(resolvedCand)
+    } catch {
+      // Ignore unresolvable candidate
+    }
+    if (
+      resolved === resolvedCand ||
+      resolved === canonicalCand ||
+      canonical === resolvedCand ||
+      canonical === canonicalCand
+    ) {
+      return true
+    }
+  }
+
+  const protectedSystemSubtrees = [
+    '/etc',
+    '/private/etc',
+    '/System',
+    '/Library',
+    '/Applications',
+    '/usr',
+    '/bin',
+    '/sbin',
+    '/opt',
+    '/dev',
+    '/var/db',
+    '/private/var/db',
+    '/var/root',
+    '/private/var/root',
+    '/var/log',
+    '/private/var/log'
+  ]
+  for (const subtree of protectedSystemSubtrees) {
+    const resolvedSub = path.resolve(subtree)
+    let canonicalSub = resolvedSub
+    try {
+      canonicalSub = fs.realpathSync(resolvedSub)
+    } catch {
+      // Ignore unresolvable subtree
+    }
+    for (const target of [resolved, canonical]) {
+      for (const base of [resolvedSub, canonicalSub]) {
+        if (target === base) return true
+        const rel = path.relative(base, target)
+        if (rel && rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel)) {
+          return true
+        }
+      }
+    }
+  }
+  return false
+}
+
+function resolveAuthorizedWorkspaceProjectRoots() {
+  const workspaceRoot = resolveWorkspaceRoot()
+  if (isBroadSystemRoot(workspaceRoot)) {
+    throw new UniversalProviderError(
+      'UNAUTHORIZED_LOCAL_PATH',
+      `Refusing broad or protected system root as authorized workspace root: "${workspaceRoot}"`,
+      403
+    )
+  }
+  return [workspaceRoot]
+}
+
 function resolveStateFilePath() {
   const rawEnv = typeof process.env.OVS_STATE_FILE === 'string' ? process.env.OVS_STATE_FILE.trim() : ''
   const baseDir = resolveWorkspaceRoot()
@@ -1922,15 +2032,9 @@ function readActiveStudioBudgetState() {
 const universalProviderRuntime = createUniversalProviderRuntime({
   resolveDefaultOutputRoot: () =>
     process.env.OVS_WORKSPACE_ROOT?.trim()
-      ? path.resolve(process.env.OVS_WORKSPACE_ROOT.trim())
+      ? resolveAuthorizedWorkspaceProjectRoots()[0]
       : path.join(os.tmpdir(), 'ovs-provider-outputs'),
-  ...(process.env.OVS_WORKSPACE_ROOT?.trim()
-    ? { authorizedProjectRoots: [path.resolve(process.env.OVS_WORKSPACE_ROOT.trim())] }
-    : {}),
-  resolveAuthorizedProjectRoots: () =>
-    process.env.OVS_WORKSPACE_ROOT?.trim()
-      ? [path.resolve(process.env.OVS_WORKSPACE_ROOT.trim())]
-      : undefined,
+  resolveAuthorizedProjectRoots: () => resolveAuthorizedWorkspaceProjectRoots(),
   getBudgetGuard: () => readActiveStudioBudgetState().budgetGuard,
   getModelPoolConfig: () => readActiveStudioBudgetState().modelPoolConfig,
   getProjectFilePath: () => readActiveStudioBudgetState().activeProjectPath,

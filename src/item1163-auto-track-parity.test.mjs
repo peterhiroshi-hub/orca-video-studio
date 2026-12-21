@@ -7,7 +7,7 @@
 // 2. Pillar 6 & Core Sync: verbatim `skills/ovs-cinematic-taste/SKILL.md` (72 lines <= 80),
 //    `core-schema.js` vendor bundle (`parseOvsActionsFromReply` ```json/```jsonc with 0 warnings on ordinary JSON,
 //    `extractFallbackLocalMediaActionsFromReply`, `PlaceOnTrackInputSchema`, `UniversalProviderInvokeResponseSchema`),
-//    Core SHA `974c734a9b88a88f5f5737f66548a8c5a9fb4c23` provenance, 10/10 chunks < 500 KiB, and 0 B protected diff.
+//    Core SHA `98382cc82f761064c4e7dcb35598ba8fe33ab96b` provenance, 10/10 chunks < 500 KiB, and 0 B protected diff.
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -16,7 +16,7 @@ import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import {
   PlaceOnTrackInputSchema,
   UniversalProviderInvokeResponseSchema,
@@ -35,7 +35,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(__dirname, '..')
 const SERVER_PATH = path.join(REPO_ROOT, 'src', 'mcp-server.mjs')
 const VENDOR_DIR = path.join(REPO_ROOT, 'src', 'editor', 'vendor')
-const PINNED_CORE_SHA = '974c734a9b88a88f5f5737f66548a8c5a9fb4c23'
+const PINNED_CORE_SHA = '98382cc82f761064c4e7dcb35598ba8fe33ab96b'
 const STRICT_500_KIB = 500 * 1024 // 512,000 B
 
 const PNG_BYTES = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4])
@@ -50,14 +50,19 @@ function makeTempDir(prefix) {
   return fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), prefix)))
 }
 
-function startMcpClient(envOverrides = {}) {
+function startMcpClient(envOverrides = {}, cwd = REPO_ROOT) {
   const cleanEnv = { ...process.env }
   delete cleanEnv.FAL_KEY
   delete cleanEnv.FAL_API_KEY
   delete cleanEnv.OVS_FAL_KEY
+  delete cleanEnv.OVS_WORKSPACE_ROOT
+  for (const [k, v] of Object.entries(envOverrides)) {
+    if (v === undefined) delete cleanEnv[k]
+    else cleanEnv[k] = v
+  }
   const proc = spawn(process.execPath, [SERVER_PATH], {
-    cwd: REPO_ROOT,
-    env: { ...cleanEnv, OVS_ENABLE_LIVE_BRIDGE: '0', ...envOverrides },
+    cwd,
+    env: { ...cleanEnv, OVS_ENABLE_LIVE_BRIDGE: '0' },
     stdio: ['pipe', 'pipe', 'pipe']
   })
   let buf = ''
@@ -787,7 +792,7 @@ test('Item #1163 (4): synced core-schema.js supports json/jsonc OVS action block
   )
 })
 
-test('Item #1163 (5): SKILL.md parity (72 lines <= 80), provenance 974c734a, 10/10 chunks < 500 KiB, and 0 B protected diff', () => {
+test('Item #1163 (5): SKILL.md parity (72 lines <= 80), provenance 98382cc8, 10/10 chunks < 500 KiB, and 0 B protected diff', () => {
   const skillPath = path.join(REPO_ROOT, 'skills', 'ovs-cinematic-taste', 'SKILL.md')
   const skillBytes = fs.readFileSync(skillPath)
   const skillText = skillBytes.toString('utf8')
@@ -796,7 +801,7 @@ test('Item #1163 (5): SKILL.md parity (72 lines <= 80), provenance 974c734a, 10/
   assert.ok(skillLines.length <= 80)
   assert.ok(skillText.includes('placeOnTrack'))
 
-  const coreSkillPath = '/Users/mahao/orca/workspaces/video-studio-core/item-1163-core-auto-track/skills/ovs-cinematic-taste/SKILL.md'
+  const coreSkillPath = '/Users/mahao/orca/workspaces/video-studio-core/item-1163-r2-core-fix/skills/ovs-cinematic-taste/SKILL.md'
   if (fs.existsSync(coreSkillPath)) {
     assert.equal(Buffer.compare(skillBytes, fs.readFileSync(coreSkillPath)), 0)
   }
@@ -823,4 +828,588 @@ test('Item #1163 (5): SKILL.md parity (72 lines <= 80), provenance 974c734a, 10/
     const actualHash = createHash('sha256').update(fs.readFileSync(path.join(REPO_ROOT, relPath))).digest('hex')
     assert.equal(actualHash, expectedHash, `${relPath} must have 0 B diff`)
   }
+})
+
+test('Item #1163 R2 (P1-01): placeMediaOnOvsJsonFile rejects video/subtitle overlap and invalid fps/durationSec with 400 INVALID_LOCAL_PATH and zero disk writes', () => {
+  const tempRoot = makeTempDir('ovs-1163-r2-overlap-')
+  try {
+    const projPath = path.join(tempRoot, 'project.ovs.json')
+    const baseProj = createBlankStudioProject({ name: 'Overlap Guard', fps: 30 })
+    fs.writeFileSync(projPath, `${JSON.stringify(baseProj, null, 2)}\n`, 'utf8')
+
+    const vid1 = path.join(tempRoot, 'v1.mp4')
+    const vid2 = path.join(tempRoot, 'v2.mp4')
+    const sub1 = path.join(tempRoot, 's1.png')
+    const aud1 = path.join(tempRoot, 'a1.wav')
+    fs.writeFileSync(vid1, MP4_BYTES)
+    fs.writeFileSync(vid2, MP4_BYTES)
+    fs.writeFileSync(sub1, PNG_BYTES)
+    fs.writeFileSync(aud1, WAV_BYTES)
+
+    // Place initial 0..4s clip on trk_v1
+    const first = placeMediaOnOvsJsonFile({
+      projectFilePath: projPath,
+      media: { localPath: vid1, kind: 'video', mimeType: 'video/mp4', durationSec: 4 },
+      placeOnTrack: { targetTrack: 'trk_v1', startSec: 0, title: 'Clip 0-4' },
+      authorizedProjectRoots: [tempRoot]
+    })
+    assert.equal(first.skipped, false)
+    const snapshotBeforeReject = fs.readFileSync(projPath, 'utf8')
+
+    // Overlapping placement (1..5s) on trk_v1 MUST throw 400 INVALID_LOCAL_PATH with ZERO disk writes
+    assert.throws(
+      () =>
+        placeMediaOnOvsJsonFile({
+          projectFilePath: projPath,
+          media: { localPath: vid2, kind: 'video', mimeType: 'video/mp4', durationSec: 4 },
+          placeOnTrack: { targetTrack: 'trk_v1', startSec: 1, title: 'Overlap 1-5' },
+          authorizedProjectRoots: [tempRoot]
+        }),
+      (err) => err?.code === 'INVALID_LOCAL_PATH' && err?.statusCode === 400 && /overlap/i.test(err.message)
+    )
+    assert.equal(fs.readFileSync(projPath, 'utf8'), snapshotBeforeReject)
+
+    // Invalid durationSec (0, -2, NaN) MUST throw 400 INVALID_LOCAL_PATH with ZERO disk writes
+    for (const badDur of [0, -2, Number.NaN, Number.POSITIVE_INFINITY]) {
+      assert.throws(
+        () =>
+          placeMediaOnOvsJsonFile({
+            projectFilePath: projPath,
+            media: { localPath: vid2, kind: 'video', mimeType: 'video/mp4', durationSec: badDur },
+            placeOnTrack: { targetTrack: 'trk_v1', startSec: 4 },
+            authorizedProjectRoots: [tempRoot]
+          }),
+        (err) => err?.code === 'INVALID_LOCAL_PATH' && err?.statusCode === 400
+      )
+      assert.equal(fs.readFileSync(projPath, 'utf8'), snapshotBeforeReject)
+    }
+
+    // Invalid fps in project.ovs.json MUST throw 400 INVALID_LOCAL_PATH with ZERO disk writes
+    const badFpsProjPath = path.join(tempRoot, 'badfps.ovs.json')
+    const badFpsDoc = { ...baseProj, settings: { ...baseProj.settings, fps: 0 } }
+    const badFpsRaw = `${JSON.stringify(badFpsDoc, null, 2)}\n`
+    fs.writeFileSync(badFpsProjPath, badFpsRaw, 'utf8')
+    assert.throws(
+      () =>
+        placeMediaOnOvsJsonFile({
+          projectFilePath: badFpsProjPath,
+          media: { localPath: vid2, kind: 'video', mimeType: 'video/mp4', durationSec: 2 },
+          placeOnTrack: { targetTrack: 'trk_v1' },
+          authorizedProjectRoots: [tempRoot]
+        }),
+      (err) => err?.code === 'INVALID_LOCAL_PATH' && err?.statusCode === 400
+    )
+    assert.equal(fs.readFileSync(badFpsProjPath, 'utf8'), badFpsRaw)
+
+    // Adjacent non-overlapping (startSec: 4, durationSec: 3) on trk_v1 MUST succeed
+    const adjacent = placeMediaOnOvsJsonFile({
+      projectFilePath: projPath,
+      media: { localPath: vid2, kind: 'video', mimeType: 'video/mp4', durationSec: 3 },
+      placeOnTrack: { targetTrack: 'trk_v1', startSec: 4, title: 'Adjacent 4-7' },
+      authorizedProjectRoots: [tempRoot]
+    })
+    assert.equal(adjacent.skipped, false)
+    assert.equal(adjacent.project.tracks.find((t) => t.id === 'trk_v1').clips.length, 2)
+
+    // Subtitle track rejects video/image placement cleanly with 400 INVALID_LOCAL_PATH and zero disk writes
+    const subProjPath = path.join(tempRoot, 'sub.ovs.json')
+    const subDoc = {
+      ...baseProj,
+      tracks: [
+        ...baseProj.tracks,
+        {
+          id: 'trk_s1',
+          name: 'S1',
+          kind: 'subtitle',
+          clips: [
+            {
+              id: 'clip_sub_0',
+              name: 'Sub 0',
+              timelineStart: { value: 0, rate: 30 },
+              sourceRange: { startTime: { value: 0, rate: 30 }, duration: { value: 90, rate: 30 } },
+              enabled: true
+            }
+          ],
+          markers: [],
+          muted: false,
+          solo: false,
+          locked: false
+        }
+      ]
+    }
+    const subRaw = `${JSON.stringify(subDoc, null, 2)}\n`
+    fs.writeFileSync(subProjPath, subRaw, 'utf8')
+    assert.throws(
+      () =>
+        placeMediaOnOvsJsonFile({
+          projectFilePath: subProjPath,
+          media: { localPath: sub1, kind: 'image', mimeType: 'image/png', durationSec: 2 },
+          placeOnTrack: { targetTrack: 'trk_s1', startSec: 0 },
+          authorizedProjectRoots: [tempRoot]
+        }),
+      (err) => err?.code === 'INVALID_LOCAL_PATH' && err?.statusCode === 400
+    )
+    assert.equal(fs.readFileSync(subProjPath, 'utf8'), subRaw)
+
+    // Audio track allows layered overlapping clips
+    const audio1 = placeMediaOnOvsJsonFile({
+      projectFilePath: projPath,
+      media: { localPath: aud1, kind: 'audio', mimeType: 'audio/wav', durationSec: 4 },
+      placeOnTrack: { targetTrack: 'trk_a1', startSec: 0, title: 'BGM 0-4' },
+      authorizedProjectRoots: [tempRoot]
+    })
+    const audio2 = placeMediaOnOvsJsonFile({
+      projectFilePath: projPath,
+      media: { localPath: aud1, kind: 'audio', mimeType: 'audio/wav', durationSec: 4 },
+      placeOnTrack: { targetTrack: 'trk_a1', startSec: 1, title: 'Layer 1-5' },
+      authorizedProjectRoots: [tempRoot]
+    })
+    assert.equal(audio1.skipped, false)
+    assert.equal(audio2.skipped, false)
+    assert.equal(audio2.project.tracks.find((t) => t.id === 'trk_a1').clips.length, 2)
+
+    // replaceTrack: true replaces existing clips even at overlapping startSec
+    const replaced = placeMediaOnOvsJsonFile({
+      projectFilePath: projPath,
+      media: { localPath: vid2, kind: 'video', mimeType: 'video/mp4', durationSec: 2 },
+      placeOnTrack: { targetTrack: 'trk_v1', startSec: 1, replaceTrack: true, title: 'Replaced' },
+      authorizedProjectRoots: [tempRoot]
+    })
+    assert.equal(replaced.skipped, false)
+    assert.equal(replaced.project.tracks.find((t) => t.id === 'trk_v1').clips.length, 1)
+  } finally {
+    fs.rmSync(tempRoot, { recursive: true, force: true })
+  }
+})
+
+test('Item #1163 R2 (P1-01 lockfile): two concurrent child processes place 20/20 clips cleanly with 0 leftover .lock and reclaim stale locks', async (t) => {
+  const tempRoot = makeTempDir('ovs-1163-r2-lock-')
+  t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }))
+
+  const projPath = path.join(tempRoot, 'project.ovs.json')
+  const baseProj = createBlankStudioProject({ name: 'Concurrent Lock Test', fps: 30 })
+  fs.writeFileSync(projPath, `${JSON.stringify(baseProj, null, 2)}\n`, 'utf8')
+
+  const videoFile = path.join(tempRoot, 'clip_v1.mp4')
+  const overlayFile = path.join(tempRoot, 'clip_v2.png')
+  fs.writeFileSync(videoFile, MP4_BYTES)
+  fs.writeFileSync(overlayFile, PNG_BYTES)
+
+  const coreUrl = pathToFileURL(path.join(REPO_ROOT, 'src', 'universal-providers-mcp-core.mjs')).href
+  const workerScript = `
+    import { placeMediaOnOvsJsonFile } from ${JSON.stringify(coreUrl)};
+    const [projPath, mediaPath, kind, mimeType, targetTrack, prefix, countRaw, rootDir] = process.argv.slice(1);
+    const count = Number(countRaw);
+    for (let i = 0; i < count; i += 1) {
+      const res = placeMediaOnOvsJsonFile({
+        projectFilePath: projPath,
+        media: { localPath: mediaPath, kind, mimeType, durationSec: 1 },
+        placeOnTrack: { targetTrack, title: prefix + '_' + i },
+        authorizedProjectRoots: [rootDir]
+      });
+      if (res.skipped) throw new Error('unexpectedly skipped');
+    }
+  `
+
+  const runWorker = (mediaPath, kind, mimeType, targetTrack, prefix) =>
+    new Promise((resolve, reject) => {
+      const child = spawn(
+        process.execPath,
+        ['--input-type=module', '-e', workerScript, projPath, mediaPath, kind, mimeType, targetTrack, prefix, '10', tempRoot],
+        { stdio: ['ignore', 'pipe', 'pipe'] }
+      )
+      let stderr = ''
+      child.stderr.on('data', (chunk) => {
+        stderr += String(chunk)
+      })
+      child.on('error', reject)
+      child.on('exit', (code) => resolve({ code, stderr }))
+    })
+
+  const [p1, p2] = await Promise.all([
+    runWorker(videoFile, 'video', 'video/mp4', 'trk_v1', 'v1'),
+    runWorker(overlayFile, 'image', 'image/png', 'trk_v2', 'v2')
+  ])
+
+  assert.equal(p1.stderr, '')
+  assert.equal(p2.stderr, '')
+  assert.equal(p1.code, 0)
+  assert.equal(p2.code, 0)
+  assert.equal(fs.existsSync(`${projPath}.lock`), false)
+
+  const saved = JSON.parse(fs.readFileSync(projPath, 'utf8'))
+  assert.equal(saved.tracks.find((x) => x.id === 'trk_v1').clips.length, 10)
+  assert.equal(saved.tracks.find((x) => x.id === 'trk_v2').clips.length, 10)
+  assert.equal(saved.revision, baseProj.revision + 20)
+
+  // Stale lockfile reclamation (dead PID & expired timestamp)
+  fs.writeFileSync(
+    `${projPath}.lock`,
+    JSON.stringify({ pid: 999_999_999, token: 'stale', createdAtMs: Date.now() - 60_000 }),
+    'utf8'
+  )
+  const afterStale = placeMediaOnOvsJsonFile({
+    projectFilePath: projPath,
+    media: { localPath: videoFile, kind: 'video', mimeType: 'video/mp4', durationSec: 1 },
+    placeOnTrack: { targetTrack: 'trk_v1', title: 'v1_after_stale' },
+    authorizedProjectRoots: [tempRoot]
+  })
+  assert.equal(afterStale.skipped, false)
+  assert.equal(fs.existsSync(`${projPath}.lock`), false)
+  assert.equal(JSON.parse(fs.readFileSync(projPath, 'utf8')).tracks.find((x) => x.id === 'trk_v1').clips.length, 11)
+})
+
+test('Item #1163 R2 (P2-01): explicit authorizedProjectRoots blocks external projectFilePath and mcp-server defaults to [resolveWorkspaceRoot()] while rejecting broad system roots', async (t) => {
+  const tempRoot = makeTempDir('ovs-1163-r2-p201-')
+  t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }))
+
+  const wsDir = path.join(tempRoot, 'authorized-ws')
+  const externalDir = path.join(tempRoot, 'external-dir')
+  fs.mkdirSync(wsDir, { recursive: true })
+  fs.mkdirSync(externalDir, { recursive: true })
+
+  const externalProjPath = path.join(externalDir, 'project.ovs.json')
+  const baseProj = createBlankStudioProject({ name: 'External Proj', fps: 30, permissionMode: 'generate_without_asking' })
+  const externalRaw = `${JSON.stringify(baseProj, null, 2)}\n`
+  fs.writeFileSync(externalProjPath, externalRaw, 'utf8')
+
+  const mockTransport = makeMockFalTransport({ unitPriceUsd: 0.05 })
+  const runtime = createUniversalProviderRuntime({
+    getApiKey: async () => makeSyntheticFalKey(),
+    authorizedProjectRoots: [wsDir],
+    resolveDefaultOutputRoot: () => wsDir,
+    getProjectFilePath: () => externalProjPath,
+    getProjectDir: () => wsDir,
+    sleep: async () => {},
+    transport: mockTransport.transport
+  })
+
+  // Explicit authorizedProjectRoots must NOT be bypassed by external getProjectFilePath()
+  const blockedPlace = await runtime.invokeProviderModel({
+    providerId: 'fal',
+    modelId: 'fal-ai/flux/schnell',
+    input: { prompt: 'bypass attempt' },
+    placeOnTrack: { targetTrack: 'trk_v2', title: 'Bypass' }
+  })
+  assert.equal(blockedPlace.ok, false)
+  assert.equal(blockedPlace.statusCode, 403)
+  assert.equal(blockedPlace.code, 'UNAUTHORIZED_LOCAL_PATH')
+  assert.equal(fs.readFileSync(externalProjPath, 'utf8'), externalRaw)
+
+  const blockedReg = await runtime.invokeProviderModel({
+    providerId: 'fal',
+    modelId: 'fal-ai/flux/schnell',
+    input: { prompt: 'bypass register' },
+    registerAsAsset: { kind: 'scene', name: 'Bypass Asset' }
+  })
+  assert.equal(blockedReg.ok, false)
+  assert.equal(blockedReg.statusCode, 403)
+  assert.equal(blockedReg.code, 'UNAUTHORIZED_LOCAL_PATH')
+  assert.equal(fs.readFileSync(externalProjPath, 'utf8'), externalRaw)
+
+  // mcp-server without OVS_WORKSPACE_ROOT defaults authorizedProjectRoots to [resolveWorkspaceRoot()] (cwd)
+  const unsetClient = startMcpClient(
+    {
+      OVS_STATE_FILE: path.join(wsDir, 'studio-state.json'),
+      OVS_STATE_DIR: path.join(wsDir, 'state')
+    },
+    wsDir
+  )
+  t.after(() => unsetClient.close())
+  await unsetClient.request('initialize', {
+    protocolVersion: '2024-11-05',
+    capabilities: {},
+    clientInfo: { name: 'item1163-p201-unset', version: '1.0.0' }
+  })
+  const outsideInvoke = await unsetClient.callTool('ovs_invoke_provider_model', {
+    providerId: 'fal',
+    modelId: 'fal-ai/flux/schnell',
+    input: { prompt: 'outside cwd' },
+    projectDir: externalDir
+  })
+  assert.equal(outsideInvoke.isError, true)
+  assert.equal(outsideInvoke.structuredContent.statusCode, 403)
+  assert.equal(outsideInvoke.structuredContent.code, 'UNAUTHORIZED_LOCAL_PATH')
+
+  // Broad system roots must be rejected with 403 UNAUTHORIZED_LOCAL_PATH
+  for (const broadRoot of ['/', os.homedir(), '/etc', '/var', '/private', '/System', '/Library', '/Applications']) {
+    const broadClient = startMcpClient({
+      OVS_STATE_FILE: path.join(wsDir, 'studio-state.json'),
+      OVS_STATE_DIR: path.join(wsDir, 'state'),
+      OVS_WORKSPACE_ROOT: broadRoot
+    })
+    try {
+      await broadClient.request('initialize', {
+        protocolVersion: '2024-11-05',
+        capabilities: {},
+        clientInfo: { name: 'item1163-p201-broad', version: '1.0.0' }
+      })
+      const broadRes = await broadClient.callTool('ovs_invoke_provider_model', {
+        providerId: 'fal',
+        modelId: 'fal-ai/flux/schnell',
+        input: { prompt: 'broad root' },
+        projectDir: wsDir
+      })
+      assert.equal(broadRes.isError, true, `broad root ${broadRoot} must fail`)
+      assert.equal(broadRes.structuredContent.statusCode, 403, `broad root ${broadRoot} must return 403`)
+      assert.equal(broadRes.structuredContent.code, 'UNAUTHORIZED_LOCAL_PATH', `broad root ${broadRoot} code`)
+    } finally {
+      broadClient.close()
+    }
+  }
+})
+
+test('Item #1163 R2 (P2-02): $0.00 preflight rejects mismatched/locked targetTrack and cache-hit/ComfyUI catch finalizeSuccessfulInvokeResult errors cleanly', async (t) => {
+  const tempRoot = makeTempDir('ovs-1163-r2-p202-')
+  t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }))
+
+  const projDir = path.join(tempRoot, 'proj')
+  fs.mkdirSync(projDir, { recursive: true })
+  const projPath = path.join(projDir, 'project.ovs.json')
+  const vidFile = path.join(projDir, 'existing.mp4')
+  fs.writeFileSync(vidFile, MP4_BYTES)
+
+  const baseProj = createBlankStudioProject({ name: 'P2-02 Test', fps: 30, permissionMode: 'generate_without_asking' })
+  // Pre-populate trk_v1 with 0..4s clip, add locked trk_v2 and subtitle trk_s1
+  baseProj.tracks = [
+    {
+      ...baseProj.tracks.find((tr) => tr.id === 'trk_v1'),
+      clips: [
+        {
+          id: 'clip_existing_v1',
+          name: 'Existing V1',
+          timelineStart: { value: 0, rate: 30 },
+          sourceRange: { startTime: { value: 0, rate: 30 }, duration: { value: 120, rate: 30 } },
+          activeTakeId: null,
+          takes: [],
+          markers: [],
+          subtitleCues: [],
+          beatMarkers: [],
+          enabled: true,
+          mediaRef: { uri: vidFile, kind: 'video', mimeType: 'video/mp4', availableRange: { startTime: { value: 0, rate: 30 }, duration: { value: 120, rate: 30 } } }
+        }
+      ]
+    },
+    { id: 'trk_v2', name: 'V2 Locked', kind: 'video', clips: [], markers: [], muted: false, solo: false, locked: true },
+    { id: 'trk_a1', name: 'A1', kind: 'audio', clips: [], markers: [], muted: false, solo: false, locked: false },
+    { id: 'trk_s1', name: 'S1', kind: 'subtitle', clips: [], markers: [], muted: false, solo: false, locked: false }
+  ]
+  fs.writeFileSync(projPath, `${JSON.stringify(baseProj, null, 2)}\n`, 'utf8')
+
+  const synthFalKey = makeSyntheticFalKey()
+  const synthComfyKey = ['comfy', 'secret', '1163', 'leakcheck'].join('_')
+  const mockTransport = makeMockFalTransport({ unitPriceUsd: 0.05 })
+  const runtime = createUniversalProviderRuntime({
+    getApiKey: async () => synthFalKey,
+    getComfyApiKey: async () => synthComfyKey,
+    authorizedProjectRoots: [tempRoot],
+    resolveDefaultOutputRoot: () => tempRoot,
+    getProjectFilePath: () => projPath,
+    getProjectDir: () => projDir,
+    sleep: async () => {},
+    transport: async (req) => {
+      if (req.url.startsWith('http://127.0.0.1:8188/object_info')) {
+        return {
+          status: 200,
+          ok: true,
+          headers: { 'content-type': 'application/json' },
+          bodyText: JSON.stringify({
+            SaveImage: {
+              input: { required: { prompt: ['STRING', {}] } },
+              output: ['IMAGE']
+            }
+          })
+        }
+      }
+      if (req.url === 'http://127.0.0.1:8188/prompt') {
+        return {
+          status: 200,
+          ok: true,
+          headers: { 'content-type': 'application/json' },
+          bodyText: JSON.stringify({ prompt_id: 'comfy_job_1' })
+        }
+      }
+      if (req.url === 'http://127.0.0.1:8188/history/comfy_job_1') {
+        return {
+          status: 200,
+          ok: true,
+          headers: { 'content-type': 'application/json' },
+          bodyText: JSON.stringify({
+            comfy_job_1: {
+              outputs: {
+                '1': { images: [{ filename: 'out.png', subfolder: '', type: 'output' }] }
+              }
+            }
+          })
+        }
+      }
+      if (req.url.startsWith('http://127.0.0.1:8188/view?')) {
+        return {
+          status: 200,
+          ok: true,
+          headers: { 'content-type': 'image/png' },
+          bodyBytes: PNG_BYTES
+        }
+      }
+      return mockTransport.transport(req)
+    }
+  })
+
+  // 1. $0.00 preflight rejections (0 paid provider calls)
+  const mismatchedAudioTrack = await runtime.invokeProviderModel({
+    providerId: 'fal',
+    modelId: 'fal-ai/flux/schnell',
+    input: { prompt: 'hud' },
+    projectDir: projDir,
+    placeOnTrack: { targetTrack: 'trk_a1' }
+  })
+  assert.equal(mismatchedAudioTrack.ok, false)
+  assert.equal(mismatchedAudioTrack.statusCode, 400)
+  assert.equal(mismatchedAudioTrack.code, 'INVALID_PLACE_ON_TRACK')
+  assert.equal(mockTransport.getProviderCalls(), 0)
+
+  const mismatchedVideoTrack = await runtime.invokeProviderModel({
+    providerId: 'fal',
+    modelId: 'fal-ai/elevenlabs/tts/multilingual-v2',
+    input: { prompt: 'voice' },
+    projectDir: projDir,
+    placeOnTrack: { targetTrack: 'trk_v1' }
+  })
+  assert.equal(mismatchedVideoTrack.ok, false)
+  assert.equal(mismatchedVideoTrack.statusCode, 400)
+  assert.equal(mismatchedVideoTrack.code, 'INVALID_PLACE_ON_TRACK')
+  assert.equal(mockTransport.getProviderCalls(), 0)
+
+  const subtitleTrackReject = await runtime.invokeProviderModel({
+    providerId: 'fal',
+    modelId: 'fal-ai/flux/schnell',
+    input: { prompt: 'hud' },
+    projectDir: projDir,
+    placeOnTrack: { targetTrack: 'trk_s1' }
+  })
+  assert.equal(subtitleTrackReject.ok, false)
+  assert.equal(subtitleTrackReject.statusCode, 400)
+  assert.equal(subtitleTrackReject.code, 'INVALID_PLACE_ON_TRACK')
+  assert.equal(mockTransport.getProviderCalls(), 0)
+
+  const lockedTrackReject = await runtime.invokeProviderModel({
+    providerId: 'fal',
+    modelId: 'fal-ai/flux/schnell',
+    input: { prompt: 'hud' },
+    projectDir: projDir,
+    placeOnTrack: { targetTrack: 'trk_v2' }
+  })
+  assert.equal(lockedTrackReject.ok, false)
+  assert.equal(lockedTrackReject.statusCode, 400)
+  assert.equal(lockedTrackReject.code, 'INVALID_PLACE_ON_TRACK')
+  assert.equal(mockTransport.getProviderCalls(), 0)
+
+  // 2. Cache-hit branch catches finalizeSuccessfulInvokeResult errors cleanly (no uncaught throw)
+  const warmUp = await runtime.invokeProviderModel({
+    providerId: 'fal',
+    modelId: 'fal-ai/flux/schnell',
+    input: { prompt: 'cache hit overlap test', duration: 4 },
+    projectDir: projDir
+  })
+  assert.equal(warmUp.ok, true)
+  assert.equal(mockTransport.getProviderCalls(), 1)
+
+  const cacheHitOverlap = await runtime.invokeProviderModel({
+    providerId: 'fal',
+    modelId: 'fal-ai/flux/schnell',
+    input: { prompt: 'cache hit overlap test', duration: 4 },
+    projectDir: projDir,
+    placeOnTrack: { targetTrack: 'trk_v1', startSec: 1 }
+  })
+  assert.equal(cacheHitOverlap.ok, false)
+  assert.equal(cacheHitOverlap.statusCode, 400)
+  assert.equal(cacheHitOverlap.code, 'INVALID_LOCAL_PATH')
+  assert.equal(mockTransport.getProviderCalls(), 1)
+  assert.equal(JSON.stringify(cacheHitOverlap).includes(synthFalKey), false)
+
+  // 3. ComfyUI branch catches finalizeSuccessfulInvokeResult errors cleanly (no uncaught throw) & scrubs comfyKey
+  const comfyOverlap = await runtime.invokeProviderModel({
+    providerId: 'comfyui',
+    modelId: 'SaveImage',
+    input: { prompt: `comfy test ${synthComfyKey}` },
+    projectDir: projDir,
+    placeOnTrack: { targetTrack: 'trk_v1', startSec: 1 }
+  })
+  assert.equal(comfyOverlap.ok, false)
+  assert.equal(comfyOverlap.statusCode, 400)
+  assert.equal(comfyOverlap.code, 'INVALID_LOCAL_PATH')
+  assert.equal(JSON.stringify(comfyOverlap).includes(synthComfyKey), false)
+
+  // 4. Secret scrubbing inside finalizeSuccessfulInvokeResult errors for both cache-hit & ComfyUI
+  const extSecretDir = path.join(tempRoot, 'outside-secret')
+  fs.mkdirSync(extSecretDir, { recursive: true })
+  const leakProjPath = path.join(extSecretDir, `proj_${synthFalKey}_${synthComfyKey}.ovs.json`)
+  fs.writeFileSync(leakProjPath, `${JSON.stringify(baseProj, null, 2)}\n`, 'utf8')
+
+  const leakRuntime = createUniversalProviderRuntime({
+    getApiKey: async () => synthFalKey,
+    getComfyApiKey: async () => synthComfyKey,
+    authorizedProjectRoots: [projDir],
+    resolveDefaultOutputRoot: () => projDir,
+    getProjectFilePath: () => leakProjPath,
+    getProjectDir: () => projDir,
+    sleep: async () => {},
+    transport: async (req) => {
+      if (req.url.startsWith('http://127.0.0.1:8188/object_info')) {
+        return {
+          status: 200,
+          ok: true,
+          headers: { 'content-type': 'application/json' },
+          bodyText: JSON.stringify({
+            SaveImage: {
+              input: { required: { prompt: ['STRING', {}] } },
+              output: ['IMAGE']
+            }
+          })
+        }
+      }
+      if (req.url === 'http://127.0.0.1:8188/prompt') {
+        return { status: 200, ok: true, headers: { 'content-type': 'application/json' }, bodyText: JSON.stringify({ prompt_id: 'comfy_leak_1' }) }
+      }
+      if (req.url === 'http://127.0.0.1:8188/history/comfy_leak_1') {
+        return {
+          status: 200,
+          ok: true,
+          headers: { 'content-type': 'application/json' },
+          bodyText: JSON.stringify({ comfy_leak_1: { outputs: { '1': { images: [{ filename: 'out.png', subfolder: '', type: 'output' }] } } } })
+        }
+      }
+      if (req.url.startsWith('http://127.0.0.1:8188/view?')) {
+        return { status: 200, ok: true, headers: { 'content-type': 'image/png' }, bodyBytes: PNG_BYTES }
+      }
+      return mockTransport.transport(req)
+    }
+  })
+
+  await leakRuntime.invokeProviderModel({
+    providerId: 'fal',
+    modelId: 'fal-ai/flux/schnell',
+    input: { prompt: 'warm leak cache' }
+  })
+  const cacheLeakErr = await leakRuntime.invokeProviderModel({
+    providerId: 'fal',
+    modelId: 'fal-ai/flux/schnell',
+    input: { prompt: 'warm leak cache' },
+    placeOnTrack: { targetTrack: 'trk_v1', startSec: 5 }
+  })
+  assert.equal(cacheLeakErr.ok, false)
+  assert.equal(cacheLeakErr.statusCode, 403)
+  assert.equal(cacheLeakErr.code, 'UNAUTHORIZED_LOCAL_PATH')
+  assert.equal(JSON.stringify(cacheLeakErr).includes(synthFalKey), false)
+
+  const comfyLeakErr = await leakRuntime.invokeProviderModel({
+    providerId: 'comfyui',
+    modelId: 'SaveImage',
+    input: { prompt: 'comfy leak' },
+    placeOnTrack: { targetTrack: 'trk_v1', startSec: 5 }
+  })
+  assert.equal(comfyLeakErr.ok, false)
+  assert.equal(comfyLeakErr.statusCode, 403)
+  assert.equal(comfyLeakErr.code, 'UNAUTHORIZED_LOCAL_PATH')
+  assert.equal(JSON.stringify(comfyLeakErr).includes(synthComfyKey), false)
 })
