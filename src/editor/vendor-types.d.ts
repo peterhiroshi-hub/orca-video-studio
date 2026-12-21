@@ -1064,6 +1064,7 @@ declare module "*/vendor/workbench-ui.js" {
     readonly originalUri: string
     readonly proxyUrl: string
     readonly hasAlpha: boolean
+    readonly projectScope?: string
   }
 
   export interface WorkbenchUiHostAdapter {
