@@ -16,7 +16,7 @@ import { findForbiddenVendorPackage } from '../scripts/offline-vendor-license.mj
 const server = fileURLToPath(new URL('./mcp-server.mjs', import.meta.url))
 const probeTool = 'ovs_probe_external_video_engines'
 const importTool = 'ovs_import_rendered_clip'
-const pin = 'bb7ddb4dec66348de02f210555877fd148526c15'
+const pin = '3560cb859a26153008ef17add40cd503b8b97f7b'
 
 function fixture(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ovs-951-'))

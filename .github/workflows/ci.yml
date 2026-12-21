@@ -109,6 +109,8 @@ jobs:
           node --check src/item1139-fal-queue-and-allowlist.test.mjs
           node --check src/item1141-budget-multitrack-parity.test.mjs
           node --check src/item1152-bubble-and-subtitle-dedupe.test.mjs
+          node --check src/item1163-auto-track-parity.test.mjs
+          node --check src/item1165-audio-vendor-sync.test.mjs
           node --check src/item1169-provider-balance-sync.test.mjs
           node --check src/external-code-video.mjs
           node --check src/rendered-clip-project.mjs
@@ -143,7 +145,7 @@ jobs:
       - name: Run skills, host boundary, team provisioning, editor, motion and offline vendor regressions
         if: steps.changes.outputs.docs_only != 'true'
         run: |
-          node --test src/skills-contract.test.mjs src/host-boundary.test.mjs src/ovs25-team-provisioning.test.mjs src/item682-honest-handoff-and-panel.test.mjs src/item701-clipboard-and-real-groups.test.mjs src/item795-plugin-resizable-zoom.test.mjs src/item809-motion-transitions.test.mjs src/item809-phase-b.test.mjs src/item809-phase-c.test.mjs src/item882-happy-wan-plugin.test.mjs src/item924-plugin-e2e-pipeline.test.mjs src/item1035-passthrough-sync.test.mjs src/item1039-multi-bot-cursors.test.mjs src/item1068-sidechat-cursors-and-chunks.test.mjs src/item1091-virtual-group-sync.test.mjs src/item1106-director-skills-sync.test.mjs src/item1152-bubble-and-subtitle-dedupe.test.mjs src/item1169-provider-balance-sync.test.mjs
+          node --test src/skills-contract.test.mjs src/host-boundary.test.mjs src/ovs25-team-provisioning.test.mjs src/item682-honest-handoff-and-panel.test.mjs src/item701-clipboard-and-real-groups.test.mjs src/item795-plugin-resizable-zoom.test.mjs src/item809-motion-transitions.test.mjs src/item809-phase-b.test.mjs src/item809-phase-c.test.mjs src/item882-happy-wan-plugin.test.mjs src/item924-plugin-e2e-pipeline.test.mjs src/item1035-passthrough-sync.test.mjs src/item1039-multi-bot-cursors.test.mjs src/item1068-sidechat-cursors-and-chunks.test.mjs src/item1091-virtual-group-sync.test.mjs src/item1106-director-skills-sync.test.mjs src/item1152-bubble-and-subtitle-dedupe.test.mjs src/item1165-audio-vendor-sync.test.mjs src/item1169-provider-balance-sync.test.mjs
           snapshot=$(mktemp -d "$RUNNER_TEMP/ovs955-snapshot.XXXXXX")
           mkdir -p "$RUNNER_TEMP/ovs955-home" "$RUNNER_TEMP/ovs955-tmp"
           git archive HEAD | tar -x -C "$snapshot"
@@ -168,7 +170,7 @@ jobs:
           command -v ffprobe
           mkdir -p "$RUNNER_TEMP/ovs951-home" "$RUNNER_TEMP/ovs951-tmp"
           HOME="$RUNNER_TEMP/ovs951-home" TMPDIR="$RUNNER_TEMP/ovs951-tmp" \
-            node --test src/item951-external-code-video.test.mjs src/item1079-aesthetic-mcp-and-skills.test.mjs src/item1093-slice-b-universal-providers.test.mjs src/item1127-billing-digest-anti-ai-mg.test.mjs src/item1130-asset-storage-and-injection.test.mjs src/item1139-fal-queue-and-allowlist.test.mjs src/item1141-budget-multitrack-parity.test.mjs
+            node --test src/item951-external-code-video.test.mjs src/item1079-aesthetic-mcp-and-skills.test.mjs src/item1093-slice-b-universal-providers.test.mjs src/item1127-billing-digest-anti-ai-mg.test.mjs src/item1130-asset-storage-and-injection.test.mjs src/item1139-fal-queue-and-allowlist.test.mjs src/item1141-budget-multitrack-parity.test.mjs src/item1163-auto-track-parity.test.mjs
 
       - name: Verify orca-plugin.json manifest & plugin size budgets
         if: steps.changes.outputs.docs_only != 'true'
@@ -285,7 +287,7 @@ jobs:
               throw new Error("Missing src/editor/vendor/provenance.json");
             }
             const prov = JSON.parse(fs.readFileSync(provPath, "utf8"));
-            const EXPECTED_CORE_SHA = "bb7ddb4dec66348de02f210555877fd148526c15";
+            const EXPECTED_CORE_SHA = "3560cb859a26153008ef17add40cd503b8b97f7b";
             if (prov.pinnedCommit !== EXPECTED_CORE_SHA || prov.sourceCommit !== EXPECTED_CORE_SHA) {
               throw new Error(`Unexpected vendor commit: pinned=${prov.pinnedCommit} source=${prov.sourceCommit}`);
             }

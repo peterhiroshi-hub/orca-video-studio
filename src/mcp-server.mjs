@@ -163,6 +163,116 @@ function resolveWorkspaceRoot() {
   return path.resolve(process.env.OVS_WORKSPACE_ROOT?.trim() || process.cwd())
 }
 
+function isBroadSystemRoot(dirPath) {
+  const resolved = path.resolve(dirPath)
+  let canonical = resolved
+  try {
+    canonical = fs.realpathSync(resolved)
+  } catch {
+    // Keep lexical path if realpath fails
+  }
+  if (resolved === path.parse(resolved).root || canonical === path.parse(canonical).root) {
+    return true
+  }
+
+  const homeDir = os.homedir()
+  const exactProtectedRoots = [
+    os.tmpdir(),
+    '/tmp',
+    '/private',
+    '/private/tmp',
+    '/var',
+    '/private/var',
+    '/var/tmp',
+    '/private/var/tmp',
+    '/Users',
+    '/home'
+  ]
+  if (homeDir) {
+    const resolvedHome = path.resolve(homeDir)
+    exactProtectedRoots.push(resolvedHome)
+    try {
+      const canonicalHome = fs.realpathSync(resolvedHome)
+      exactProtectedRoots.push(canonicalHome)
+    } catch {
+      // Ignore unresolvable homeDir
+    }
+    exactProtectedRoots.push(
+      path.join(resolvedHome, 'Documents'),
+      path.join(resolvedHome, 'Desktop'),
+      path.join(resolvedHome, 'Downloads')
+    )
+  }
+  for (const candidate of exactProtectedRoots) {
+    if (!candidate) continue
+    const resolvedCand = path.resolve(candidate)
+    let canonicalCand = resolvedCand
+    try {
+      canonicalCand = fs.realpathSync(resolvedCand)
+    } catch {
+      // Ignore unresolvable candidate
+    }
+    if (
+      resolved === resolvedCand ||
+      resolved === canonicalCand ||
+      canonical === resolvedCand ||
+      canonical === canonicalCand
+    ) {
+      return true
+    }
+  }
+
+  const protectedSystemSubtrees = [
+    '/etc',
+    '/private/etc',
+    '/System',
+    '/Library',
+    '/Applications',
+    '/usr',
+    '/bin',
+    '/sbin',
+    '/opt',
+    '/dev',
+    '/var/db',
+    '/private/var/db',
+    '/var/root',
+    '/private/var/root',
+    '/var/log',
+    '/private/var/log'
+  ]
+  for (const subtree of protectedSystemSubtrees) {
+    const resolvedSub = path.resolve(subtree)
+    let canonicalSub = resolvedSub
+    try {
+      canonicalSub = fs.realpathSync(resolvedSub)
+    } catch {
+      // Ignore unresolvable subtree
+    }
+    for (const target of [resolved, canonical]) {
+      for (const base of [resolvedSub, canonicalSub]) {
+        if (target === base) return true
+        const rel = path.relative(base, target)
+        if (rel && rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel)) {
+          return true
+        }
+      }
+    }
+  }
+  return false
+}
+
+function resolveAuthorizedWorkspaceProjectRoots() {
+  const workspaceRoot = resolveWorkspaceRoot()
+  if (isBroadSystemRoot(workspaceRoot)) {
+    throw new UniversalProviderError(
+      'UNAUTHORIZED_LOCAL_PATH',
+      `Refusing broad or protected system root as authorized workspace root: "${workspaceRoot}"`,
+      403
+    )
+  }
+  return [workspaceRoot]
+}
+
 function resolveStateFilePath() {
   const rawEnv = typeof process.env.OVS_STATE_FILE === 'string' ? process.env.OVS_STATE_FILE.trim() : ''
   const baseDir = resolveWorkspaceRoot()
@@ -1736,7 +1846,7 @@ export const TOOLS = [
   {
     name: UNIVERSAL_PROVIDER_TOOL_NAMES.INVOKE_PROVIDER_MODEL,
     description:
-      'Invokes a media provider model after $0.00 local OpenAPI 3.0 / JSON Schema preflight, dryRunQuoteOnly support, BudgetGuardConfig cap check (autonomous atomic pre-deduction within outer run/project/cycle caps unless requirePerCallApproval=true), mandatory NEEDS_APPROVAL pause on pricingUnknown (regardless of permissionMode, recommended $0.50 ceiling), bound single-use approvalToken verification, SHA-256 cache reuse, and .glb magic verification. Supports assetIds for automatic OpenAPI 3.0 reference asset injection (evaluated strictly after preflight/budget/approval, never overwriting explicit caller fields) and registerAsAsset for structured <project>/assets/ persistence & idempotent .ovs.json upsert on success.',
+      'Invokes a media provider model after $0.00 local OpenAPI 3.0 / JSON Schema preflight, dryRunQuoteOnly support, BudgetGuardConfig cap check (autonomous atomic pre-deduction within outer run/project/cycle caps unless requirePerCallApproval=true), mandatory NEEDS_APPROVAL pause on pricingUnknown (regardless of permissionMode, recommended $0.50 ceiling), bound single-use approvalToken verification, SHA-256 cache reuse, and .glb magic verification. Supports assetIds for automatic OpenAPI 3.0 reference asset injection (evaluated strictly after preflight/budget/approval, never overwriting explicit caller fields), registerAsAsset for structured <project>/assets/ persistence & idempotent .ovs.json upsert on success, and optional placeOnTrack for direct semantic track placement after media persistence.',
     inputSchema: {
       type: 'object',
       required: ['providerId', 'modelId', 'input'],
@@ -1775,6 +1885,17 @@ export const TOOLS = [
             seedAnchor: { type: 'integer' },
             framingAnchor: { type: 'string', enum: FRAMING_ANCHORS },
             replaceExisting: { type: 'boolean' }
+          },
+          additionalProperties: false
+        },
+        placeOnTrack: {
+          type: 'object',
+          properties: {
+            enabled: { type: 'boolean' },
+            targetTrack: { type: 'string', minLength: 1, maxLength: 160 },
+            startSec: { type: 'number', minimum: 0, maximum: 86400 },
+            title: { type: 'string', minLength: 1, maxLength: 200 },
+            replaceTrack: { type: 'boolean' }
           },
           additionalProperties: false
         }
@@ -1911,15 +2032,9 @@ function readActiveStudioBudgetState() {
 const universalProviderRuntime = createUniversalProviderRuntime({
   resolveDefaultOutputRoot: () =>
     process.env.OVS_WORKSPACE_ROOT?.trim()
-      ? path.resolve(process.env.OVS_WORKSPACE_ROOT.trim())
+      ? resolveAuthorizedWorkspaceProjectRoots()[0]
       : path.join(os.tmpdir(), 'ovs-provider-outputs'),
-  ...(process.env.OVS_WORKSPACE_ROOT?.trim()
-    ? { authorizedProjectRoots: [path.resolve(process.env.OVS_WORKSPACE_ROOT.trim())] }
-    : {}),
-  resolveAuthorizedProjectRoots: () =>
-    process.env.OVS_WORKSPACE_ROOT?.trim()
-      ? [path.resolve(process.env.OVS_WORKSPACE_ROOT.trim())]
-      : undefined,
+  resolveAuthorizedProjectRoots: () => resolveAuthorizedWorkspaceProjectRoots(),
   getBudgetGuard: () => readActiveStudioBudgetState().budgetGuard,
   getModelPoolConfig: () => readActiveStudioBudgetState().modelPoolConfig,
   getProjectFilePath: () => readActiveStudioBudgetState().activeProjectPath,
@@ -2011,6 +2126,9 @@ function validateUniversalProviderArgs(toolName, args) {
     }
     if (args.registerAsAsset !== undefined && !isPlainObjectStrict(args.registerAsAsset)) {
       return { ok: false, statusCode: 400, code: 'INVALID_REGISTER_AS_ASSET', messageZh: 'registerAsAsset 必须为 JSON 对象。' }
+    }
+    if (args.placeOnTrack !== undefined && !isPlainObjectStrict(args.placeOnTrack)) {
+      return { ok: false, statusCode: 400, code: 'INVALID_PLACE_ON_TRACK', messageZh: 'placeOnTrack 必须为 JSON 对象。' }
     }
   }
   return null

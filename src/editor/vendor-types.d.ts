@@ -222,7 +222,12 @@ declare module "*/vendor/workbench-ui.js" {
     probeDurationMs: number
   }
 
-  export type ExecutionPermissionMode = 'ask_before_generating' | 'auto_within_budget'
+  export type ExecutionPermissionMode =
+    | 'ask_before_generating'
+    | 'auto_within_budget'
+    | 'generate_without_asking'
+    | 'auto_execute'
+    | 'plan_only'
   export type ActiveStudioSessionCarrier = 'orca_custom_editor' | 'desktop_app'
 
   export interface ActiveStudioSessionPointer {
@@ -491,6 +496,14 @@ declare module "*/vendor/workbench-ui.js" {
     }[]
   }
 
+  export interface PlaceOnTrackInput {
+    readonly enabled?: boolean
+    readonly targetTrack?: string
+    readonly startSec?: number
+    readonly title?: string
+    readonly replaceTrack?: boolean
+  }
+
   export interface UniversalProviderInvokeRequest {
     readonly providerId?: string
     readonly modelId: string
@@ -504,6 +517,7 @@ declare module "*/vendor/workbench-ui.js" {
     readonly permissionMode?: string
     readonly assetIds?: readonly string[]
     readonly registerAsAsset?: RegisterAsAssetInput
+    readonly placeOnTrack?: PlaceOnTrackInput
   }
 
   export type ProviderAssetKind = 'image' | 'video' | '3d_glb' | 'audio'
@@ -555,6 +569,8 @@ declare module "*/vendor/workbench-ui.js" {
         readonly outputPayload?: Readonly<Record<string, unknown>>
         readonly registeredAsset?: AssetReference
         readonly assetInjection?: AssetInjectionSummary
+        readonly placedClipId?: string
+        readonly placedTrackId?: string
       }
     | {
         readonly ok: true
@@ -830,6 +846,37 @@ declare module "*/vendor/workbench-ui.js" {
     readonly cancelled?: boolean
   }
 
+  export interface LocalFfmpegExportProgress {
+    readonly jobId: string
+    readonly percent: number
+  }
+
+  export type LocalFfmpegExportResult =
+    | {
+        readonly ok: false
+        readonly code: string
+        readonly message: string
+        readonly unboundClipIds?: readonly string[]
+        readonly unboundClipNames?: readonly string[]
+        readonly audioSilent?: boolean
+        readonly audioMeanVolumeDb?: number
+        readonly audioMaxVolumeDb?: number
+      }
+    | {
+        readonly ok: true
+        readonly outputPath: string
+        readonly fileSizeBytes: number
+        readonly durationSeconds: number
+        readonly width: number
+        readonly height: number
+        readonly elapsedMs: number
+        readonly hasAudio: boolean
+        readonly audioSilent?: boolean
+        readonly audioMeanVolumeDb?: number
+        readonly audioMaxVolumeDb?: number
+        readonly audioWarning?: string
+      }
+
   export interface ProjectFileSyncEvent {
     readonly filePath: string
     readonly project?: CoreProjectDocument
@@ -1015,7 +1062,13 @@ declare module "*/vendor/workbench-ui.js" {
 
   export interface WorkbenchUiHostAdapter {
     readonly hostKind: WorkbenchHostKind
+    setPermissionMode?: (mode: ExecutionPermissionMode) => Promise<unknown> | void
     searchFalModels?: (query: FalModelSearchQuery) => Promise<FalModelSearchResult>
+    resolveMediaPlaybackUrl?: (filePath: string) => Promise<string>
+    runLocalFfmpegExport?: (request: Record<string, unknown>) => Promise<LocalFfmpegExportResult>
+    cancelLocalFfmpegExport?: (jobId: string) => Promise<boolean>
+    onLocalFfmpegExportProgress?: (listener: (progress: LocalFfmpegExportProgress) => void) => () => void
+    revealExportedFile?: (filePath: string) => Promise<void>
     invokeWorker<TReq, TRes>(
       method: OvsWorkerMethod,
       input: TReq,
@@ -1080,6 +1133,7 @@ declare module "*/vendor/workbench-ui.js" {
       readonly permissionMode?: string
       readonly assetIds?: readonly string[]
       readonly registerAsAsset?: RegisterAsAssetInput
+      readonly placeOnTrack?: PlaceOnTrackInput
     }) => Promise<ProviderInvokeResult>
     approveUniversalProviderBudget?: (input: {
       readonly providerId: string
@@ -1263,6 +1317,7 @@ declare module "*/vendor/workbench-ui.js" {
       uri: string
       kind: string
       mimeType?: string
+      metadata?: Record<string, unknown>
       [key: string]: unknown
     }
     prompt?: string
@@ -1299,6 +1354,7 @@ declare module "*/vendor/workbench-ui.js" {
       uri: string
       kind: string
       mimeType?: string
+      metadata?: Record<string, unknown>
       [key: string]: unknown
     }
     activeTakeId: string | null
@@ -1319,9 +1375,12 @@ declare module "*/vendor/workbench-ui.js" {
     name: string
     kind: 'video' | 'audio' | 'subtitle' | 'take-candidates'
     muted: boolean
+    hidden?: boolean
+    enabled?: boolean
     solo: boolean
     locked: boolean
     volumeDb?: number
+    metadata?: Record<string, unknown>
     markers: Array<{ id: string; [key: string]: unknown }>
     clips: CoreClip[]
     [key: string]: unknown
@@ -1406,6 +1465,14 @@ declare module "*/vendor/workbench-ui.js" {
     readonly messageZh: string
   }
 
+  export interface SetExecutionPermissionModeOptions {
+    readonly syncPermissionMode?: (mode: ExecutionPermissionMode) => Promise<unknown> | void
+    readonly prepareMedia?: unknown
+    readonly probeMedia?: unknown
+    readonly confirmMedia?: unknown
+    readonly importMedia?: unknown
+  }
+
   export class WorkbenchStore {
     constructor(
       initialProject?: CoreProjectDocument,
@@ -1416,6 +1483,10 @@ declare module "*/vendor/workbench-ui.js" {
     findConvergedCollaborationMessage(messageId: string, turnId?: string): CollaborationRoomMessage | undefined
     mergeOrcaGroupHistory(messages: readonly CollaborationRoomMessage[]): void
     setStage(stage: WorkbenchStage): void
+    setExecutionPermissionMode(
+      mode: ExecutionPermissionMode,
+      options?: SetExecutionPermissionModeOptions
+    ): Promise<void>
     applyExternalProjectDocument(doc: CoreProjectDocument): void
     mergeExternalProjectDocument(doc: CoreProjectDocument): void
     setBotPresence(presenceList: readonly BotPresenceState[], actionEvent?: BotActionEvent): void
@@ -2021,6 +2092,14 @@ declare module "*/vendor/core-schema.js" {
     safeParse(input: unknown): { success: true; data: ImportLocalMediaAction } | { success: false; error: unknown }
   }
   export type NeedsMeDecisionCard = import("*/vendor/workbench-ui.js").NeedsMeDecisionCard
+  export interface ExtractFallbackLocalMediaOptions {
+    readonly permissionMode?: string
+    readonly existingUris?: ReadonlySet<string> | readonly string[]
+  }
+  export function extractFallbackLocalMediaActionsFromReply(
+    displayText: string,
+    options?: ExtractFallbackLocalMediaOptions
+  ): ImportLocalMediaAction[]
   export function parseOvsActionsFromReply(reply: string): {
     displayText: string
     actions: unknown[]
@@ -2032,6 +2111,7 @@ declare module "*/vendor/core-schema.js" {
     fps?: number
     width?: number
     height?: number
+    permissionMode?: import("*/vendor/workbench-ui.js").ExecutionPermissionMode
   }): import("*/vendor/workbench-ui.js").CoreProjectDocument
 
   export type ReasoningEffortLevel = 'low' | 'medium' | 'high' | 'xhigh'
@@ -2112,6 +2192,7 @@ declare module "*/vendor/core-schema.js" {
   }
 
   export type BuiltinDirectorSkillId = import("*/vendor/workbench-ui.js").BuiltinDirectorSkillId
+  export type KnownSelectableSkillId = import("*/vendor/workbench-ui.js").KnownSelectableSkillId
   export type DirectorSkillCatalogEntry = import("*/vendor/workbench-ui.js").DirectorSkillCatalogEntry
   export const DIRECTOR_SKILLS_UPSTREAM_SOURCE: typeof import("*/vendor/workbench-ui.js").DIRECTOR_SKILLS_UPSTREAM_SOURCE
   export const BUILTIN_DIRECTOR_SKILL_IDS: typeof import("*/vendor/workbench-ui.js").BUILTIN_DIRECTOR_SKILL_IDS
@@ -2143,9 +2224,18 @@ declare module "*/vendor/core-schema.js" {
   export function getAssetSubdirForKind(kind: import("*/vendor/workbench-ui.js").AssetReferenceKind): string
   export const AssetReferenceSchema: { parse(input: unknown): import("*/vendor/workbench-ui.js").AssetReference; safeParse(input: unknown): { success: boolean; data?: import("*/vendor/workbench-ui.js").AssetReference } }
   export const RegisterAsAssetInputSchema: { parse(input: unknown): import("*/vendor/workbench-ui.js").RegisterAsAssetInput; safeParse(input: unknown): { success: boolean; data?: import("*/vendor/workbench-ui.js").RegisterAsAssetInput } }
+  export type PlaceOnTrackInput = import("*/vendor/workbench-ui.js").PlaceOnTrackInput
+  export const PlaceOnTrackInputSchema: {
+    parse(input: unknown): PlaceOnTrackInput
+    safeParse(input: unknown): { success: true; data: PlaceOnTrackInput } | { success: false; error: unknown }
+  }
   export const SafeAssetIdSchema: { safeParse(input: unknown): { success: boolean; data?: string } }
   export const SafeAssetIdsSchema: { safeParse(input: unknown): { success: boolean; data?: readonly string[] } }
   export const UniversalProviderInvokeRequestSchema: { parse(input: unknown): import("*/vendor/workbench-ui.js").UniversalProviderInvokeRequest; safeParse(input: unknown): { success: boolean; data?: import("*/vendor/workbench-ui.js").UniversalProviderInvokeRequest } }
+  export const UniversalProviderInvokeResponseSchema: {
+    parse(input: unknown): import("*/vendor/workbench-ui.js").ProviderInvokeResult
+    safeParse(input: unknown): { success: true; data: import("*/vendor/workbench-ui.js").ProviderInvokeResult } | { success: false; error: unknown }
+  }
   export interface ImportLocalMediaAction {
     readonly type: 'import_local_media'
     readonly filePath: string
@@ -2161,6 +2251,7 @@ declare module "*/vendor/core-schema.js" {
     project: import("*/vendor/workbench-ui.js").CoreProjectDocument
     playheadFrame?: number
     filePath?: string
+    outputDir?: string
   }): string
 
   export type ModelGatewayProviderId = import("*/vendor/workbench-ui.js").ModelGatewayProviderId

@@ -67,6 +67,6 @@ Read `budgetSnapshot` & `fitsRemainingBudget` from `ovs_search_provider_models` 
 6. 禁生硬纯白贴纸感：暖白 `#F4F2EE` + Alpha 透明无缝融入底片光影；`aiSlopMgDetected` 触发 `AI_SLOP_MG_VETO`（`D6 = 0`）。
 
 ## 执行优先与多轨交付铁律
-1. **预算预授权直连工具**：剩余预算 `> $0` 即创作者预授权，直接调 `ovs_search_provider_models` → `ovs_invoke_provider_model`（带 `registerAsAsset`/`assetIds`）→ 多轨 `import_local_media`/`upsert_subtitle` 交付可播工程，禁纯文字方案空转。
+1. **预算预授权直连工具**：剩余预算 `> $0` 即创作者预授权，直接调 `ovs_search_provider_models` → `ovs_invoke_provider_model`（带 `registerAsAsset`/`assetIds` 与可选 `placeOnTrack` 直接上轨）→ 多轨 `import_local_media`/`upsert_subtitle` 交付可播工程，禁纯文字方案空转或仅在正文贴原始路径。
 2. **显式唤醒交接**：协同交接必须显式 `@成员名` 唤醒，禁发被动「等待XX」空消息。
-3. **强制可编辑多轨**：默认铺排 `V1` 主画面 + `V2` 透明 HUD + `A1` 配乐 + `A2` 音效 + `S1` 字幕，禁压扁成单一 MP4 塞入 `trk_v1`。
+3. **强制可编辑多轨**：默认铺排 `V1` 主画面 + `V2` 透明 HUD + `A1` 配乐 + `A2` 音效 + `S1` 字幕，产媒必经 `placeOnTrack` 或末尾 `ovs-actions` 的 `import_local_media` 自动上轨，禁压扁成单一 MP4 塞入 `trk_v1`。
