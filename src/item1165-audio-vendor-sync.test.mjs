@@ -1,5 +1,5 @@
 // Item #1165 P0 plugin vendor sync regression suite:
-// 1. Pinned Core SHA `d8790f43cae3bfa0b52717e0eafc0cf399d0427b` & 10/10 vendor chunks < 500 KiB (< 512,000 B)
+// 1. Pinned Core SHA `5c3c7910f393c9362fb05eb28086b5b3c7c8dec3` & 10/10 vendor chunks < 500 KiB (< 512,000 B)
 // 2. Synced `ovs-engines.js` FFmpeg planner places `asetpts=PTS-STARTPTS` before `atrim`, emits `-profile:a aac_low`,
 //    applies `volumeDb` / `alimiter`, and converges `mp4 + pcm_s16le` to AAC-LC
 // 3. Synced `workbench-components.js` / `workbench-modals.js` include `preview-mute-toggle`,
@@ -19,7 +19,7 @@ import { VENDOR_PROVENANCE } from './editor/vendor/workbench-ui.js'
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(__dirname, '..')
 const VENDOR_DIR = path.join(REPO_ROOT, 'src', 'editor', 'vendor')
-const PINNED_CORE_SHA = 'd8790f43cae3bfa0b52717e0eafc0cf399d0427b'
+const PINNED_CORE_SHA = '5c3c7910f393c9362fb05eb28086b5b3c7c8dec3'
 const STRICT_500_KIB = 500 * 1024 // 512,000 B
 
 function findPlanFfmpegRender() {
@@ -33,7 +33,7 @@ function findPlanFfmpegRender() {
   return fn
 }
 
-test('Item #1165 (1): provenance pins d8790f43cae3bfa0b52717e0eafc0cf399d0427b and all 10 vendor chunks are < 500 KiB', () => {
+test('Item #1165 (1): provenance pins 5c3c7910f393c9362fb05eb28086b5b3c7c8dec3 and all 10 vendor chunks are < 500 KiB', () => {
   const provenancePath = path.join(VENDOR_DIR, 'provenance.json')
   const provenance = JSON.parse(fs.readFileSync(provenancePath, 'utf8'))
 
@@ -159,11 +159,19 @@ test('Item #1165 (2): synced ovs-engines.js FFmpeg planner fixes PTS-before-atri
   assert.ok(filterComplex.includes('alimiter=limit=0.95:attack=5:release=50'), `Expected alimiter in ${filterComplex}`)
 })
 
-test('Item #1165 (3): synced workbench-components.js and workbench-modals.js include mute toggle and export audio precheck/status markers', () => {
+test('Item #1165 (3): synced workbench-components.js and workbench-modals.js include mute toggle, preview media host, and export audio precheck/status markers', () => {
+  const uiCode = fs.readFileSync(path.join(VENDOR_DIR, 'workbench-ui.js'), 'utf8')
   const componentsCode = fs.readFileSync(path.join(VENDOR_DIR, 'workbench-components.js'), 'utf8')
   const modalsCode = fs.readFileSync(path.join(VENDOR_DIR, 'workbench-modals.js'), 'utf8')
+  const previewMediaBundle = `${uiCode}\n${componentsCode}`
 
   assert.ok(componentsCode.includes('preview-mute-toggle'), 'workbench-components.js missing preview-mute-toggle')
+  assert.ok(previewMediaBundle.includes('data-ovs-preview-video'), 'synced UI missing data-ovs-preview-video')
+  assert.ok(previewMediaBundle.includes('data-ovs-preview-audio'), 'synced UI missing data-ovs-preview-audio')
+  assert.ok(
+    previewMediaBundle.includes('data-ovs-preview-media-host'),
+    'synced UI missing data-ovs-preview-media-host'
+  )
   assert.ok(
     modalsCode.includes('export-silent-precheck-warning'),
     'workbench-modals.js missing export-silent-precheck-warning'
