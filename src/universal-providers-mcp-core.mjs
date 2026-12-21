@@ -1850,6 +1850,150 @@ const REGISTER_AS_ASSET_KEYS = new Set([
   'replaceExisting'
 ])
 
+const PLACE_ON_TRACK_KEYS = new Set([
+  'enabled',
+  'targetTrack',
+  'startSec',
+  'title',
+  'replaceTrack'
+])
+
+const SFX_OR_VO_HINT_RE =
+  /(?:^|[\s\/_-])(?:sfx|foley|whoosh|boom|impact|vo|voice|voiceover|narration|dub)(?:[\s._\/-]|$)|音效|配音|旁白/i
+
+function inferSemanticTrackKind(trackId) {
+  const lower = trackId.trim().toLowerCase()
+  if (/^(?:trk_v(?:[1-9]\d*|_[a-z0-9_-]+)|v[1-9]\d*)$/.test(lower)) return 'video'
+  if (/^(?:trk_a(?:[1-9]\d*|_[a-z0-9_-]+)|a[1-9]\d*)$/.test(lower)) return 'audio'
+  if (/^(?:trk_s(?:[1-9]\d*|_[a-z0-9_-]+)|s[1-9]\d*)$/.test(lower)) return 'subtitle'
+  return undefined
+}
+
+function semanticTrackTitle(kind, trackId) {
+  const lower = trackId.trim().toLowerCase()
+  if (kind === 'video') {
+    if (lower === 'trk_v1' || lower === 'v1') return 'V1 主画面'
+    if (lower === 'trk_v2' || lower === 'v2') return 'V2 动效/HUD'
+    const match = /^(?:trk_v|v)([1-9]\d*)$/.exec(lower)
+    if (match) return `V${match[1]} 视频轨`
+    return trackId
+  }
+  if (kind === 'audio') {
+    if (lower === 'trk_a1' || lower === 'a1') return 'A1 配乐 BGM'
+    if (lower === 'trk_a2' || lower === 'a2') return 'A2 音效 SFX'
+    const match = /^(?:trk_a|a)([1-9]\d*)$/.exec(lower)
+    if (match) return `A${match[1]} 音频轨`
+    return trackId
+  }
+  if (kind === 'subtitle') {
+    if (lower === 'trk_s1' || lower === 's1') return 'S1 字幕'
+    const match = /^(?:trk_s|s)([1-9]\d*)$/.exec(lower)
+    if (match) return `S${match[1]} 字幕`
+    return trackId
+  }
+  return trackId
+}
+
+export function resolveDefaultTargetTrackForMedia({ assetKind, targetTrack, title, localPath }) {
+  if (typeof targetTrack === 'string' && targetTrack.trim().length > 0) {
+    return targetTrack.trim()
+  }
+  if (assetKind === 'video') return 'trk_v1'
+  if (assetKind === 'image' || assetKind === '3d_glb') return 'trk_v2'
+  const hintText = `${title ?? ''} ${path.basename(localPath)}`
+  return SFX_OR_VO_HINT_RE.test(hintText) ? 'trk_a2' : 'trk_a1'
+}
+
+function toMediaRefKind(assetKind) {
+  switch (assetKind) {
+    case 'video':
+      return 'video'
+    case 'image':
+      return 'image'
+    case 'audio':
+      return 'audio'
+    case '3d_glb':
+      return 'generated'
+    default:
+      return 'image'
+  }
+}
+
+export function validatePlaceOnTrackInput(raw) {
+  const invalid = (msg) => ({
+    ok: false,
+    error: {
+      ok: false,
+      statusCode: 400,
+      code: 'INVALID_PLACE_ON_TRACK',
+      messageZh: `placeOnTrack 参数无效：${msg}`
+    }
+  })
+  if (!isPlainObjectStrict(raw)) {
+    return invalid('必须为合法对象且不得包含保留字段。')
+  }
+  for (const forbidden of FORBIDDEN_PROTO_KEYS) {
+    if (Object.prototype.hasOwnProperty.call(raw, forbidden)) {
+      return invalid(`forbidden prototype key "${forbidden}"`)
+    }
+  }
+  for (const k of Object.keys(raw)) {
+    if (!PLACE_ON_TRACK_KEYS.has(k)) {
+      return invalid(`unexpected property "${k}"`)
+    }
+  }
+  if (raw.enabled !== undefined && typeof raw.enabled !== 'boolean') {
+    return invalid('enabled must be a boolean')
+  }
+  let targetTrack
+  if (raw.targetTrack !== undefined) {
+    if (typeof raw.targetTrack !== 'string') {
+      return invalid('targetTrack must be a string')
+    }
+    const trimmed = raw.targetTrack.trim()
+    if (
+      trimmed.length === 0 ||
+      trimmed.length > 160 ||
+      FORBIDDEN_PROTO_KEYS.has(trimmed) ||
+      trimmed.includes('..') ||
+      /[\\/\0\u0000-\u001f\u007f]/.test(trimmed)
+    ) {
+      return invalid('targetTrack contains forbidden prototype key or unsafe characters')
+    }
+    targetTrack = trimmed
+  }
+  if (
+    raw.startSec !== undefined &&
+    (typeof raw.startSec !== 'number' || !Number.isFinite(raw.startSec) || raw.startSec < 0 || raw.startSec > 86_400)
+  ) {
+    return invalid('startSec must be a finite number in [0, 86400]')
+  }
+  let title
+  if (raw.title !== undefined) {
+    if (typeof raw.title !== 'string') {
+      return invalid('title must be a string')
+    }
+    const trimmedTitle = raw.title.trim()
+    if (trimmedTitle.length === 0 || trimmedTitle.length > 200) {
+      return invalid('title must be a non-empty string (<= 200 chars)')
+    }
+    title = trimmedTitle
+  }
+  if (raw.replaceTrack !== undefined && typeof raw.replaceTrack !== 'boolean') {
+    return invalid('replaceTrack must be a boolean')
+  }
+  return {
+    ok: true,
+    value: {
+      ...(raw.enabled !== undefined ? { enabled: raw.enabled } : {}),
+      ...(targetTrack !== undefined ? { targetTrack } : {}),
+      ...(raw.startSec !== undefined ? { startSec: raw.startSec } : {}),
+      ...(title !== undefined ? { title } : {}),
+      ...(raw.replaceTrack !== undefined ? { replaceTrack: raw.replaceTrack } : {})
+    }
+  }
+}
+
 export function assertSafeAssetIdentifier(rawId, label = 'assetId') {
   if (typeof rawId !== 'string') {
     throw new UniversalProviderError('INVALID_LOCAL_PATH', `${label} must be a string`, 400)
@@ -2127,8 +2271,13 @@ export function upsertAssetReferenceInList(existing, incomingInput, options = {}
   }
 }
 
-export function upsertProjectAssetReferenceInOvsJsonFile(options) {
-  const rawPath = options.projectFilePath
+function assertAndResolveAuthorizedProjectFile({
+  projectFilePath,
+  authorizedProjectRoots,
+  assertAuthorizedProjectFile,
+  requireSingleLink = false
+}) {
+  const rawPath = projectFilePath
   if (typeof rawPath !== 'string' || !/\.(?:ovs\.json|ovs)$/i.test(rawPath.trim())) {
     throw new UniversalProviderError(
       'INVALID_LOCAL_PATH',
@@ -2138,19 +2287,19 @@ export function upsertProjectAssetReferenceInOvsJsonFile(options) {
   }
   assertNoSymlinkAncestors(rawPath, { mustExist: true })
   const stat = fs.lstatSync(rawPath)
-  if (!stat.isFile() || stat.isSymbolicLink()) {
+  if (!stat.isFile() || stat.isSymbolicLink() || (requireSingleLink && stat.nlink !== 1)) {
     throw new UniversalProviderError(
       'UNAUTHORIZED_LOCAL_PATH',
-      `Project file must be a regular non-symlink file: "${rawPath}"`,
+      `Project file must be a regular ${requireSingleLink ? 'single-link ' : ''}non-symlink file: "${rawPath}"`,
       403
     )
   }
 
   let canonicalPath = fs.realpathSync(rawPath)
-  if (typeof options.assertAuthorizedProjectFile === 'function') {
-    canonicalPath = fs.realpathSync(options.assertAuthorizedProjectFile(canonicalPath))
+  if (typeof assertAuthorizedProjectFile === 'function') {
+    canonicalPath = fs.realpathSync(assertAuthorizedProjectFile(canonicalPath))
   } else {
-    const roots = options.authorizedProjectRoots ?? []
+    const roots = authorizedProjectRoots ?? []
     if (roots.length === 0) {
       throw new UniversalProviderError(
         'UNAUTHORIZED_LOCAL_PATH',
@@ -2173,10 +2322,23 @@ export function upsertProjectAssetReferenceInOvsJsonFile(options) {
       )
     }
   }
+  return { canonicalPath, stat }
+}
 
+function readJsonObjectFromFileNoFollow(canonicalPath, requireSingleLink = false) {
   const readFd = fs.openSync(canonicalPath, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0))
   let rawText
   try {
+    if (requireSingleLink) {
+      const fdStat = fs.fstatSync(readFd)
+      if (!fdStat.isFile() || fdStat.nlink !== 1) {
+        throw new UniversalProviderError(
+          'UNAUTHORIZED_LOCAL_PATH',
+          `Project file descriptor is not a regular single-link file: "${canonicalPath}"`,
+          403
+        )
+      }
+    }
     rawText = Buffer.from(fs.readFileSync(readFd)).toString('utf8')
   } finally {
     fs.closeSync(readFd)
@@ -2189,33 +2351,19 @@ export function upsertProjectAssetReferenceInOvsJsonFile(options) {
       400
     )
   }
-  const existingRefsRaw = Array.isArray(parsed.assetReferences) ? parsed.assetReferences : []
-  const existingRefs = existingRefsRaw.map((entry) => normalizeAssetReferenceEntry(entry))
+  return parsed
+}
 
-  const upserted = upsertAssetReferenceInList(existingRefs, options.asset, {
-    replaceExisting: options.replaceExisting,
-    matchByContentSha256: options.matchByContentSha256
-  })
-
-  const nextDoc = {
-    ...parsed,
-    assetReferences: upserted.nextAssets,
-    updatedAt: new Date().toISOString()
-  }
-  if (typeof parsed.revision === 'number' && Number.isInteger(parsed.revision) && parsed.revision >= 1) {
-    nextDoc.revision = parsed.revision + 1
-  }
-
-  const contentBytes = Buffer.from(`${JSON.stringify(nextDoc, null, 2)}\n`, 'utf8')
+function writeJsonFileAtomically(canonicalPath, dataObj, mode) {
+  const contentBytes = Buffer.from(`${JSON.stringify(dataObj, null, 2)}\n`, 'utf8')
   const dir = path.dirname(canonicalPath)
   const tempPath = path.join(dir, `.ovs-tmp-${randomBytes(6).toString('hex')}`)
-  const mode = stat.mode & 0o777
   const flags =
     fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL | (fs.constants.O_NOFOLLOW ?? 0)
   let fd = null
   let tempCreated = false
   try {
-    fd = fs.openSync(tempPath, flags, mode)
+    fd = fs.openSync(tempPath, flags, mode & 0o777)
     tempCreated = true
     fs.writeFileSync(fd, contentBytes)
     fs.closeSync(fd)
@@ -2238,12 +2386,236 @@ export function upsertProjectAssetReferenceInOvsJsonFile(options) {
       }
     }
   }
+}
+
+export function upsertProjectAssetReferenceInOvsJsonFile(options) {
+  const { canonicalPath, stat } = assertAndResolveAuthorizedProjectFile({
+    projectFilePath: options.projectFilePath,
+    authorizedProjectRoots: options.authorizedProjectRoots,
+    assertAuthorizedProjectFile: options.assertAuthorizedProjectFile,
+    requireSingleLink: false
+  })
+  const parsed = readJsonObjectFromFileNoFollow(canonicalPath, false)
+  const existingRefsRaw = Array.isArray(parsed.assetReferences) ? parsed.assetReferences : []
+  const existingRefs = existingRefsRaw.map((entry) => normalizeAssetReferenceEntry(entry))
+
+  const upserted = upsertAssetReferenceInList(existingRefs, options.asset, {
+    replaceExisting: options.replaceExisting,
+    matchByContentSha256: options.matchByContentSha256
+  })
+
+  const nextDoc = {
+    ...parsed,
+    assetReferences: upserted.nextAssets,
+    updatedAt: new Date().toISOString()
+  }
+  if (typeof parsed.revision === 'number' && Number.isInteger(parsed.revision) && parsed.revision >= 1) {
+    nextDoc.revision = parsed.revision + 1
+  }
+
+  writeJsonFileAtomically(canonicalPath, nextDoc, stat.mode)
 
   return {
     projectFilePath: canonicalPath,
     asset: upserted.asset,
     assetReferences: upserted.nextAssets,
     action: upserted.action
+  }
+}
+
+export function placeMediaOnOvsJsonFile(options) {
+  const placeCheck = validatePlaceOnTrackInput(options?.placeOnTrack ?? {})
+  if (!placeCheck.ok) {
+    throw new UniversalProviderError('INVALID_LOCAL_PATH', placeCheck.error.messageZh, 400)
+  }
+  const parsedPlace = placeCheck.value
+  if (parsedPlace.enabled === false) {
+    return { skipped: true, reason: 'disabled' }
+  }
+  const effectivePermissionMode = options.permissionMode
+  if (effectivePermissionMode === 'plan_only') {
+    return { skipped: true, reason: 'plan_only' }
+  }
+
+  const { canonicalPath: canonicalProjPath, stat: projStat } = assertAndResolveAuthorizedProjectFile({
+    projectFilePath: options.projectFilePath,
+    authorizedProjectRoots: options.authorizedProjectRoots,
+    assertAuthorizedProjectFile: options.assertAuthorizedProjectFile,
+    requireSingleLink: true
+  })
+
+  const media = options.media
+  if (!media || typeof media.localPath !== 'string') {
+    throw new UniversalProviderError('INVALID_LOCAL_PATH', 'Missing media.localPath', 400)
+  }
+  assertNoSymlinkAncestors(media.localPath, { mustExist: true })
+  const mediaStat = fs.lstatSync(media.localPath)
+  if (!mediaStat.isFile() || mediaStat.isSymbolicLink() || mediaStat.nlink !== 1) {
+    throw new UniversalProviderError(
+      'UNAUTHORIZED_LOCAL_PATH',
+      `Media artifact must be a regular single-link non-symlink file: "${media.localPath}"`,
+      403
+    )
+  }
+  const canonicalMediaPath =
+    typeof options.assertAuthorizedMediaFile === 'function'
+      ? fs.realpathSync(options.assertAuthorizedMediaFile(media.localPath))
+      : fs.realpathSync(media.localPath)
+
+  const rawDoc = readJsonObjectFromFileNoFollow(canonicalProjPath, true)
+  if ((effectivePermissionMode ?? rawDoc.permissionMode) === 'plan_only') {
+    return { skipped: true, reason: 'plan_only' }
+  }
+  if (!Array.isArray(rawDoc.tracks) || !isPlainObjectStrict(rawDoc.settings)) {
+    throw new UniversalProviderError(
+      'INVALID_LOCAL_PATH',
+      `Project file "${canonicalProjPath}" missing required tracks or settings`,
+      400
+    )
+  }
+  const fps =
+    typeof rawDoc.settings.fps === 'number' && Number.isFinite(rawDoc.settings.fps) && rawDoc.settings.fps > 0
+      ? rawDoc.settings.fps
+      : 30
+
+  const requiredTrackKind = media.kind === 'audio' ? 'audio' : 'video'
+  const targetTrackId = resolveDefaultTargetTrackForMedia({
+    assetKind: media.kind,
+    targetTrack: parsedPlace.targetTrack,
+    title: parsedPlace.title,
+    localPath: canonicalMediaPath
+  })
+
+  let tracks = rawDoc.tracks.map((t) => ({
+    ...t,
+    clips: Array.isArray(t.clips) ? [...t.clips] : []
+  }))
+  let targetTrack = tracks.find((t) => t.id === targetTrackId)
+
+  if (targetTrack) {
+    if (targetTrack.kind !== requiredTrackKind) {
+      throw new UniversalProviderError(
+        'INVALID_LOCAL_PATH',
+        `Track "${targetTrackId}" has kind "${targetTrack.kind}", cannot place "${media.kind}" media`,
+        400
+      )
+    }
+    if (targetTrack.locked) {
+      throw new UniversalProviderError(
+        'INVALID_LOCAL_PATH',
+        `Target track "${targetTrackId}" is locked`,
+        400
+      )
+    }
+  } else {
+    const inferredKind = inferSemanticTrackKind(targetTrackId)
+    if (inferredKind === undefined || inferredKind !== requiredTrackKind) {
+      throw new UniversalProviderError(
+        'INVALID_LOCAL_PATH',
+        `Target track "${targetTrackId}" is missing or incompatible with "${media.kind}" media`,
+        400
+      )
+    }
+    targetTrack = {
+      id: targetTrackId,
+      name: semanticTrackTitle(requiredTrackKind, targetTrackId),
+      kind: requiredTrackKind,
+      clips: [],
+      markers: [],
+      muted: false,
+      solo: false,
+      locked: false
+    }
+    tracks.push(targetTrack)
+  }
+
+  const durationSec =
+    typeof media.durationSec === 'number' && Number.isFinite(media.durationSec) && media.durationSec > 0
+      ? media.durationSec
+      : media.kind === 'image'
+        ? 3
+        : 5
+  const durationFrames = Math.max(1, Math.round(durationSec * fps))
+  const sourceRange = {
+    startTime: { value: 0, rate: fps },
+    duration: { value: durationFrames, rate: fps }
+  }
+
+  const existingClips = parsedPlace.replaceTrack === true ? [] : targetTrack.clips
+  let startFrames
+  if (parsedPlace.startSec !== undefined) {
+    startFrames = Math.max(0, Math.round(parsedPlace.startSec * fps))
+  } else if (parsedPlace.replaceTrack === true) {
+    startFrames = 0
+  } else {
+    startFrames = existingClips.reduce((tail, clip) => {
+      const tStart = clip?.timelineStart
+      const dDur = clip?.sourceRange?.duration
+      const startS = tStart && tStart.rate > 0 ? tStart.value / tStart.rate : 0
+      const durS = dDur && dDur.rate > 0 ? dDur.value / dDur.rate : 0
+      return Math.max(tail, Math.round((startS + durS) * fps))
+    }, 0)
+  }
+
+  const placedClipId = `clip_univ_${randomBytes(6).toString('hex')}`
+  const clipName = parsedPlace.title ?? path.basename(canonicalMediaPath)
+  const defaultNodeGraphId = Array.isArray(rawDoc.nodeGraphs) ? rawDoc.nodeGraphs[0]?.id : undefined
+  const newClip = {
+    id: placedClipId,
+    name: clipName,
+    timelineStart: { value: startFrames, rate: fps },
+    sourceRange,
+    ...(defaultNodeGraphId ? { nodeGraphId: defaultNodeGraphId } : {}),
+    activeTakeId: null,
+    takes: [],
+    markers: [],
+    subtitleCues: [],
+    beatMarkers: [],
+    enabled: true,
+    mediaRef: {
+      uri: canonicalMediaPath,
+      kind: toMediaRefKind(media.kind),
+      mimeType: media.mimeType,
+      availableRange: sourceRange,
+      ...(media.width !== undefined || media.height !== undefined || media.hasAudio !== undefined
+        ? {
+            metadata: {
+              ...(media.width !== undefined ? { width: media.width } : {}),
+              ...(media.height !== undefined ? { height: media.height } : {}),
+              ...(media.hasAudio !== undefined ? { hasAudio: media.hasAudio } : {})
+            }
+          }
+        : {})
+    }
+  }
+
+  const clipStartSec = (c) =>
+    c?.timelineStart && c.timelineStart.rate > 0 ? c.timelineStart.value / c.timelineStart.rate : 0
+  const nextClips = [...existingClips, newClip].sort((a, b) => clipStartSec(a) - clipStartSec(b))
+  tracks = tracks.map((t) => (t.id === targetTrackId ? { ...t, clips: nextClips } : t))
+
+  const nowIso = new Date().toISOString()
+  const baseRevision =
+    typeof rawDoc.revision === 'number' && Number.isInteger(rawDoc.revision) && rawDoc.revision >= 1
+      ? rawDoc.revision
+      : 1
+  const nextRevision = baseRevision + 1
+  const serializedObj = {
+    ...rawDoc,
+    tracks,
+    revision: nextRevision,
+    updatedAt: nowIso,
+    selectedClipId: placedClipId
+  }
+
+  writeJsonFileAtomically(canonicalProjPath, serializedObj, projStat.mode)
+
+  return {
+    skipped: false,
+    projectFilePath: canonicalProjPath,
+    placedClipId,
+    placedTrackId: targetTrackId,
+    project: serializedObj
   }
 }
 
@@ -4884,6 +5256,85 @@ export function createUniversalProviderRuntime(options = {}) {
     }
   }
 
+  const finalizeSuccessfulInvokeResult = async ({
+    result,
+    validatedRegisterAsAsset,
+    validatedPlaceOnTrack,
+    rawArgs,
+    effectiveProjectDir,
+    resolvedOutputDir,
+    projectFilePath,
+    providerId,
+    modelId
+  }) => {
+    const afterReg = await persistRegisteredAssetIfNeeded({
+      result,
+      validatedRegisterAsAsset,
+      effectiveProjectDir,
+      resolvedOutputDir,
+      projectFilePath,
+      providerId,
+      modelId
+    })
+    if (
+      afterReg?.ok &&
+      !afterReg.dryRunQuoteOnly &&
+      validatedPlaceOnTrack &&
+      validatedPlaceOnTrack.enabled !== false &&
+      projectFilePath &&
+      /\.(?:ovs\.json|ovs)$/i.test(projectFilePath)
+    ) {
+      const effectivePermissionMode =
+        typeof rawArgs?.permissionMode === 'string' && rawArgs.permissionMode.trim()
+          ? rawArgs.permissionMode.trim()
+          : undefined
+      if (effectivePermissionMode !== 'plan_only') {
+        const mediaPathForTrack = afterReg.registeredAsset?.referenceUris?.[0] ?? afterReg.primaryAsset.localPath
+        const targetProjectDir = effectiveProjectDir ?? resolvedOutputDir
+        const authRoots = resolveAuthorizedProjectRoots() ?? [targetProjectDir]
+        const fileAuthRoots = Array.from(new Set([...authRoots, path.dirname(projectFilePath)]))
+        const rawDuration =
+          typeof rawArgs?.input?.duration === 'number'
+            ? rawArgs.input.duration
+            : typeof rawArgs?.input?.duration_seconds === 'number'
+              ? rawArgs.input.duration_seconds
+              : typeof rawArgs?.input?.durationSec === 'number'
+                ? rawArgs.input.durationSec
+                : undefined
+        const placed = placeMediaOnOvsJsonFile({
+          projectFilePath,
+          media: {
+            localPath: mediaPathForTrack,
+            kind: afterReg.primaryAsset.kind,
+            mimeType: afterReg.primaryAsset.mimeType,
+            ...(typeof rawDuration === 'number' && Number.isFinite(rawDuration) && rawDuration > 0
+              ? { durationSec: rawDuration }
+              : {})
+          },
+          placeOnTrack: validatedPlaceOnTrack,
+          permissionMode: effectivePermissionMode,
+          authorizedProjectRoots: fileAuthRoots
+        })
+        if (!placed.skipped) {
+          if (typeof options.onPlaceOnTrack === 'function') {
+            await options.onPlaceOnTrack({
+              project: placed.project,
+              projectFilePath: placed.projectFilePath,
+              placedClipId: placed.placedClipId,
+              placedTrackId: placed.placedTrackId
+            })
+          }
+          return {
+            ...afterReg,
+            placedClipId: placed.placedClipId,
+            placedTrackId: placed.placedTrackId
+          }
+        }
+      }
+    }
+    return afterReg
+  }
+
   const isInjectableAssetFieldName = (name, extraLocalFields = []) => {
     if (extraLocalFields.includes(name)) return true
     for (const re of Object.values(SINGLE_FIELD_PATTERNS)) {
@@ -4976,6 +5427,13 @@ export function createUniversalProviderRuntime(options = {}) {
       const regCheck = validateRegisterAsAssetInput(rawArgs.registerAsAsset)
       if (!regCheck.ok) return await scrubDirectError(regCheck.error)
       validatedRegisterAsAsset = regCheck.value
+    }
+
+    let validatedPlaceOnTrack
+    if (rawArgs.placeOnTrack !== undefined) {
+      const placeCheck = validatePlaceOnTrackInput(rawArgs.placeOnTrack)
+      if (!placeCheck.ok) return await scrubDirectError(placeCheck.error)
+      validatedPlaceOnTrack = placeCheck.value
     }
 
     let requestedAssetIds = []
@@ -5141,7 +5599,8 @@ export function createUniversalProviderRuntime(options = {}) {
           approvalToken: typeof rawArgs.approvalToken === 'string' ? rawArgs.approvalToken.trim() : rawArgs.approvalToken,
           maxBudgetCeilingUsd: rawArgs.maxBudgetCeilingUsd,
           assetIds: requestedAssetIds,
-          ...(validatedRegisterAsAsset ? { registerAsAsset: validatedRegisterAsAsset } : {})
+          ...(validatedRegisterAsAsset ? { registerAsAsset: validatedRegisterAsAsset } : {}),
+          ...(validatedPlaceOnTrack ? { placeOnTrack: validatedPlaceOnTrack } : {})
         },
         [apiKeyHint, comfyKeyHint]
       )
@@ -5420,9 +5879,11 @@ export function createUniversalProviderRuntime(options = {}) {
         if (guard.result.ok && !guard.result.dryRunQuoteOnly) {
           const assetInjection = buildAssetInjectionSummary(assetPlan, resolvedLocalAssets, effectiveInput)
           const withInjection = assetInjection ? { ...guard.result, assetInjection } : guard.result
-          return await persistRegisteredAssetIfNeeded({
+          return await finalizeSuccessfulInvokeResult({
             result: withInjection,
             validatedRegisterAsAsset,
+            validatedPlaceOnTrack,
+            rawArgs,
             effectiveProjectDir,
             resolvedOutputDir,
             projectFilePath,
@@ -5474,9 +5935,11 @@ export function createUniversalProviderRuntime(options = {}) {
             ...(rawArgs.requirePerCallApproval !== undefined
               ? { requirePerCallApproval: Boolean(rawArgs.requirePerCallApproval) }
               : {}),
+            ...(rawArgs.permissionMode !== undefined ? { permissionMode: rawArgs.permissionMode } : {}),
             approvalToken: typeof rawArgs.approvalToken === 'string' ? rawArgs.approvalToken.trim() : rawArgs.approvalToken,
             maxBudgetCeilingUsd: rawArgs.maxBudgetCeilingUsd,
-            ...(validatedRegisterAsAsset ? { registerAsAsset: validatedRegisterAsAsset } : {})
+            ...(validatedRegisterAsAsset ? { registerAsAsset: validatedRegisterAsAsset } : {}),
+            ...(validatedPlaceOnTrack ? { placeOnTrack: validatedPlaceOnTrack } : {})
           },
           [apiKeyHint, comfyKeyHint]
         )
@@ -5584,9 +6047,11 @@ export function createUniversalProviderRuntime(options = {}) {
             actualCostUsd: 0,
             ...(assetInjection ? { assetInjection } : {})
           }
-          return await persistRegisteredAssetIfNeeded({
+          return await finalizeSuccessfulInvokeResult({
             result: comfyRes,
             validatedRegisterAsAsset,
+            validatedPlaceOnTrack,
+            rawArgs,
             effectiveProjectDir,
             resolvedOutputDir,
             projectFilePath,
@@ -5756,9 +6221,11 @@ export function createUniversalProviderRuntime(options = {}) {
           outputPayload: scrubProviderValue(responsePayload, [apiKey]),
           ...(assetInjection ? { assetInjection } : {})
         }
-        return await persistRegisteredAssetIfNeeded({
+        return await finalizeSuccessfulInvokeResult({
           result: falRes,
           validatedRegisterAsAsset,
+          validatedPlaceOnTrack,
+          rawArgs,
           effectiveProjectDir,
           resolvedOutputDir,
           projectFilePath,

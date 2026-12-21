@@ -1736,7 +1736,7 @@ export const TOOLS = [
   {
     name: UNIVERSAL_PROVIDER_TOOL_NAMES.INVOKE_PROVIDER_MODEL,
     description:
-      'Invokes a media provider model after $0.00 local OpenAPI 3.0 / JSON Schema preflight, dryRunQuoteOnly support, BudgetGuardConfig cap check (autonomous atomic pre-deduction within outer run/project/cycle caps unless requirePerCallApproval=true), mandatory NEEDS_APPROVAL pause on pricingUnknown (regardless of permissionMode, recommended $0.50 ceiling), bound single-use approvalToken verification, SHA-256 cache reuse, and .glb magic verification. Supports assetIds for automatic OpenAPI 3.0 reference asset injection (evaluated strictly after preflight/budget/approval, never overwriting explicit caller fields) and registerAsAsset for structured <project>/assets/ persistence & idempotent .ovs.json upsert on success.',
+      'Invokes a media provider model after $0.00 local OpenAPI 3.0 / JSON Schema preflight, dryRunQuoteOnly support, BudgetGuardConfig cap check (autonomous atomic pre-deduction within outer run/project/cycle caps unless requirePerCallApproval=true), mandatory NEEDS_APPROVAL pause on pricingUnknown (regardless of permissionMode, recommended $0.50 ceiling), bound single-use approvalToken verification, SHA-256 cache reuse, and .glb magic verification. Supports assetIds for automatic OpenAPI 3.0 reference asset injection (evaluated strictly after preflight/budget/approval, never overwriting explicit caller fields), registerAsAsset for structured <project>/assets/ persistence & idempotent .ovs.json upsert on success, and optional placeOnTrack for direct semantic track placement after media persistence.',
     inputSchema: {
       type: 'object',
       required: ['providerId', 'modelId', 'input'],
@@ -1775,6 +1775,17 @@ export const TOOLS = [
             seedAnchor: { type: 'integer' },
             framingAnchor: { type: 'string', enum: FRAMING_ANCHORS },
             replaceExisting: { type: 'boolean' }
+          },
+          additionalProperties: false
+        },
+        placeOnTrack: {
+          type: 'object',
+          properties: {
+            enabled: { type: 'boolean' },
+            targetTrack: { type: 'string', minLength: 1, maxLength: 160 },
+            startSec: { type: 'number', minimum: 0, maximum: 86400 },
+            title: { type: 'string', minLength: 1, maxLength: 200 },
+            replaceTrack: { type: 'boolean' }
           },
           additionalProperties: false
         }
@@ -2011,6 +2022,9 @@ function validateUniversalProviderArgs(toolName, args) {
     }
     if (args.registerAsAsset !== undefined && !isPlainObjectStrict(args.registerAsAsset)) {
       return { ok: false, statusCode: 400, code: 'INVALID_REGISTER_AS_ASSET', messageZh: 'registerAsAsset 必须为 JSON 对象。' }
+    }
+    if (args.placeOnTrack !== undefined && !isPlainObjectStrict(args.placeOnTrack)) {
+      return { ok: false, statusCode: 400, code: 'INVALID_PLACE_ON_TRACK', messageZh: 'placeOnTrack 必须为 JSON 对象。' }
     }
   }
   return null
