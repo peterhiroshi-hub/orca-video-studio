@@ -375,6 +375,12 @@ declare module "*/vendor/workbench-ui.js" {
     readonly checkedAtIso: string
   }
 
+  export interface VaultBalanceUpdatedEvent {
+    readonly providerId: ModelGatewayProviderId
+    readonly balance: ProviderBalanceSnapshot
+    readonly record?: PublicSecretVaultRecord | null
+  }
+
   export interface UniversalProviderBudgetSnapshot {
     readonly runCostCapUsd: number
     readonly projectCostCapUsd: number
@@ -1051,6 +1057,9 @@ declare module "*/vendor/workbench-ui.js" {
     fetchVaultProviderBalance?: (
       providerId: ModelGatewayProviderId
     ) => Promise<VaultSecretFetchBalanceResult>
+    onVaultBalanceUpdated?: (
+      listener: (event: VaultBalanceUpdatedEvent) => void
+    ) => () => void
     selectShotModel?: (input: Record<string, unknown>) => Promise<AgentModelRoutingDecision>
     verifyUniversalProvider?: (input?: { readonly providerId?: string }) => Promise<ProviderAuthVerifyResult>
     searchUniversalProviderModels?: (query?: UniversalProviderSearchQuery) => Promise<UniversalProviderSearchResult>
@@ -1737,15 +1746,10 @@ declare module "*/vendor/workbench-ui.js" {
     license: 'MIT'
   }>
   export const BUILTIN_DIRECTOR_SKILL_IDS: readonly BuiltinDirectorSkillId[]
-  export const KNOWN_SELECTABLE_SKILL_IDS: readonly KnownSelectableSkillId[]
   export const DIRECTOR_SKILLS_CATALOG: readonly DirectorSkillCatalogEntry[]
   export const BuiltinDirectorSkillIdSchema: {
     parse(input: unknown): BuiltinDirectorSkillId
     safeParse(input: unknown): { success: true; data: BuiltinDirectorSkillId } | { success: false; error: unknown }
-  }
-  export const KnownSelectableSkillIdSchema: {
-    parse(input: unknown): KnownSelectableSkillId
-    safeParse(input: unknown): { success: true; data: KnownSelectableSkillId } | { success: false; error: unknown }
   }
   export const DirectorSkillUpstreamSourceSchema: {
     parse(input: unknown): DirectorSkillCatalogEntry['upstreamSource']
