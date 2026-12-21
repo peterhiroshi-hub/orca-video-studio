@@ -1464,6 +1464,50 @@ function isSameOrInsideRoot(canonicalTarget, canonicalRoot) {
   return canonicalTarget === canonicalRoot || isStrictlyInsideRoot(canonicalTarget, canonicalRoot)
 }
 
+const BLOCKED_MEDIA_PATH_SEGMENT_RE =
+  /^(?:\.git|\.env(?:\..*)?|\.ssh|\.gnupg|\.aws|\.kube|\.docker|secrets?|credentials?|keychains?)$/i
+
+function hasBlockedMediaPathSegment(absPath, options = {}) {
+  const base = path.basename(absPath)
+  if (base.startsWith('.')) {
+    return true
+  }
+  const relSource = options.relativeRoot
+    ? path.relative(options.relativeRoot, absPath)
+    : absPath.slice(path.parse(absPath).root.length)
+  const segments = relSource.split(/[\\/]+/).filter(Boolean)
+  return segments.some((seg, idx) => {
+    if (BLOCKED_MEDIA_PATH_SEGMENT_RE.test(seg)) {
+      return true
+    }
+    if (seg.startsWith('.')) {
+      if (options.allowOvsDir && seg === '.ovs' && idx < segments.length - 1) {
+        return false
+      }
+      return true
+    }
+    return false
+  })
+}
+
+function findBestMatchingMediaRoot(canonicalTarget, allowedRoots) {
+  let bestRoot
+  for (const rootDir of allowedRoots) {
+    try {
+      const canonicalRoot = fs.realpathSync(rootDir)
+      if (
+        isStrictlyInsideRoot(canonicalTarget, canonicalRoot) &&
+        (!bestRoot || canonicalRoot.length > bestRoot.length)
+      ) {
+        bestRoot = canonicalRoot
+      }
+    } catch {
+      // ignore unresolvable roots
+    }
+  }
+  return bestRoot
+}
+
 export function inferMimeFromExtension(filePath) {
   const ext = path.extname(filePath).toLowerCase()
   switch (ext) {
@@ -1524,17 +1568,18 @@ export function readAuthorizedLocalFileBytes(
     )
   }
   const canonicalTarget = fs.realpathSync(rawPath)
-  const insideAnyRoot = allowedRoots.some((rootDir) => {
-    try {
-      return isStrictlyInsideRoot(canonicalTarget, fs.realpathSync(rootDir))
-    } catch {
-      return false
-    }
-  })
-  if (!insideAnyRoot) {
+  const matchingRoot = findBestMatchingMediaRoot(canonicalTarget, allowedRoots)
+  if (!matchingRoot) {
     throw new UniversalProviderError(
       'UNAUTHORIZED_LOCAL_PATH',
       `Local media file "${rawPath}" is outside authorized project/media roots`,
+      403
+    )
+  }
+  if (hasBlockedMediaPathSegment(canonicalTarget, { relativeRoot: matchingRoot, allowOvsDir: true })) {
+    throw new UniversalProviderError(
+      'UNAUTHORIZED_LOCAL_PATH',
+      `Refusing hidden or credential-directory media path: "${rawPath}"`,
       403
     )
   }
@@ -1608,17 +1653,18 @@ function authorizeSingleLocalFilePath(fieldName, rawVal, options = {}) {
     )
   }
   const canonicalTarget = fs.realpathSync(localPath)
-  const insideAnyRoot = allowedRoots.some((rootDir) => {
-    try {
-      return isStrictlyInsideRoot(canonicalTarget, fs.realpathSync(rootDir))
-    } catch {
-      return false
-    }
-  })
-  if (!insideAnyRoot) {
+  const matchingRoot = findBestMatchingMediaRoot(canonicalTarget, allowedRoots)
+  if (!matchingRoot) {
     throw new UniversalProviderError(
       'UNAUTHORIZED_LOCAL_PATH',
       `Local media file "${localPath}" is outside authorized project/media roots`,
+      403
+    )
+  }
+  if (hasBlockedMediaPathSegment(canonicalTarget, { relativeRoot: matchingRoot, allowOvsDir: true })) {
+    throw new UniversalProviderError(
+      'UNAUTHORIZED_LOCAL_PATH',
+      `Refusing hidden or credential-directory media path: "${localPath}"`,
       403
     )
   }
@@ -2450,7 +2496,85 @@ function isProcessDead(pid) {
   }
 }
 
-function acquireProjectFileLock(canonicalProjPath) {
+export function tryReclaimStaleLockFile(lockPath, currentPid, options) {
+  const st = fs.lstatSync(lockPath)
+  if (st.isSymbolicLink() || !st.isFile()) {
+    throw new UniversalProviderError(
+      'UNAUTHORIZED_LOCAL_PATH',
+      `Refusing non-regular or symlinked project lockfile: "${lockPath}"`,
+      403
+    )
+  }
+  let pid
+  let createdAtMs
+  let identityChangedDuringRead = false
+  try {
+    const readFlags = fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0)
+    const rfd = fs.openSync(lockPath, readFlags)
+    try {
+      const rfdStat = fs.fstatSync(rfd)
+      if (rfdStat.dev !== st.dev || rfdStat.ino !== st.ino || !rfdStat.isFile()) {
+        identityChangedDuringRead = true
+      } else {
+        const raw = Buffer.from(fs.readFileSync(rfd)).toString('utf8')
+        const parsed = JSON.parse(raw)
+        if (typeof parsed?.pid === 'number') pid = parsed.pid
+        if (typeof parsed?.createdAtMs === 'number') createdAtMs = parsed.createdAtMs
+      }
+    } finally {
+      fs.closeSync(rfd)
+    }
+  } catch {
+    // Unreadable/corrupt JSON falls back to mtime age check
+  }
+  if (identityChangedDuringRead) {
+    return false
+  }
+  const ageMs =
+    createdAtMs !== undefined && Number.isFinite(createdAtMs)
+      ? Date.now() - createdAtMs
+      : typeof st.mtimeMs === 'number' && Number.isFinite(st.mtimeMs)
+        ? Date.now() - st.mtimeMs
+        : 0
+  const staleByAge = ageMs > LOCK_STALE_AGE_MS
+  const staleByDeadPid = typeof pid === 'number' && pid > 0 && pid !== currentPid && isProcessDead(pid)
+  if (!staleByAge && !staleByDeadPid) {
+    return false
+  }
+  options?.onBeforePreRenameStat?.()
+  const staleTrashPath = `${lockPath}.stale.${randomBytes(6).toString('hex')}`
+  try {
+    const preRenameStat = fs.lstatSync(lockPath)
+    if (preRenameStat.isSymbolicLink() || !preRenameStat.isFile()) {
+      throw new UniversalProviderError(
+        'UNAUTHORIZED_LOCAL_PATH',
+        `Refusing non-regular or symlinked project lockfile: "${lockPath}"`,
+        403
+      )
+    }
+    if (preRenameStat.dev !== st.dev || preRenameStat.ino !== st.ino) {
+      // ABA race: lockfile was replaced by another process between initial stat and reclaim
+      return false
+    }
+    fs.renameSync(lockPath, staleTrashPath)
+    try {
+      fs.unlinkSync(staleTrashPath)
+    } catch {
+      // Ignore stale cleanup failure
+    }
+    return true
+  } catch (reclaimErr) {
+    if (reclaimErr instanceof UniversalProviderError) {
+      throw reclaimErr
+    }
+    if (reclaimErr?.code === 'ENOENT') {
+      return true
+    }
+    throw reclaimErr
+  }
+}
+
+export function acquireProjectFileLock(canonicalProjPath, options) {
   const lockPath = `${canonicalProjPath}.lock`
   const lockToken = randomBytes(12).toString('hex')
   const currentPid = process.pid ?? 0
@@ -2501,57 +2625,7 @@ function acquireProjectFileLock(canonicalProjPath) {
 
       let reclaimed = false
       try {
-        const st = fs.lstatSync(lockPath)
-        if (st.isSymbolicLink() || !st.isFile()) {
-          throw new UniversalProviderError(
-            'UNAUTHORIZED_LOCAL_PATH',
-            `Refusing non-regular or symlinked project lockfile: "${lockPath}"`,
-            403
-          )
-        }
-        let pid
-        let createdAtMs
-        try {
-          const readFlags = fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0)
-          const rfd = fs.openSync(lockPath, readFlags)
-          try {
-            const raw = Buffer.from(fs.readFileSync(rfd)).toString('utf8')
-            const parsed = JSON.parse(raw)
-            if (typeof parsed?.pid === 'number') pid = parsed.pid
-            if (typeof parsed?.createdAtMs === 'number') createdAtMs = parsed.createdAtMs
-          } finally {
-            fs.closeSync(rfd)
-          }
-        } catch {
-          // Unreadable/corrupt JSON falls back to mtime age check
-        }
-        const ageMs =
-          createdAtMs !== undefined && Number.isFinite(createdAtMs)
-            ? Date.now() - createdAtMs
-            : typeof st.mtimeMs === 'number' && Number.isFinite(st.mtimeMs)
-              ? Date.now() - st.mtimeMs
-              : 0
-        const staleByAge = ageMs > LOCK_STALE_AGE_MS
-        const staleByDeadPid = typeof pid === 'number' && pid > 0 && pid !== currentPid && isProcessDead(pid)
-        if (staleByAge || staleByDeadPid) {
-          const staleTrashPath = `${lockPath}.stale.${randomBytes(6).toString('hex')}`
-          try {
-            const preRenameStat = fs.lstatSync(lockPath)
-            if (!preRenameStat.isSymbolicLink() && preRenameStat.isFile()) {
-              fs.renameSync(lockPath, staleTrashPath)
-              try {
-                fs.unlinkSync(staleTrashPath)
-              } catch {
-                // Ignore stale cleanup failure
-              }
-              reclaimed = true
-            }
-          } catch (reclaimErr) {
-            if (reclaimErr?.code !== 'ENOENT') {
-              throw reclaimErr
-            }
-          }
-        }
+        reclaimed = tryReclaimStaleLockFile(lockPath, currentPid, options)
       } catch (statErr) {
         if (statErr instanceof UniversalProviderError) {
           throw statErr
@@ -2981,15 +3055,13 @@ export function resolveProjectAssetLocalFiles(options) {
             lastReason = `Local asset resolution denied: no authorized roots configured for "${absCandidate}"`
             continue
           }
-          const insideAnyRoot = allowedRoots.some((rootDir) => {
-            try {
-              return isStrictlyInsideRoot(canonicalCandidate, fs.realpathSync(rootDir))
-            } catch {
-              return false
-            }
-          })
-          if (!insideAnyRoot) {
+          const matchingRoot = findBestMatchingMediaRoot(canonicalCandidate, allowedRoots)
+          if (!matchingRoot) {
             lastReason = `Local asset file "${absCandidate}" is outside authorized project/media roots`
+            continue
+          }
+          if (hasBlockedMediaPathSegment(canonicalCandidate, { relativeRoot: matchingRoot, allowOvsDir: true })) {
+            lastReason = `Refusing hidden or credential-directory media path: "${absCandidate}"`
             continue
           }
           resolvedPath = canonicalCandidate
@@ -5683,34 +5755,33 @@ export function createUniversalProviderRuntime(options = {}) {
     }
   }
 
-  const inferExpectedTrackKindForModel = ({ modelId, expectedModality, registerAsAsset, cachedSchema }) => {
+  const inferExpectedAssetKindForModel = ({ modelId, expectedModality, registerAsAsset, cachedSchema }) => {
     if (expectedModality === 'audio') return 'audio'
-    if (expectedModality === 'video' || expectedModality === 'image' || expectedModality === '3d') {
-      return 'video'
-    }
+    if (expectedModality === 'image') return 'image'
+    if (expectedModality === '3d') return '3d_glb'
+    if (expectedModality === 'video') return 'video'
     if (registerAsAsset?.kind === 'audio') return 'audio'
-    if (
-      registerAsAsset?.kind === 'character' ||
-      registerAsAsset?.kind === 'product_sku' ||
-      registerAsAsset?.kind === 'scene' ||
-      registerAsAsset?.kind === '3d_model' ||
-      registerAsAsset?.kind === '3d'
-    ) {
-      return 'video'
+    if (registerAsAsset?.kind === '3d_model' || registerAsAsset?.kind === '3d') {
+      return '3d_glb'
     }
     const catalogEntry = OFFLINE_FEATURED_FAL_MODELS.find((entry) => entry.modelId === modelId)
     if (catalogEntry) {
-      return catalogEntry.modality === 'audio' ? 'audio' : 'video'
+      if (catalogEntry.modality === 'audio') return 'audio'
+      if (catalogEntry.modality === 'image') return 'image'
+      if (catalogEntry.modality === '3d') return '3d_glb'
+      return 'video'
     }
     const outputProps = cachedSchema?.outputJsonSchema?.properties
     if (isPlainObjectStrict(outputProps)) {
       const propKeys = Object.keys(outputProps).map((k) => k.toLowerCase())
       const hasAudio = propKeys.some((k) => k === 'audio' || k === 'audio_url' || k === 'audio_file')
-      const hasVisual = propKeys.some(
-        (k) => k === 'video' || k === 'image' || k === 'images' || k === 'model_mesh' || k === 'model_glb'
-      )
-      if (hasAudio && !hasVisual) return 'audio'
-      if (hasVisual && !hasAudio) return 'video'
+      const hasMesh = propKeys.some((k) => k === 'model_mesh' || k === 'model_glb')
+      const hasVideo = propKeys.some((k) => k === 'video')
+      const hasImage = propKeys.some((k) => k === 'image' || k === 'images')
+      if (hasAudio && !hasMesh && !hasVideo && !hasImage) return 'audio'
+      if (hasMesh && !hasAudio) return '3d_glb'
+      if (hasVideo && !hasAudio && !hasImage) return 'video'
+      if (hasImage && !hasAudio && !hasVideo) return 'image'
     }
     const lowerId = String(modelId || '').toLowerCase()
     if (
@@ -5720,12 +5791,21 @@ export function createUniversalProviderRuntime(options = {}) {
     ) {
       return 'audio'
     }
-    if (
-      /(?:text-to-video|image-to-video|video-to-video|text-to-image|image-to-image|image-to-3d|flux|kling|veo|wan|seedance|sdxl|recraft|ideogram|bria|trellis|tripo|hunyuan3d|meshy)/.test(
-        lowerId
-      )
-    ) {
+    if (/(?:image-to-3d|text-to-3d|trellis|tripo|hunyuan3d|meshy)/.test(lowerId)) {
+      return '3d_glb'
+    }
+    if (/(?:text-to-image|image-to-image|flux|sdxl|recraft|ideogram|bria)/.test(lowerId)) {
+      return 'image'
+    }
+    if (/(?:text-to-video|image-to-video|video-to-video|kling|veo|wan|seedance|video)/.test(lowerId)) {
       return 'video'
+    }
+    if (
+      registerAsAsset?.kind === 'character' ||
+      registerAsAsset?.kind === 'product_sku' ||
+      registerAsAsset?.kind === 'scene'
+    ) {
+      return 'image'
     }
     return undefined
   }
@@ -5877,59 +5957,25 @@ export function createUniversalProviderRuntime(options = {}) {
         ? rawArgs.permissionMode.trim()
         : undefined) ?? projectPermissionMode
 
-    // Invariant 0 ($0.00 preflight): validate placeOnTrack targetTrack compatibility & lock state BEFORE reserving budget or invoking paid providers
+    // Invariant 0 ($0.00 preflight): validate placeOnTrack targetTrack (explicit or default) compatibility & lock state BEFORE reserving budget or invoking paid providers
     if (
       !rawArgs.dryRunQuoteOnly &&
       effectivePermissionModePreflight !== 'plan_only' &&
       validatedPlaceOnTrack &&
       validatedPlaceOnTrack.enabled !== false &&
-      validatedPlaceOnTrack.targetTrack &&
-      validatedPlaceOnTrack.targetTrack.trim().length > 0 &&
       Array.isArray(projectTracks)
     ) {
-      const targetTrackId = validatedPlaceOnTrack.targetTrack.trim()
-      const existingTrack = projectTracks.find((t) => t && t.id === targetTrackId)
-      let targetTrackKind
-      if (existingTrack) {
-        if (existingTrack.locked) {
-          return await scrubDirectError({
-            ok: false,
-            statusCode: 400,
-            code: 'INVALID_PLACE_ON_TRACK',
-            messageZh: `目标轨道 "${targetTrackId}" 已锁定，无法自动上轨（已拦截调用，$0.00 扣费）。`
-          })
-        }
-        targetTrackKind = existingTrack.kind
-      } else {
-        targetTrackKind = inferSemanticTrackKind(targetTrackId)
-        if (targetTrackKind === undefined) {
-          return await scrubDirectError({
-            ok: false,
-            statusCode: 400,
-            code: 'INVALID_PLACE_ON_TRACK',
-            messageZh: `目标轨道 "${targetTrackId}" 不存在或命名不符合自动建轨规范（已拦截调用，$0.00 扣费）。`
-          })
-        }
-      }
-      if (targetTrackKind !== 'video' && targetTrackKind !== 'audio') {
-        return await scrubDirectError({
-          ok: false,
-          statusCode: 400,
-          code: 'INVALID_PLACE_ON_TRACK',
-          messageZh: `目标轨道 "${targetTrackId}" (${targetTrackKind}) 无法放置音视频或图像素材（已拦截调用，$0.00 扣费）。`
-        })
-      }
       const cachedPreflightSchema = schemaCache.get(`${providerId}:${modelId}`)
-      let expectedTrackKind = inferExpectedTrackKindForModel({
+      let expectedAssetKind = inferExpectedAssetKindForModel({
         modelId,
         expectedModality,
         registerAsAsset: validatedRegisterAsAsset,
         cachedSchema: cachedPreflightSchema
       })
-      if (!expectedTrackKind && !rawArgs.desktopBridgeUrl) {
+      if (!expectedAssetKind && !rawArgs.desktopBridgeUrl) {
         try {
           const prefSchema = await getProviderModelSchema({ providerId, modelId })
-          expectedTrackKind = inferExpectedTrackKindForModel({
+          expectedAssetKind = inferExpectedAssetKindForModel({
             modelId,
             expectedModality,
             registerAsAsset: validatedRegisterAsAsset,
@@ -5939,13 +5985,64 @@ export function createUniversalProviderRuntime(options = {}) {
           // Non-fatal if metadata schema lookup is unavailable before invocation
         }
       }
-      if (expectedTrackKind && expectedTrackKind !== targetTrackKind) {
-        return await scrubDirectError({
-          ok: false,
-          statusCode: 400,
-          code: 'INVALID_PLACE_ON_TRACK',
-          messageZh: `模型 "${modelId}" 输出类型 (${expectedTrackKind}) 与目标轨道 "${targetTrackId}" (${targetTrackKind}) 不兼容（已拦截调用，$0.00 扣费）。`
-        })
+
+      const explicitTargetTrack = validatedPlaceOnTrack.targetTrack?.trim()
+      const targetTrackId =
+        explicitTargetTrack && explicitTargetTrack.length > 0
+          ? explicitTargetTrack
+          : expectedAssetKind
+            ? resolveDefaultTargetTrackForMedia({
+                assetKind: expectedAssetKind,
+                title: validatedPlaceOnTrack.title,
+                localPath: modelId
+              })
+            : undefined
+
+      if (targetTrackId) {
+        const existingTrack = projectTracks.find((t) => t && t.id === targetTrackId)
+        let targetTrackKind
+        if (existingTrack) {
+          if (existingTrack.locked) {
+            return await scrubDirectError({
+              ok: false,
+              statusCode: 400,
+              code: 'INVALID_PLACE_ON_TRACK',
+              messageZh: `目标轨道 "${targetTrackId}" 已锁定，无法自动上轨（已拦截调用，$0.00 扣费）。`
+            })
+          }
+          targetTrackKind = existingTrack.kind
+        } else {
+          targetTrackKind = inferSemanticTrackKind(targetTrackId)
+          if (targetTrackKind === undefined) {
+            return await scrubDirectError({
+              ok: false,
+              statusCode: 400,
+              code: 'INVALID_PLACE_ON_TRACK',
+              messageZh: `目标轨道 "${targetTrackId}" 不存在或命名不符合自动建轨规范（已拦截调用，$0.00 扣费）。`
+            })
+          }
+        }
+        if (targetTrackKind !== 'video' && targetTrackKind !== 'audio') {
+          return await scrubDirectError({
+            ok: false,
+            statusCode: 400,
+            code: 'INVALID_PLACE_ON_TRACK',
+            messageZh: `目标轨道 "${targetTrackId}" (${targetTrackKind}) 无法放置音视频或图像素材（已拦截调用，$0.00 扣费）。`
+          })
+        }
+        const expectedTrackKind = expectedAssetKind
+          ? expectedAssetKind === 'audio'
+            ? 'audio'
+            : 'video'
+          : undefined
+        if (expectedTrackKind && expectedTrackKind !== targetTrackKind) {
+          return await scrubDirectError({
+            ok: false,
+            statusCode: 400,
+            code: 'INVALID_PLACE_ON_TRACK',
+            messageZh: `模型 "${modelId}" 输出类型 (${expectedTrackKind}) 与目标轨道 "${targetTrackId}" (${targetTrackKind}) 不兼容（已拦截调用，$0.00 扣费）。`
+          })
+        }
       }
     }
     const effectiveAllowedInputRoots =

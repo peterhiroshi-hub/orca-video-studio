@@ -7,7 +7,7 @@
 // 2. Pillar 6 & Core Sync: verbatim `skills/ovs-cinematic-taste/SKILL.md` (72 lines <= 80),
 //    `core-schema.js` vendor bundle (`parseOvsActionsFromReply` ```json/```jsonc with 0 warnings on ordinary JSON,
 //    `extractFallbackLocalMediaActionsFromReply`, `PlaceOnTrackInputSchema`, `UniversalProviderInvokeResponseSchema`),
-//    Core SHA `1adff1550dc02ce9d2eb9abf0753c7d2e1d9f927` provenance, 10/10 chunks < 500 KiB, and 0 B protected diff.
+//    Core SHA `5e7e6b3a1161c23ff4685e1e1a38340555c1f0ff` provenance, 10/10 chunks < 500 KiB, and 0 B protected diff.
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -27,15 +27,19 @@ import {
 } from './editor/vendor/core-schema.js'
 import { VENDOR_PROVENANCE } from './editor/vendor/workbench-ui.js'
 import {
+  acquireProjectFileLock,
   createUniversalProviderRuntime,
-  placeMediaOnOvsJsonFile
+  placeMediaOnOvsJsonFile,
+  readAuthorizedLocalFileBytes,
+  resolveProjectAssetLocalFiles,
+  tryReclaimStaleLockFile
 } from './universal-providers-mcp-core.mjs'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(__dirname, '..')
 const SERVER_PATH = path.join(REPO_ROOT, 'src', 'mcp-server.mjs')
 const VENDOR_DIR = path.join(REPO_ROOT, 'src', 'editor', 'vendor')
-const PINNED_CORE_SHA = '1adff1550dc02ce9d2eb9abf0753c7d2e1d9f927'
+const PINNED_CORE_SHA = '5e7e6b3a1161c23ff4685e1e1a38340555c1f0ff'
 const STRICT_500_KIB = 500 * 1024 // 512,000 B
 
 const PNG_BYTES = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4])
@@ -792,7 +796,7 @@ test('Item #1163 (4): synced core-schema.js supports json/jsonc OVS action block
   )
 })
 
-test('Item #1163 (5): SKILL.md parity (72 lines <= 80), provenance 1adff155, 10/10 chunks < 500 KiB, and 0 B protected diff', () => {
+test('Item #1163 (5): SKILL.md parity (72 lines <= 80), provenance 5e7e6b3a, 10/10 chunks < 500 KiB, and 0 B protected diff', () => {
   const skillPath = path.join(REPO_ROOT, 'skills', 'ovs-cinematic-taste', 'SKILL.md')
   const skillBytes = fs.readFileSync(skillPath)
   const skillText = skillBytes.toString('utf8')
@@ -801,7 +805,7 @@ test('Item #1163 (5): SKILL.md parity (72 lines <= 80), provenance 1adff155, 10/
   assert.ok(skillLines.length <= 80)
   assert.ok(skillText.includes('placeOnTrack'))
 
-  const coreSkillPath = '/Users/mahao/orca/workspaces/video-studio-core/item-1163-r2-core-fix/skills/ovs-cinematic-taste/SKILL.md'
+  const coreSkillPath = '/Users/mahao/orca/workspaces/video-studio-core/item-1163-r3-core-fix/skills/ovs-cinematic-taste/SKILL.md'
   if (fs.existsSync(coreSkillPath)) {
     assert.equal(Buffer.compare(skillBytes, fs.readFileSync(coreSkillPath)), 0)
   }
@@ -1412,4 +1416,242 @@ test('Item #1163 R2 (P2-02): $0.00 preflight rejects mismatched/locked targetTra
   assert.equal(comfyLeakErr.statusCode, 403)
   assert.equal(comfyLeakErr.code, 'UNAUTHORIZED_LOCAL_PATH')
   assert.equal(JSON.stringify(comfyLeakErr).includes(synthComfyKey), false)
+})
+
+test('Item #1163 R3 (P2-03): stale lock reclamation verifies (dev, ino) before rename/unlink (ABA race) and retries cleanly', async (t) => {
+  const tempRoot = makeTempDir('ovs1163-r3-aba-')
+  t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }))
+
+  const projPath = path.join(tempRoot, 'aba.ovs.json')
+  const baseProj = createBlankStudioProject({ name: 'ABA Lock Plugin Test', fps: 30 })
+  fs.writeFileSync(projPath, `${JSON.stringify(baseProj, null, 2)}\n`, 'utf8')
+  const lockPath = `${projPath}.lock`
+
+  // 1. Matching (dev, ino) -> stale lockfile IS reclaimed cleanly
+  fs.writeFileSync(
+    lockPath,
+    JSON.stringify({ pid: 999_999_999, token: 'stale-match', createdAtMs: Date.now() - 60_000 }),
+    'utf8'
+  )
+  assert.equal(tryReclaimStaleLockFile(lockPath, process.pid), true)
+  assert.equal(fs.existsSync(lockPath), false)
+
+  // 2. Replaced lockfile (different ino) between initial lstatSync and preRenameStat -> MUST NOT unlink/steal new lock!
+  fs.writeFileSync(
+    lockPath,
+    JSON.stringify({ pid: 999_999_999, token: 'stale-old', createdAtMs: Date.now() - 60_000 }),
+    'utf8'
+  )
+  const oldIno = fs.lstatSync(lockPath).ino
+  const replacementTemp = path.join(tempRoot, 'replacement.lock.tmp')
+  const abaResult = tryReclaimStaleLockFile(lockPath, process.pid, {
+    onBeforePreRenameStat: () => {
+      fs.writeFileSync(
+        replacementTemp,
+        JSON.stringify({ pid: process.pid, token: 'fresh-winner', createdAtMs: Date.now() }),
+        'utf8'
+      )
+      fs.renameSync(replacementTemp, lockPath)
+    }
+  })
+  assert.equal(abaResult, false)
+  assert.equal(fs.existsSync(lockPath), true)
+  assert.notEqual(fs.lstatSync(lockPath).ino, oldIno)
+  assert.equal(JSON.parse(fs.readFileSync(lockPath, 'utf8')).token, 'fresh-winner')
+
+  // 3. Full acquireProjectFileLock backs off & retries after ABA replacement, then acquires cleanly once winner releases
+  fs.unlinkSync(lockPath)
+  fs.writeFileSync(
+    lockPath,
+    JSON.stringify({ pid: 999_999_999, token: 'stale-before-acquire', createdAtMs: Date.now() - 60_000 }),
+    'utf8'
+  )
+  let injected = false
+  let releaserChild
+  const release = acquireProjectFileLock(projPath, {
+    onBeforePreRenameStat: () => {
+      if (injected) return
+      injected = true
+      fs.writeFileSync(
+        replacementTemp,
+        JSON.stringify({ pid: process.pid, token: 'concurrent-winner', createdAtMs: Date.now() }),
+        'utf8'
+      )
+      fs.renameSync(replacementTemp, lockPath)
+      releaserChild = spawn(
+        process.execPath,
+        ['-e', "setTimeout(() => { try { require('node:fs').unlinkSync(process.argv[1]); } catch {} }, 40);", lockPath],
+        { stdio: 'ignore' }
+      )
+    }
+  })
+  assert.equal(injected, true)
+  assert.equal(fs.existsSync(lockPath), true)
+  release()
+  assert.equal(fs.existsSync(lockPath), false)
+  if (releaserChild) {
+    await new Promise((resolve) => {
+      if (releaserChild.exitCode !== null) return resolve()
+      releaserChild.on('exit', () => resolve())
+    })
+  }
+})
+
+test('Item #1163 R3 (P2-02): omitted placeOnTrack.targetTrack resolves default track and rejects locked default track at $0.00 preflight', async (t) => {
+  const tempRoot = makeTempDir('ovs1163-r3-default-lock-')
+  t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }))
+
+  const projDir = path.join(tempRoot, 'proj')
+  fs.mkdirSync(projDir, { recursive: true })
+  const projPath = path.join(projDir, 'project.ovs.json')
+
+  const baseProj = createBlankStudioProject({ name: 'R3 Default Track Lock', fps: 30 })
+  const lockedProj = {
+    ...baseProj,
+    permissionMode: 'generate_without_asking',
+    budgetGuard: {
+      runCostCapUsd: 1,
+      projectCostCapUsd: 10,
+      cycleCostCapUsd: 10,
+      cyclePeriod: 'monthly',
+      maxRetriesPerStep: 1,
+      autoFallbackToAskOnCap: true
+    },
+    tracks: [
+      ...baseProj.tracks.map((tr) =>
+        tr.id === 'trk_v1' || tr.id === 'trk_a1' ? { ...tr, locked: true } : tr
+      ),
+      {
+        id: 'trk_v2',
+        name: 'V2 动效/HUD',
+        kind: 'video',
+        clips: [],
+        markers: [],
+        muted: false,
+        solo: false,
+        locked: true
+      },
+      {
+        id: 'trk_a2',
+        name: 'A2 音效 SFX',
+        kind: 'audio',
+        clips: [],
+        markers: [],
+        muted: false,
+        solo: false,
+        locked: true
+      }
+    ]
+  }
+  fs.writeFileSync(projPath, `${JSON.stringify(lockedProj, null, 2)}\n`, 'utf8')
+
+  const synthFalKey = makeSyntheticFalKey()
+  const mockTransport = makeMockFalTransport({ unitPriceUsd: 0.05 })
+  const runtime = createUniversalProviderRuntime({
+    getApiKey: async () => synthFalKey,
+    authorizedProjectRoots: [projDir],
+    resolveDefaultOutputRoot: () => projDir,
+    getProjectFilePath: () => projPath,
+    getProjectDir: () => projDir,
+    sleep: async () => {},
+    transport: mockTransport.transport
+  })
+
+  // Video model without targetTrack -> defaults to trk_v1 (locked) -> $0.00 preflight reject
+  const lockedV1Res = await runtime.invokeProviderModel({
+    providerId: 'fal',
+    modelId: 'fal-ai/veo3',
+    input: { prompt: 'locked default trk_v1' },
+    projectDir: projDir,
+    placeOnTrack: { enabled: true }
+  })
+  assert.equal(lockedV1Res.ok, false)
+  assert.equal(lockedV1Res.statusCode, 400)
+  assert.equal(lockedV1Res.code, 'INVALID_PLACE_ON_TRACK')
+  assert.equal(mockTransport.getProviderCalls(), 0)
+
+  // Image model without targetTrack -> defaults to trk_v2 (locked) -> $0.00 preflight reject
+  const lockedV2Res = await runtime.invokeProviderModel({
+    providerId: 'fal',
+    modelId: 'fal-ai/flux/schnell',
+    input: { prompt: 'locked default trk_v2' },
+    projectDir: projDir,
+    placeOnTrack: { enabled: true }
+  })
+  assert.equal(lockedV2Res.ok, false)
+  assert.equal(lockedV2Res.statusCode, 400)
+  assert.equal(lockedV2Res.code, 'INVALID_PLACE_ON_TRACK')
+  assert.equal(mockTransport.getProviderCalls(), 0)
+
+  // Audio model without targetTrack -> defaults to trk_a1 (locked) -> $0.00 preflight reject
+  const lockedA1Res = await runtime.invokeProviderModel({
+    providerId: 'fal',
+    modelId: 'fal-ai/elevenlabs/tts/multilingual-v2',
+    input: { text: 'locked default trk_a1' },
+    projectDir: projDir,
+    placeOnTrack: { enabled: true }
+  })
+  assert.equal(lockedA1Res.ok, false)
+  assert.equal(lockedA1Res.statusCode, 400)
+  assert.equal(lockedA1Res.code, 'INVALID_PLACE_ON_TRACK')
+  assert.equal(mockTransport.getProviderCalls(), 0)
+
+  // Audio SFX title without targetTrack -> defaults to trk_a2 (locked) -> $0.00 preflight reject
+  const lockedA2Res = await runtime.invokeProviderModel({
+    providerId: 'fal',
+    modelId: 'fal-ai/elevenlabs/tts/multilingual-v2',
+    input: { text: 'whoosh' },
+    projectDir: projDir,
+    placeOnTrack: { enabled: true, title: 'SFX Whoosh' }
+  })
+  assert.equal(lockedA2Res.ok, false)
+  assert.equal(lockedA2Res.statusCode, 400)
+  assert.equal(lockedA2Res.code, 'INVALID_PLACE_ON_TRACK')
+  assert.equal(mockTransport.getProviderCalls(), 0)
+})
+
+test('Item #1163 R3 (P2-01): relative hidden dot-directory guard rejects .hidden/.git/secrets inside authorized root while allowing .ovs and .orca parent roots', (t) => {
+  const tempRoot = makeTempDir('ovs1163-r3-dotdir-')
+  t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }))
+
+  // Authorized root itself lives under a parent dot directory (.orca)
+  const projRoot = path.join(tempRoot, '.orca', 'userData', 'proj-demo')
+  const okAssetsDir = path.join(projRoot, 'assets', 'audio')
+  const okOvsDir = path.join(projRoot, '.ovs', 'universal-assets')
+  const hiddenDir = path.join(projRoot, '.hidden')
+  const secretsDir = path.join(projRoot, 'secrets')
+  for (const d of [okAssetsDir, okOvsDir, hiddenDir, secretsDir]) {
+    fs.mkdirSync(d, { recursive: true })
+  }
+
+  const okAudio = path.join(okAssetsDir, 'bgm.wav')
+  const okOvsImg = path.join(okOvsDir, 'render.png')
+  const hiddenWav = path.join(hiddenDir, 'secret.wav')
+  const secretWav = path.join(secretsDir, 'leak.wav')
+  const dotFile = path.join(projRoot, '.env.wav')
+  for (const f of [okAudio, okOvsImg, hiddenWav, secretWav, dotFile]) {
+    fs.writeFileSync(f, f.endsWith('.png') ? PNG_BYTES : WAV_BYTES)
+  }
+
+  // Allowed: normal assets inside .orca parent root AND .ovs/universal-assets inside project root
+  assert.equal(readAuthorizedLocalFileBytes(okAudio, [projRoot]).canonicalPath, okAudio)
+  assert.equal(readAuthorizedLocalFileBytes(okOvsImg, [projRoot]).canonicalPath, okOvsImg)
+
+  // Rejected: relative hidden dot-dir, secrets dir, and dotfile inside authorized root
+  assert.throws(() => readAuthorizedLocalFileBytes(hiddenWav, [projRoot]), { code: 'UNAUTHORIZED_LOCAL_PATH' })
+  assert.throws(() => readAuthorizedLocalFileBytes(secretWav, [projRoot]), { code: 'UNAUTHORIZED_LOCAL_PATH' })
+  assert.throws(() => readAuthorizedLocalFileBytes(dotFile, [projRoot]), { code: 'UNAUTHORIZED_LOCAL_PATH' })
+
+  // Also check resolveProjectAssetLocalFiles rejects relative .hidden path while allowing assets/audio/bgm.wav
+  const resolved = resolveProjectAssetLocalFiles({
+    projectDir: projRoot,
+    allowedRoots: [projRoot],
+    assetIds: ['asset_ok', 'asset_hidden'],
+    assetReferences: [
+      { id: 'asset_ok', kind: 'audio', name: 'OK', description: 'ok', canonicalTraitTokens: [], referenceUris: ['assets/audio/bgm.wav'] },
+      { id: 'asset_hidden', kind: 'audio', name: 'Hidden', description: 'hid', canonicalTraitTokens: [], referenceUris: ['.hidden/secret.wav'] }
+    ]
+  })
+  assert.equal(resolved.ok, false)
+  assert.deepEqual(resolved.missingAssetIds, ['asset_hidden'])
 })
