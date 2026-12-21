@@ -3,7 +3,7 @@
  * Reproducible offline bundler for `@ovs/workbench-ui` (`IcestoneTech/video-studio-core`).
  *
  * Reads `video-studio-core` strictly read-only at pinned commit
- * `815dc94e438f45213373dcc313b5bb81bad26408`, bundles `@ovs/workbench-ui` and its
+ * `d7a44284bf36e998d3017fcd5c277ea30eea36ff`, bundles `@ovs/workbench-ui` and its
  * pure browser dependencies into chunked production ESM files under `src/editor/vendor/`
  * with every single file strictly < 505 KiB (target < 500 KiB for UI component/modal chunks,
  * comfortably below the 512 KiB strict cap and Orca's 1 MiB hard limit),
@@ -23,8 +23,8 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { findForbiddenVendorPackage, forbiddenPackageModulePath, forbiddenPackageSpecifier } from './offline-vendor-license.mjs'
 
-const PINNED_CORE_SHA = '815dc94e438f45213373dcc313b5bb81bad26408'
-const DEFAULT_CORE_DIR = '/Users/mahao/orca/workspaces/video-studio-core/item-1152-r3-core-fix'
+const PINNED_CORE_SHA = 'd7a44284bf36e998d3017fcd5c277ea30eea36ff'
+const DEFAULT_CORE_DIR = '/Users/mahao/orca/workspaces/video-studio-core/item-1169-core-provider-balance'
 const MAX_CHUNK_BYTES = 512 * 1024 // 512 KiB strict budget (< 1 MiB Orca hard limit)
 const PROACTIVE_CHUNK_BYTES = 505 * 1024 // 517,120 B proactive safety ceiling for every vendor file
 const COMPONENT_CHUNK_TARGET_BYTES = 500 * 1024 // 512,000 B target for workbench-components & workbench-modals
@@ -82,7 +82,9 @@ const REQUIRED_HEADLESS_EXPORTS = [
   'SafeAssetIdSchema',
   'SafeAssetIdsSchema',
   'UniversalProviderInvokeRequestSchema',
-  'OVS_CINEMA_QUALITY_INVARIANT_ZH'
+  'OVS_CINEMA_QUALITY_INVARIANT_ZH',
+  'ProviderBalanceStatusSchema',
+  'ProviderBalanceSnapshotSchema'
 ]
 
 const __filename = fileURLToPath(import.meta.url)
@@ -189,6 +191,12 @@ import {
   type WorkbenchStage,
   type WorkbenchTheme,
   type WorkbenchLocale,
+  type VaultSecretsListResult,
+  type VaultSecretUpsertInput,
+  type VaultSecretUpsertResult,
+  type VaultSecretDeleteResult,
+  type VaultSecretVerifyResult,
+  type VaultSecretFetchBalanceResult,
 } from "@ovs/workbench-ui";
 import {
   COMMERCIAL_MOTION_TEMPLATE_IDS,
@@ -310,6 +318,7 @@ import {
   type GitHubBotActionKind,
   type GitHubBotActionRequestInput,
   type MitGlTransitionManifestEntry,
+  type ModelGatewayProviderId,
   type ModelPoolSelectionConfig,
   type Motion3DPresetId,
   type Motion3DScene,
@@ -328,6 +337,11 @@ import {
   type ProgrammaticMotionSceneInput,
   type ProgrammaticMotionTemplateId,
   type ProjectDocument,
+  type ProviderBalanceSnapshot,
+  type ProviderBalanceStatus,
+  type PublicSecretVaultRecord,
+  type SecretVaultStorageBackend,
+  type SecretVerifyStatus,
   type StudioBotCapabilityRecord,
   type StudioCarrierMode,
   type StudioHostCapabilities,
@@ -475,6 +489,12 @@ export type {
   WorkbenchStage,
   WorkbenchTheme,
   WorkbenchLocale,
+  VaultSecretsListResult,
+  VaultSecretUpsertInput,
+  VaultSecretUpsertResult,
+  VaultSecretDeleteResult,
+  VaultSecretVerifyResult,
+  VaultSecretFetchBalanceResult,
   ActiveStudioSessionPointer,
   AgentModelRoutingDecision,
   BotActionEvent,
@@ -494,6 +514,7 @@ export type {
   GitHubBotActionKind,
   GitHubBotActionRequestInput,
   MitGlTransitionManifestEntry,
+  ModelGatewayProviderId,
   ModelPoolSelectionConfig,
   Motion3DPresetId,
   Motion3DPresetMeta,
@@ -514,6 +535,11 @@ export type {
   ProgrammaticMotionTemplateId,
   ProgrammaticMotionTemplateMeta,
   ProjectDocument,
+  ProviderBalanceSnapshot,
+  ProviderBalanceStatus,
+  PublicSecretVaultRecord,
+  SecretVaultStorageBackend,
+  SecretVerifyStatus,
   StudioBotCapabilityRecord,
   StudioCarrierMode,
   StudioHostCapabilities,
@@ -561,6 +587,7 @@ export type {
               export { OVS_CINEMA_QUALITY_INVARIANT_ZH } from "./ovsChatActions.js";
               export { createRationalTime, createTimeRange } from "./rationalTime.js";
               export { ClipSchema } from "./timeline.js";
+              export { ProviderBalanceStatusSchema, ProviderBalanceSnapshotSchema } from "./modelGatewayContracts.js";
             `
           }
         },

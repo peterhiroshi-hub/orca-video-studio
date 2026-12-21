@@ -283,6 +283,98 @@ declare module "*/vendor/workbench-ui.js" {
     readonly checkedAtIso?: string
   }
 
+  export type ModelGatewayProviderId =
+    | 'fal'
+    | 'veo'
+    | 'kling'
+    | 'runway'
+    | 'flux'
+    | 'comfyui'
+
+  export type SecretVaultStorageBackend =
+    | 'electron_safe_storage_keychain'
+    | 'env_fallback_readonly'
+
+  export type SecretVerifyStatus =
+    | 'unverified'
+    | 'ok'
+    | 'invalid_key'
+    | 'network_error'
+
+  export type ProviderBalanceStatus =
+    | 'available'
+    | 'permission_required'
+    | 'unsupported'
+    | 'invalid_key'
+    | 'network_error'
+    | 'unavailable'
+
+  export interface ProviderBalanceSnapshot {
+    providerId: ModelGatewayProviderId
+    status: ProviderBalanceStatus
+    amount?: number
+    unit?: 'usd' | 'credits'
+    currency?: string
+    approxUsd?: number
+    formattedLabel: string
+    hintZh?: string
+    checkedAtIso: string
+  }
+
+  export interface PublicSecretVaultRecord {
+    providerId: ModelGatewayProviderId
+    keyAlias: string
+    maskedPreview: string
+    storageBackend: SecretVaultStorageBackend
+    lastVerifiedAtIso?: string
+    verifyStatus: SecretVerifyStatus
+    lastBalance?: ProviderBalanceSnapshot
+  }
+
+  export interface VaultSecretsListResult {
+    readonly encryptionAvailable: boolean
+    readonly records: readonly PublicSecretVaultRecord[]
+  }
+
+  export interface VaultSecretUpsertInput {
+    readonly providerId: ModelGatewayProviderId
+    readonly rawApiKey: string
+    readonly keyAlias?: string
+  }
+
+  export interface VaultSecretUpsertResult {
+    readonly ok: boolean
+    readonly record?: PublicSecretVaultRecord
+    readonly code?: string
+    readonly messageZh: string
+  }
+
+  export interface VaultSecretDeleteResult {
+    readonly ok: true
+    readonly deleted: boolean
+    readonly providerId: ModelGatewayProviderId
+  }
+
+  export interface VaultSecretVerifyResult {
+    readonly ok: boolean
+    readonly providerId: ModelGatewayProviderId
+    readonly verifyStatus: 'ok' | 'invalid_key' | 'network_error'
+    readonly record?: PublicSecretVaultRecord | null
+    readonly lastBalance?: ProviderBalanceSnapshot
+    readonly messageZh: string
+    readonly checkedAtIso: string
+  }
+
+  export interface VaultSecretFetchBalanceResult {
+    readonly ok: boolean
+    readonly providerId: ModelGatewayProviderId
+    readonly balance: ProviderBalanceSnapshot
+    readonly lastBalance?: ProviderBalanceSnapshot
+    readonly record?: PublicSecretVaultRecord | null
+    readonly messageZh: string
+    readonly checkedAtIso: string
+  }
+
   export interface UniversalProviderBudgetSnapshot {
     readonly runCostCapUsd: number
     readonly projectCostCapUsd: number
@@ -949,6 +1041,16 @@ declare module "*/vendor/workbench-ui.js" {
     getSystemDiagnostics?: () => Promise<WorkbenchSystemDiagnostics>
     copyToClipboard?: (text: string) => Promise<boolean>
     syncNeedsMeDecision?: (card: NeedsMeDecisionCard) => Promise<void> | void
+    listVaultSecrets?: () => Promise<VaultSecretsListResult>
+    upsertVaultSecret?: (input: VaultSecretUpsertInput) => Promise<VaultSecretUpsertResult>
+    deleteVaultSecret?: (providerId: ModelGatewayProviderId) => Promise<VaultSecretDeleteResult>
+    verifyVaultSecret?: (
+      providerId: ModelGatewayProviderId,
+      probeEndpointId?: string
+    ) => Promise<VaultSecretVerifyResult>
+    fetchVaultProviderBalance?: (
+      providerId: ModelGatewayProviderId
+    ) => Promise<VaultSecretFetchBalanceResult>
     selectShotModel?: (input: Record<string, unknown>) => Promise<AgentModelRoutingDecision>
     verifyUniversalProvider?: (input?: { readonly providerId?: string }) => Promise<ProviderAuthVerifyResult>
     searchUniversalProviderModels?: (query?: UniversalProviderSearchQuery) => Promise<UniversalProviderSearchResult>
@@ -2056,4 +2158,16 @@ declare module "*/vendor/core-schema.js" {
     playheadFrame?: number
     filePath?: string
   }): string
+
+  export type ModelGatewayProviderId = import("*/vendor/workbench-ui.js").ModelGatewayProviderId
+  export type ProviderBalanceStatus = import("*/vendor/workbench-ui.js").ProviderBalanceStatus
+  export type ProviderBalanceSnapshot = import("*/vendor/workbench-ui.js").ProviderBalanceSnapshot
+  export const ProviderBalanceStatusSchema: {
+    parse(input: unknown): ProviderBalanceStatus
+    safeParse(input: unknown): { success: true; data: ProviderBalanceStatus } | { success: false; error: unknown }
+  }
+  export const ProviderBalanceSnapshotSchema: {
+    parse(input: unknown): ProviderBalanceSnapshot
+    safeParse(input: unknown): { success: true; data: ProviderBalanceSnapshot } | { success: false; error: unknown }
+  }
 }
