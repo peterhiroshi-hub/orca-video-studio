@@ -732,6 +732,37 @@ declare module "*/vendor/workbench-ui.js" {
     readonly cancelled?: boolean
   }
 
+  export interface LocalFfmpegExportProgress {
+    readonly jobId: string
+    readonly percent: number
+  }
+
+  export type LocalFfmpegExportResult =
+    | {
+        readonly ok: false
+        readonly code: string
+        readonly message: string
+        readonly unboundClipIds?: readonly string[]
+        readonly unboundClipNames?: readonly string[]
+        readonly audioSilent?: boolean
+        readonly audioMeanVolumeDb?: number
+        readonly audioMaxVolumeDb?: number
+      }
+    | {
+        readonly ok: true
+        readonly outputPath: string
+        readonly fileSizeBytes: number
+        readonly durationSeconds: number
+        readonly width: number
+        readonly height: number
+        readonly elapsedMs: number
+        readonly hasAudio: boolean
+        readonly audioSilent?: boolean
+        readonly audioMeanVolumeDb?: number
+        readonly audioMaxVolumeDb?: number
+        readonly audioWarning?: string
+      }
+
   export interface ProjectFileSyncEvent {
     readonly filePath: string
     readonly project?: CoreProjectDocument
@@ -918,6 +949,11 @@ declare module "*/vendor/workbench-ui.js" {
   export interface WorkbenchUiHostAdapter {
     readonly hostKind: WorkbenchHostKind
     searchFalModels?: (query: FalModelSearchQuery) => Promise<FalModelSearchResult>
+    resolveMediaPlaybackUrl?: (filePath: string) => Promise<string>
+    runLocalFfmpegExport?: (request: Record<string, unknown>) => Promise<LocalFfmpegExportResult>
+    cancelLocalFfmpegExport?: (jobId: string) => Promise<boolean>
+    onLocalFfmpegExportProgress?: (listener: (progress: LocalFfmpegExportProgress) => void) => () => void
+    revealExportedFile?: (filePath: string) => Promise<void>
     invokeWorker<TReq, TRes>(
       method: OvsWorkerMethod,
       input: TReq,
@@ -1152,6 +1188,7 @@ declare module "*/vendor/workbench-ui.js" {
       uri: string
       kind: string
       mimeType?: string
+      metadata?: Record<string, unknown>
       [key: string]: unknown
     }
     prompt?: string
@@ -1188,6 +1225,7 @@ declare module "*/vendor/workbench-ui.js" {
       uri: string
       kind: string
       mimeType?: string
+      metadata?: Record<string, unknown>
       [key: string]: unknown
     }
     activeTakeId: string | null
@@ -1208,9 +1246,12 @@ declare module "*/vendor/workbench-ui.js" {
     name: string
     kind: 'video' | 'audio' | 'subtitle' | 'take-candidates'
     muted: boolean
+    hidden?: boolean
+    enabled?: boolean
     solo: boolean
     locked: boolean
     volumeDb?: number
+    metadata?: Record<string, unknown>
     markers: Array<{ id: string; [key: string]: unknown }>
     clips: CoreClip[]
     [key: string]: unknown
@@ -1635,15 +1676,10 @@ declare module "*/vendor/workbench-ui.js" {
     license: 'MIT'
   }>
   export const BUILTIN_DIRECTOR_SKILL_IDS: readonly BuiltinDirectorSkillId[]
-  export const KNOWN_SELECTABLE_SKILL_IDS: readonly KnownSelectableSkillId[]
   export const DIRECTOR_SKILLS_CATALOG: readonly DirectorSkillCatalogEntry[]
   export const BuiltinDirectorSkillIdSchema: {
     parse(input: unknown): BuiltinDirectorSkillId
     safeParse(input: unknown): { success: true; data: BuiltinDirectorSkillId } | { success: false; error: unknown }
-  }
-  export const KnownSelectableSkillIdSchema: {
-    parse(input: unknown): KnownSelectableSkillId
-    safeParse(input: unknown): { success: true; data: KnownSelectableSkillId } | { success: false; error: unknown }
   }
   export const DirectorSkillUpstreamSourceSchema: {
     parse(input: unknown): DirectorSkillCatalogEntry['upstreamSource']
@@ -2006,11 +2042,17 @@ declare module "*/vendor/core-schema.js" {
   }
 
   export type BuiltinDirectorSkillId = import("*/vendor/workbench-ui.js").BuiltinDirectorSkillId
+  export type KnownSelectableSkillId = import("*/vendor/workbench-ui.js").KnownSelectableSkillId
   export type DirectorSkillCatalogEntry = import("*/vendor/workbench-ui.js").DirectorSkillCatalogEntry
   export const DIRECTOR_SKILLS_UPSTREAM_SOURCE: typeof import("*/vendor/workbench-ui.js").DIRECTOR_SKILLS_UPSTREAM_SOURCE
   export const BUILTIN_DIRECTOR_SKILL_IDS: typeof import("*/vendor/workbench-ui.js").BUILTIN_DIRECTOR_SKILL_IDS
+  export const KNOWN_SELECTABLE_SKILL_IDS: readonly KnownSelectableSkillId[]
   export const DIRECTOR_SKILLS_CATALOG: typeof import("*/vendor/workbench-ui.js").DIRECTOR_SKILLS_CATALOG
   export const BuiltinDirectorSkillIdSchema: typeof import("*/vendor/workbench-ui.js").BuiltinDirectorSkillIdSchema
+  export const KnownSelectableSkillIdSchema: {
+    parse(input: unknown): KnownSelectableSkillId
+    safeParse(input: unknown): { success: true; data: KnownSelectableSkillId } | { success: false; error: unknown }
+  }
   export const DirectorSkillUpstreamSourceSchema: typeof import("*/vendor/workbench-ui.js").DirectorSkillUpstreamSourceSchema
   export const DirectorSkillCatalogEntrySchema: typeof import("*/vendor/workbench-ui.js").DirectorSkillCatalogEntrySchema
   export const isBuiltinDirectorSkillId: typeof import("*/vendor/workbench-ui.js").isBuiltinDirectorSkillId
