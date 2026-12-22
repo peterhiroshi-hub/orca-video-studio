@@ -1060,11 +1060,20 @@ declare module "*/vendor/workbench-ui.js" {
     readonly relayStatus: VirtualGroupRelayStatus
   }
 
+  export interface PreviewProxyReadyEvent {
+    readonly originalUri: string
+    readonly proxyUrl: string
+    readonly hasAlpha: boolean
+    readonly projectScope?: string
+  }
+
   export interface WorkbenchUiHostAdapter {
     readonly hostKind: WorkbenchHostKind
     setPermissionMode?: (mode: ExecutionPermissionMode) => Promise<unknown> | void
     searchFalModels?: (query: FalModelSearchQuery) => Promise<FalModelSearchResult>
     resolveMediaPlaybackUrl?: (filePath: string) => Promise<string>
+    resolveMediaPlaybackUrlsBatch?: (filePaths: readonly string[]) => Promise<Readonly<Record<string, string>>>
+    onPreviewProxyReady?: (listener: (event: PreviewProxyReadyEvent) => void) => () => void
     runLocalFfmpegExport?: (request: Record<string, unknown>) => Promise<LocalFfmpegExportResult>
     cancelLocalFfmpegExport?: (jobId: string) => Promise<boolean>
     onLocalFfmpegExportProgress?: (listener: (progress: LocalFfmpegExportProgress) => void) => () => void
@@ -1479,6 +1488,9 @@ declare module "*/vendor/workbench-ui.js" {
       options?: { readonly initialStage?: WorkbenchStage }
     )
     subscribe(listener: () => void): () => void
+    subscribePlayhead(listener: () => void): () => void
+    getPlayhead(): CoreRationalTime
+    scrubPlayhead(time: CoreRationalTime): void
     getSnapshot(): WorkbenchStoreSnapshot
     findConvergedCollaborationMessage(messageId: string, turnId?: string): CollaborationRoomMessage | undefined
     mergeOrcaGroupHistory(messages: readonly CollaborationRoomMessage[]): void

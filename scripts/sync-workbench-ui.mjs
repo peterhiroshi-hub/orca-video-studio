@@ -3,7 +3,7 @@
  * Reproducible offline bundler for `@ovs/workbench-ui` (`IcestoneTech/video-studio-core`).
  *
  * Reads `video-studio-core` strictly read-only at pinned commit
- * `3560cb859a26153008ef17add40cd503b8b97f7b`, bundles `@ovs/workbench-ui` and its
+ * `79f08d7a7e17ee25029dc6faf7027016b6605760`, bundles `@ovs/workbench-ui` and its
  * pure browser dependencies into chunked production ESM files under `src/editor/vendor/`
  * with every single file strictly < 505 KiB (target < 500 KiB for UI component/modal chunks,
  * comfortably below the 512 KiB strict cap and Orca's 1 MiB hard limit),
@@ -23,8 +23,8 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { findForbiddenVendorPackage, forbiddenPackageModulePath, forbiddenPackageSpecifier } from './offline-vendor-license.mjs'
 
-const PINNED_CORE_SHA = '3560cb859a26153008ef17add40cd503b8b97f7b'
-const DEFAULT_CORE_DIR = '/Users/mahao/orca/workspaces/video-studio-core/item-1169-merge-align-core'
+const PINNED_CORE_SHA = '79f08d7a7e17ee25029dc6faf7027016b6605760'
+const DEFAULT_CORE_DIR = '/Users/mahao/orca/workspaces/video-studio-core/item-1194-core-preview-perf'
 const MAX_CHUNK_BYTES = 512 * 1024 // 512 KiB strict budget (< 1 MiB Orca hard limit)
 const PROACTIVE_CHUNK_BYTES = 505 * 1024 // 517,120 B proactive safety ceiling for every vendor file
 const COMPONENT_CHUNK_TARGET_BYTES = 500 * 1024 // 512,000 B target for workbench-components & workbench-modals
@@ -334,6 +334,7 @@ import {
   type PluginSidebarCockpitState,
   type PostprocessingStack,
   type PostprocessingStackInput,
+  type PreviewProxyReadyEvent,
   type ProgrammaticMotionParams,
   type ProgrammaticMotionParamsInput,
   type ProgrammaticMotionScene,
@@ -531,6 +532,7 @@ export type {
   PluginSidebarCockpitState,
   PostprocessingStack,
   PostprocessingStackInput,
+  PreviewProxyReadyEvent,
   ProgrammaticMotionParams,
   ProgrammaticMotionParamsInput,
   ProgrammaticMotionScene,
