@@ -26,6 +26,7 @@ import {
   type EditorSessionCompat,
   type OvsEditorDocument
 } from './sync'
+import { syncActiveTimelineSnapshot } from './vendor/core-schema.js'
 import { WORKBENCH_UI_CSS } from './vendor/workbench-ui-styles.js'
 import {
   ActiveStudioSessionPointerSchema,
@@ -150,7 +151,12 @@ export function applyApprovedMotionProposalToCoreProject(
         (typeof event.revision === 'number' && event.revision <= project.revision)) return null
     const tracks = appendRenderedClipToCoreTracks(project, proposal)
     if (!tracks) return null
-    return { ...project, tracks, revision: event.revision ?? project.revision + 1, updatedAt: new Date().toISOString() }
+    return syncActiveTimelineSnapshot({
+      ...project,
+      tracks,
+      revision: event.revision ?? project.revision + 1,
+      updatedAt: new Date().toISOString()
+    })
   }
   const targetClipId =
     (typeof event.clipId === 'string' && event.clipId.trim()) ||
@@ -326,7 +332,7 @@ export function applyApprovedMotionProposalToCoreProject(
     ? existingPending.filter((p) => p?.proposalId !== event.proposalId)
     : undefined
 
-  return {
+  return syncActiveTimelineSnapshot({
     ...project,
     revision: Math.max(
       project.revision + 1,
@@ -337,7 +343,7 @@ export function applyApprovedMotionProposalToCoreProject(
     updatedAt: new Date().toISOString(),
     tracks: nextTracks,
     ...(nextPending !== undefined ? { pendingMotionProposals: nextPending } : {})
-  } as CoreProjectDocument
+  } as CoreProjectDocument)
 }
 
 function readSafeRevision(value: unknown): number {

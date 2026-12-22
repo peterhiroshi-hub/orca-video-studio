@@ -1,4 +1,4 @@
-/* Bundled offline from IcestoneTech/video-studio-core@548996b98ce161111f5ed04b6dbaac35f41ce4ad (@ovs/workbench-ui) */
+/* Bundled offline from IcestoneTech/video-studio-core@aa8123ff821db1ad9fda71523d11b71fb3f973d4 (@ovs/workbench-ui) */
 :root {
   color-scheme: dark;
   --bg-app: #0c0e13;
@@ -3355,7 +3355,8 @@ body,
   gap: 6px;
 }
 
-.aio-popover-feedback {
+.aio-popover-feedback,
+.aio-popover-status {
   padding: 7px 9px;
   border-radius: 7px;
   background: rgba(56, 189, 248, 0.12);
