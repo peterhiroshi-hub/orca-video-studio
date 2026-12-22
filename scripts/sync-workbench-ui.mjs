@@ -3,7 +3,7 @@
  * Reproducible offline bundler for `@ovs/workbench-ui` (`IcestoneTech/video-studio-core`).
  *
  * Reads `video-studio-core` strictly read-only at pinned commit
- * `79f08d7a7e17ee25029dc6faf7027016b6605760`, bundles `@ovs/workbench-ui` and its
+ * `548996b98ce161111f5ed04b6dbaac35f41ce4ad`, bundles `@ovs/workbench-ui` and its
  * pure browser dependencies into chunked production ESM files under `src/editor/vendor/`
  * with every single file strictly < 505 KiB (target < 500 KiB for UI component/modal chunks,
  * comfortably below the 512 KiB strict cap and Orca's 1 MiB hard limit),
@@ -23,8 +23,8 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { findForbiddenVendorPackage, forbiddenPackageModulePath, forbiddenPackageSpecifier } from './offline-vendor-license.mjs'
 
-const PINNED_CORE_SHA = '79f08d7a7e17ee25029dc6faf7027016b6605760'
-const DEFAULT_CORE_DIR = '/Users/mahao/orca/workspaces/video-studio-core/item-1194-core-preview-perf'
+const PINNED_CORE_SHA = '548996b98ce161111f5ed04b6dbaac35f41ce4ad'
+const DEFAULT_CORE_DIR = '/Users/mahao/orca/workspaces/video-studio-core/item-1217-core-multi-timeline'
 const MAX_CHUNK_BYTES = 512 * 1024 // 512 KiB strict budget (< 1 MiB Orca hard limit)
 const PROACTIVE_CHUNK_BYTES = 505 * 1024 // 517,120 B proactive safety ceiling for every vendor file
 const COMPONENT_CHUNK_TARGET_BYTES = 500 * 1024 // 512,000 B target for workbench-components & workbench-modals
@@ -87,7 +87,17 @@ const REQUIRED_HEADLESS_EXPORTS = [
   'UniversalProviderInvokeResponseSchema',
   'OVS_CINEMA_QUALITY_INVARIANT_ZH',
   'ProviderBalanceStatusSchema',
-  'ProviderBalanceSnapshotSchema'
+  'ProviderBalanceSnapshotSchema',
+  'TimelineSequenceSchema',
+  'getActiveTimelineId',
+  'getProjectTimelines',
+  'syncActiveTimelineSnapshot',
+  'createTimelineInProject',
+  'duplicateTimelineInProject',
+  'switchTimelineInProject',
+  'renameTimelineInProject',
+  'deleteTimelineInProject',
+  'importTimelinesIntoProject'
 ]
 
 const __filename = fileURLToPath(import.meta.url)
@@ -269,6 +279,7 @@ import {
   PluginSidebarCockpitStateSchema,
   ProjectDocumentSchema,
   ProposeNewStudioBotResultSchema,
+  TimelineSequenceSchema,
   StudioBotCapabilityRecordSchema,
   StudioCarrierModeSchema,
   StudioHostCapabilitiesSchema,
@@ -291,18 +302,27 @@ import {
   createRationalTime,
   createStudioHostCapabilities,
   createTimeRange,
+  createTimelineInProject,
+  deleteTimelineInProject,
+  duplicateTimelineInProject,
   fromBridgeV1ApplyBotPatch,
   fromBridgeV1GitHubSyncAction,
+  getActiveTimelineId,
   getDirectorSkillById,
   getDirectorSkillsForRole,
+  getProjectTimelines,
+  importTimelinesIntoProject,
   inspectTimelineForProject,
   isBuiltinDirectorSkillId,
   matchExplicitDirectorSkillIdInText,
   proposeTimelineEditInProject,
+  renameTimelineInProject,
   routeRoomMessage,
   sanitizeSafeCliBotRef,
   searchOfflineFalModels,
   selectModelForShot,
+  switchTimelineInProject,
+  syncActiveTimelineSnapshot,
   toBridgeV1Snapshot,
   validateProjectInvariants,
   type ActiveStudioSessionPointer,
@@ -316,10 +336,17 @@ import {
   type ClipTransitionPresetId,
   type CollaborationRoomMessage,
   type CollaborationRoomState,
+  type CreateGitCheckpointResult,
   type DirectorSkillCatalogEntry,
+  type GitHubAccountContextResult,
+  type GitHubAccountRepoSummary,
   type GitHubBindingState,
   type GitHubBotActionKind,
   type GitHubBotActionRequestInput,
+  type GitRollbackResult,
+  type GitVersionCommitSummary,
+  type GitVersionHistoryResult,
+  type LocalProjectSummary,
   type MitGlTransitionManifestEntry,
   type ModelGatewayProviderId,
   type ModelPoolSelectionConfig,
@@ -327,6 +354,7 @@ import {
   type Motion3DScene,
   type Motion3DSceneInput,
   type NeedsMeDecisionCard,
+  type OpenKnownProjectResult,
   type OrcaBotsConnectionState,
   type OrcaHostProbeResult,
   type OrcaHostProbeResultV2,
@@ -350,6 +378,7 @@ import {
   type StudioCarrierMode,
   type StudioHostCapabilities,
   type TimelineInspectSnapshot,
+  type TimelineSequence,
 } from "@ovs/core-schema";
 
 export const VENDOR_PROVENANCE = Object.freeze({
@@ -450,6 +479,7 @@ export {
   PluginSidebarCockpitStateSchema,
   ProjectDocumentSchema,
   ProposeNewStudioBotResultSchema,
+  TimelineSequenceSchema,
   StudioBotCapabilityRecordSchema,
   StudioCarrierModeSchema,
   StudioHostCapabilitiesSchema,
@@ -472,18 +502,27 @@ export {
   createRationalTime,
   createStudioHostCapabilities,
   createTimeRange,
+  createTimelineInProject,
+  deleteTimelineInProject,
+  duplicateTimelineInProject,
   fromBridgeV1ApplyBotPatch,
   fromBridgeV1GitHubSyncAction,
+  getActiveTimelineId,
   getDirectorSkillById,
   getDirectorSkillsForRole,
+  getProjectTimelines,
+  importTimelinesIntoProject,
   inspectTimelineForProject,
   isBuiltinDirectorSkillId,
   matchExplicitDirectorSkillIdInText,
   proposeTimelineEditInProject,
+  renameTimelineInProject,
   routeRoomMessage,
   sanitizeSafeCliBotRef,
   searchOfflineFalModels,
   selectModelForShot,
+  switchTimelineInProject,
+  syncActiveTimelineSnapshot,
   toBridgeV1Snapshot,
   validateProjectInvariants,
 };
@@ -513,10 +552,17 @@ export type {
   CommercialMotionParams,
   CommercialMotionTemplateId,
   CommercialMotionTemplateMeta,
+  CreateGitCheckpointResult,
   DirectorSkillCatalogEntry,
+  GitHubAccountContextResult,
+  GitHubAccountRepoSummary,
   GitHubBindingState,
   GitHubBotActionKind,
   GitHubBotActionRequestInput,
+  GitRollbackResult,
+  GitVersionCommitSummary,
+  GitVersionHistoryResult,
+  LocalProjectSummary,
   MitGlTransitionManifestEntry,
   ModelGatewayProviderId,
   ModelPoolSelectionConfig,
@@ -525,6 +571,7 @@ export type {
   Motion3DScene,
   Motion3DSceneInput,
   NeedsMeDecisionCard,
+  OpenKnownProjectResult,
   OrcaBotsConnectionState,
   OrcaHostProbeResult,
   OrcaHostProbeResultV2,
@@ -549,6 +596,7 @@ export type {
   StudioCarrierMode,
   StudioHostCapabilities,
   TimelineInspectSnapshot,
+  TimelineSequence,
 };
 `
 
@@ -593,6 +641,7 @@ export type {
               export { createRationalTime, createTimeRange } from "./rationalTime.js";
               export { ClipSchema } from "./timeline.js";
               export { ProviderBalanceStatusSchema, ProviderBalanceSnapshotSchema } from "./modelGatewayContracts.js";
+              export * from "./multiTimeline.js";
             `
           }
         },

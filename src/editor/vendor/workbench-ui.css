@@ -1,4 +1,4 @@
-/* Bundled offline from IcestoneTech/video-studio-core@79f08d7a7e17ee25029dc6faf7027016b6605760 (@ovs/workbench-ui) */
+/* Bundled offline from IcestoneTech/video-studio-core@548996b98ce161111f5ed04b6dbaac35f41ce4ad (@ovs/workbench-ui) */
 :root {
   color-scheme: dark;
   --bg-app: #0c0e13;
@@ -7253,6 +7253,309 @@ body,
   flex-shrink: 0;
   padding: 1px 7px;
   font-size: 10.5px;
+}
+
+/* Item #1217: DaVinci Multi-Timeline Tab Bar, Project Switcher & Natural GitHub UI */
+.aio-open-project-btn {
+  margin-left: 8px;
+  gap: 5px;
+  font-size: 12px;
+  padding: 4px 10px;
+}
+
+.aio-timeline-tabbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 10px;
+  border-bottom: 1px solid rgba(51, 65, 85, 0.55);
+  background: rgba(12, 16, 25, 0.92);
+  min-height: 32px;
+}
+
+.aio-timeline-tabs-scroll {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  min-width: 0;
+  flex: 1;
+}
+
+.aio-tl-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(51, 65, 85, 0.65);
+  background: rgba(20, 26, 39, 0.85);
+  color: #94a3b8;
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.aio-tl-tab-active {
+  background: rgba(59, 130, 246, 0.22);
+  border-color: rgba(96, 165, 250, 0.7);
+  color: #f8fafc;
+}
+
+.aio-tl-tab-name {
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 500;
+}
+
+.aio-tl-tab-badge {
+  font-size: 10.5px;
+  color: #94a3b8;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: rgba(15, 23, 42, 0.65);
+}
+
+.aio-tl-rename-input {
+  width: 120px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  border: 1px solid #60a5fa;
+  background: #0f172a;
+  color: #f8fafc;
+  font-size: 12px;
+}
+
+.aio-tl-tab-action {
+  background: transparent;
+  border: none;
+  color: inherit;
+  opacity: 0.7;
+  cursor: pointer;
+  padding: 0 2px;
+  font-size: 11px;
+  line-height: 1;
+}
+
+.aio-tl-tab-action:hover {
+  opacity: 1;
+}
+
+.aio-tl-tab-delete:hover {
+  color: #f87171;
+}
+
+.aio-timeline-tabbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.aio-project-switcher-popover {
+  left: 16px;
+  right: auto;
+  width: 340px;
+  max-width: calc(100vw - 32px);
+}
+
+.aio-project-switcher-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.aio-project-switcher-sub-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.aio-project-switcher-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.aio-project-switcher-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.aio-project-local-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.aio-project-local-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 8px;
+  border-radius: 7px;
+  border: 1px solid rgba(51, 65, 85, 0.55);
+  background: rgba(15, 23, 42, 0.65);
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.aio-project-local-item:hover {
+  border-color: rgba(96, 165, 250, 0.65);
+  background: rgba(30, 41, 59, 0.85);
+}
+
+.aio-project-local-item-active {
+  border-color: rgba(52, 211, 153, 0.7);
+}
+
+.aio-project-local-row,
+.aio-project-local-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+
+.aio-project-local-name {
+  font-size: 12.5px;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aio-project-local-meta {
+  font-size: 11px;
+  color: #94a3b8;
+}
+
+.aio-github-connect-panel,
+.aio-github-connected-panel,
+.aio-github-history-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.aio-github-account-row,
+.aio-github-inline-actions,
+.aio-github-clean-row,
+.aio-github-repo-link-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.aio-github-clean-row,
+.aio-github-history-head,
+.aio-github-history-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.aio-github-repo-list,
+.aio-github-history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 150px;
+  overflow-y: auto;
+}
+
+.aio-github-repo-item,
+.aio-github-history-item {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(51, 65, 85, 0.55);
+  background: rgba(15, 23, 42, 0.6);
+  color: inherit;
+  text-align: left;
+}
+
+.aio-github-repo-item {
+  flex-direction: row;
+  justify-content: space-between;
+  align-items: center;
+  cursor: pointer;
+}
+
+.aio-github-repo-item-selected {
+  border-color: rgba(96, 165, 250, 0.8);
+  background: rgba(30, 58, 138, 0.3);
+}
+
+.aio-github-repo-meta,
+.aio-github-history-meta,
+.aio-github-history-badges {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: #94a3b8;
+}
+
+.aio-github-new-repo-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.aio-link-btn {
+  background: transparent;
+  border: none;
+  color: #60a5fa;
+  cursor: pointer;
+  padding: 0;
+  text-decoration: underline;
+  font-size: inherit;
+}
+
+.aio-github-checkpoint-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: #cbd5e1;
+}
+
+.aio-github-rollback-confirm {
+  margin-top: 4px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: rgba(127, 29, 29, 0.25);
+  border: 1px solid rgba(248, 113, 113, 0.45);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ovs-chat-live-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.ovs-turn-cancel-inline {
+  margin-left: auto;
+  padding: 1px 7px;
+  font-size: 11px;
 }
 
 .ovs-chat-action-receipt > button { align-self: center; }

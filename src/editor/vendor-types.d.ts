@@ -633,7 +633,7 @@ declare module "*/vendor/workbench-ui.js" {
     kind: 'tool' | 'assistant_note' | 'status'
     label: string
     toolName?: string
-    state?: 'running' | 'completed' | 'failed' | 'info'
+    state?: 'running' | 'completed' | 'failed' | 'info' | 'interrupted'
     detail?: string
   }
 
@@ -878,6 +878,7 @@ declare module "*/vendor/workbench-ui.js" {
       }
 
   export interface ProjectFileSyncEvent {
+    readonly liveSession?: boolean
     readonly filePath: string
     readonly project?: CoreProjectDocument
     readonly error?: string
@@ -921,6 +922,75 @@ declare module "*/vendor/workbench-ui.js" {
   }
 
   export interface OpenProjectFileResult {
+    readonly filePath: string
+    readonly project: CoreProjectDocument
+  }
+
+  export interface GitHubAccountRepoSummary {
+    readonly nameWithOwner: string
+    readonly isPrivate: boolean
+    readonly updatedAt?: string
+    readonly url?: string
+    readonly description?: string
+  }
+
+  export interface GitHubAccountContextResult {
+    readonly ok: boolean
+    readonly status: 'authenticated' | 'auth_required' | 'unavailable' | 'offline'
+    readonly login?: string
+    readonly orgs: readonly string[]
+    readonly repos: readonly GitHubAccountRepoSummary[]
+    readonly messageZh?: string
+  }
+
+  export interface GitVersionCommitSummary {
+    readonly sha: string
+    readonly shortSha: string
+    readonly committedAtIso: string
+    readonly authorName: string
+    readonly subject: string
+    readonly isHead: boolean
+    readonly isAutoCheckpoint: boolean
+    readonly isRollback: boolean
+  }
+
+  export interface GitVersionHistoryResult {
+    readonly ok: boolean
+    readonly isGitRepo: boolean
+    readonly branch?: string
+    readonly headSha?: string
+    readonly commits: readonly GitVersionCommitSummary[]
+    readonly messageZh?: string
+  }
+
+  export interface GitRollbackResult {
+    readonly ok: boolean
+    readonly code?: string
+    readonly message: string
+    readonly commitSha?: string
+    readonly rolledBackToSha?: string
+    readonly restoredProject?: CoreProjectDocument
+    readonly binding?: GitHubBindingState
+  }
+
+  export interface CreateGitCheckpointResult {
+    readonly ok: boolean
+    readonly skipped?: boolean
+    readonly noChanges?: boolean
+    readonly commitSha?: string
+    readonly code?: string
+    readonly message: string
+    readonly binding?: GitHubBindingState
+  }
+
+  export interface LocalProjectSummary {
+    readonly filePath: string
+    readonly name: string
+    readonly updatedAtIso: string
+    readonly timelineCount: number
+  }
+
+  export interface OpenKnownProjectResult {
     readonly filePath: string
     readonly project: CoreProjectDocument
   }
@@ -1092,9 +1162,18 @@ declare module "*/vendor/workbench-ui.js" {
     probeManimConnector?: () => Promise<import('../manim-probe.mjs').ManimConnectorProbeResult>
     openOrcaApp?: () => Promise<{ readonly ok: boolean; readonly error?: string }>
     openProjectFile?: () => Promise<OpenProjectFileResult | null>
+    importProjectAsTimelineDialog?: () => Promise<OpenProjectFileResult | null>
+    listLocalProjects?: () => Promise<readonly LocalProjectSummary[]>
+    openLocalProjectByPath?: (filePath: string) => Promise<OpenKnownProjectResult | null>
+    listGitHubAccountRepos?: () => Promise<GitHubAccountContextResult>
+    openExternalGitHubUrl?: (url: string) => Promise<boolean>
+    listGitVersionHistory?: (input: { readonly projectFilePath: string; readonly limit?: number }) => Promise<GitVersionHistoryResult>
+    rollbackGitVersion?: (input: { readonly projectFilePath: string; readonly targetSha: string; readonly reason?: string }) => Promise<GitRollbackResult>
+    createGitCheckpoint?: (input: { readonly projectFilePath: string; readonly message?: string; readonly localOnly?: boolean }) => Promise<CreateGitCheckpointResult>
     saveProjectFile?: (
       project: CoreProjectDocument,
-      existingPath?: string | null
+      existingPath?: string | null,
+      saveAs?: boolean
     ) => Promise<BindProjectFileResult>
     bindAndWatchProjectFile?: (
       project: CoreProjectDocument,
@@ -1395,6 +1474,18 @@ declare module "*/vendor/workbench-ui.js" {
     [key: string]: unknown
   }
 
+  export interface TimelineSequence {
+    id: string
+    name: string
+    settings: CoreProjectSettings
+    tracks: CoreTrack[]
+    playhead: CoreRationalTime
+    selectedClipId?: string | null
+    createdAt: string
+    updatedAt: string
+    metadata?: Record<string, unknown>
+  }
+
   export interface CoreProjectDocument {
     schemaVersion: '1.0.0'
     id: string
@@ -1402,6 +1493,8 @@ declare module "*/vendor/workbench-ui.js" {
     revision: number
     settings: CoreProjectSettings
     tracks: CoreTrack[]
+    timelines?: TimelineSequence[]
+    activeTimelineId?: string
     nodeGraphs: Array<{ id: string; [key: string]: unknown }>
     luts: Array<{ id: string; [key: string]: unknown }>
     generationBatches: Array<{
@@ -1536,6 +1629,33 @@ declare module "*/vendor/workbench-ui.js" {
       params?: ProgrammaticMotionParamsInput
     ): boolean
     clearProgrammaticMotionTemplate(clipId: string): boolean
+    createTimeline(input: {
+      readonly id?: string
+      readonly name: string
+      readonly settings?: Partial<CoreProjectSettings>
+      readonly switchTo?: boolean
+    }): boolean
+    duplicateTimeline(
+      timelineId?: string,
+      input?: { readonly id?: string; readonly name?: string; readonly switchTo?: boolean }
+    ): boolean
+    switchTimeline(timelineId: string): boolean
+    renameTimeline(timelineId: string, name: string): boolean
+    deleteTimeline(timelineId: string): boolean
+    importProjectAsTimeline(
+      importedProject: CoreProjectDocument,
+      options?: { readonly switchTo?: boolean; readonly namePrefix?: string }
+    ): boolean
+    setProjectAspectRatio(width: number, height: number): boolean
+    setActivePendingMessageIds(ids: ReadonlySet<string>): void
+    sanitizeProjectForSave(project: CoreProjectDocument, nowMs?: number): CoreProjectDocument
+    reconcileOrphanedWorkingTurns(options: {
+      readonly activePendingMessageIds: ReadonlySet<string>
+      readonly activeWorkingChatIds?: ReadonlySet<string>
+      readonly idleBotIds?: ReadonlySet<string>
+      readonly nowMs?: number
+      readonly staleThresholdMs?: number
+    }): number
     undo(): boolean
     redo(): boolean
     cancelChoreography?(): void
@@ -1861,6 +1981,13 @@ declare module "*/vendor/workbench-ui.js" {
       | { success: false; error: unknown }
   }
 
+  export const TimelineSequenceSchema: {
+    parse(input: unknown): TimelineSequence
+    safeParse(input: unknown):
+      | { success: true; data: TimelineSequence }
+      | { success: false; error: unknown }
+  }
+
   export const ActiveStudioSessionPointerSchema: {
     parse(input: unknown): ActiveStudioSessionPointer
     safeParse(input: unknown):
@@ -1974,6 +2101,34 @@ declare module "*/vendor/workbench-ui.js" {
     startTime: CoreRationalTime,
     duration: CoreRationalTime
   ): CoreTimeRange
+
+  export function getActiveTimelineId(project: CoreProjectDocument): string
+  export function getProjectTimelines(project: CoreProjectDocument): readonly TimelineSequence[]
+  export function syncActiveTimelineSnapshot(project: CoreProjectDocument): CoreProjectDocument
+  export function createTimelineInProject(
+    project: CoreProjectDocument,
+    input: {
+      readonly id?: string
+      readonly name: string
+      readonly settings?: Partial<CoreProjectSettings>
+      readonly tracks?: CoreTrack[]
+      readonly switchTo?: boolean
+      readonly nowIso?: string
+    }
+  ): CoreProjectDocument
+  export function duplicateTimelineInProject(
+    project: CoreProjectDocument,
+    timelineId: string,
+    input?: { readonly id?: string; readonly name?: string; readonly switchTo?: boolean; readonly nowIso?: string }
+  ): CoreProjectDocument
+  export function switchTimelineInProject(project: CoreProjectDocument, timelineId: string): CoreProjectDocument
+  export function renameTimelineInProject(project: CoreProjectDocument, timelineId: string, name: string): CoreProjectDocument
+  export function deleteTimelineInProject(project: CoreProjectDocument, timelineId: string): CoreProjectDocument
+  export function importTimelinesIntoProject(
+    project: CoreProjectDocument,
+    importedProject: CoreProjectDocument,
+    options?: { readonly switchTo?: boolean; readonly namePrefix?: string; readonly nowIso?: string }
+  ): CoreProjectDocument
 
   export function validateProjectInvariants(project: CoreProjectDocument): {
     valid: boolean
@@ -2277,4 +2432,16 @@ declare module "*/vendor/core-schema.js" {
     parse(input: unknown): ProviderBalanceSnapshot
     safeParse(input: unknown): { success: true; data: ProviderBalanceSnapshot } | { success: false; error: unknown }
   }
+
+  export type TimelineSequence = import("*/vendor/workbench-ui.js").TimelineSequence
+  export const TimelineSequenceSchema: typeof import("*/vendor/workbench-ui.js").TimelineSequenceSchema
+  export const getActiveTimelineId: typeof import("*/vendor/workbench-ui.js").getActiveTimelineId
+  export const getProjectTimelines: typeof import("*/vendor/workbench-ui.js").getProjectTimelines
+  export const syncActiveTimelineSnapshot: typeof import("*/vendor/workbench-ui.js").syncActiveTimelineSnapshot
+  export const createTimelineInProject: typeof import("*/vendor/workbench-ui.js").createTimelineInProject
+  export const duplicateTimelineInProject: typeof import("*/vendor/workbench-ui.js").duplicateTimelineInProject
+  export const switchTimelineInProject: typeof import("*/vendor/workbench-ui.js").switchTimelineInProject
+  export const renameTimelineInProject: typeof import("*/vendor/workbench-ui.js").renameTimelineInProject
+  export const deleteTimelineInProject: typeof import("*/vendor/workbench-ui.js").deleteTimelineInProject
+  export const importTimelinesIntoProject: typeof import("*/vendor/workbench-ui.js").importTimelinesIntoProject
 }
