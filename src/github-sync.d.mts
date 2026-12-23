@@ -105,6 +105,78 @@ export declare function executeGitHubSyncAction(
   options: ExecuteGitHubSyncActionOptions
 ): Promise<GitHubSyncActionResult>
 
+export interface GitVersionCommitSummary {
+  sha: string
+  shortSha: string
+  committedAtIso: string
+  authorName: string
+  subject: string
+  isHead: boolean
+  isAutoCheckpoint: boolean
+  isRollback: boolean
+}
+
+export interface GitVersionHistoryResult {
+  ok: boolean
+  isGitRepo: boolean
+  branch?: string
+  headSha?: string
+  commits: GitVersionCommitSummary[]
+}
+
+export interface CreateLocalGitCheckpointResult {
+  ok: boolean
+  skipped?: boolean
+  noChanges?: boolean
+  commitSha?: string
+  code?: string
+  blockedFiles?: Array<{ path: string; sizeBytes: number }>
+  binding?: GitHubBindingState
+  message: string
+}
+
+export interface RollbackGitVersionResult {
+  ok: boolean
+  code?: string
+  message: string
+  commitSha?: string
+  rolledBackToSha?: string
+  restoredProject?: Record<string, unknown>
+  binding?: GitHubBindingState
+}
+
+export declare function listGitVersionHistory(options: {
+  projectFilePath: string
+  allowedRoots: readonly string[]
+  limit?: number
+  gitBinary?: string
+  env?: Readonly<Record<string, string | undefined>>
+  timeoutMs?: number
+}): Promise<GitVersionHistoryResult>
+
+export declare function createLocalGitCheckpoint(options: {
+  projectFilePath: string
+  allowedRoots: readonly string[]
+  message?: string
+  includeExports?: boolean
+  gitBinary?: string
+  ghBinary?: string
+  env?: Readonly<Record<string, string | undefined>>
+  timeoutMs?: number
+}): Promise<CreateLocalGitCheckpointResult>
+
+export declare function rollbackGitVersion(options: {
+  projectFilePath: string
+  allowedRoots: readonly string[]
+  targetSha: string
+  reason?: string
+  includeExports?: boolean
+  gitBinary?: string
+  ghBinary?: string
+  env?: Readonly<Record<string, string | undefined>>
+  timeoutMs?: number
+}): Promise<RollbackGitVersionResult>
+
 export declare function executeGitHubSyncActionFromEnv(
   rawRequest: GitHubSyncActionInput,
   fallbackRoots?: readonly string[]

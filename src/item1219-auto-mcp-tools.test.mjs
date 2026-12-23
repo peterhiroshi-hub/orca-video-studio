@@ -1,0 +1,713 @@
+// Item #1219 P0 Unified 41-Tool MCP Layer & Vendor Parity regression suite:
+// 1. Real stdio MCP initialize + tools/list -> exact 41 tools (incl. ovs_manage_timelines & ovs_git_version_control)
+// 2. ovs_manage_timelines: list, create, switch, duplicate, rename, delete (rejecting last timeline),
+//    top-level projection sync, legacy single-timeline promotion, ambiguous duplicate name rejection,
+//    per-timeline track/clip ID isolation, and active-session.json targeting (OVS_STATE_DIR/HOME override)
+// 3. ovs_git_version_control: history (incl. non-Git, unborn HEAD, NaN/negative limit guard),
+//    checkpoint (clean skip, ignores >5 MiB untracked media), rollback (dirty secondary tracked file
+//    saved in pre-rollback protective snapshot, linear-forward rollback commit, double-rollback recovery,
+//    untracked .mp4/.mov masters untouched, .gitignore preserved, mode 120000 symlink rejected with
+//    SANDBOX_VIOLATION, invalid targetSha rejected with INVALID_TARGET_SHA, actor="orca-plugin" guard)
+// 4. SKILL.md byte-exact parity, Core SHA pin 45ac8712bf31d6fe3e3f92213d36ce46f5129443,
+//    11/11 vendor files (< 512,000 B incl. ovs-engines.js), 0 ghost exports & 0 duplicates, 0 B protected diff.
+
+import assert from 'node:assert/strict'
+import { execFileSync, spawn } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import readline from 'node:readline'
+import test from 'node:test'
+import { fileURLToPath } from 'node:url'
+import * as coreSchemaBundle from './editor/vendor/core-schema.js'
+import * as workbenchUiStylesBundle from './editor/vendor/workbench-ui-styles.js'
+import * as workbenchUiBundle from './editor/vendor/workbench-ui.js'
+import { writeActiveStudioSessionPointer } from './dual-carrier-runtime.mjs'
+import { TOOLS } from './mcp-server.mjs'
+
+const { createBlankStudioProject, createRationalTime } = coreSchemaBundle
+const { VENDOR_PROVENANCE } = workbenchUiBundle
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url))
+const REPO_ROOT = path.resolve(__dirname, '..')
+const SERVER_PATH = path.resolve(__dirname, 'mcp-server.mjs')
+const VENDOR_DIR = path.join(REPO_ROOT, 'src', 'editor', 'vendor')
+const PINNED_CORE_SHA = '45ac8712bf31d6fe3e3f92213d36ce46f5129443'
+const STRICT_500_KIB = 500 * 1024 // 512,000 B
+const SKILL_SHA256 = '51766ecfa43a68d336a8a37650419bc5e881dfcf066e3fe83c330106d2a79ff4'
+
+function startMcpClient(envOverrides = {}) {
+  const child = spawn(process.execPath, [SERVER_PATH], {
+    env: {
+      ...process.env,
+      OVS_ENABLE_LIVE_BRIDGE: '0',
+      ...envOverrides
+    },
+    stdio: ['pipe', 'pipe', 'pipe']
+  })
+
+  const pending = new Map()
+  let stderrText = ''
+  const rl = readline.createInterface({ input: child.stdout, crlfDelay: Infinity })
+  rl.on('line', (line) => {
+    const trimmed = line.trim()
+    if (!trimmed) return
+    const msg = JSON.parse(trimmed)
+    if (msg.id !== undefined && pending.has(msg.id)) {
+      const { resolve } = pending.get(msg.id)
+      pending.delete(msg.id)
+      resolve(msg)
+    }
+  })
+  child.stderr.on('data', (chunk) => {
+    stderrText += chunk.toString('utf8')
+  })
+
+  let nextId = 1
+  function request(method, params) {
+    const id = nextId++
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        pending.delete(id)
+        reject(new Error(`MCP timeout for ${method}. stderr: ${stderrText}`))
+      }, 10_000)
+      pending.set(id, {
+        resolve: (msg) => {
+          clearTimeout(timer)
+          resolve(msg)
+        }
+      })
+      child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`)
+    })
+  }
+
+  async function callTool(name, args = {}) {
+    const res = await request('tools/call', { name, arguments: args })
+    assert.equal(res.error, undefined, `Unexpected JSON-RPC error on ${name}: ${JSON.stringify(res.error)}`)
+    return res.result
+  }
+
+  async function close() {
+    rl.close()
+    child.stdin.end()
+    await new Promise((resolve) => {
+      child.once('exit', resolve)
+      setTimeout(() => {
+        child.kill('SIGTERM')
+        resolve()
+      }, 1000)
+    })
+  }
+
+  return { request, callTool, close }
+}
+
+function runRawGit(cwd, args) {
+  return execFileSync('git', args, { cwd, shell: false, encoding: 'utf8' }).trim()
+}
+
+function initGitRepo(dir) {
+  runRawGit(dir, ['init', '-b', 'main'])
+  runRawGit(dir, ['config', 'user.name', 'OVS Test'])
+  runRawGit(dir, ['config', 'user.email', 'ovs-test@local.invalid'])
+}
+
+function sha256File(filePath) {
+  return createHash('sha256').update(fs.readFileSync(filePath)).digest('hex')
+}
+
+function extractModuleBlock(dts, moduleSpecifier) {
+  const escaped = moduleSpecifier.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const match = dts.match(new RegExp(`declare module "${escaped}" \\{([\\s\\S]*?)\\n\\}`, 'm'))
+  assert.ok(match, `Missing declare module "${moduleSpecifier}" in src/editor/vendor-types.d.ts`)
+  return match[1]
+}
+
+test('Item #1219 (1): real stdio MCP initialize + tools/list returns exact 41 tools with strict schema & locked actor', async (t) => {
+  const tempRoot = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ovs-1219-tools-')))
+  t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }))
+
+  const client = startMcpClient({
+    OVS_WORKSPACE_ROOT: tempRoot,
+    OVS_STATE_FILE: path.join(tempRoot, '.ovs', 'studio-state.json'),
+    OVS_STATE_DIR: path.join(tempRoot, 'state')
+  })
+  t.after(() => client.close())
+
+  const init = await client.request('initialize', {
+    protocolVersion: '2024-11-05',
+    capabilities: {},
+    clientInfo: { name: 'item1219-test', version: '1.0.0' }
+  })
+  assert.equal(init.error, undefined)
+  assert.equal(init.result.serverInfo.name, 'video-studio')
+
+  const listRes = await client.request('tools/list', {})
+  const tools = listRes.result.tools
+  assert.equal(tools.length, 41)
+  assert.equal(new Set(tools.map((tool) => tool.name)).size, 41)
+  assert.equal(TOOLS.length, 41)
+
+  const manageTool = tools.find((x) => x.name === 'ovs_manage_timelines')
+  const gitTool = tools.find((x) => x.name === 'ovs_git_version_control')
+  assert.ok(manageTool, 'Missing ovs_manage_timelines')
+  assert.ok(gitTool, 'Missing ovs_git_version_control')
+  assert.deepEqual(manageTool.inputSchema.properties.action.enum, [
+    'list',
+    'create',
+    'switch',
+    'duplicate',
+    'rename',
+    'delete'
+  ])
+  assert.deepEqual(gitTool.inputSchema.properties.action.enum, [
+    'history',
+    'checkpoint',
+    'rollback'
+  ])
+  assert.deepEqual(manageTool.inputSchema.properties.actor.enum, ['orca-plugin'])
+  assert.deepEqual(gitTool.inputSchema.properties.actor.enum, ['orca-plugin'])
+  assert.equal(manageTool.inputSchema.additionalProperties, false)
+  assert.equal(gitTool.inputSchema.additionalProperties, false)
+})
+
+test('Item #1219 (2): ovs_manage_timelines supports full CRUD, legacy promotion, top-level sync, ID isolation, duplicate-name guard, and active-session targeting', async (t) => {
+  const tempRoot = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ovs-1219-tl-')))
+  t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }))
+
+  const fakeHome = path.join(tempRoot, 'home')
+  const stateDir = path.join(fakeHome, '.orca', 'video-studio')
+  const projDir = path.join(tempRoot, 'project')
+  fs.mkdirSync(stateDir, { recursive: true })
+  fs.mkdirSync(projDir, { recursive: true })
+
+  // Create a legacy single-timeline project (no timelines[] array initially)
+  const projPath = path.join(projDir, 'legacy.ovs.json')
+  const legacyDoc = createBlankStudioProject({ name: 'CN Main Cut', fps: 24, width: 1920, height: 1080 })
+  delete legacyDoc.timelines
+  delete legacyDoc.activeTimelineId
+  legacyDoc.tracks[0].clips.push({
+    id: 'clip_cn_hero',
+    name: 'CN Hero',
+    sourceRange: { startTime: createRationalTime(0, 24), duration: createRationalTime(48, 24) },
+    timelineStart: createRationalTime(0, 24),
+    mediaRef: { uri: 'media/cn.mp4', kind: 'video' },
+    activeTakeId: null,
+    takes: [],
+    nodeGraphId: null,
+    markers: [],
+    subtitleCues: [],
+    beatMarkers: [],
+    enabled: true
+  })
+  fs.writeFileSync(projPath, `${JSON.stringify(legacyDoc, null, 2)}\n`, 'utf8')
+
+  // Point active-session.json via HOME override (zero OVS_STATE_DIR needed)
+  writeActiveStudioSessionPointer(
+    {
+      schemaVersion: 1,
+      activeProjectPath: projPath,
+      activeProjectRevision: legacyDoc.revision,
+      carrier: 'orca_custom_editor',
+      defaultResponderBotId: 'director-bot',
+      linkedStudioBots: ['director-bot'],
+      permissionMode: 'auto_within_budget',
+      pendingNeedsMeIds: [],
+      updatedAtIso: new Date().toISOString()
+    },
+    { homeDir: fakeHome }
+  )
+
+  const client = startMcpClient({
+    HOME: fakeHome,
+    OVS_WORKSPACE_ROOT: tempRoot,
+    OVS_STATE_FILE: path.join(tempRoot, '.ovs', 'studio-state.json')
+  })
+  t.after(() => client.close())
+  await client.request('initialize', {
+    protocolVersion: '2024-11-05',
+    capabilities: {},
+    clientInfo: { name: 'item1219-tl-test', version: '1.0.0' }
+  })
+
+  // 1. Delete rejected when only 1 timeline remains (using active-session targeting)
+  const delLast = await client.callTool('ovs_manage_timelines', {
+    action: 'delete',
+    timelineId: 'tl_main'
+  })
+  assert.equal(delLast.isError, true)
+  assert.equal(delLast.structuredContent.code, 'LAST_TIMELINE_PROTECTED')
+
+  // 2. Actor impersonation / commit mode rejected
+  const badActor = await client.callTool('ovs_manage_timelines', {
+    action: 'list',
+    actor: 'human-workbench'
+  })
+  assert.equal(badActor.isError, true)
+  assert.equal(badActor.structuredContent.code, 'UNAUTHORIZED_APPLY')
+
+  const badCommit = await client.callTool('ovs_manage_timelines', {
+    action: 'create',
+    name: 'Bad Commit',
+    applyMode: 'commit'
+  })
+  assert.equal(badCommit.isError, true)
+  assert.equal(badCommit.structuredContent.code, 'UNAUTHORIZED_APPLY')
+
+  // 3. Create second timeline (auto-promotes legacy project, shares trk_v1/trk_a1 IDs per timeline, syncs top-level)
+  const createRes = await client.callTool('ovs_manage_timelines', {
+    action: 'create',
+    timelineId: 'tl_intl',
+    name: 'INTL Vertical',
+    width: 1080,
+    height: 1920,
+    fps: 30,
+    switchTo: true
+  })
+  assert.equal(createRes.isError, false)
+  assert.equal(createRes.structuredContent.createdTimelineId, 'tl_intl')
+  assert.equal(createRes.structuredContent.activeTimelineId, 'tl_intl')
+  assert.equal(createRes.structuredContent.timelineCount, 2)
+
+  // Verify active-session ovs_timeline_inspect reflects active timeline (tl_intl: 30fps, 0 clips)
+  const inspectIntl = await client.callTool('ovs_timeline_inspect', {})
+  assert.equal(inspectIntl.isError, false)
+  assert.equal(inspectIntl.structuredContent.activeTimelineId, 'tl_intl')
+  assert.equal(inspectIntl.structuredContent.fps, 30)
+  assert.equal(inspectIntl.structuredContent.tracks[0].trackId, 'trk_v1')
+  assert.equal(inspectIntl.structuredContent.tracks[0].clips.length, 0)
+
+  // 4. Switch back to tl_main and verify top-level projection & clip isolation
+  const switchMain = await client.callTool('ovs_manage_timelines', {
+    action: 'switch',
+    timelineId: 'tl_main'
+  })
+  assert.equal(switchMain.isError, false)
+  assert.equal(switchMain.structuredContent.activeTimelineId, 'tl_main')
+  const inspectMain = await client.callTool('ovs_timeline_inspect', {})
+  assert.equal(inspectMain.structuredContent.activeTimelineId, 'tl_main')
+  assert.equal(inspectMain.structuredContent.fps, 24)
+  assert.equal(inspectMain.structuredContent.tracks[0].clips.length, 1)
+  assert.equal(inspectMain.structuredContent.tracks[0].clips[0].clipId, 'clip_cn_hero')
+
+  // 5. Duplicate & rename, then test ambiguous duplicate name rejection
+  const dupRes = await client.callTool('ovs_manage_timelines', {
+    action: 'duplicate',
+    timelineId: 'tl_intl',
+    name: 'INTL Vertical',
+    switchTo: false
+  })
+  assert.equal(dupRes.isError, false)
+  const dupId = dupRes.structuredContent.duplicatedTimelineId
+  assert.ok(dupId)
+
+  const ambSwitch = await client.callTool('ovs_manage_timelines', {
+    action: 'switch',
+    name: 'INTL Vertical'
+  })
+  assert.equal(ambSwitch.isError, true)
+  assert.equal(ambSwitch.structuredContent.code, 'AMBIGUOUS_TIMELINE_NAME')
+
+  const renameRes = await client.callTool('ovs_manage_timelines', {
+    action: 'rename',
+    timelineId: dupId,
+    name: 'INTL Cut B'
+  })
+  assert.equal(renameRes.isError, false)
+  assert.equal(renameRes.structuredContent.name, 'INTL Cut B')
+
+  // 6. Switch & delete by unambiguous name
+  const switchByName = await client.callTool('ovs_manage_timelines', {
+    action: 'switch',
+    name: 'INTL Cut B'
+  })
+  assert.equal(switchByName.isError, false)
+  assert.equal(switchByName.structuredContent.activeTimelineId, dupId)
+
+  const delByName = await client.callTool('ovs_manage_timelines', {
+    action: 'delete',
+    name: 'INTL Cut B'
+  })
+  assert.equal(delByName.isError, false)
+  assert.equal(delByName.structuredContent.deletedTimelineId, dupId)
+  assert.equal(delByName.structuredContent.timelineCount, 2)
+
+  // 7. Reject symlink / out-of-workspace projectPath
+  const outsideFile = path.join(os.tmpdir(), `outside-1219-${process.pid}.ovs.json`)
+  fs.writeFileSync(outsideFile, '{}')
+  t.after(() => fs.rmSync(outsideFile, { force: true }))
+  const symlinkPath = path.join(projDir, 'escape.ovs.json')
+  fs.symlinkSync(outsideFile, symlinkPath)
+  const symlinkRes = await client.callTool('ovs_manage_timelines', {
+    action: 'list',
+    projectPath: symlinkPath
+  })
+  assert.equal(symlinkRes.isError, true)
+  assert.equal(symlinkRes.structuredContent.code, 'SANDBOX_VIOLATION')
+})
+
+test('Item #1219 (3): ovs_git_version_control enforces history guards, clean checkpoint skip, untracked media protection, pre-rollback snapshot, double-rollback, and mode 120000 symlink rejection', async (t) => {
+  const tempRoot = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ovs-1219-git-')))
+  t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }))
+
+  const stateDir = path.join(tempRoot, 'state')
+  const projDir = path.join(tempRoot, 'repo')
+  const nonGitDir = path.join(tempRoot, 'nongit')
+  const unbornDir = path.join(tempRoot, 'unborn')
+  const outerDir = path.join(tempRoot, 'outer')
+  fs.mkdirSync(stateDir, { recursive: true })
+  fs.mkdirSync(projDir, { recursive: true })
+  fs.mkdirSync(nonGitDir, { recursive: true })
+  fs.mkdirSync(unbornDir, { recursive: true })
+  fs.mkdirSync(outerDir, { recursive: true })
+
+  const client = startMcpClient({
+    OVS_STATE_DIR: stateDir,
+    OVS_WORKSPACE_ROOT: tempRoot,
+    OVS_STATE_FILE: path.join(tempRoot, '.ovs', 'studio-state.json')
+  })
+  t.after(() => client.close())
+  await client.request('initialize', {
+    protocolVersion: '2024-11-05',
+    capabilities: {},
+    clientInfo: { name: 'item1219-git-test', version: '1.0.0' }
+  })
+
+  // 1. Non-Git dir & unborn HEAD history
+  const nonGitProj = path.join(nonGitDir, 'project.ovs.json')
+  fs.writeFileSync(nonGitProj, `${JSON.stringify(createBlankStudioProject({ name: 'NonGit' }), null, 2)}\n`)
+  const nonGitHist = await client.callTool('ovs_git_version_control', {
+    action: 'history',
+    projectPath: nonGitProj
+  })
+  assert.equal(nonGitHist.isError, false)
+  assert.equal(nonGitHist.structuredContent.isGitRepo, false)
+  assert.deepEqual(nonGitHist.structuredContent.commits, [])
+
+  const unbornProj = path.join(unbornDir, 'project.ovs.json')
+  fs.writeFileSync(unbornProj, `${JSON.stringify(createBlankStudioProject({ name: 'Unborn' }), null, 2)}\n`)
+  initGitRepo(unbornDir)
+  const unbornHist = await client.callTool('ovs_git_version_control', {
+    action: 'history',
+    projectPath: unbornProj
+  })
+  assert.equal(unbornHist.isError, false)
+  assert.equal(unbornHist.structuredContent.isGitRepo, true)
+  assert.deepEqual(unbornHist.structuredContent.commits, [])
+
+  // 2. Real project with media masters + secondary tracked files
+  const projPath = path.join(projDir, 'project.ovs.json')
+  const mediaDir = path.join(projDir, 'media')
+  const subsDir = path.join(projDir, 'subtitles')
+  fs.mkdirSync(mediaDir, { recursive: true })
+  fs.mkdirSync(subsDir, { recursive: true })
+
+  const heroMp4 = path.join(mediaDir, 'hero.mp4')
+  fs.writeFileSync(heroMp4, new Uint8Array(256 * 1024).fill(0x5a))
+  const heroShaBefore = sha256File(heroMp4)
+
+  // >5 MiB untracked media files must be ignored cleanly during checkpoint/rollback
+  fs.writeFileSync(path.join(projDir, 'camera.mxf'), new Uint8Array(6 * 1024 * 1024))
+  fs.writeFileSync(path.join(projDir, 'scene.glb'), new Uint8Array(6 * 1024 * 1024))
+  fs.writeFileSync(path.join(projDir, 'ambient.caf'), new Uint8Array(6 * 1024 * 1024))
+
+  const v1Doc = createBlankStudioProject({ name: 'V1 Clean' })
+  fs.writeFileSync(projPath, `${JSON.stringify(v1Doc, null, 2)}\n`)
+
+  initGitRepo(projDir)
+  runRawGit(projDir, ['add', 'project.ovs.json'])
+  runRawGit(projDir, ['commit', '-m', 'v1 legacy without gitignore'])
+  const v1Sha = runRawGit(projDir, ['rev-parse', 'HEAD'])
+
+  // Set active-session.json so subsequent calls omit projectPath
+  writeActiveStudioSessionPointer(
+    {
+      schemaVersion: 1,
+      activeProjectPath: projPath,
+      activeProjectRevision: v1Doc.revision,
+      carrier: 'orca_custom_editor',
+      defaultResponderBotId: 'director-bot',
+      linkedStudioBots: ['director-bot'],
+      permissionMode: 'auto_within_budget',
+      pendingNeedsMeIds: [],
+      updatedAtIso: new Date().toISOString()
+    },
+    { stateDir }
+  )
+
+  // Checkpoint creates .gitignore & commits it, then second clean checkpoint skips without empty commit
+  const cpInit = await client.callTool('ovs_git_version_control', {
+    action: 'checkpoint',
+    message: '自动快照：初始化忽略规则'
+  })
+  assert.equal(cpInit.isError, false)
+  assert.equal(fs.existsSync(path.join(projDir, '.gitignore')), true)
+
+  const cpClean = await client.callTool('ovs_git_version_control', {
+    action: 'checkpoint',
+    message: '自动快照：应跳过'
+  })
+  assert.equal(cpClean.isError, false)
+  assert.equal(cpClean.structuredContent.skipped, true)
+  assert.equal(cpClean.structuredContent.noChanges, true)
+
+  // V2: commit secondary tracked subtitle file
+  const v2Doc = { ...v1Doc, name: 'V2 With Subtitles', revision: 2 }
+  fs.writeFileSync(projPath, `${JSON.stringify(v2Doc, null, 2)}\n`)
+  fs.writeFileSync(path.join(subsDir, 'cn.srt'), '1\n00:00:00,000 --> 00:00:02,000\nv2\n')
+  runRawGit(projDir, ['add', 'subtitles/cn.srt'])
+  const cpV2 = await client.callTool('ovs_git_version_control', {
+    action: 'checkpoint',
+    message: '自动快照：V2 字幕版本'
+  })
+  assert.equal(cpV2.isError, false)
+  assert.equal(cpV2.structuredContent.skipped, false)
+
+  // Dirty edits to BOTH project.ovs.json AND secondary tracked subtitles/cn.srt (absent in V1!)
+  fs.writeFileSync(projPath, `${JSON.stringify({ ...v1Doc, name: 'V3 Dirty Edit', revision: 3 }, null, 2)}\n`)
+  fs.writeFileSync(path.join(subsDir, 'cn.srt'), '1\n00:00:00,000 --> 00:00:02,000\ndirty edit\n')
+
+  // Reject invalid targetSha & actor impersonation
+  for (const badSha of ['--hard', 'HEAD~1', '../abc1234', 'ABCDEF0', '12345']) {
+    const badRes = await client.callTool('ovs_git_version_control', {
+      action: 'rollback',
+      targetSha: badSha
+    })
+    assert.equal(badRes.isError, true)
+    assert.equal(badRes.structuredContent.code, 'INVALID_TARGET_SHA')
+  }
+  const badActor = await client.callTool('ovs_git_version_control', {
+    action: 'history',
+    actor: 'human-workbench'
+  })
+  assert.equal(badActor.isError, true)
+  assert.equal(badActor.structuredContent.code, 'UNAUTHORIZED_APPLY')
+
+  // Rollback to V1 (legacy commit without .gitignore): preserves .gitignore, saves dirty secondary file in protective snapshot
+  const rbToV1 = await client.callTool('ovs_git_version_control', {
+    action: 'rollback',
+    targetSha: v1Sha
+  })
+  assert.equal(rbToV1.isError, false, JSON.stringify(rbToV1))
+  assert.equal(rbToV1.structuredContent.rolledBackToSha, v1Sha)
+  assert.equal(rbToV1.structuredContent.restoredProject.name, 'V1 Clean')
+  assert.equal(fs.existsSync(path.join(subsDir, 'cn.srt')), false)
+  assert.equal(fs.existsSync(path.join(projDir, '.gitignore')), true)
+  assert.equal(sha256File(heroMp4), heroShaBefore)
+  assert.equal(runRawGit(projDir, ['status', '--porcelain']), '')
+
+  // History guards NaN/null/negative limits and flags auto checkpoints + rollbacks
+  const histNeg = await client.callTool('ovs_git_version_control', {
+    action: 'history',
+    limit: -5
+  })
+  assert.equal(histNeg.isError, false)
+  assert.equal(histNeg.structuredContent.commits.length, 1)
+
+  const histNull = await client.callTool('ovs_git_version_control', {
+    action: 'history',
+    limit: null
+  })
+  assert.equal(histNull.isError, false)
+  const commits = histNull.structuredContent.commits
+  assert.equal(commits[0].isHead, true)
+  assert.equal(commits[0].isRollback, true)
+  const protective = commits.find((c) => c.subject.includes('回滚前自动保护快照'))
+  assert.ok(protective, 'Missing pre-rollback protective checkpoint')
+  assert.equal(protective.isAutoCheckpoint, true)
+
+  // Double-rollback to protective snapshot restores dirty edits on project.ovs.json & subtitles/cn.srt
+  const doubleRb = await client.callTool('ovs_git_version_control', {
+    action: 'rollback',
+    targetSha: protective.sha
+  })
+  assert.equal(doubleRb.isError, false)
+  assert.equal(doubleRb.structuredContent.restoredProject.name, 'V3 Dirty Edit')
+  assert.match(fs.readFileSync(path.join(subsDir, 'cn.srt'), 'utf8'), /dirty edit/)
+  assert.equal(sha256File(heroMp4), heroShaBefore)
+
+  // Mode 120000 symlink in Git history must be rejected with SANDBOX_VIOLATION before materializing
+  const evilDir = path.join(tempRoot, 'evil-symlink-repo')
+  fs.mkdirSync(evilDir, { recursive: true })
+  const evilProj = path.join(evilDir, 'project.ovs.json')
+  fs.writeFileSync(evilProj, `${JSON.stringify(v1Doc, null, 2)}\n`)
+  const outsideSecret = path.join(outerDir, 'secret.txt')
+  fs.writeFileSync(outsideSecret, 'top-secret-token')
+  initGitRepo(evilDir)
+  fs.symlinkSync(outsideSecret, path.join(evilDir, 'escape-link'))
+  runRawGit(evilDir, ['add', 'project.ovs.json', 'escape-link'])
+  runRawGit(evilDir, ['commit', '-m', 'evil symlink'])
+  const evilSha = runRawGit(evilDir, ['rev-parse', 'HEAD'])
+  fs.unlinkSync(path.join(evilDir, 'escape-link'))
+  fs.writeFileSync(evilProj, `${JSON.stringify({ ...v1Doc, name: 'Clean V2' }, null, 2)}\n`)
+  runRawGit(evilDir, ['add', '-A'])
+  runRawGit(evilDir, ['commit', '-m', 'clean v2'])
+
+  const evilRb = await client.callTool('ovs_git_version_control', {
+    action: 'rollback',
+    projectPath: evilProj,
+    targetSha: evilSha
+  })
+  assert.equal(evilRb.isError, true)
+  assert.equal(evilRb.structuredContent.code, 'SANDBOX_VIOLATION')
+  assert.equal(fs.existsSync(path.join(evilDir, 'escape-link')), false)
+
+  // Regression: rollback preserves raw JSON arrays like canonicalTraitTokens: [] / ["matte-blue","chrome-trim"] and pendingMediaAuthorizations: []
+  const arraysDir = path.join(tempRoot, 'arrays-repo')
+  fs.mkdirSync(arraysDir, { recursive: true })
+  const arraysProj = path.join(arraysDir, 'project.ovs.json')
+  const arraysV1 = {
+    ...createBlankStudioProject({ name: 'Arrays V1' }),
+    assetReferences: [
+      {
+        id: 'asset_empty_tokens',
+        kind: 'product_sku',
+        name: 'Empty Tokens Asset',
+        description: 'Empty canonicalTraitTokens regression case',
+        canonicalTraitTokens: [],
+        referenceUris: ['assets/sku1.png']
+      },
+      {
+        id: 'asset_styled_tokens',
+        kind: 'product_sku',
+        name: 'Styled Tokens Asset',
+        description: 'Non-empty canonicalTraitTokens regression case',
+        canonicalTraitTokens: ['matte-blue', 'chrome-trim'],
+        referenceUris: ['assets/sku2.png']
+      }
+    ],
+    collaborationRoom: {
+      roomMode: 'local_builtin_studio',
+      defaultResponderBotId: 'director-bot',
+      linkedBotIds: ['director-bot'],
+      messages: [
+        {
+          messageId: 'msg_arr_1',
+          senderType: 'bot',
+          senderId: 'director-bot',
+          senderName: 'Director',
+          content: 'done',
+          mentions: [],
+          routedToBotIds: [],
+          sourceCarrier: 'orca-plugin',
+          createdAtIso: '2026-12-23T00:00:00.000Z',
+          turnTrace: {
+            turnId: 'turn_arr_1',
+            state: 'done',
+            toolCalls: [],
+            actionExecution: {
+              batchKey: 'batch_arr_1',
+              appliedCount: 1,
+              skippedCount: 0,
+              proposalCount: 0,
+              summaryZh: 'ok',
+              status: 'applied',
+              pendingMediaAuthorizations: []
+            }
+          }
+        }
+      ]
+    }
+  }
+  fs.writeFileSync(arraysProj, `${JSON.stringify(arraysV1, null, 2)}\n`)
+  initGitRepo(arraysDir)
+  runRawGit(arraysDir, ['add', 'project.ovs.json'])
+  runRawGit(arraysDir, ['commit', '-m', 'v1 with assetReferences and pendingMediaAuthorizations'])
+  const arraysV1Sha = runRawGit(arraysDir, ['rev-parse', 'HEAD'])
+
+  fs.writeFileSync(
+    arraysProj,
+    `${JSON.stringify({ ...arraysV1, name: 'Arrays V2 Mutated', assetReferences: [] }, null, 2)}\n`
+  )
+  runRawGit(arraysDir, ['add', 'project.ovs.json'])
+  runRawGit(arraysDir, ['commit', '-m', 'v2 mutated'])
+
+  const arraysRb = await client.callTool('ovs_git_version_control', {
+    action: 'rollback',
+    projectPath: arraysProj,
+    targetSha: arraysV1Sha
+  })
+  assert.equal(arraysRb.isError, false, JSON.stringify(arraysRb))
+  const restored = arraysRb.structuredContent.restoredProject
+  assert.equal(restored.name, 'Arrays V1')
+  assert.deepEqual(restored.assetReferences[0].canonicalTraitTokens, [])
+  assert.deepEqual(restored.assetReferences[1].canonicalTraitTokens, ['matte-blue', 'chrome-trim'])
+  assert.deepEqual(
+    restored.collaborationRoom.messages[0].turnTrace.actionExecution.pendingMediaAuthorizations,
+    []
+  )
+})
+
+test('Item #1219 (4): SKILL.md parity, Core SHA pin 45ac8712, 11/11 vendor < 512,000 B, 0 ghost exports, and 0 B protected diff', () => {
+  const skillPath = path.join(REPO_ROOT, 'skills', 'ovs-cinematic-taste', 'SKILL.md')
+  const skillBuf = fs.readFileSync(skillPath)
+  const skillText = skillBuf.toString('utf8')
+  const skillLines = skillText.trimEnd().split(/\r?\n/)
+  assert.equal(skillLines.length, 74)
+  assert.ok(skillLines.length <= 80)
+  assert.equal(createHash('sha256').update(skillBuf).digest('hex'), SKILL_SHA256)
+  assert.ok(skillText.includes('ovs_manage_timelines'))
+  assert.ok(skillText.includes('ovs_git_version_control'))
+
+  const coreSkillPath = '/Users/mahao/orca/workspaces/video-studio-core/item-1219-core-auto-mcp/skills/ovs-cinematic-taste/SKILL.md'
+  if (fs.existsSync(coreSkillPath)) {
+    assert.equal(Buffer.compare(skillBuf, fs.readFileSync(coreSkillPath)), 0)
+  }
+
+  const provenance = JSON.parse(fs.readFileSync(path.join(VENDOR_DIR, 'provenance.json'), 'utf8'))
+  assert.equal(provenance.sourceCommit, PINNED_CORE_SHA)
+  assert.equal(provenance.pinnedCommit, PINNED_CORE_SHA)
+  assert.equal(VENDOR_PROVENANCE.coreCommit, PINNED_CORE_SHA)
+  assert.equal(provenance.files.length, 10)
+  assert.equal(fs.readdirSync(VENDOR_DIR).length, 11)
+  for (const { file, bytes, sha256 } of provenance.files) {
+    const buf = fs.readFileSync(path.join(VENDOR_DIR, file))
+    assert.equal(buf.length, bytes, `${file} byte count mismatch`)
+    assert.ok(buf.length < STRICT_500_KIB, `${file} (${buf.length} B) must be < ${STRICT_500_KIB} B`)
+    assert.equal(createHash('sha256').update(buf).digest('hex'), sha256, `${file} SHA-256 mismatch`)
+  }
+
+  const dts = fs.readFileSync(path.join(REPO_ROOT, 'src', 'editor', 'vendor-types.d.ts'), 'utf8')
+  for (const symbol of [
+    'EnsureBotVideoStudioMcpInput',
+    'EnsureBotVideoStudioMcpResult',
+    'BotMcpInstallStatus',
+    'ensureBotVideoStudioMcp',
+    'autoInstalledMcpBotIds',
+    'mcpInstallStatuses'
+  ]) {
+    assert.ok(dts.includes(symbol), `vendor-types.d.ts must declare ${symbol}`)
+  }
+
+  for (const [specifier, bundle] of [
+    ['*/vendor/workbench-ui.js', workbenchUiBundle],
+    ['*/vendor/core-schema.js', coreSchemaBundle],
+    ['*/vendor/workbench-ui-styles.js', workbenchUiStylesBundle]
+  ]) {
+    const block = extractModuleBlock(dts, specifier)
+    const valueExports = [...block.matchAll(/^\s*export\s+(?:const|function|class)\s+([A-Za-z0-9_]+)/gm)].map(
+      (match) => match[1]
+    )
+    assert.deepEqual(
+      valueExports.filter((name) => !(name in bundle)),
+      [],
+      `Ghost value exports in ${specifier}`
+    )
+    const allDecls = [...block.matchAll(/^\s*export\s+(?:type|interface|const|function|class)\s+([A-Za-z0-9_]+)/gm)].map(
+      (match) => match[1]
+    )
+    assert.equal(new Set(allDecls).size, allDecls.length, `Duplicate declarations in ${specifier}`)
+  }
+
+  const baselineHashes = {
+    'orca-plugin.json': '0e70fb33f141e23e236d66e525f9e39889717854c852e1ba7d9287af74c50c63',
+    'package.json': 'f1331b8e025dd747f34f9d131996d8e09df37272cd534fe9c3914f8490e0aa5e',
+    'package-lock.json': '9673310bf8c58a2545ed71d73b44fcfe8b5528c08df40f6648e666a8f69f2ad6',
+    'README.md': '6b99c3dbafaabba925a385e0726f96a2e21d9c7afe780e5beacfa041d9ef9d7a'
+  }
+  for (const [relPath, expectedHash] of Object.entries(baselineHashes)) {
+    const actualHash = createHash('sha256').update(fs.readFileSync(path.join(REPO_ROOT, relPath))).digest('hex')
+    assert.equal(actualHash, expectedHash, `${relPath} must have 0 B diff`)
+  }
+})

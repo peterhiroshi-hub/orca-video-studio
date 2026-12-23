@@ -3,7 +3,7 @@
  * Reproducible offline bundler for `@ovs/workbench-ui` (`IcestoneTech/video-studio-core`).
  *
  * Reads `video-studio-core` strictly read-only at pinned commit
- * `aa8123ff821db1ad9fda71523d11b71fb3f973d4`, bundles `@ovs/workbench-ui` and its
+ * `45ac8712bf31d6fe3e3f92213d36ce46f5129443`, bundles `@ovs/workbench-ui` and its
  * pure browser dependencies into chunked production ESM files under `src/editor/vendor/`
  * with every single file strictly < 505 KiB (target < 500 KiB for UI component/modal chunks,
  * comfortably below the 512 KiB strict cap and Orca's 1 MiB hard limit),
@@ -23,8 +23,8 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { findForbiddenVendorPackage, forbiddenPackageModulePath, forbiddenPackageSpecifier } from './offline-vendor-license.mjs'
 
-const PINNED_CORE_SHA = 'aa8123ff821db1ad9fda71523d11b71fb3f973d4'
-const DEFAULT_CORE_DIR = '/Users/mahao/orca/workspaces/video-studio-core/item-1217-core-multi-timeline'
+const PINNED_CORE_SHA = '45ac8712bf31d6fe3e3f92213d36ce46f5129443'
+const DEFAULT_CORE_DIR = '/Users/mahao/orca/workspaces/video-studio-core/item-1219-core-auto-mcp'
 const MAX_CHUNK_BYTES = 512 * 1024 // 512 KiB strict budget (< 1 MiB Orca hard limit)
 const PROACTIVE_CHUNK_BYTES = 505 * 1024 // 517,120 B proactive safety ceiling for every vendor file
 const COMPONENT_CHUNK_TARGET_BYTES = 500 * 1024 // 512,000 B target for workbench-components & workbench-modals
@@ -329,6 +329,7 @@ import {
   type AgentModelRoutingDecision,
   type BotActionEvent,
   type BotDrivenParameterPatch,
+  type BotMcpInstallStatus,
   type BotPresenceState,
   type BotRoleId,
   type BuiltinDirectorSkillId,
@@ -338,6 +339,8 @@ import {
   type CollaborationRoomState,
   type CreateGitCheckpointResult,
   type DirectorSkillCatalogEntry,
+  type EnsureBotVideoStudioMcpInput,
+  type EnsureBotVideoStudioMcpResult,
   type GitHubAccountContextResult,
   type GitHubAccountRepoSummary,
   type GitHubBindingState,
@@ -377,6 +380,7 @@ import {
   type StudioBotCapabilityRecord,
   type StudioCarrierMode,
   type StudioHostCapabilities,
+  type TeamProvisioningResult,
   type TimelineInspectSnapshot,
   type TimelineSequence,
 } from "@ovs/core-schema";
@@ -542,6 +546,7 @@ export type {
   AgentModelRoutingDecision,
   BotActionEvent,
   BotDrivenParameterPatch,
+  BotMcpInstallStatus,
   BotPresenceState,
   BotRoleId,
   BuiltinDirectorSkillId,
@@ -554,6 +559,8 @@ export type {
   CommercialMotionTemplateMeta,
   CreateGitCheckpointResult,
   DirectorSkillCatalogEntry,
+  EnsureBotVideoStudioMcpInput,
+  EnsureBotVideoStudioMcpResult,
   GitHubAccountContextResult,
   GitHubAccountRepoSummary,
   GitHubBindingState,
@@ -595,6 +602,7 @@ export type {
   StudioBotCapabilityRecord,
   StudioCarrierMode,
   StudioHostCapabilities,
+  TeamProvisioningResult,
   TimelineInspectSnapshot,
   TimelineSequence,
 };

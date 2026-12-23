@@ -116,10 +116,27 @@ import {
   discoverStudioCapableBots,
   readActiveRenderedClipProject,
   readActiveStudioSessionPointer,
+  resolveVideoStudioStateDir,
   StateStoreSecurityError,
   writeActiveStudioSessionPointer
 } from './dual-carrier-runtime.mjs'
-import { executeGitHubSyncAction } from './github-sync.mjs'
+import {
+  createTimelineInProject,
+  deleteTimelineInProject,
+  duplicateTimelineInProject,
+  getActiveTimelineId,
+  getProjectTimelines,
+  renameTimelineInProject,
+  switchTimelineInProject,
+  syncActiveTimelineSnapshot
+} from './editor/vendor/core-schema.js'
+import {
+  createLocalGitCheckpoint,
+  executeGitHubSyncAction,
+  listGitVersionHistory,
+  resolveSandboxPathStrict,
+  rollbackGitVersion
+} from './github-sync.mjs'
 import {
   fetchLiveBridgeSelection,
   fetchLiveBridgeState,
@@ -1020,6 +1037,8 @@ export const TOOLS = [
         schemaVersion: { type: 'string' },
         bridgeProtocolVersion: { type: 'string' },
         projectPath: { type: ['string', 'null'] },
+        projectFilePath: { type: ['string', 'null'] },
+        timelineId: { type: 'string' },
         actor: {
           type: 'string',
           enum: [LOCKED_HOST_ACTOR],
@@ -1902,6 +1921,72 @@ export const TOOLS = [
       },
       additionalProperties: false
     }
+  },
+  {
+    name: 'ovs_manage_timelines',
+    description:
+      'List, create, switch, duplicate, rename, or delete timelines inside the active or specified DaVinci multi-timeline .ovs.json project. Maintains bidirectional top-level projection, auto-promotes legacy single-timeline projects, protects the last remaining timeline, rejects ambiguous duplicate names, and enforces atomic lock-fenced persistence with actor="orca-plugin".',
+    inputSchema: {
+      type: 'object',
+      required: ['action'],
+      properties: {
+        schemaVersion: { type: 'string' },
+        bridgeProtocolVersion: { type: 'string' },
+        action: {
+          type: 'string',
+          enum: ['list', 'create', 'switch', 'duplicate', 'rename', 'delete']
+        },
+        timelineId: { type: 'string' },
+        name: { type: 'string' },
+        width: { type: 'integer', minimum: 16, maximum: 16384 },
+        height: { type: 'integer', minimum: 16, maximum: 16384 },
+        fps: { type: 'number', exclusiveMinimum: 0, maximum: 240 },
+        switchTo: { type: 'boolean' },
+        projectPath: { type: ['string', 'null'] },
+        projectFilePath: { type: ['string', 'null'] },
+        expectedRevision: { type: 'integer', minimum: 0, maximum: MAX_SAFE_REVISION_SCHEMA },
+        actor: {
+          type: 'string',
+          enum: [LOCKED_HOST_ACTOR],
+          description: 'Host actor identity (hard-locked to "orca-plugin").'
+        },
+        applyMode: { type: 'string', enum: BRIDGE_APPLY_MODES },
+        reason: { type: 'string' }
+      },
+      additionalProperties: false
+    }
+  },
+  {
+    name: 'ovs_git_version_control',
+    description:
+      'Inspect local Git version history, create local lightweight Git checkpoints (<= 5 MiB, obeying .gitignore, skipping clean trees), or execute lossless linear-forward Git rollback with pre-rollback protective checkpoint, mode 120000/160000 symlink/gitlink rejection, shell:false, and zero plaintext secrets.',
+    inputSchema: {
+      type: 'object',
+      required: ['action'],
+      properties: {
+        schemaVersion: { type: 'string' },
+        bridgeProtocolVersion: { type: 'string' },
+        action: {
+          type: 'string',
+          enum: ['history', 'checkpoint', 'rollback']
+        },
+        projectPath: { type: ['string', 'null'] },
+        projectFilePath: { type: ['string', 'null'] },
+        message: { type: 'string' },
+        targetSha: { type: 'string' },
+        limit: { type: 'number' },
+        includeExports: { type: 'boolean' },
+        expectedRevision: { type: 'integer', minimum: 0, maximum: MAX_SAFE_REVISION_SCHEMA },
+        actor: {
+          type: 'string',
+          enum: [LOCKED_HOST_ACTOR],
+          description: 'Host actor identity (hard-locked to "orca-plugin").'
+        },
+        applyMode: { type: 'string', enum: BRIDGE_APPLY_MODES },
+        reason: { type: 'string' }
+      },
+      additionalProperties: false
+    }
   }
 ]
 
@@ -2518,7 +2603,41 @@ const WAVE3_STRICT_ALLOWED_KEYS = Object.freeze({
     'schemaVersion',
     'bridgeProtocolVersion',
     'projectPath',
+    'projectFilePath',
+    'timelineId',
     'actor'
+  ]),
+  ovs_manage_timelines: new Set([
+    'schemaVersion',
+    'bridgeProtocolVersion',
+    'action',
+    'timelineId',
+    'name',
+    'width',
+    'height',
+    'fps',
+    'switchTo',
+    'projectPath',
+    'projectFilePath',
+    'expectedRevision',
+    'actor',
+    'applyMode',
+    'reason'
+  ]),
+  ovs_git_version_control: new Set([
+    'schemaVersion',
+    'bridgeProtocolVersion',
+    'action',
+    'projectPath',
+    'projectFilePath',
+    'message',
+    'targetSha',
+    'limit',
+    'includeExports',
+    'expectedRevision',
+    'actor',
+    'applyMode',
+    'reason'
   ]),
   ovs_propose_timeline_edit: new Set([
     'schemaVersion',
@@ -2917,6 +3036,819 @@ function buildCanonicalSandboxPathValidator(allowedRoot) {
   }
 }
 
+const MAX_PROJECT_JSON_BYTES = 16 * 1024 * 1024
+
+function resolveGitAndProjectAllowedRoots(stateFile) {
+  const envRoots = (process.env.OVS_GITHUB_ALLOWED_ROOTS || '')
+    .split(path.delimiter)
+    .map((s) => s.trim())
+    .filter(Boolean)
+  if (envRoots.length > 0) return envRoots
+
+  const roots = []
+  const workspaceRoot = resolveWorkspaceRoot()
+  if (!isBroadSystemRoot(workspaceRoot)) {
+    roots.push(workspaceRoot)
+  }
+  if (stateFile) {
+    const stateParent = path.dirname(path.resolve(stateFile))
+    if (!isBroadSystemRoot(stateParent)) {
+      roots.push(stateParent)
+    }
+  }
+  const projectsDir = path.join(resolveVideoStudioStateDir(), 'projects')
+  if (!isBroadSystemRoot(projectsDir)) {
+    roots.push(projectsDir)
+  }
+  if (roots.length === 0) {
+    throw new BridgeContractError(
+      'SANDBOX_VIOLATION',
+      `Refusing broad or protected system root as authorized workspace root: "${workspaceRoot}"`
+    )
+  }
+  return [...new Set(roots)]
+}
+
+function readRegularProjectJsonNoFollow(filePath) {
+  const resolved = path.resolve(filePath)
+  let st
+  try {
+    st = fs.lstatSync(resolved)
+  } catch (err) {
+    if (err && err.code === 'ENOENT') {
+      throw new BridgeContractError('INVARIANT_VIOLATION', `Project file not found: ${resolved}`)
+    }
+    throw new BridgeContractError('SANDBOX_VIOLATION', `Failed to inspect project file: ${resolved}`)
+  }
+  if (st.isSymbolicLink() || !st.isFile()) {
+    throw new BridgeContractError(
+      'SANDBOX_VIOLATION',
+      `Refusing symlink or non-regular project file: ${resolved}`
+    )
+  }
+  if (st.size > MAX_PROJECT_JSON_BYTES) {
+    throw new BridgeContractError(
+      'INVARIANT_VIOLATION',
+      `Project file exceeds max allowed size (${MAX_PROJECT_JSON_BYTES} bytes): ${resolved}`
+    )
+  }
+  const noFollow = typeof fs.constants?.O_NOFOLLOW === 'number' ? fs.constants.O_NOFOLLOW : 0
+  const fd = fs.openSync(resolved, (fs.constants?.O_RDONLY ?? 0) | noFollow)
+  try {
+    const fdStat = fs.fstatSync(fd)
+    if (!fdStat.isFile()) {
+      throw new BridgeContractError('SANDBOX_VIOLATION', `Refusing non-regular project file: ${resolved}`)
+    }
+    return JSON.parse(fs.readFileSync(fd, 'utf8'))
+  } finally {
+    fs.closeSync(fd)
+  }
+}
+
+async function writeRegularProjectJsonAtomicLocked(filePath, value, lockContext) {
+  const resolved = path.resolve(filePath)
+  const dir = path.dirname(resolved)
+  const stDir = fs.lstatSync(dir)
+  if (stDir.isSymbolicLink() || !stDir.isDirectory()) {
+    throw new BridgeContractError('SANDBOX_VIOLATION', `Refusing symlink directory: ${dir}`)
+  }
+  if (fs.existsSync(resolved)) {
+    const stFile = fs.lstatSync(resolved)
+    if (stFile.isSymbolicLink() || !stFile.isFile()) {
+      throw new BridgeContractError('SANDBOX_VIOLATION', `Refusing symlink target: ${resolved}`)
+    }
+  }
+  const tmpPath = path.join(
+    dir,
+    `.${path.basename(resolved)}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`
+  )
+  const flags =
+    fs.constants.O_WRONLY |
+    fs.constants.O_CREAT |
+    fs.constants.O_EXCL |
+    (fs.constants.O_NOFOLLOW ?? 0)
+  const fd = fs.openSync(tmpPath, flags, 0o600)
+  try {
+    fs.writeFileSync(fd, `${JSON.stringify(value, null, 2)}\n`, 'utf8')
+  } finally {
+    fs.closeSync(fd)
+  }
+
+  const testDelayMs = envPositiveMs('OVS_TEST_DELAY_BEFORE_RENAME_MS', 0)
+  if (testDelayMs > 0) {
+    await sleep(testDelayMs)
+  }
+
+  if (lockContext && !verifyLockOwnership(lockContext.lockPath, lockContext.token)) {
+    try {
+      fs.unlinkSync(tmpPath)
+    } catch {
+      // Ignore cleanup error
+    }
+    throw new BridgeContractError(
+      'REVISION_CONFLICT',
+      'lock_lost: Lock ownership lost before project commit; aborted atomic rename.',
+      { reason: 'lock_lost' }
+    )
+  }
+
+  try {
+    fs.renameSync(tmpPath, resolved)
+  } catch (err) {
+    try {
+      fs.unlinkSync(tmpPath)
+    } catch {
+      // Ignore cleanup error
+    }
+    throw err
+  }
+}
+
+async function resolveTargetProjectFilePath(args, stateFile, allowedRoots, bridgeConfig) {
+  let candidate =
+    typeof args?.projectFilePath === 'string' && args.projectFilePath.trim()
+      ? args.projectFilePath.trim()
+      : typeof args?.projectPath === 'string' && args.projectPath.trim()
+        ? args.projectPath.trim()
+        : null
+
+  if (!candidate) {
+    let pointer = null
+    try {
+      pointer = readActiveStudioSessionPointer()
+    } catch (err) {
+      if (err instanceof StateStoreSecurityError || err?.code === 'STATE_SYMLINK_BLOCKED') {
+        return {
+          ok: false,
+          statusCode: 403,
+          code: 'STATE_SYMLINK_BLOCKED',
+          message: err.message,
+          messageZh: '检测到符号链接或目录越界风险，已拦截读取 active-session.json。'
+        }
+      }
+      throw err
+    }
+    if (typeof pointer?.activeProjectPath === 'string' && pointer.activeProjectPath.trim()) {
+      candidate = pointer.activeProjectPath.trim()
+    }
+  }
+
+  if (!candidate) {
+    const state = readStateSnapshot(stateFile, standaloneStateOptions(bridgeConfig.workbenchUrl))
+    const fallbackPath = state?.activeProjectPath ?? state?.orcaConnection?.boundProjectPath
+    if (typeof fallbackPath === 'string' && fallbackPath.trim()) {
+      candidate = fallbackPath.trim()
+    }
+  }
+
+  if (!candidate && (await shouldUseLiveBridge(bridgeConfig))) {
+    const live = await fetchLiveBridgeState(bridgeConfig.workbenchUrl, 400)
+    const livePath = live?.body?.activeProjectPath ?? live?.body?.orcaConnection?.boundProjectPath
+    if (typeof livePath === 'string' && livePath.trim()) {
+      candidate = livePath.trim()
+    }
+  }
+
+  if (!candidate) {
+    return {
+      ok: false,
+      statusCode: 404,
+      code: 'NO_ACTIVE_PROJECT',
+      message: 'No active Video Studio project path found in active-session.json.',
+      messageZh: '未找到活跃工程路径，请在 active-session.json 或参数中指定 projectPath。'
+    }
+  }
+
+  const rawResolved = path.isAbsolute(candidate)
+    ? candidate
+    : path.resolve(allowedRoots[0], candidate)
+  let st
+  try {
+    st = fs.lstatSync(path.resolve(rawResolved))
+  } catch (err) {
+    if (err && err.code === 'ENOENT') {
+      // Still enforce sandbox path rules even when file is absent
+      resolveSandboxPathStrict(rawResolved, allowedRoots, 'projectPath')
+      return {
+        ok: false,
+        statusCode: 404,
+        code: 'PROJECT_NOT_FOUND',
+        message: `Project file not found: ${rawResolved}`,
+        messageZh: `工程文件不存在：${rawResolved}`
+      }
+    }
+    throw new BridgeContractError('SANDBOX_VIOLATION', `Failed to inspect projectPath: ${rawResolved}`)
+  }
+  if (st.isSymbolicLink() || !st.isFile()) {
+    throw new BridgeContractError(
+      'SANDBOX_VIOLATION',
+      `Refusing symlink or non-regular projectPath: ${rawResolved}`
+    )
+  }
+
+  const canonicalProjectPath = resolveSandboxPathStrict(rawResolved, allowedRoots, 'projectPath')
+  return { ok: true, projectFilePath: canonicalProjectPath }
+}
+
+function syncActiveSessionRevisionIfMatch(canonicalProjectPath, nextRevision) {
+  try {
+    const pointer = readActiveStudioSessionPointer()
+    if (!pointer || !pointer.activeProjectPath) return
+    let pointerReal = path.resolve(pointer.activeProjectPath)
+    try {
+      pointerReal = fs.realpathSync(pointerReal)
+    } catch {
+      // Keep lexical path if unresolvable
+    }
+    if (pointerReal === canonicalProjectPath && Number.isSafeInteger(nextRevision)) {
+      writeActiveStudioSessionPointer({
+        ...pointer,
+        activeProjectRevision: nextRevision,
+        updatedAtIso: new Date().toISOString()
+      })
+    }
+  } catch {
+    // Best-effort revision sync on active-session.json
+  }
+}
+
+function resolveTargetTimelineFromList(timelines, args) {
+  const hasId = typeof args?.timelineId === 'string' && args.timelineId.trim().length > 0
+  const hasName = typeof args?.name === 'string' && args.name.trim().length > 0
+  if (hasId) {
+    const id = args.timelineId.trim()
+    const match = timelines.find((t) => t.id === id)
+    if (!match) {
+      return {
+        ok: false,
+        statusCode: 404,
+        code: 'TIMELINE_NOT_FOUND',
+        message: `Timeline not found: ${id}`,
+        messageZh: `未找到时间轴 ${id}。`
+      }
+    }
+    return { ok: true, timeline: match }
+  }
+  if (hasName) {
+    const name = args.name.trim()
+    const matches = timelines.filter((t) => t.name === name)
+    if (matches.length === 0) {
+      return {
+        ok: false,
+        statusCode: 404,
+        code: 'TIMELINE_NOT_FOUND',
+        message: `Timeline not found: ${name}`,
+        messageZh: `未找到名为 "${name}" 的时间轴。`
+      }
+    }
+    if (matches.length > 1) {
+      return {
+        ok: false,
+        statusCode: 409,
+        code: 'AMBIGUOUS_TIMELINE_NAME',
+        message: `Multiple timelines share name "${name}"; specify timelineId.`,
+        messageZh: `存在 ${matches.length} 条同名时间轴 "${name}"，请改用 timelineId 指定。`,
+        matchingTimelineIds: matches.map((t) => t.id)
+      }
+    }
+    return { ok: true, timeline: matches[0] }
+  }
+  return {
+    ok: false,
+    statusCode: 400,
+    code: 'MISSING_TIMELINE_ID',
+    message: 'timelineId or name is required.',
+    messageZh: '请提供 timelineId 或 name。'
+  }
+}
+
+async function tryInspectActiveProjectFile(args, stateFile, state, bridgeConfig) {
+  const explicit =
+    typeof args?.projectFilePath === 'string' && args.projectFilePath.trim()
+      ? args.projectFilePath.trim()
+      : typeof args?.projectPath === 'string' && args.projectPath.trim()
+        ? args.projectPath.trim()
+        : null
+
+  let pointer = null
+  try {
+    pointer = readActiveStudioSessionPointer()
+  } catch (err) {
+    if (err instanceof StateStoreSecurityError || err?.code === 'STATE_SYMLINK_BLOCKED') {
+      return {
+        isToolError: true,
+        result: {
+          ok: false,
+          statusCode: 403,
+          code: 'STATE_SYMLINK_BLOCKED',
+          message: err.message,
+          messageZh: '检测到符号链接或目录越界风险，已拦截读取 active-session.json。'
+        }
+      }
+    }
+    throw err
+  }
+
+  const candidate =
+    explicit ??
+    (typeof pointer?.activeProjectPath === 'string' && pointer.activeProjectPath.trim()
+      ? pointer.activeProjectPath.trim()
+      : null)
+
+  if (!candidate) return null
+
+  const allowedRoots = resolveGitAndProjectAllowedRoots(stateFile)
+  const rawResolved = path.isAbsolute(candidate)
+    ? candidate
+    : path.resolve(allowedRoots[0], candidate)
+  const canonicalProjectPath = resolveSandboxPathStrict(rawResolved, allowedRoots, 'projectPath')
+  if (!fs.existsSync(canonicalProjectPath)) {
+    if (explicit) {
+      return {
+        isToolError: true,
+        result: {
+          ok: false,
+          statusCode: 404,
+          code: 'PROJECT_NOT_FOUND',
+          message: `Project file not found: ${canonicalProjectPath}`,
+          messageZh: `工程文件不存在：${canonicalProjectPath}`
+        }
+      }
+    }
+    return null
+  }
+
+  const project = readRegularProjectJsonNoFollow(canonicalProjectPath)
+  const timelines = getProjectTimelines(project)
+  const activeTimelineId = getActiveTimelineId(project)
+  const requestedId =
+    typeof args?.timelineId === 'string' && args.timelineId.trim()
+      ? args.timelineId.trim()
+      : activeTimelineId
+  const targetTimeline = timelines.find((t) => t.id === requestedId) ?? timelines[0]
+  if (args?.timelineId && targetTimeline?.id !== requestedId) {
+    return {
+      isToolError: true,
+      result: {
+        ok: false,
+        statusCode: 404,
+        code: 'TIMELINE_NOT_FOUND',
+        message: `Timeline not found: ${requestedId}`
+      }
+    }
+  }
+
+  const activeSettings = targetTimeline?.settings ?? project.settings ?? { width: 1920, height: 1080, fps: 24 }
+  const snapshot = inspectTimelineState(
+    {
+      ...state,
+      revision: Number.isSafeInteger(project.revision) ? project.revision : state.revision,
+      fps: typeof activeSettings.fps === 'number' ? activeSettings.fps : 24,
+      tracks: Array.isArray(targetTimeline?.tracks) ? targetTimeline.tracks : (project.tracks ?? []),
+      playhead: targetTimeline?.playhead ?? project.playhead,
+      selectedClipId: targetTimeline?.selectedClipId ?? project.selectedClipId ?? null,
+      activeProjectPath: canonicalProjectPath
+    },
+    { projectPath: canonicalProjectPath }
+  )
+
+  return {
+    isToolError: false,
+    result: {
+      ok: true,
+      ...snapshot,
+      projectFilePath: canonicalProjectPath,
+      projectId: project.id,
+      name: project.name,
+      activeTimelineId: targetTimeline?.id ?? activeTimelineId,
+      timelineCount: timelines.length,
+      settings: activeSettings
+    }
+  }
+}
+
+async function handleManageTimelinesTool(args) {
+  const filePath = resolveStateFilePath()
+  const bridgeConfig = resolveLiveBridgeConfig()
+  const allowedRoots = resolveGitAndProjectAllowedRoots(filePath)
+  const resolved = await resolveTargetProjectFilePath(args, filePath, allowedRoots, bridgeConfig)
+  if (!resolved.ok) {
+    return { ok: true, isToolError: true, result: redactSensitiveValue(resolved) }
+  }
+  const canonicalProjectPath = resolved.projectFilePath
+
+  return withStateFileLock(canonicalProjectPath, async (lockContext) => {
+    const project = readRegularProjectJsonNoFollow(canonicalProjectPath)
+    if (args?.expectedRevision !== undefined) {
+      assertSafeRevision(args.expectedRevision, 'expectedRevision')
+      if (project.revision !== args.expectedRevision) {
+        throw new BridgeContractError(
+          'REVISION_CONFLICT',
+          `Expected revision ${args.expectedRevision} does not match current project revision ${project.revision}.`,
+          {
+            committed: false,
+            currentRevision: project.revision,
+            expectedRevision: args.expectedRevision
+          }
+        )
+      }
+    }
+
+    const action = args?.action
+    const synced = syncActiveTimelineSnapshot(project)
+    const timelines = getProjectTimelines(synced)
+    const activeTimelineId = getActiveTimelineId(synced)
+
+    if (action === 'list') {
+      return {
+        ok: true,
+        result: redactSensitiveValue({
+          ok: true,
+          action: 'list',
+          projectFilePath: canonicalProjectPath,
+          projectId: project.id,
+          revision: project.revision,
+          activeTimelineId,
+          timelineCount: timelines.length,
+          timelines: timelines.map((tl) => ({
+            id: tl.id,
+            name: tl.name,
+            trackCount: Array.isArray(tl.tracks) ? tl.tracks.length : 0,
+            settings: tl.settings,
+            playhead: tl.playhead,
+            selectedClipId: tl.selectedClipId ?? null
+          }))
+        })
+      }
+    }
+
+    if (action === 'create') {
+      if (args?.name !== undefined && (typeof args.name !== 'string' || !args.name.trim())) {
+        return {
+          ok: true,
+          isToolError: true,
+          result: { ok: false, statusCode: 400, code: 'INVALID_NAME', message: 'Timeline name must be non-empty.' }
+        }
+      }
+      const nextName =
+        typeof args?.name === 'string' && args.name.trim()
+          ? args.name.trim()
+          : `Timeline ${timelines.length + 1}`
+      if (nextName.length > 160) {
+        return {
+          ok: true,
+          isToolError: true,
+          result: { ok: false, statusCode: 400, code: 'INVALID_NAME', message: 'Timeline name must be <= 160 chars.' }
+        }
+      }
+      if (args?.timelineId !== undefined && (typeof args.timelineId !== 'string' || !args.timelineId.trim())) {
+        return {
+          ok: true,
+          isToolError: true,
+          result: { ok: false, statusCode: 400, code: 'INVALID_TIMELINE_ID', message: 'timelineId must be a non-empty string.' }
+        }
+      }
+      const settingsPatch = {
+        ...(typeof args?.width === 'number' && Number.isSafeInteger(args.width) && args.width > 0
+          ? { width: args.width }
+          : {}),
+        ...(typeof args?.height === 'number' && Number.isSafeInteger(args.height) && args.height > 0
+          ? { height: args.height }
+          : {}),
+        ...(typeof args?.fps === 'number' && Number.isFinite(args.fps) && args.fps > 0
+          ? { fps: args.fps }
+          : {})
+      }
+      const existingIds = new Set(timelines.map((t) => t.id))
+      const switchTo = args?.switchTo !== false
+      const updated = createTimelineInProject(synced, {
+        ...(typeof args?.timelineId === 'string' && args.timelineId.trim()
+          ? { id: args.timelineId.trim() }
+          : {}),
+        name: nextName,
+        ...(Object.keys(settingsPatch).length > 0 ? { settings: settingsPatch } : {}),
+        switchTo
+      })
+      const created = updated.timelines.find((t) => !existingIds.has(t.id)) ?? updated.timelines[updated.timelines.length - 1]
+      const nextProject = {
+        ...updated,
+        revision: (Number.isSafeInteger(project.revision) ? project.revision : 0) + 1,
+        updatedAt: new Date().toISOString()
+      }
+      await writeRegularProjectJsonAtomicLocked(canonicalProjectPath, nextProject, lockContext)
+      syncActiveSessionRevisionIfMatch(canonicalProjectPath, nextProject.revision)
+      return {
+        ok: true,
+        result: redactSensitiveValue({
+          ok: true,
+          action: 'create',
+          projectFilePath: canonicalProjectPath,
+          createdTimelineId: created.id,
+          activeTimelineId: nextProject.activeTimelineId,
+          timelineCount: nextProject.timelines.length,
+          revision: nextProject.revision,
+          settings: nextProject.settings
+        })
+      }
+    }
+
+    if (action === 'switch') {
+      const targetRes = resolveTargetTimelineFromList(timelines, args)
+      if (!targetRes.ok) {
+        return { ok: true, isToolError: true, result: redactSensitiveValue(targetRes) }
+      }
+      const updated = switchTimelineInProject(synced, targetRes.timeline.id)
+      const nextProject = {
+        ...updated,
+        revision: (Number.isSafeInteger(project.revision) ? project.revision : 0) + 1,
+        updatedAt: new Date().toISOString()
+      }
+      await writeRegularProjectJsonAtomicLocked(canonicalProjectPath, nextProject, lockContext)
+      syncActiveSessionRevisionIfMatch(canonicalProjectPath, nextProject.revision)
+      return {
+        ok: true,
+        result: redactSensitiveValue({
+          ok: true,
+          action: 'switch',
+          projectFilePath: canonicalProjectPath,
+          activeTimelineId: nextProject.activeTimelineId,
+          timelineCount: nextProject.timelines?.length ?? 1,
+          revision: nextProject.revision,
+          settings: nextProject.settings,
+          trackCount: Array.isArray(nextProject.tracks) ? nextProject.tracks.length : 0
+        })
+      }
+    }
+
+    if (action === 'duplicate') {
+      const srcId =
+        typeof args?.timelineId === 'string' && args.timelineId.trim()
+          ? args.timelineId.trim()
+          : activeTimelineId
+      const src = timelines.find((t) => t.id === srcId)
+      if (!src) {
+        return {
+          ok: true,
+          isToolError: true,
+          result: { ok: false, statusCode: 404, code: 'TIMELINE_NOT_FOUND', message: `Source timeline not found: ${srcId}` }
+        }
+      }
+      if (args?.name !== undefined && (typeof args.name !== 'string' || !args.name.trim())) {
+        return {
+          ok: true,
+          isToolError: true,
+          result: { ok: false, statusCode: 400, code: 'INVALID_NAME', message: 'Timeline name must be non-empty.' }
+        }
+      }
+      const copyName =
+        typeof args?.name === 'string' && args.name.trim()
+          ? args.name.trim().slice(0, 160)
+          : `${src.name} 副本`.slice(0, 160)
+      const existingIds = new Set(timelines.map((t) => t.id))
+      const switchTo = Boolean(args?.switchTo)
+      const updated = duplicateTimelineInProject(synced, src.id, {
+        name: copyName,
+        switchTo
+      })
+      const created = updated.timelines.find((t) => !existingIds.has(t.id)) ?? updated.timelines[updated.timelines.length - 1]
+      const nextProject = {
+        ...updated,
+        revision: (Number.isSafeInteger(project.revision) ? project.revision : 0) + 1,
+        updatedAt: new Date().toISOString()
+      }
+      await writeRegularProjectJsonAtomicLocked(canonicalProjectPath, nextProject, lockContext)
+      syncActiveSessionRevisionIfMatch(canonicalProjectPath, nextProject.revision)
+      return {
+        ok: true,
+        result: redactSensitiveValue({
+          ok: true,
+          action: 'duplicate',
+          projectFilePath: canonicalProjectPath,
+          sourceTimelineId: src.id,
+          duplicatedTimelineId: created.id,
+          activeTimelineId: nextProject.activeTimelineId,
+          timelineCount: nextProject.timelines.length,
+          revision: nextProject.revision
+        })
+      }
+    }
+
+    if (action === 'rename') {
+      const targetId =
+        typeof args?.timelineId === 'string' && args.timelineId.trim()
+          ? args.timelineId.trim()
+          : activeTimelineId
+      if (!timelines.some((t) => t.id === targetId)) {
+        return {
+          ok: true,
+          isToolError: true,
+          result: { ok: false, statusCode: 404, code: 'TIMELINE_NOT_FOUND', message: `Timeline not found: ${targetId}` }
+        }
+      }
+      const nextName = typeof args?.name === 'string' ? args.name.trim() : ''
+      if (!nextName || nextName.length > 160) {
+        return {
+          ok: true,
+          isToolError: true,
+          result: { ok: false, statusCode: 400, code: 'INVALID_NAME', message: 'Timeline name must be 1..160 chars.' }
+        }
+      }
+      const updated = renameTimelineInProject(synced, targetId, nextName)
+      const nextProject = {
+        ...updated,
+        revision: (Number.isSafeInteger(project.revision) ? project.revision : 0) + 1,
+        updatedAt: new Date().toISOString()
+      }
+      await writeRegularProjectJsonAtomicLocked(canonicalProjectPath, nextProject, lockContext)
+      syncActiveSessionRevisionIfMatch(canonicalProjectPath, nextProject.revision)
+      return {
+        ok: true,
+        result: redactSensitiveValue({
+          ok: true,
+          action: 'rename',
+          projectFilePath: canonicalProjectPath,
+          timelineId: targetId,
+          name: nextName,
+          activeTimelineId: nextProject.activeTimelineId,
+          timelineCount: nextProject.timelines.length,
+          revision: nextProject.revision
+        })
+      }
+    }
+
+    if (action === 'delete') {
+      if (timelines.length <= 1) {
+        return {
+          ok: true,
+          isToolError: true,
+          result: {
+            ok: false,
+            statusCode: 400,
+            code: 'LAST_TIMELINE_PROTECTED',
+            message: 'Cannot delete the last remaining timeline.',
+            messageZh: '至少保留一条时间轴，无法删除最后一条时间轴。'
+          }
+        }
+      }
+      const targetRes = resolveTargetTimelineFromList(timelines, args)
+      if (!targetRes.ok) {
+        return { ok: true, isToolError: true, result: redactSensitiveValue(targetRes) }
+      }
+      const updated = deleteTimelineInProject(synced, targetRes.timeline.id)
+      const nextProject = {
+        ...updated,
+        revision: (Number.isSafeInteger(project.revision) ? project.revision : 0) + 1,
+        updatedAt: new Date().toISOString()
+      }
+      await writeRegularProjectJsonAtomicLocked(canonicalProjectPath, nextProject, lockContext)
+      syncActiveSessionRevisionIfMatch(canonicalProjectPath, nextProject.revision)
+      return {
+        ok: true,
+        result: redactSensitiveValue({
+          ok: true,
+          action: 'delete',
+          projectFilePath: canonicalProjectPath,
+          deletedTimelineId: targetRes.timeline.id,
+          activeTimelineId: nextProject.activeTimelineId,
+          timelineCount: nextProject.timelines.length,
+          revision: nextProject.revision
+        })
+      }
+    }
+
+    return {
+      ok: true,
+      isToolError: true,
+      result: {
+        ok: false,
+        statusCode: 400,
+        code: 'INVALID_ACTION',
+        message: `Unsupported timeline action: ${redactSensitiveText(String(action))}`
+      }
+    }
+  })
+}
+
+const STRICT_CREDENTIAL_KEY_RE =
+  /^(?:api[_-]?key|fal[_-]?key|ovs[_-]?fal[_-]?key|comfyui[_-]?api[_-]?key|access[_-]?token|refresh[_-]?token|auth[_-]?token|secret|password|passwd|authorization|cookie|credential|private[_-]?key|apiKey|falKey|accessToken|refreshToken|authToken|privateKey)$/i
+
+function sanitizeRestoredProjectPayload(value, depth = 0) {
+  if (depth > 32) return '[TRUNCATED]'
+  if (typeof value === 'string') {
+    return redactSensitiveText(scrubProviderSecrets(value))
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => sanitizeRestoredProjectPayload(item, depth + 1))
+  }
+  if (value && typeof value === 'object') {
+    const out = {}
+    for (const [k, v] of Object.entries(value)) {
+      if (STRICT_CREDENTIAL_KEY_RE.test(k)) {
+        out[k] = '[REDACTED]'
+      } else {
+        out[k] = sanitizeRestoredProjectPayload(v, depth + 1)
+      }
+    }
+    return out
+  }
+  return value
+}
+
+async function handleGitVersionControlTool(args) {
+  const filePath = resolveStateFilePath()
+  const bridgeConfig = resolveLiveBridgeConfig()
+  const allowedRoots = resolveGitAndProjectAllowedRoots(filePath)
+  const resolved = await resolveTargetProjectFilePath(args, filePath, allowedRoots, bridgeConfig)
+  if (!resolved.ok) {
+    return { ok: true, isToolError: true, result: redactSensitiveValue(resolved) }
+  }
+  const canonicalProjectPath = resolved.projectFilePath
+
+  if (args?.expectedRevision !== undefined) {
+    assertSafeRevision(args.expectedRevision, 'expectedRevision')
+    const project = readRegularProjectJsonNoFollow(canonicalProjectPath)
+    if (project.revision !== args.expectedRevision) {
+      throw new BridgeContractError(
+        'REVISION_CONFLICT',
+        `Expected revision ${args.expectedRevision} does not match current project revision ${project.revision}.`,
+        {
+          committed: false,
+          currentRevision: project.revision,
+          expectedRevision: args.expectedRevision
+        }
+      )
+    }
+  }
+
+  const gitOpts = {
+    projectFilePath: canonicalProjectPath,
+    allowedRoots,
+    ...(process.env.OVS_GIT_BINARY ? { gitBinary: process.env.OVS_GIT_BINARY } : {}),
+    ...(process.env.OVS_GH_BINARY ? { ghBinary: process.env.OVS_GH_BINARY } : {})
+  }
+
+  const action = args?.action
+  if (action === 'history') {
+    const res = await listGitVersionHistory({
+      ...gitOpts,
+      ...(args?.limit !== undefined ? { limit: args.limit } : {})
+    })
+    return { ok: true, isToolError: res.ok === false, result: redactSensitiveValue(res) }
+  }
+
+  if (action === 'checkpoint') {
+    const res = await createLocalGitCheckpoint({
+      ...gitOpts,
+      ...(typeof args?.message === 'string' && args.message.trim()
+        ? { message: args.message.trim() }
+        : {}),
+      ...(args?.includeExports !== undefined ? { includeExports: Boolean(args.includeExports) } : {})
+    })
+    return {
+      ok: true,
+      isToolError: res.ok === false,
+      result: redactSensitiveValue({ action: 'checkpoint', ...res })
+    }
+  }
+
+  if (action === 'rollback') {
+    const targetSha = typeof args?.targetSha === 'string' ? args.targetSha : ''
+    const res = await rollbackGitVersion({
+      ...gitOpts,
+      targetSha,
+      ...(typeof args?.reason === 'string' ? { reason: args.reason } : {}),
+      ...(args?.includeExports !== undefined ? { includeExports: Boolean(args.includeExports) } : {})
+    })
+    if (res.ok && res.restoredProject && Number.isSafeInteger(res.restoredProject.revision)) {
+      syncActiveSessionRevisionIfMatch(canonicalProjectPath, res.restoredProject.revision)
+    }
+    const { restoredProject, ...restRes } = res
+    const safeResult = {
+      action: 'rollback',
+      ...redactSensitiveValue(restRes),
+      ...(restoredProject !== undefined
+        ? { restoredProject: sanitizeRestoredProjectPayload(restoredProject) }
+        : {})
+    }
+    return {
+      ok: true,
+      isToolError: res.ok === false,
+      result: safeResult
+    }
+  }
+
+  return {
+    ok: true,
+    isToolError: true,
+    result: {
+      ok: false,
+      statusCode: 400,
+      code: 'INVALID_ACTION',
+      message: `Unsupported git action: ${redactSensitiveText(String(action))}`
+    }
+  }
+}
+
 async function handleToolCall(name, args) {
   const known = TOOLS.some((t) => t.name === name)
   if (!known) {
@@ -3052,6 +3984,12 @@ async function handleToolCall(name, args) {
     return { ok: true, isToolError: true, result: strictSchemaError }
   }
   args ??= {}
+  if (name === 'ovs_manage_timelines') {
+    return handleManageTimelinesTool(args)
+  }
+  if (name === 'ovs_git_version_control') {
+    return handleGitVersionControlTool(args)
+  }
   if (name === 'ovs_probe_manim_connector') {
     return { ok: true, result: { ok: true, ...(await probeManimConnector()) } }
   }
@@ -3267,6 +4205,13 @@ async function handleToolCall(name, args) {
       }
 
       case 'ovs_timeline_inspect': {
+        const diskInspect = await tryInspectActiveProjectFile(args, filePath, state, bridgeConfig)
+        if (diskInspect) {
+          if (diskInspect.isToolError) {
+            return { ok: true, isToolError: true, result: diskInspect.result }
+          }
+          return { ok: true, result: diskInspect.result }
+        }
         const snapshot = inspectTimelineState(state, {
           projectPath: args?.projectPath
         })

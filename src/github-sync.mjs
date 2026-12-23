@@ -14,6 +14,7 @@ import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { BridgeContractError, redactSensitiveText } from './bridge-core.mjs'
+import { ProjectDocumentSchema } from './editor/vendor/core-schema.js'
 
 export const OVS_GITHUB_MAX_MEDIA_FILE_BYTES = 5 * 1024 * 1024
 export const GITHUB_AUTH_REQUIRED_GUIDANCE =
@@ -25,19 +26,25 @@ export const OVS_GITHUB_DEFAULT_GITIGNORE_ENTRIES = Object.freeze([
   '*.mkv',
   '*.avi',
   '*.webm',
+  '*.mxf',
+  '*.m4v',
+  '*.glb',
   '*.wav',
   '*.aiff',
   '*.aif',
   '*.flac',
   '*.mp3',
   '*.m4a',
+  '*.caf',
   '*.app/',
   '*.dmg',
   '*.pkg',
   'node_modules/',
   '.DS_Store',
   '.ovs/',
-  '*.tmp'
+  '*.tmp',
+  'secure-vault/',
+  '*.enc.json'
 ])
 
 const DEFAULT_VCS_TIMEOUT_MS = 30_000
@@ -537,7 +544,11 @@ function sanitizeSyncActionResult(result) {
   }
 }
 
-async function runBinaryStrict(binary, args, { cwd, env, timeoutMs }) {
+async function runBinaryStrict(
+  binary,
+  args,
+  { cwd, env, timeoutMs, rawStdout = false, maxOutputBytes = MAX_VCS_OUTPUT_BYTES }
+) {
   if (!binary || binary.includes('\0') || args.some((a) => String(a).includes('\0'))) {
     throw makeSandboxViolation('Binary name and arguments must not contain NUL bytes')
   }
@@ -554,7 +565,7 @@ async function runBinaryStrict(binary, args, { cwd, env, timeoutMs }) {
       if (timer) clearTimeout(timer)
       resolve({
         ...res,
-        stdout: redactSensitiveText(res.stdout),
+        stdout: rawStdout ? res.stdout : redactSensitiveText(res.stdout),
         stderr: redactSensitiveText(res.stderr),
         ...(res.spawnErrorMessage
           ? { spawnErrorMessage: redactSensitiveText(res.spawnErrorMessage) }
@@ -581,8 +592,8 @@ async function runBinaryStrict(binary, args, { cwd, env, timeoutMs }) {
     }
 
     child.stdout?.on('data', (chunk) => {
-      if (stdout.length < MAX_VCS_OUTPUT_BYTES) {
-        stdout += String(chunk).slice(0, MAX_VCS_OUTPUT_BYTES - stdout.length)
+      if (stdout.length < maxOutputBytes) {
+        stdout += String(chunk).slice(0, maxOutputBytes - stdout.length)
       }
     })
     child.stderr?.on('data', (chunk) => {
@@ -1053,7 +1064,14 @@ function collectLightweightStagePaths(repoRoot, canonicalProjectFilePath, projec
   return [...relPaths].sort()
 }
 
-async function detectOversizedCommitCandidates(repoRoot, gitBinary, env, timeoutMs, extraRelPaths) {
+async function detectOversizedCommitCandidates(
+  repoRoot,
+  gitBinary,
+  env,
+  timeoutMs,
+  extraRelPaths,
+  includeAllUntracked = true
+) {
   const candidateRelPaths = new Set(extraRelPaths)
   const [cachedRes, statusRes] = await Promise.all([
     runGitStrict(gitBinary, ['diff', '--cached', '--name-only', '-z', '--'], {
@@ -1075,6 +1093,7 @@ async function detectOversizedCommitCandidates(repoRoot, gitBinary, env, timeout
   }
   if (statusRes.exitCode === 0 && statusRes.stdout.length > 0) {
     for (const entry of parseGitPorcelainZ(statusRes.stdout)) {
+      if (!includeAllUntracked && (entry.status === '??' || entry.status === '!!')) continue
       if (!entry.status.includes('D')) candidateRelPaths.add(entry.path)
     }
   }
@@ -1985,6 +2004,559 @@ export async function executeGitHubSyncAction(rawRequest, options) {
         'INVARIANT_VIOLATION',
         `Unsupported GitHub sync action "${request.action}".`
       )
+  }
+}
+
+const VALID_GIT_SHA_RE = /^[0-9a-f]{7,40}$/
+
+function parseGitLsTreeZ(stdout) {
+  const paths = []
+  for (const record of stdout.split('\0')) {
+    if (!record) continue
+    const tabIdx = record.indexOf('\t')
+    if (tabIdx <= 0) {
+      throw makeSandboxViolation(`Malformed git ls-tree entry: "${record}"`)
+    }
+    const meta = record.slice(0, tabIdx)
+    const relPath = record.slice(tabIdx + 1)
+    const [mode, objType] = meta.split(' ')
+    if (
+      mode === '120000' ||
+      mode === '160000' ||
+      objType !== 'blob' ||
+      (mode !== '100644' && mode !== '100755')
+    ) {
+      throw makeSandboxViolation(
+        `Refusing unsafe Git tree entry (mode=${mode ?? '?'}, type=${objType ?? '?'}): "${relPath}"`
+      )
+    }
+    paths.push(relPath)
+  }
+  return paths
+}
+
+function assertSafeRepoRelativePaths(repoRoot, paths) {
+  const rootPrefix = repoRoot.endsWith(path.sep) ? repoRoot : `${repoRoot}${path.sep}`
+  for (const rel of paths) {
+    const segments = rel.split('/')
+    if (
+      !rel ||
+      rel.startsWith('/') ||
+      rel.includes('\\') ||
+      rel.includes('\0') ||
+      segments.some((seg) => !seg || seg === '.' || seg === '..')
+    ) {
+      throw makeSandboxViolation(`Unsafe Git tree path "${rel}"`)
+    }
+    let current = repoRoot
+    for (const seg of segments) {
+      current = path.join(current, seg)
+      if (!current.startsWith(rootPrefix)) {
+        throw makeSandboxViolation(`Git path escapes repository root: "${rel}"`)
+      }
+      try {
+        const st = fs.lstatSync(current)
+        if (st.isSymbolicLink()) {
+          throw makeSandboxViolation(`Refusing symlinked path during rollback: "${rel}"`)
+        }
+      } catch (err) {
+        if (err instanceof BridgeContractError) throw err
+        const code = getErrnoCode(err)
+        if (code !== 'ENOENT') {
+          throw makeSandboxViolation(`Failed to inspect rollback path "${rel}" (${code ?? 'lstat_error'})`)
+        }
+      }
+    }
+  }
+}
+
+function validateProjectJsonText(rawText) {
+  let parsed
+  try {
+    parsed = JSON.parse(rawText)
+  } catch {
+    return null
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return null
+  }
+  if (parsed.schemaVersion === '1.0.0') {
+    const res = ProjectDocumentSchema.safeParse(parsed)
+    return res.success ? res.data : null
+  }
+  if (
+    parsed.schemaVersion === 'ovs.bridge.v1' &&
+    typeof parsed.projectId === 'string' &&
+    Array.isArray(parsed.tracks)
+  ) {
+    return parsed
+  }
+  return null
+}
+
+export async function listGitVersionHistory(options) {
+  const { projectDir } = resolveAuthorizedProjectPaths(options.projectFilePath, options.allowedRoots)
+  const gitBinary = options.gitBinary ?? 'git'
+  const timeoutMs = options.timeoutMs ?? DEFAULT_VCS_TIMEOUT_MS
+  const env = buildSafeVcsEnv(options.env)
+
+  const repoRoot = await findAuthorizedRepoRoot(projectDir, options.allowedRoots, gitBinary, env, timeoutMs)
+  if (!repoRoot) {
+    return { ok: true, isGitRepo: false, commits: [] }
+  }
+
+  const [branchRes, headRes] = await Promise.all([
+    runGitStrict(gitBinary, ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd: repoRoot, env, timeoutMs }),
+    runGitStrict(gitBinary, ['rev-parse', '--verify', '--quiet', 'HEAD'], { cwd: repoRoot, env, timeoutMs })
+  ])
+  const branch =
+    branchRes.exitCode === 0 ? redactSensitiveText(branchRes.stdout.trim()) || undefined : undefined
+  if (headRes.exitCode !== 0 || !headRes.stdout.trim()) {
+    return { ok: true, isGitRepo: true, ...(branch ? { branch } : {}), commits: [] }
+  }
+  const headSha = headRes.stdout.trim()
+  const boundedLimit =
+    typeof options.limit === 'number' && Number.isFinite(options.limit)
+      ? Math.min(Math.max(Math.trunc(options.limit), 1), 100)
+      : 20
+
+  const logRes = await runGitStrict(
+    gitBinary,
+    ['log', '-n', String(boundedLimit), '--format=%H%x1f%h%x1f%aI%x1f%an%x1f%s', '--'],
+    { cwd: repoRoot, env, timeoutMs }
+  )
+  if (logRes.exitCode !== 0) {
+    return { ok: true, isGitRepo: true, ...(branch ? { branch } : {}), headSha, commits: [] }
+  }
+
+  const commits = []
+  for (const line of logRes.stdout.split(/\r?\n/)) {
+    if (!line.trim()) continue
+    const parts = line.split('\x1f')
+    if (parts.length < 5) continue
+    const sha = parts[0].trim()
+    const shortSha = parts[1].trim()
+    const committedAtIso = parts[2].trim()
+    const authorName = redactSensitiveText(parts[3].trim())
+    const subject = redactSensitiveText(parts.slice(4).join('\x1f').trim())
+    if (!sha) continue
+    commits.push({
+      sha,
+      shortSha,
+      committedAtIso,
+      authorName,
+      subject,
+      isHead: sha === headSha,
+      isAutoCheckpoint:
+        subject.startsWith('自动快照：') || subject.startsWith('回滚前自动保护快照'),
+      isRollback: subject.startsWith('回滚至版本 ')
+    })
+  }
+
+  return {
+    ok: true,
+    isGitRepo: true,
+    ...(branch ? { branch } : {}),
+    headSha,
+    commits
+  }
+}
+
+export async function createLocalGitCheckpoint(options) {
+  const { canonicalProjectFilePath, projectDir } = resolveAuthorizedProjectPaths(
+    options.projectFilePath,
+    options.allowedRoots
+  )
+  const gitBinary = options.gitBinary ?? 'git'
+  const ghBinary = options.ghBinary ?? 'gh'
+  const timeoutMs = options.timeoutMs ?? DEFAULT_VCS_TIMEOUT_MS
+  const env = buildSafeVcsEnv(options.env)
+
+  const repoRoot = await findAuthorizedRepoRoot(projectDir, options.allowedRoots, gitBinary, env, timeoutMs)
+  if (!repoRoot) {
+    return {
+      ok: true,
+      skipped: true,
+      code: 'NOT_A_GIT_REPO',
+      message: '当前工程目录尚未初始化 Git 仓库，已跳过自动快照。'
+    }
+  }
+
+  await assertTrustedGitRepository(repoRoot, gitBinary, env, timeoutMs)
+  const msg = (options.message ?? '自动快照：保存当前工程').trim()
+  if (!isValidGitCommitMessage(msg) || msg.startsWith('-')) {
+    return {
+      ok: false,
+      code: 'INVALID_COMMIT_MESSAGE',
+      message: 'Commit message must be non-empty, not start with "-", and contain no NUL bytes'
+    }
+  }
+
+  ensureGitignore(repoRoot)
+  const stagePathSet = new Set(
+    collectLightweightStagePaths(
+      repoRoot,
+      canonicalProjectFilePath,
+      projectDir,
+      options.includeExports ?? true
+    )
+  )
+
+  // Include all modified/deleted already-tracked lightweight non-symlink files so
+  // pre-rollback protective checkpoints preserve nested edits & deletions cleanly.
+  const dirtyTrackedRes = await runGitStrict(gitBinary, ['diff', '--name-only', '-z', '--'], {
+    cwd: repoRoot,
+    env,
+    timeoutMs
+  })
+  if (dirtyTrackedRes.exitCode !== 0) {
+    return {
+      ok: false,
+      code: 'GIT_COMMAND_FAILED',
+      message: redactSensitiveText(
+        `git diff failed: ${dirtyTrackedRes.stderr || dirtyTrackedRes.stdout || 'unknown error'}`
+      )
+    }
+  }
+  const dirtyTrackedPaths = dirtyTrackedRes.stdout.split('\0').filter(Boolean)
+  if (dirtyTrackedPaths.length > 0) {
+    assertSafeRepoRelativePaths(repoRoot, dirtyTrackedPaths)
+    for (const rel of dirtyTrackedPaths) {
+      const absPath = path.resolve(repoRoot, rel)
+      try {
+        const stats = fs.lstatSync(absPath)
+        if (stats.isSymbolicLink() || !stats.isFile()) {
+          throw makeSandboxViolation(
+            `Refusing non-regular or symlinked tracked file in checkpoint: "${rel}"`
+          )
+        }
+      } catch (err) {
+        if (err instanceof BridgeContractError) throw err
+        if (getErrnoCode(err) !== 'ENOENT') {
+          throw makeSandboxViolation(`Failed to inspect dirty tracked file "${rel}"`)
+        }
+      }
+      stagePathSet.add(rel)
+    }
+  }
+  const stagePaths = [...stagePathSet].sort()
+
+  const blockedFiles = await detectOversizedCommitCandidates(
+    repoRoot,
+    gitBinary,
+    env,
+    timeoutMs,
+    stagePaths,
+    false
+  )
+  if (blockedFiles.length > 0) {
+    await unstageBlockedFiles(repoRoot, blockedFiles, gitBinary, env, timeoutMs)
+    return {
+      ok: false,
+      code: 'MEDIA_BINARY_TOO_LARGE',
+      blockedFiles,
+      message: `Blocked checkpoint: ${blockedFiles.length} binary/media file(s) exceed 5 MiB`
+    }
+  }
+
+  if (stagePaths.length > 0) {
+    const addRes = await runGitStrict(gitBinary, ['add', '-A', '--', ...stagePaths], {
+      cwd: repoRoot,
+      env,
+      timeoutMs
+    })
+    if (addRes.exitCode !== 0) {
+      return {
+        ok: false,
+        code: 'GIT_COMMAND_FAILED',
+        message: redactSensitiveText(
+          `git add failed: ${addRes.stderr || addRes.stdout || 'unknown error'}`
+        )
+      }
+    }
+  }
+
+  const stagedDiff = await runGitStrict(gitBinary, ['diff', '--cached', '--quiet', '--'], {
+    cwd: repoRoot,
+    env,
+    timeoutMs
+  })
+  if (stagedDiff.exitCode === 0) {
+    const binding = await inspectGitHubBinding({
+      projectFilePath: canonicalProjectFilePath,
+      allowedRoots: options.allowedRoots,
+      gitBinary,
+      ghBinary,
+      env: options.env,
+      timeoutMs
+    })
+    return {
+      ok: true,
+      skipped: true,
+      noChanges: true,
+      ...(binding.lastCommitSha ? { commitSha: binding.lastCommitSha } : {}),
+      binding,
+      message: '当前工作区无新改动，已跳过空快照。'
+    }
+  }
+
+  const commitRes = await runGitCommitStrict(repoRoot, msg, gitBinary, env, timeoutMs)
+  if (commitRes.exitCode !== 0) {
+    return {
+      ok: false,
+      code: 'GIT_COMMAND_FAILED',
+      message: redactSensitiveText(
+        `git commit failed: ${commitRes.stderr || commitRes.stdout || 'unknown error'}`
+      )
+    }
+  }
+
+  const binding = await inspectGitHubBinding({
+    projectFilePath: canonicalProjectFilePath,
+    allowedRoots: options.allowedRoots,
+    gitBinary,
+    ghBinary,
+    env: options.env,
+    timeoutMs
+  })
+  return {
+    ok: true,
+    skipped: false,
+    noChanges: false,
+    ...(binding.lastCommitSha ? { commitSha: binding.lastCommitSha } : {}),
+    binding,
+    message: redactSensitiveText(`已保存 Git 快照：${msg}`)
+  }
+}
+
+export async function rollbackGitVersion(options) {
+  const rawSha = typeof options.targetSha === 'string' ? options.targetSha.trim() : ''
+  if (!VALID_GIT_SHA_RE.test(rawSha)) {
+    return {
+      ok: false,
+      code: 'INVALID_TARGET_SHA',
+      message: '无效的目标版本 SHA，只允许 7-40 位小写十六进制提交哈希。'
+    }
+  }
+
+  const { canonicalProjectFilePath, projectDir } = resolveAuthorizedProjectPaths(
+    options.projectFilePath,
+    options.allowedRoots
+  )
+  const gitBinary = options.gitBinary ?? 'git'
+  const ghBinary = options.ghBinary ?? 'gh'
+  const timeoutMs = options.timeoutMs ?? DEFAULT_VCS_TIMEOUT_MS
+  const env = buildSafeVcsEnv(options.env)
+
+  const repoRoot = await findAuthorizedRepoRoot(projectDir, options.allowedRoots, gitBinary, env, timeoutMs)
+  if (!repoRoot) {
+    return {
+      ok: false,
+      code: 'NOT_A_GIT_REPO',
+      message: '当前工程目录尚未初始化 Git 仓库，无法执行回滚。'
+    }
+  }
+
+  await assertTrustedGitRepository(repoRoot, gitBinary, env, timeoutMs)
+
+  const verifyRes = await runGitStrict(
+    gitBinary,
+    ['rev-parse', '--verify', '--quiet', `${rawSha}^{commit}`],
+    { cwd: repoRoot, env, timeoutMs }
+  )
+  if (verifyRes.exitCode !== 0 || !verifyRes.stdout.trim()) {
+    return {
+      ok: false,
+      code: 'COMMIT_NOT_FOUND',
+      message: `未找到指定提交版本 ${rawSha}。`
+    }
+  }
+  const resolvedSha = verifyRes.stdout.trim()
+  const relProjectPath = path.relative(repoRoot, canonicalProjectFilePath).split(path.sep).join('/')
+
+  // Validate target commit project file BEFORE touching working tree (preserve raw stdout for JSON.parse)
+  const showRes = await runGitStrict(gitBinary, ['show', `${resolvedSha}:${relProjectPath}`], {
+    cwd: repoRoot,
+    env,
+    timeoutMs,
+    rawStdout: true,
+    maxOutputBytes: 16 * 1024 * 1024
+  })
+  if (showRes.exitCode !== 0 || !validateProjectJsonText(showRes.stdout)) {
+    return {
+      ok: false,
+      code: 'INVALID_TARGET_PROJECT',
+      message: `目标版本 ${resolvedSha.slice(0, 7)} 中缺少有效的工程文件 (${relProjectPath})。`
+    }
+  }
+
+  // Inspect HEAD and target trees BEFORE touching working tree (reject mode 120000 / 160000)
+  const [preHeadTreeRes, targetTreeRes, subjectRes] = await Promise.all([
+    runGitStrict(gitBinary, ['ls-tree', '-r', '-z', 'HEAD'], { cwd: repoRoot, env, timeoutMs }),
+    runGitStrict(gitBinary, ['ls-tree', '-r', '-z', resolvedSha], { cwd: repoRoot, env, timeoutMs }),
+    runGitStrict(gitBinary, ['log', '-1', '--format=%s', resolvedSha, '--'], { cwd: repoRoot, env, timeoutMs })
+  ])
+  if (preHeadTreeRes.exitCode !== 0 || targetTreeRes.exitCode !== 0) {
+    return {
+      ok: false,
+      code: 'GIT_COMMAND_FAILED',
+      message: '读取目标版本文件清单失败。'
+    }
+  }
+  const preHeadFiles = parseGitLsTreeZ(preHeadTreeRes.stdout)
+  const targetFiles = parseGitLsTreeZ(targetTreeRes.stdout)
+  assertSafeRepoRelativePaths(repoRoot, preHeadFiles)
+  assertSafeRepoRelativePaths(repoRoot, targetFiles)
+
+  // Protective pre-rollback checkpoint if working tree has dirty tracked edits
+  const checkpoint = await createLocalGitCheckpoint({
+    projectFilePath: canonicalProjectFilePath,
+    allowedRoots: options.allowedRoots,
+    message: '回滚前自动保护快照',
+    includeExports: options.includeExports,
+    gitBinary,
+    ghBinary,
+    env: options.env,
+    timeoutMs
+  })
+  if (!checkpoint.ok) {
+    return {
+      ok: false,
+      code: checkpoint.code ?? 'CHECKPOINT_FAILED',
+      message: checkpoint.message
+    }
+  }
+
+  const postCheckpointStatus = await runGitStrict(
+    gitBinary,
+    ['status', '--porcelain', '-z', '--'],
+    { cwd: repoRoot, env, timeoutMs }
+  )
+  if (postCheckpointStatus.exitCode !== 0) {
+    return {
+      ok: false,
+      code: 'GIT_COMMAND_FAILED',
+      message: '检查回滚前仓库状态失败。'
+    }
+  }
+  const remainingTrackedDirty = parseGitPorcelainZ(postCheckpointStatus.stdout).filter(
+    (entry) => entry.status !== '??' && entry.status !== '!!'
+  )
+  if (remainingTrackedDirty.length > 0) {
+    return {
+      ok: false,
+      code: 'CHECKPOINT_FAILED',
+      message: `回滚前工作区仍存在未提交的已跟踪文件改动 (${remainingTrackedDirty.map((e) => e.path).join(', ')})，已中止回滚以防止数据丢失。`
+    }
+  }
+
+  const headTreeRes = await runGitStrict(gitBinary, ['ls-tree', '-r', '-z', 'HEAD'], {
+    cwd: repoRoot,
+    env,
+    timeoutMs
+  })
+  if (headTreeRes.exitCode !== 0) {
+    return {
+      ok: false,
+      code: 'GIT_COMMAND_FAILED',
+      message: '读取当前版本文件清单失败。'
+    }
+  }
+  const headFiles = parseGitLsTreeZ(headTreeRes.stdout)
+  assertSafeRepoRelativePaths(repoRoot, headFiles)
+
+  const targetSet = new Set(targetFiles)
+  const removedTrackedFiles = headFiles.filter(
+    (file) => !targetSet.has(file) && file !== '.gitignore'
+  )
+
+  if (targetFiles.length > 0) {
+    const checkoutRes = await runGitStrict(
+      gitBinary,
+      ['checkout', resolvedSha, '--', ...targetFiles],
+      { cwd: repoRoot, env, timeoutMs }
+    )
+    if (checkoutRes.exitCode !== 0) {
+      return {
+        ok: false,
+        code: 'GIT_COMMAND_FAILED',
+        message: redactSensitiveText(
+          `还原目标版本文件失败: ${checkoutRes.stderr || checkoutRes.stdout || 'unknown'}`
+        )
+      }
+    }
+  }
+
+  if (removedTrackedFiles.length > 0) {
+    const rmRes = await runGitStrict(
+      gitBinary,
+      ['rm', '-q', '--', ...removedTrackedFiles],
+      { cwd: repoRoot, env, timeoutMs }
+    )
+    if (rmRes.exitCode !== 0) {
+      return {
+        ok: false,
+        code: 'GIT_COMMAND_FAILED',
+        message: redactSensitiveText(
+          `移除多余已跟踪文件失败: ${rmRes.stderr || rmRes.stdout || 'unknown'}`
+        )
+      }
+    }
+  }
+
+  const shortSha = resolvedSha.slice(0, 7)
+  const rawSubject = subjectRes.exitCode === 0 ? subjectRes.stdout.trim() : ''
+  const cleanSubject = redactSensitiveText(rawSubject).replace(/[\r\n\0]+/g, ' ').slice(0, 60)
+  const rollbackMsg = `回滚至版本 ${shortSha}${cleanSubject ? `（${cleanSubject}）` : ''}`
+
+  const stagedDiff = await runGitStrict(gitBinary, ['diff', '--cached', '--quiet', '--'], {
+    cwd: repoRoot,
+    env,
+    timeoutMs
+  })
+  if (stagedDiff.exitCode !== 0) {
+    const commitRes = await runGitCommitStrict(repoRoot, rollbackMsg, gitBinary, env, timeoutMs)
+    if (commitRes.exitCode !== 0) {
+      return {
+        ok: false,
+        code: 'GIT_COMMAND_FAILED',
+        message: redactSensitiveText(
+          `提交回滚版本失败: ${commitRes.stderr || commitRes.stdout || 'unknown'}`
+        )
+      }
+    }
+  }
+
+  const rawRestored = readRegularFileNoFollowUtf8(
+    canonicalProjectFilePath,
+    repoRoot,
+    'restored project file'
+  )
+  const restoredProject = rawRestored ? validateProjectJsonText(rawRestored) : null
+  if (!restoredProject) {
+    return {
+      ok: false,
+      code: 'INVALID_TARGET_PROJECT',
+      message: '回滚后工程文件校验失败。'
+    }
+  }
+
+  const binding = await inspectGitHubBinding({
+    projectFilePath: canonicalProjectFilePath,
+    allowedRoots: options.allowedRoots,
+    gitBinary,
+    ghBinary,
+    env: options.env,
+    timeoutMs
+  })
+
+  return {
+    ok: true,
+    binding,
+    ...(binding.lastCommitSha ? { commitSha: binding.lastCommitSha } : {}),
+    rolledBackToSha: resolvedSha,
+    restoredProject,
+    message: `已无损回滚至版本 ${shortSha}，并保留保护快照。`
   }
 }
 

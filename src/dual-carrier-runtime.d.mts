@@ -125,6 +125,16 @@ export interface GuidedGroupSetupPayload {
   starterPromptZh: string
 }
 
+export interface BotMcpInstallStatus {
+  readonly botId: string
+  readonly displayName?: string
+  readonly environmentId?: string
+  readonly status: 'installed' | 'already_installed' | 'failed'
+  readonly hasVideoStudioMcp: boolean
+  readonly repaired?: boolean
+  readonly reason?: string
+}
+
 export interface TeamProvisioningResult {
   ok?: boolean
   mode?: TeamProvisioningHandoffMode
@@ -139,6 +149,8 @@ export interface TeamProvisioningResult {
   memberStatuses: TeamProvisioningMemberStatus[]
   guidedGroupSetupPayload?: GuidedGroupSetupPayload
   messageZh: string
+  readonly autoInstalledMcpBotIds?: readonly string[]
+  readonly mcpInstallStatuses?: readonly BotMcpInstallStatus[]
 }
 
 export interface ImportExistingGroupInput {

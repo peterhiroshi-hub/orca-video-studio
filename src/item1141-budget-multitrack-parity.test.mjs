@@ -2,10 +2,10 @@
 // 1. Pillar 1 Autonomous Atomic Pre-Deduction Within Outer Budget (`runCap`, `projectCap`, `cycleCap`),
 //    concurrent reservation lock, actualCostUsd reconciliation & failure release, and ALL Hard Guardrails
 //    (`pricingUnknown`, `$0` local-only, over-cap, `requirePerCallApproval: true`, signed single-use token & anti-replay).
-// 2. MCP stdio schema (`requirePerCallApproval` on `ovs_invoke_provider_model`, strictly 39 tools) & bridge/standalone parity.
+// 2. MCP stdio schema (`requirePerCallApproval` on `ovs_invoke_provider_model`, strictly 41 tools) & bridge/standalone parity.
 // 3. Pillar 3-6 Synced Bundle Parity: zero `propose_only` stagnation text in `[OVS-Context]` & team templates,
 //    `pos`/`dur` shorthand & `replaceTrack` on `import_local_media`, `pending-media-batch-bar`/`confirm-all-pending-media-btn`
-//    UI markers, `SKILL.md` <= 80 lines & Core parity, `provenance.json` pin `aa8123ff821db1ad9fda71523d11b71fb3f973d4`,
+//    UI markers, `SKILL.md` <= 80 lines & Core parity, `provenance.json` pin `45ac8712bf31d6fe3e3f92213d36ce46f5129443`,
 //    10/10 vendor chunks < 500 KiB, and 0 B protected file diff.
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
@@ -33,7 +33,7 @@ import {
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(__dirname, '..')
 const VENDOR_DIR = path.join(REPO_ROOT, 'src', 'editor', 'vendor')
-const PINNED_CORE_SHA = 'aa8123ff821db1ad9fda71523d11b71fb3f973d4'
+const PINNED_CORE_SHA = '45ac8712bf31d6fe3e3f92213d36ce46f5129443'
 const CHUNK_LIMIT_500_KIB = 500 * 1024
 
 function makeSyntheticFalKey() {
@@ -627,7 +627,7 @@ test('Item #1141 Pillar 1 (2): Hard guardrails (pricingUnknown, $0 local-only vs
   assert.equal(replayManual.code, 'APPROVAL_TOKEN_INVALID')
 })
 
-test('Item #1141 MCP stdio: strictly 39 tools, requirePerCallApproval exposed on ovs_invoke_provider_model, and active project budget gates', async (t) => {
+test('Item #1141 MCP stdio: strictly 41 tools, requirePerCallApproval exposed on ovs_invoke_provider_model, and active project budget gates', async (t) => {
   const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'ovs-1141-mcp-'))
   t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }))
   const homeDir = path.join(tempRoot, 'home')
@@ -723,7 +723,7 @@ test('Item #1141 MCP stdio: strictly 39 tools, requirePerCallApproval exposed on
   await client.initialize()
 
   const tools = await client.listTools()
-  assert.equal(new Set(tools.map((tool) => tool.name)).size, 39)
+  assert.equal(new Set(tools.map((tool) => tool.name)).size, 41)
   const invokeTool = tools.find((tool) => tool.name === 'ovs_invoke_provider_model')
   assert.ok(invokeTool)
   assert.equal(invokeTool.inputSchema.properties?.requirePerCallApproval?.type, 'boolean')

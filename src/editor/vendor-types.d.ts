@@ -1137,6 +1137,52 @@ declare module "*/vendor/workbench-ui.js" {
     readonly projectScope?: string
   }
 
+  export interface EnsureBotVideoStudioMcpInput {
+    readonly botId: string
+    readonly environmentId?: string
+  }
+
+  export interface EnsureBotVideoStudioMcpResult {
+    readonly ok: boolean
+    readonly botId: string
+    readonly environmentId: string
+    readonly status: 'installed' | 'already_installed' | 'failed'
+    readonly hasVideoStudioMcp: boolean
+    readonly repaired: boolean
+    readonly command?: string
+    readonly errorCode?: string
+    readonly error?: string
+    readonly messageZh: string
+  }
+
+  export interface BotMcpInstallStatus {
+    readonly botId: string
+    readonly displayName?: string
+    readonly environmentId?: string
+    readonly status: 'installed' | 'already_installed' | 'failed'
+    readonly hasVideoStudioMcp: boolean
+    readonly repaired?: boolean
+    readonly reason?: string
+  }
+
+  export interface TeamProvisioningResult {
+    readonly ok?: boolean
+    readonly mode?: 'bot_chat_handoff' | 'native_host_card'
+    readonly cardPoppedInOrca?: boolean
+    readonly botPromptText?: string
+    readonly targetHintZh?: string
+    readonly offerCommands?: readonly string[]
+    readonly modeUsed: 'native_host_cli' | 'safe_bridge_guided'
+    readonly groupName: string
+    readonly linkedBotIds: readonly string[]
+    readonly defaultResponderBotId: string | null
+    readonly memberStatuses: readonly Record<string, unknown>[]
+    readonly guidedGroupSetupPayload?: Record<string, unknown>
+    readonly messageZh: string
+    readonly autoInstalledMcpBotIds?: readonly string[]
+    readonly mcpInstallStatuses?: readonly BotMcpInstallStatus[]
+  }
+
   export interface WorkbenchUiHostAdapter {
     readonly hostKind: WorkbenchHostKind
     setPermissionMode?: (mode: ExecutionPermissionMode) => Promise<unknown> | void
@@ -1148,6 +1194,7 @@ declare module "*/vendor/workbench-ui.js" {
     cancelLocalFfmpegExport?: (jobId: string) => Promise<boolean>
     onLocalFfmpegExportProgress?: (listener: (progress: LocalFfmpegExportProgress) => void) => () => void
     revealExportedFile?: (filePath: string) => Promise<void>
+    ensureBotVideoStudioMcp?: (input: EnsureBotVideoStudioMcpInput) => Promise<EnsureBotVideoStudioMcpResult>
     invokeWorker<TReq, TRes>(
       method: OvsWorkerMethod,
       input: TReq,
