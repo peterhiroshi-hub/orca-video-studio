@@ -1,4 +1,4 @@
-/* Bundled offline from IcestoneTech/video-studio-core@aa8123ff821db1ad9fda71523d11b71fb3f973d4 (@ovs/workbench-ui) */
+/* Bundled offline from IcestoneTech/video-studio-core@888d62c1889c0704397b6d97116b5248d9995cbc (@ovs/workbench-ui) */
 import { C as xi, P as wa, O as ki, a as Ii, OVS_UNIVERSAL_PROVIDER_TOOL_NAMES as _o, b as So, M as Wt, c as bn, d as Xt, e as wo, MathExplainerSceneSchema as To, f as de, v as Ta, G as $n, g as Eo, createTimeRange as be, s as an, createRationalTime as Q, T as Ao, H as Co, h as Ro, i as Oo, F as No, V as Ea, A as _i, j as Si, k as $o, AssetReferenceSchema as Po, l as Do, r as Lo, m as on, FramingAnchorSchema as wi, ProjectDocumentSchema as Pn, n as Fo, o as oe, p as Ce, t as Le, q as Uo, u as We, w as tt, x as Ti, L as Ei, y as Bo, z as ra, B as Ue, D as De, E as Ai, R as Dn, I as zo, J as En, W as Un, S as sa, K as Vo, ClipSchema as jo, N as Ho, Q as Go, U as Wo, X as Xo } from "./core-schema.js";
 import { e as Oe, d as mn, s as U, n as X, b as Ie, g as Ci, r as Ln, o as me, a as ue, l as Ye, f as qo, Z as Qt, u as Ri } from "./zod-vendor.js";
 import { c as Ko } from "./anime-vendor.js";
@@ -66,7 +66,7 @@ const Yo = mn([
   /\bAKIA[0-9A-Z]{16}\b/g,
   /\bAIza[0-9A-Za-z_-]{16,}\b/g,
   /\bya29\.[0-9A-Za-z._-]{8,}\b/g,
-  /(["']?[A-Za-z0-9_.-]*(?:api[_-]?key|access[_-]?token|refresh[_-]?token|bearer[_-]?token|auth[_-]?token|client[_-]?secret|private[_-]?key|access[_-]?key|secret|token|password|passwd|pwd|credential|authorization)[A-Za-z0-9_.-]*["']?)\s*[:=]\s*(["']?)[^\s,;'"}\]]+\2/gi
+  /(["']?[A-Za-z0-9_.-]*(?:api[_-]?key|access[_-]?token|refresh[_-]?token|bearer[_-]?token|auth[_-]?token|client[_-]?secret|private[_-]?key|access[_-]?key|secret|token|password|passwd|pwd|credential|authorization)[A-Za-z0-9_.-]*["']?)\s*[:=]\s*(["']?)[^\s,;'"}\][{]+\2/gi
 ], rt = "[REDACTED]";
 function Oi(t) {
   return t.replace(/([a-z0-9])([A-Z])/g, "$1_$2").replace(/([A-Z]+)([A-Z][a-z])/g, "$1_$2").toLowerCase().split(/[^a-z0-9]+/).filter((e) => e.length > 0);
