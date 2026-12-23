@@ -5,7 +5,7 @@ import test from 'node:test'
 
 const editorDir = new URL('./editor/', import.meta.url)
 const vendorDir = new URL('vendor/', editorDir)
-const pinnedCore = '0f856a6e3ae74490500f57e522583cf5623cfabd'
+const pinnedCore = '13a4ec20665d9cb2633d5841544c208776f1384e'
 const chunks = [
   'anime-vendor.js',
   'core-schema.js',
