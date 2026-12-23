@@ -1,4 +1,4 @@
-/* Bundled offline from IcestoneTech/video-studio-core@aa8123ff821db1ad9fda71523d11b71fb3f973d4 (@ovs/workbench-ui) */
+/* Bundled offline from IcestoneTech/video-studio-core@b5edc263317d38f5d80a1dbc6ab26d5e50ce6a2b (@ovs/workbench-ui) */
 :root {
   color-scheme: dark;
   --bg-app: #0c0e13;
@@ -7458,6 +7458,40 @@ body,
   flex-wrap: wrap;
 }
 
+.aio-github-account-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(251, 191, 36, 0.35);
+  background: rgba(120, 53, 15, 0.2);
+}
+
+.aio-github-owner-filters {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.aio-github-filter-pill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(71, 85, 105, 0.65);
+  background: rgba(15, 23, 42, 0.6);
+  color: #cbd5e1;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.aio-github-filter-pill-active {
+  border-color: rgba(96, 165, 250, 0.85);
+  background: rgba(30, 58, 138, 0.45);
+  color: #eff6ff;
+}
+
 .aio-github-clean-row,
 .aio-github-history-head,
 .aio-github-history-row {
@@ -7467,7 +7501,14 @@ body,
   gap: 8px;
 }
 
-.aio-github-repo-list,
+.aio-github-repo-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
 .aio-github-history-list {
   display: flex;
   flex-direction: column;
@@ -7493,7 +7534,53 @@ body,
   flex-direction: row;
   justify-content: space-between;
   align-items: center;
+  gap: 8px;
   cursor: pointer;
+}
+
+.aio-github-repo-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.aio-github-repo-name {
+  font-size: 12px;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aio-github-repo-desc {
+  font-size: 11px;
+  color: #94a3b8;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aio-github-manual-fallback {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: flex-start;
+}
+
+.aio-github-manual-fallback .aio-text-input {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.aio-link-btn.aio-github-manual-toggle {
+  font-size: 11px;
+}
+
+.aio-github-selected-preview {
+  font-size: 11.5px;
+  color: #cbd5e1;
 }
 
 .aio-github-repo-item-selected {
