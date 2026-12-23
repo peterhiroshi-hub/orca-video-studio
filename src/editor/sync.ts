@@ -50,6 +50,7 @@ import {
   type CoreTrack,
   type Motion3DScene,
   type PostprocessingStack,
+  type TimelineSequence,
   type WorkbenchStage
 } from './vendor/workbench-ui.js'
 import { createBlankStudioProject, orcaHistoryFingerprint } from './vendor/core-schema.js'
@@ -112,6 +113,8 @@ const KNOWN_CORE_PROJECT_KEYS = new Set([
   'revision',
   'settings',
   'tracks',
+  'timelines',
+  'activeTimelineId',
   'nodeGraphs',
   'luts',
   'generationBatches',
@@ -1806,15 +1809,15 @@ function mergeCoreClip(base: CoreClip | undefined, outside: CoreClip, mine: Core
   return merged
 }
 
-function mergeCoreProjectDocuments(
-  base: CoreProjectDocument,
-  outside: CoreProjectDocument,
-  mine: CoreProjectDocument
-): CoreProjectDocument {
-  const tracks = mergeById<CoreTrack>(
-    base.tracks,
-    outside.tracks,
-    mine.tracks,
+function mergeCoreTracks(
+  baseTracks: readonly CoreTrack[],
+  outsideTracks: readonly CoreTrack[],
+  mineTracks: readonly CoreTrack[]
+): CoreTrack[] {
+  return mergeById<CoreTrack>(
+    baseTracks,
+    outsideTracks,
+    mineTracks,
     (t) => t.id,
     (bTrack, oTrack, mTrack) => {
       const b = bTrack ?? oTrack
@@ -1833,8 +1836,8 @@ function mergeCoreProjectDocuments(
         muted: mergeScalar(b.muted, oTrack.muted, mTrack.muted),
         solo: mergeScalar(b.solo, oTrack.solo, mTrack.solo),
         locked: mergeScalar(b.locked, oTrack.locked, mTrack.locked),
-        markers: mergeById(b.markers ?? [], oTrack.markers ?? [], mTrack.markers ?? [], (m) => m.id),
-        clips: mergeById(b.clips ?? [], oTrack.clips ?? [], mTrack.clips ?? [], (c) => c.id, mergeCoreClip)
+        markers: mergeById(bTrack?.markers ?? [], oTrack.markers ?? [], mTrack.markers ?? [], (m) => m.id),
+        clips: mergeById(bTrack?.clips ?? [], oTrack.clips ?? [], mTrack.clips ?? [], (c) => c.id, mergeCoreClip)
       }
       applyOptionalField(mergedTrack, 'metadata', mergedTrackMeta)
       applyOptionalField(mergedTrack, 'lockedBy', mergeScalar(bRec.lockedBy, oRec.lockedBy, mRec.lockedBy))
@@ -1842,6 +1845,184 @@ function mergeCoreProjectDocuments(
       return mergedTrack
     }
   )
+}
+
+function latestIsoTimestamp(candidates: readonly (string | undefined)[], fallback: string): string {
+  const valid = candidates.filter((v): v is string => typeof v === 'string' && v.length > 0)
+  return valid.sort((a, b) => (Date.parse(b) || 0) - (Date.parse(a) || 0))[0] ?? fallback
+}
+
+function timelineSnapshotKey(tl: {
+  settings: CoreProjectDocument['settings']
+  tracks: CoreTrack[]
+  playhead: CoreProjectDocument['playhead']
+  selectedClipId?: string | null
+}): string {
+  return stableJson({
+    settings: tl.settings,
+    tracks: tl.tracks,
+    playhead: tl.playhead,
+    selectedClipId: tl.selectedClipId ?? null
+  })
+}
+
+function resolveDocActiveTimelineId(doc: CoreProjectDocument, fallbackId = 'tl_main'): string {
+  if (Array.isArray(doc.timelines) && doc.timelines.length > 0) {
+    if (
+      typeof doc.activeTimelineId === 'string' &&
+      doc.timelines.some((t) => t.id === doc.activeTimelineId)
+    ) {
+      return doc.activeTimelineId
+    }
+    return doc.timelines[0]!.id
+  }
+  return typeof doc.activeTimelineId === 'string' && doc.activeTimelineId.trim()
+    ? doc.activeTimelineId
+    : fallbackId
+}
+
+function normalizeTimelinesForMerge(
+  doc: CoreProjectDocument,
+  baseDoc: CoreProjectDocument
+): { timelines: TimelineSequence[]; activeTimelineId: string } {
+  const baseActiveId = resolveDocActiveTimelineId(baseDoc)
+  if (Array.isArray(doc.timelines) && doc.timelines.length > 0) {
+    const activeId = resolveDocActiveTimelineId(doc)
+    const activeTl = doc.timelines.find((t) => t.id === activeId)!
+    const topKey = timelineSnapshotKey(doc)
+    if (topKey === timelineSnapshotKey(activeTl)) {
+      return { timelines: doc.timelines, activeTimelineId: activeId }
+    }
+    const baseTl = baseDoc.timelines?.find((t) => t.id === activeId)
+    const topUnchangedFromBase = topKey === timelineSnapshotKey(baseDoc)
+    const tlChangedFromBase = !baseTl || timelineSnapshotKey(activeTl) !== timelineSnapshotKey(baseTl)
+    // Preserve direct edits to timelines[activeIdx] or activeTimelineId switches when top-level wasn't re-projected yet.
+    if (
+      doc !== baseDoc &&
+      topUnchangedFromBase &&
+      (tlChangedFromBase || activeId !== baseActiveId)
+    ) {
+      return { timelines: doc.timelines, activeTimelineId: activeId }
+    }
+    const synced = doc.timelines.map((t) =>
+      t.id === activeId
+        ? {
+            ...t,
+            settings: doc.settings,
+            tracks: doc.tracks,
+            playhead: doc.playhead,
+            selectedClipId: doc.selectedClipId ?? null
+          }
+        : t
+    )
+    return { timelines: synced, activeTimelineId: activeId }
+  }
+
+  const activeId = resolveDocActiveTimelineId(doc, baseActiveId)
+  const baseMatch = baseDoc.timelines?.find((t) => t.id === activeId)
+  const legacyTimeline: TimelineSequence = {
+    id: activeId,
+    name: baseMatch?.name ?? '主时间轴',
+    settings: doc.settings,
+    tracks: doc.tracks,
+    playhead: doc.playhead,
+    selectedClipId: doc.selectedClipId ?? null,
+    createdAt: doc.createdAt,
+    updatedAt: doc.updatedAt,
+    ...(baseMatch?.metadata ? { metadata: baseMatch.metadata } : {})
+  }
+  if (doc !== baseDoc && Array.isArray(baseDoc.timelines) && baseDoc.timelines.length > 0) {
+    const hasMatch = baseDoc.timelines.some((t) => t.id === activeId)
+    const timelines = hasMatch
+      ? baseDoc.timelines.map((t) => (t.id === activeId ? legacyTimeline : t))
+      : [legacyTimeline, ...baseDoc.timelines]
+    return { timelines, activeTimelineId: activeId }
+  }
+  return { timelines: [legacyTimeline], activeTimelineId: activeId }
+}
+
+function mergeTimelineSequence(
+  bTl: TimelineSequence | undefined,
+  oTl: TimelineSequence,
+  mTl: TimelineSequence
+): TimelineSequence {
+  const b = bTl ?? oTl
+  const mergedSettings =
+    (mergeOptionalRecord(
+      bTl?.settings as unknown as Record<string, unknown> | undefined,
+      oTl.settings as unknown as Record<string, unknown>,
+      mTl.settings as unknown as Record<string, unknown>
+    ) as CoreProjectDocument['settings'] | undefined) ??
+    mergeScalar(b.settings, oTl.settings, mTl.settings)
+  const mergedMeta = mergeOptionalRecord(bTl?.metadata, oTl.metadata, mTl.metadata)
+  const merged: TimelineSequence = {
+    ...oTl,
+    ...mTl,
+    name: mergeScalar(b.name, oTl.name, mTl.name),
+    settings: mergedSettings,
+    tracks: mergeCoreTracks(bTl?.tracks ?? [], oTl.tracks, mTl.tracks),
+    playhead: mergeScalar(b.playhead, oTl.playhead, mTl.playhead),
+    selectedClipId: mergeScalar(
+      b.selectedClipId ?? null,
+      oTl.selectedClipId ?? null,
+      mTl.selectedClipId ?? null
+    ),
+    createdAt: mergeScalar(b.createdAt, oTl.createdAt, mTl.createdAt),
+    updatedAt: latestIsoTimestamp([bTl?.updatedAt, oTl.updatedAt, mTl.updatedAt], mTl.updatedAt)
+  }
+  applyOptionalField(merged as unknown as Record<string, unknown>, 'metadata', mergedMeta)
+  return merged
+}
+
+function mergeCoreProjectDocuments(
+  base: CoreProjectDocument,
+  outside: CoreProjectDocument,
+  mine: CoreProjectDocument
+): CoreProjectDocument {
+  const hasTimelines = Boolean(
+    base.timelines?.length || outside.timelines?.length || mine.timelines?.length
+  )
+  let tracks: CoreTrack[]
+  let mergedTimelines: TimelineSequence[] | undefined
+  let mergedActiveTimelineId: string | undefined
+  let activeTimeline: TimelineSequence | undefined
+
+  if (hasTimelines) {
+    const baseNorm = normalizeTimelinesForMerge(base, base)
+    const outsideNorm = normalizeTimelinesForMerge(outside, base)
+    const mineNorm = normalizeTimelinesForMerge(mine, base)
+    mergedTimelines = mergeById<TimelineSequence>(
+      baseNorm.timelines,
+      outsideNorm.timelines,
+      mineNorm.timelines,
+      (t) => t.id,
+      mergeTimelineSequence
+    )
+    if (mergedTimelines.length === 0) {
+      const fallbackTl =
+        mineNorm.timelines[0] ?? outsideNorm.timelines[0] ?? baseNorm.timelines[0]
+      if (fallbackTl) mergedTimelines = [fallbackTl]
+    }
+    const candidateActiveId = mergeScalar(
+      baseNorm.activeTimelineId,
+      outsideNorm.activeTimelineId,
+      mineNorm.activeTimelineId
+    )
+    mergedActiveTimelineId = mergedTimelines.some((t) => t.id === candidateActiveId)
+      ? candidateActiveId
+      : mergedTimelines.some((t) => t.id === outsideNorm.activeTimelineId)
+        ? outsideNorm.activeTimelineId
+        : mergedTimelines.some((t) => t.id === mineNorm.activeTimelineId)
+          ? mineNorm.activeTimelineId
+          : mergedTimelines[0]?.id
+    activeTimeline =
+      mergedTimelines.find((t) => t.id === mergedActiveTimelineId) ?? mergedTimelines[0]
+    tracks = activeTimeline
+      ? activeTimeline.tracks
+      : mergeCoreTracks(base.tracks, outside.tracks, mine.tracks)
+  } else {
+    tracks = mergeCoreTracks(base.tracks, outside.tracks, mine.tracks)
+  }
 
   const nodeGraphs = mergeNodeGraphs(base.nodeGraphs, outside.nodeGraphs, mine.nodeGraphs) ?? []
   const luts = mergeById(base.luts, outside.luts, mine.luts, (l) => l.id)
@@ -2036,12 +2217,10 @@ function mergeCoreProjectDocuments(
     mine.collaborationRoom
   )
 
-  const updatedAtCandidates = [base.updatedAt, outside.updatedAt, mine.updatedAt].filter(
-    (v): v is string => typeof v === 'string' && v.length > 0
-  )
-  const latestUpdatedAt =
-    updatedAtCandidates.sort((a, b) => (Date.parse(b) || 0) - (Date.parse(a) || 0))[0] ??
+  const latestUpdatedAt = latestIsoTimestamp(
+    [base.updatedAt, outside.updatedAt, mine.updatedAt],
     mine.updatedAt
+  )
 
   const result: CoreProjectDocument = {
     ...outside,
@@ -2054,9 +2233,15 @@ function mergeCoreProjectDocuments(
       safeRevision(outside.revision),
       safeRevision(mine.revision)
     ),
-    settings: mergeScalar(base.settings, outside.settings, mine.settings),
-    playhead: mergeScalar(base.playhead, outside.playhead, mine.playhead),
-    selectedClipId: mergeScalar(base.selectedClipId, outside.selectedClipId, mine.selectedClipId),
+    settings: activeTimeline
+      ? activeTimeline.settings
+      : mergeScalar(base.settings, outside.settings, mine.settings),
+    playhead: activeTimeline
+      ? activeTimeline.playhead
+      : mergeScalar(base.playhead, outside.playhead, mine.playhead),
+    selectedClipId: activeTimeline
+      ? (activeTimeline.selectedClipId ?? null)
+      : mergeScalar(base.selectedClipId, outside.selectedClipId, mine.selectedClipId),
     createdAt: mergeScalar(base.createdAt, outside.createdAt, mine.createdAt),
     updatedAt: latestUpdatedAt,
     tracks,
@@ -2064,6 +2249,13 @@ function mergeCoreProjectDocuments(
     luts,
     generationBatches,
     exportManifests
+  }
+  if (mergedTimelines && activeTimeline) {
+    result.timelines = mergedTimelines
+    result.activeTimelineId = activeTimeline.id
+  } else {
+    delete result.timelines
+    delete result.activeTimelineId
   }
 
   applyOptionalField(result as unknown as Record<string, unknown>, 'assetReferences', assetReferences)

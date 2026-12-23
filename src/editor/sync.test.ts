@@ -32,7 +32,9 @@ import {
 } from './sync'
 import {
   createInitialProject,
+  createRationalTime,
   createStudioHostCapabilities,
+  createTimeRange,
   MathExplainerSceneSchema,
   ProjectDocumentSchema,
   validateProjectInvariants,
@@ -41,7 +43,15 @@ import {
   type CollaborationRoomMessage,
   type CoreProjectDocument
 } from './vendor/workbench-ui.js'
-import { OvsChatActionSchema, parseOvsActionsFromReply } from './vendor/core-schema.js'
+import {
+  createBlankStudioProject,
+  createTimelineInProject,
+  deleteTimelineInProject,
+  getActiveTimelineId,
+  OvsChatActionSchema,
+  parseOvsActionsFromReply,
+  switchTimelineInProject
+} from './vendor/core-schema.js'
 
 test('Item #977: an empty editor session starts with an untitled, clip-free Core document', () => {
   const doc = decodeEditorContent({ kind: 'text', text: '' })
@@ -1302,7 +1312,7 @@ test('Item #924 desktop-only actions are guarded without invoking the sandbox wo
 
 test('OVS-22 / Item #795 / Item #809 real @ovs/workbench-ui vendor bundle: pinned Core provenance, WorkbenchStore sync, and AgentHostAdapter wiring', async () => {
   assert.equal(VENDOR_PROVENANCE.coreRepo, 'IcestoneTech/video-studio-core')
-  assert.equal(VENDOR_PROVENANCE.coreCommit, '79f08d7a7e17ee25029dc6faf7027016b6605760')
+  assert.equal(VENDOR_PROVENANCE.coreCommit, 'aa8123ff821db1ad9fda71523d11b71fb3f973d4')
   assert.equal(VENDOR_PROVENANCE.packageName, '@ovs/workbench-ui')
 
   const worker = await mountWorker(workerMain)
@@ -3142,4 +3152,286 @@ test('Item #809 Phase B [PB-P1-P1] and Phase C [P2-PB-2]: monotonic inline appro
       h.dispose()
     }
   }
+})
+
+test('Item #1217-R1-C-P1-01: mergeEditorDocuments 3-way merges timelines, activeTimelineId, and projects active timeline snapshot', () => {
+  const buildMultiTimelineBase = () => {
+    const starter = createBlankStudioProject({ name: 'Campaign Base', fps: 24, width: 1920, height: 1080 })
+    const withMain = {
+      ...starter,
+      id: 'proj_multi_merge_01',
+      revision: 3,
+      timelines: [
+        {
+          id: 'tl_cn',
+          name: 'CN Main',
+          settings: starter.settings,
+          tracks: starter.tracks,
+          playhead: starter.playhead,
+          selectedClipId: null,
+          createdAt: starter.createdAt,
+          updatedAt: starter.updatedAt
+        }
+      ],
+      activeTimelineId: 'tl_cn'
+    }
+    const withIntl = createTimelineInProject(withMain, {
+      id: 'tl_intl',
+      name: 'INTL 9:16',
+      settings: { width: 1080, height: 1920 },
+      switchTo: false
+    })
+    return withIntl
+  }
+
+  const makeClip = (id: string, name: string, startFrames = 0, durFrames = 24) => ({
+    id,
+    name,
+    sourceRange: createTimeRange(createRationalTime(0, 24), createRationalTime(durFrames, 24)),
+    timelineStart: createRationalTime(startFrames, 24),
+    mediaRef: { uri: `ovs://media/${id}.mov`, kind: 'generated' as const, mimeType: 'video/quicktime' },
+    activeTakeId: null,
+    takes: [],
+    nodeGraphId: 'graph_primary_grade',
+    markers: [],
+    subtitleCues: [],
+    beatMarkers: [],
+    enabled: true
+  })
+
+  // Scenario 1: outside adds new timeline tl_jp while mine renames project -> tl_jp preserved & not leaked into coreExtras
+  {
+    const baseCore = buildMultiTimelineBase()
+    const baseDoc = decodeEditorContent({ kind: 'text', text: JSON.stringify(baseCore) })
+    assert.equal(baseDoc.coreExtras, undefined, 'timelines and activeTimelineId must not leak into coreExtras')
+
+    const outsideCore = createTimelineInProject(baseCore, {
+      id: 'tl_jp',
+      name: 'JP Cut',
+      settings: { width: 1920, height: 1080 },
+      switchTo: false
+    })
+    const outsideDoc = decodeEditorContent({ kind: 'text', text: JSON.stringify(outsideCore) })
+    assert.equal(outsideDoc.coreExtras, undefined)
+
+    const mineCore: CoreProjectDocument = { ...baseCore, name: 'Campaign Renamed By Plugin' }
+    const mineDoc = applyCoreProjectToEditorDocument(baseDoc, mineCore, 'one_click')
+
+    const merged = mergeEditorDocuments(baseDoc, outsideDoc, mineDoc)
+    assert.equal(merged.format, 'core-project')
+    assert.equal(merged.coreExtras, undefined)
+    assert.ok(merged.coreProject)
+    assert.equal(merged.coreProject.name, 'Campaign Renamed By Plugin')
+    assert.deepEqual(
+      merged.coreProject.timelines?.map((t) => t.id),
+      ['tl_cn', 'tl_intl', 'tl_jp']
+    )
+    assert.equal(validateProjectInvariants(merged.coreProject).valid, true)
+  }
+
+  // Scenario 2: outside adds a clip to tl_cn while mine renames project -> top-level tracks AND timelines[0].tracks both contain the new clip
+  {
+    const baseCore = buildMultiTimelineBase()
+    const baseDoc = decodeEditorContent({ kind: 'text', text: JSON.stringify(baseCore) })
+
+    const newClip = makeClip('clip_outside_cn', 'Outside Added Clip')
+    const outsideTracks = baseCore.tracks.map((tr) =>
+      tr.kind === 'video' ? { ...tr, clips: [...tr.clips, newClip] } : tr
+    )
+    const outsideCore: CoreProjectDocument = {
+      ...baseCore,
+      tracks: outsideTracks,
+      timelines: baseCore.timelines?.map((tl) =>
+        tl.id === 'tl_cn' ? { ...tl, tracks: outsideTracks } : tl
+      )
+    }
+    const outsideDoc = decodeEditorContent({ kind: 'text', text: JSON.stringify(outsideCore) })
+
+    const mineCore: CoreProjectDocument = { ...baseCore, name: 'Renamed While Bot Added Clip' }
+    const mineDoc = applyCoreProjectToEditorDocument(baseDoc, mineCore, 'one_click')
+
+    const merged = mergeEditorDocuments(baseDoc, outsideDoc, mineDoc)
+    const mergedCore = merged.coreProject!
+    assert.equal(mergedCore.name, 'Renamed While Bot Added Clip')
+    assert.deepEqual(
+      mergedCore.tracks.find((t) => t.kind === 'video')?.clips.map((c) => c.id),
+      ['clip_outside_cn']
+    )
+    assert.deepEqual(
+      mergedCore.timelines?.[0]?.tracks.find((t) => t.kind === 'video')?.clips.map((c) => c.id),
+      ['clip_outside_cn']
+    )
+    assert.equal(validateProjectInvariants(mergedCore).valid, true)
+  }
+
+  // Scenario 3: mine switches to tl_intl and edits tl_intl while outside concurrently edits tl_cn -> BOTH edits survive and top-level projects tl_intl
+  {
+    const baseCore = buildMultiTimelineBase()
+    const baseDoc = decodeEditorContent({ kind: 'text', text: JSON.stringify(baseCore) })
+
+    const switchedMine = switchTimelineInProject(baseCore, 'tl_intl')
+    const intlClip = makeClip('clip_intl_mine', 'INTL Clip From Plugin')
+    const mineTracks = switchedMine.tracks.map((tr) =>
+      tr.kind === 'video' ? { ...tr, clips: [...tr.clips, intlClip] } : tr
+    )
+    const mineCore: CoreProjectDocument = {
+      ...switchedMine,
+      tracks: mineTracks,
+      timelines: switchedMine.timelines?.map((tl) =>
+        tl.id === 'tl_intl' ? { ...tl, tracks: mineTracks } : tl
+      )
+    }
+    const mineDoc = applyCoreProjectToEditorDocument(baseDoc, mineCore, 'rough_cut')
+
+    const cnClip = makeClip('clip_cn_outside', 'CN Clip From Bot')
+    const outsideTracks = baseCore.tracks.map((tr) =>
+      tr.kind === 'video' ? { ...tr, clips: [...tr.clips, cnClip] } : tr
+    )
+    const outsideCore: CoreProjectDocument = {
+      ...baseCore,
+      tracks: outsideTracks,
+      timelines: baseCore.timelines?.map((tl) =>
+        tl.id === 'tl_cn' ? { ...tl, tracks: outsideTracks } : tl
+      )
+    }
+    const outsideDoc = decodeEditorContent({ kind: 'text', text: JSON.stringify(outsideCore) })
+
+    const merged = mergeEditorDocuments(baseDoc, outsideDoc, mineDoc)
+    const mergedCore = merged.coreProject!
+    assert.equal(getActiveTimelineId(mergedCore), 'tl_intl')
+    assert.equal(mergedCore.settings.width, 1080)
+    assert.equal(mergedCore.settings.height, 1920)
+    assert.deepEqual(
+      mergedCore.tracks.find((t) => t.kind === 'video')?.clips.map((c) => c.id),
+      ['clip_intl_mine']
+    )
+    const mergedCn = mergedCore.timelines?.find((t) => t.id === 'tl_cn')
+    const mergedIntl = mergedCore.timelines?.find((t) => t.id === 'tl_intl')
+    assert.deepEqual(
+      mergedCn?.tracks.find((t) => t.kind === 'video')?.clips.map((c) => c.id),
+      ['clip_cn_outside']
+    )
+    assert.deepEqual(
+      mergedIntl?.tracks.find((t) => t.kind === 'video')?.clips.map((c) => c.id),
+      ['clip_intl_mine']
+    )
+    assert.equal(validateProjectInvariants(mergedCore).valid, true)
+  }
+
+  // Scenario 4: deletion semantics (respect deletion when unedited; keep when concurrently edited; preserve >= 1 timeline)
+  {
+    const baseCore = buildMultiTimelineBase()
+    const baseDoc = decodeEditorContent({ kind: 'text', text: JSON.stringify(baseCore) })
+
+    // outside deletes tl_intl while mine renames project -> tl_intl deleted
+    const outsideDeleted = deleteTimelineInProject(baseCore, 'tl_intl')
+    const outsideDoc = decodeEditorContent({ kind: 'text', text: JSON.stringify(outsideDeleted) })
+    const mineDoc = applyCoreProjectToEditorDocument(baseDoc, { ...baseCore, name: 'Keep Deletion' }, 'one_click')
+    const merged = mergeEditorDocuments(baseDoc, outsideDoc, mineDoc)
+    assert.deepEqual(merged.coreProject?.timelines?.map((t) => t.id), ['tl_cn'])
+
+    // mine deletes tl_intl while outside deletes tl_cn -> at least 1 timeline survives
+    const mineDeletedCn = deleteTimelineInProject(baseCore, 'tl_cn')
+    const mineDoc2 = applyCoreProjectToEditorDocument(baseDoc, mineDeletedCn, 'one_click')
+    const merged2 = mergeEditorDocuments(baseDoc, outsideDoc, mineDoc2)
+    assert.ok((merged2.coreProject?.timelines?.length ?? 0) >= 1)
+    assert.equal(validateProjectInvariants(merged2.coreProject!).valid, true)
+  }
+})
+
+test('Item #1217-R1-C-P2-01: applyApprovedMotionProposalToCoreProject syncs timelines[activeIdx].tracks for active timeline', () => {
+  const base = createInitialProject({ id: 'proj_motion_tl_sync_01', name: 'Motion TL Sync' })
+  const multi = createTimelineInProject(
+    {
+      ...base,
+      timelines: [
+        {
+          id: 'tl_main',
+          name: 'Main',
+          settings: base.settings,
+          tracks: base.tracks,
+          playhead: base.playhead,
+          selectedClipId: base.selectedClipId ?? null,
+          createdAt: base.createdAt,
+          updatedAt: base.updatedAt
+        }
+      ],
+      activeTimelineId: 'tl_main'
+    },
+    {
+      id: 'tl_second',
+      name: 'Second Cut',
+      tracks: [
+        {
+          id: 'trk_v1_second',
+          name: 'V1 Second',
+          kind: 'video',
+          muted: false,
+          solo: false,
+          locked: false,
+          markers: [],
+          clips: [
+            {
+              id: 'clip_second_01',
+              name: 'Second Clip',
+              sourceRange: createTimeRange(createRationalTime(0, 24), createRationalTime(48, 24)),
+              timelineStart: createRationalTime(0, 24),
+              mediaRef: { uri: 'ovs://media/second-01.mov', kind: 'generated', mimeType: 'video/quicktime' },
+              activeTakeId: null,
+              takes: [],
+              nodeGraphId: base.nodeGraphs[0].id,
+              markers: [],
+              subtitleCues: [],
+              beatMarkers: [],
+              enabled: true
+            }
+          ]
+        }
+      ],
+      switchTo: true
+    }
+  )
+
+  const transitionApplied = applyApprovedMotionProposalToCoreProject(multi, {
+    proposalId: 'prop_tr_second_01',
+    operation: 'apply_transition',
+    trackId: 'trk_v1_second',
+    clipId: 'clip_second_01',
+    revision: multi.revision + 1,
+    proposal: {
+      kind: 'transition',
+      edge: 'in',
+      transition: { presetId: 'cross_dissolve', durationSec: 0.5 }
+    }
+  })
+  assert.ok(transitionApplied)
+  const topClip = transitionApplied.tracks[0]?.clips.find((c) => c.id === 'clip_second_01') as Record<string, unknown>
+  const activeTl = transitionApplied.timelines?.find((t) => t.id === 'tl_second')
+  const tlClip = activeTl?.tracks[0]?.clips.find((c) => c.id === 'clip_second_01') as Record<string, unknown>
+  assert.deepEqual(topClip.transitionIn, { presetId: 'cross_dissolve', durationSec: 0.5 })
+  assert.deepEqual(tlClip.transitionIn, { presetId: 'cross_dissolve', durationSec: 0.5 })
+
+  const renderedApplied = applyApprovedMotionProposalToCoreProject(transitionApplied, {
+    proposalId: 'prop_render_second_01',
+    operation: 'append_rendered_clip',
+    trackId: 'V1',
+    clipId: 'clip_rendered_second',
+    revision: transitionApplied.revision + 1,
+    proposal: {
+      kind: 'rendered_clip',
+      projectId: transitionApplied.id,
+      trackId: 'V1',
+      clipId: 'clip_rendered_second',
+      label: 'Rendered Motion Bumper',
+      mediaRef: { uri: 'ovs://media/rendered-bumper.mp4', kind: 'video', mimeType: 'video/mp4' },
+      metadata: {
+        externalEngineId: 'remotion-local',
+        durationSeconds: 3
+      }
+    }
+  })
+  assert.ok(renderedApplied)
+  const renderedActiveTl = renderedApplied.timelines?.find((t) => t.id === 'tl_second')
+  assert.equal(renderedApplied.tracks, renderedActiveTl?.tracks)
+  assert.ok(renderedActiveTl?.tracks.some((tr) => tr.clips.some((c) => c.id === 'clip_rendered_second')))
 })

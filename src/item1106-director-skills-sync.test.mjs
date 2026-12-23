@@ -1,5 +1,5 @@
 // Item #1106 acceptance suite:
-// 1. Pinned Core SHA `79f08d7a7e17ee25029dc6faf7027016b6605760` across provenance.json & VENDOR_PROVENANCE
+// 1. Pinned Core SHA `aa8123ff821db1ad9fda71523d11b71fb3f973d4` across provenance.json & VENDOR_PROVENANCE
 // 2. All 10/10 offline vendor chunks strictly < 500 KiB (< 512,000 B) and exact SHA-256 parity
 // 3. Director skills catalog symbols exported by both core-schema.js & workbench-ui.js without SKILL.md prose bloat
 // 4. UI bundle includes grouped skills picker controls (quick 3 + director 6) and zero banned tokens / network calls
@@ -17,7 +17,7 @@ import * as workbenchUi from './editor/vendor/workbench-ui.js'
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(__dirname, '..')
 const VENDOR_DIR = path.join(__dirname, 'editor', 'vendor')
-const PINNED_CORE_SHA = '79f08d7a7e17ee25029dc6faf7027016b6605760'
+const PINNED_CORE_SHA = 'aa8123ff821db1ad9fda71523d11b71fb3f973d4'
 const CHUNK_LIMIT_500_KIB = 500 * 1024 // 512,000 B
 const CHUNK_LIMIT_512_KIB = 512 * 1024 // 524,288 B
 
@@ -30,7 +30,7 @@ const EXPECTED_DIRECTOR_SKILLS = [
   'travel-photo-to-video'
 ]
 
-test('Item #1106 (1): provenance pins 79f08d7a7e17ee25029dc6faf7027016b6605760, 10/10 chunks < 500 KiB, and exact SHA-256 parity', () => {
+test('Item #1106 (1): provenance pins aa8123ff821db1ad9fda71523d11b71fb3f973d4, 10/10 chunks < 500 KiB, and exact SHA-256 parity', () => {
   const provenancePath = path.join(VENDOR_DIR, 'provenance.json')
   const provenance = JSON.parse(fs.readFileSync(provenancePath, 'utf8'))
 
