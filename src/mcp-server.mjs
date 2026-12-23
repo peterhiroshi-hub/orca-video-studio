@@ -205,7 +205,7 @@ const MANUAL_RESOURCES = Object.freeze([
 const MANUAL_BY_URI = new Map(MANUAL_RESOURCES.map((entry) => [entry.uri, entry]))
 
 const SERVER_INSTRUCTIONS =
-  'Orca Video Studio MCP server. Read the 5 read-only ovs://manuals/* resources via resources/list and resources/read before operating on projects (ovs://manuals/studio-operator, ovs://manuals/media-library, ovs://manuals/multi-timeline, ovs://manuals/git-version-control, ovs://manuals/mcp-workflow). Core workflows: target active-session.json via ovs_get_active_session and ovs_timeline_inspect; manage CN/INTL/variant timelines via ovs_manage_timelines; checkpoint and losslessly roll back via ovs_git_version_control; discover and invoke AI models via ovs_search_provider_models -> ovs_get_provider_model_schema -> ovs_invoke_provider_model.'
+  'Orca Video Studio MCP server (ovs-studio-operator). Read the 5 read-only ovs://manuals/* resources (bundled from skills/ovs-studio-operator) via resources/list and resources/read before operating on projects (ovs://manuals/studio-operator, ovs://manuals/media-library, ovs://manuals/multi-timeline, ovs://manuals/git-version-control, ovs://manuals/mcp-workflow). Core workflows: target active-session.json via ovs_get_active_session and ovs_timeline_inspect; manage CN/INTL/variant timelines via ovs_manage_timelines; checkpoint and losslessly roll back via ovs_git_version_control; discover and invoke AI models via ovs_search_provider_models -> ovs_get_provider_model_schema -> ovs_invoke_provider_model.'
 
 function isStrictlyInsideDir(candidate, rootDir) {
   const rel = path.relative(rootDir, candidate)
@@ -217,7 +217,17 @@ function readManualMarkdownSafe(uri) {
   if (!spec) {
     return { ok: false, code: -32602, message: `Resource not found: ${String(uri)}` }
   }
-  const skillDirCandidate = path.resolve(MODULE_DIR, '..', 'skills', 'ovs-studio-operator')
+  const skillsParentCandidate = path.resolve(MODULE_DIR, '..', 'skills')
+  let skillsParentSt
+  try {
+    skillsParentSt = fs.lstatSync(skillsParentCandidate)
+  } catch {
+    return { ok: false, code: -32603, message: 'Bundled ovs-studio-operator skill directory not found.' }
+  }
+  if (skillsParentSt.isSymbolicLink() || !skillsParentSt.isDirectory()) {
+    return { ok: false, code: -32602, message: 'Refusing symlink or non-directory skills root.' }
+  }
+  const skillDirCandidate = path.join(skillsParentCandidate, 'ovs-studio-operator')
   let skillDirSt
   try {
     skillDirSt = fs.lstatSync(skillDirCandidate)
@@ -225,7 +235,7 @@ function readManualMarkdownSafe(uri) {
     return { ok: false, code: -32603, message: 'Bundled ovs-studio-operator skill directory not found.' }
   }
   if (skillDirSt.isSymbolicLink() || !skillDirSt.isDirectory()) {
-    return { ok: false, code: -32603, message: 'Refusing symlink or non-directory ovs-studio-operator skill root.' }
+    return { ok: false, code: -32602, message: 'Refusing symlink or non-directory ovs-studio-operator skill root.' }
   }
   const canonicalSkillDir = fs.realpathSync(skillDirCandidate)
   let cur = canonicalSkillDir
@@ -238,21 +248,51 @@ function readManualMarkdownSafe(uri) {
       return { ok: false, code: -32603, message: `Manual resource file missing: ${spec.uri}` }
     }
     if (st.isSymbolicLink()) {
-      return { ok: false, code: -32603, message: `Refusing symlink manual path for ${spec.uri}` }
+      return { ok: false, code: -32602, message: `Refusing symlink manual path for ${spec.uri}` }
     }
   }
-  const stFile = fs.lstatSync(cur)
+  let stFile
+  try {
+    stFile = fs.lstatSync(cur)
+  } catch {
+    return { ok: false, code: -32603, message: `Manual resource file missing: ${spec.uri}` }
+  }
   if (stFile.isSymbolicLink() || !stFile.isFile()) {
-    return { ok: false, code: -32603, message: `Manual resource is not a regular file: ${spec.uri}` }
+    return { ok: false, code: -32602, message: `Manual resource is not a regular file: ${spec.uri}` }
   }
   if (stFile.size > MAX_MANUAL_FILE_BYTES) {
     return { ok: false, code: -32603, message: `Manual resource exceeds size limit: ${spec.uri}` }
   }
   const canonicalFile = fs.realpathSync(cur)
   if (!isStrictlyInsideDir(canonicalFile, canonicalSkillDir)) {
-    return { ok: false, code: -32603, message: `Manual resource escaped skill directory: ${spec.uri}` }
+    return { ok: false, code: -32602, message: `Manual resource escaped skill directory: ${spec.uri}` }
   }
-  return { ok: true, text: fs.readFileSync(canonicalFile, 'utf8') }
+  const openFlags = fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0)
+  let fd
+  try {
+    fd = fs.openSync(canonicalFile, openFlags)
+  } catch (err) {
+    if (err && (err.code === 'ELOOP' || err.code === 'ENOTDIR' || err.code === 'EISDIR')) {
+      return { ok: false, code: -32602, message: `Refusing unsafe manual path for ${spec.uri}` }
+    }
+    return { ok: false, code: -32603, message: `Failed to open manual resource: ${spec.uri}` }
+  }
+  try {
+    const fdStat = fs.fstatSync(fd)
+    if (!fdStat.isFile()) {
+      return { ok: false, code: -32602, message: `Manual resource is not a regular file: ${spec.uri}` }
+    }
+    if (fdStat.size > MAX_MANUAL_FILE_BYTES) {
+      return { ok: false, code: -32603, message: `Manual resource exceeds size limit: ${spec.uri}` }
+    }
+    const buf = fs.readFileSync(fd)
+    if (buf.length > MAX_MANUAL_FILE_BYTES) {
+      return { ok: false, code: -32603, message: `Manual resource exceeds size limit: ${spec.uri}` }
+    }
+    return { ok: true, text: buf.toString('utf8') }
+  } finally {
+    fs.closeSync(fd)
+  }
 }
 
 function envPositiveMs(name, fallback) {
@@ -3606,23 +3646,75 @@ async function handleManageTimelinesTool(args) {
           result: { ok: false, statusCode: 400, code: 'INVALID_TIMELINE_ID', message: 'timelineId must be a non-empty string.' }
         }
       }
-      const settingsPatch = {
-        ...(typeof args?.width === 'number' && Number.isSafeInteger(args.width) && args.width > 0
-          ? { width: args.width }
-          : {}),
-        ...(typeof args?.height === 'number' && Number.isSafeInteger(args.height) && args.height > 0
-          ? { height: args.height }
-          : {}),
-        ...(typeof args?.fps === 'number' && Number.isFinite(args.fps) && args.fps > 0
-          ? { fps: args.fps }
-          : {})
+      const settingsPatch = {}
+      if (args?.width !== undefined) {
+        if (
+          typeof args.width !== 'number' ||
+          !Number.isSafeInteger(args.width) ||
+          args.width < 16 ||
+          args.width > 16384
+        ) {
+          return {
+            ok: true,
+            isToolError: true,
+            result: {
+              ok: false,
+              statusCode: 400,
+              code: 'INVALID_SETTINGS',
+              message: 'Timeline width must be an integer in [16, 16384].'
+            }
+          }
+        }
+        settingsPatch.width = args.width
+      }
+      if (args?.height !== undefined) {
+        if (
+          typeof args.height !== 'number' ||
+          !Number.isSafeInteger(args.height) ||
+          args.height < 16 ||
+          args.height > 16384
+        ) {
+          return {
+            ok: true,
+            isToolError: true,
+            result: {
+              ok: false,
+              statusCode: 400,
+              code: 'INVALID_SETTINGS',
+              message: 'Timeline height must be an integer in [16, 16384].'
+            }
+          }
+        }
+        settingsPatch.height = args.height
+      }
+      if (args?.fps !== undefined) {
+        if (
+          typeof args.fps !== 'number' ||
+          !Number.isFinite(args.fps) ||
+          args.fps <= 0 ||
+          args.fps > 240
+        ) {
+          return {
+            ok: true,
+            isToolError: true,
+            result: {
+              ok: false,
+              statusCode: 400,
+              code: 'INVALID_SETTINGS',
+              message: 'Timeline fps must be a finite number > 0 and <= 240.'
+            }
+          }
+        }
+        settingsPatch.fps = args.fps
       }
       const existingIds = new Set(timelines.map((t) => t.id))
+      const requestedTimelineId =
+        typeof args?.timelineId === 'string' && args.timelineId.trim()
+          ? args.timelineId.trim()
+          : `tl_${crypto.randomUUID().replace(/-/g, '').slice(0, 12)}`
       const switchTo = args?.switchTo !== false
       const updated = createTimelineInProject(synced, {
-        ...(typeof args?.timelineId === 'string' && args.timelineId.trim()
-          ? { id: args.timelineId.trim() }
-          : {}),
+        id: requestedTimelineId,
         name: nextName,
         ...(Object.keys(settingsPatch).length > 0 ? { settings: settingsPatch } : {}),
         switchTo
@@ -3698,13 +3790,21 @@ async function handleManageTimelinesTool(args) {
           result: { ok: false, statusCode: 400, code: 'INVALID_NAME', message: 'Timeline name must be non-empty.' }
         }
       }
+      if (typeof args?.name === 'string' && args.name.trim().length > 160) {
+        return {
+          ok: true,
+          isToolError: true,
+          result: { ok: false, statusCode: 400, code: 'INVALID_NAME', message: 'Timeline name must be <= 160 chars.' }
+        }
+      }
       const copyName =
         typeof args?.name === 'string' && args.name.trim()
-          ? args.name.trim().slice(0, 160)
+          ? args.name.trim()
           : `${src.name} 副本`.slice(0, 160)
       const existingIds = new Set(timelines.map((t) => t.id))
       const switchTo = Boolean(args?.switchTo)
       const updated = duplicateTimelineInProject(synced, src.id, {
+        id: `tl_${crypto.randomUUID().replace(/-/g, '').slice(0, 12)}`,
         name: copyName,
         switchTo
       })

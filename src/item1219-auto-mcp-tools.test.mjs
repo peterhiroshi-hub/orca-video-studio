@@ -26,6 +26,7 @@ import * as coreSchemaBundle from './editor/vendor/core-schema.js'
 import * as workbenchUiStylesBundle from './editor/vendor/workbench-ui-styles.js'
 import * as workbenchUiBundle from './editor/vendor/workbench-ui.js'
 import { writeActiveStudioSessionPointer } from './dual-carrier-runtime.mjs'
+import { redactGitSensitiveText } from './github-sync.mjs'
 import { TOOLS } from './mcp-server.mjs'
 
 const { createBlankStudioProject, createRationalTime } = coreSchemaBundle
@@ -39,8 +40,8 @@ const PINNED_CORE_SHA = 'fb99b9a00a6e83dbb24e5db20e444f89ce8a8d22'
 const STRICT_500_KIB = 500 * 1024 // 512,000 B
 const SKILL_SHA256 = '51766ecfa43a68d336a8a37650419bc5e881dfcf066e3fe83c330106d2a79ff4'
 
-function startMcpClient(envOverrides = {}) {
-  const child = spawn(process.execPath, [SERVER_PATH], {
+function startMcpClient(envOverrides = {}, serverPath = SERVER_PATH) {
+  const child = spawn(process.execPath, [serverPath], {
     env: {
       ...process.env,
       OVS_ENABLE_LIVE_BRIDGE: '0',
@@ -790,6 +791,7 @@ test('Item #1219 (6): Pillar 6 Channel 2 MCP initialize.instructions, capabiliti
   assert.equal(typeof init.result.instructions, 'string')
   assert.ok(init.result.instructions.length > 40)
   for (const needle of [
+    'ovs-studio-operator',
     'ovs://manuals/',
     'ovs_get_active_session',
     'ovs_manage_timelines',
@@ -845,4 +847,297 @@ test('Item #1219 (6): Pillar 6 Channel 2 MCP initialize.instructions, capabiliti
   const missingParamRes = await client.request('resources/read', {})
   assert.ok(missingParamRes.error)
   assert.equal(missingParamRes.error.code, -32602)
+})
+
+test('Item #1219 Round 2 (7): redactGitSensitiveText linear-time proxy credential, JSON-quoted [/{ secret, array preservation, and ReDoS guard (1219-R1-PLG-P1-01)', () => {
+  const proxySample =
+    'fatal: unable to access proxy http://alice:supersecret99@proxy.corp:8080 and socks5h://bob:proxypass42@corp.proxy:1080/repo'
+  const proxyRedacted = redactGitSensitiveText(proxySample)
+  assert.equal(proxyRedacted.includes('supersecret99'), false)
+  assert.equal(proxyRedacted.includes('proxypass42'), false)
+  assert.ok(proxyRedacted.includes('http://[REDACTED]@proxy.corp:8080'))
+  assert.ok(proxyRedacted.includes('socks5h://[REDACTED]@corp.proxy:1080'))
+  assert.equal(redactGitSensitiveText(proxyRedacted), proxyRedacted)
+
+  const jsonSecretSample =
+    'payload {"password": "abc[123", "secret": "xyz{999", "token": "ghp_1234567890abcdef", "canonicalTraitTokens": ["matte-blue", "chrome-trim"], "pendingMediaAuthorizations": []}'
+  const jsonRedacted = redactGitSensitiveText(jsonSecretSample)
+  assert.equal(jsonRedacted.includes('abc[123'), false)
+  assert.equal(jsonRedacted.includes('xyz{999'), false)
+  assert.equal(jsonRedacted.includes('ghp_1234567890abcdef'), false)
+  assert.ok(jsonRedacted.includes('"password": "[REDACTED]"'))
+  assert.ok(jsonRedacted.includes('"secret": "[REDACTED]"'))
+  assert.ok(jsonRedacted.includes('"canonicalTraitTokens": ["matte-blue", "chrome-trim"]'))
+  assert.ok(jsonRedacted.includes('"pendingMediaAuthorizations": []'))
+
+  const escapedJsonSample = 'err {\\"password\\": \\"abc[123\\", \\"secret\\": \\"xyz{999\\"}'
+  const escapedRedacted = redactGitSensitiveText(escapedJsonSample)
+  assert.equal(escapedRedacted.includes('abc[123'), false)
+  assert.equal(escapedRedacted.includes('xyz{999'), false)
+
+  const urlWithoutCreds = 'https://github.com/peterhiroshi-hub/orca-video-studio?contact=a@b.com'
+  assert.equal(redactGitSensitiveText(urlWithoutCreds), urlWithoutCreds)
+
+  // Adversarial ReDoS inputs (>20,000 chars) must complete well under 50 ms
+  const adversarialSamples = [
+    'http://'.repeat(4000) + 'end',
+    '"password": "' + 'a\\'.repeat(10000) + 'unclosed',
+    'password='.repeat(4000) + 'x',
+    '{"password": "' + 'a'.repeat(20000) + '"'
+  ]
+  for (const sample of adversarialSamples) {
+    const t0 = performance.now()
+    const out = redactGitSensitiveText(sample)
+    const dt = performance.now() - t0
+    assert.equal(typeof out, 'string')
+    assert.ok(dt < 50, `redactGitSensitiveText took ${dt.toFixed(2)} ms (>= 50 ms)`)
+  }
+})
+
+test('Item #1219 Round 2 (8): live stdio ovs_git_version_control redacts proxy & JSON secrets in history/stderr and preserves token-like filenames via rawStdout (1219-R1-PLG-P1-01 & P2-02)', async (t) => {
+  const tempRoot = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ovs-1219-r2-git-')))
+  t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }))
+
+  const projDir = path.join(tempRoot, 'repo')
+  const notesDir = path.join(projDir, 'notes')
+  fs.mkdirSync(notesDir, { recursive: true })
+  const projPath = path.join(projDir, 'project.ovs.json')
+  const v1Doc = createBlankStudioProject({ name: 'R2 Git V1' })
+  fs.writeFileSync(projPath, `${JSON.stringify(v1Doc, null, 2)}\n`)
+
+  // Filename resembling a secret/token assignment must survive NUL-delimited plumbing uncorrupted
+  const tokenNamedFile = path.join(notesDir, 'sk-trackfile12345.txt')
+  fs.writeFileSync(tokenNamedFile, 'tracked token-named file v1\n')
+
+  initGitRepo(projDir)
+  runRawGit(projDir, ['add', 'project.ovs.json', 'notes/sk-trackfile12345.txt'])
+  runRawGit(projDir, [
+    'commit',
+    '-m',
+    'proxy http://alice:supersecret99@proxy.corp:8080 json {"password": "abc[123", "secret": "xyz{999"}'
+  ])
+  const v1Sha = runRawGit(projDir, ['rev-parse', 'HEAD'])
+
+  // V2 removes the token-named file and updates project
+  fs.unlinkSync(tokenNamedFile)
+  fs.writeFileSync(projPath, `${JSON.stringify({ ...v1Doc, name: 'R2 Git V2', revision: 2 }, null, 2)}\n`)
+  runRawGit(projDir, ['add', '-A'])
+  runRawGit(projDir, ['commit', '-m', 'v2 remove token-named file'])
+
+  const client = startMcpClient({
+    OVS_WORKSPACE_ROOT: tempRoot,
+    OVS_STATE_FILE: path.join(tempRoot, '.ovs', 'studio-state.json'),
+    OVS_STATE_DIR: path.join(tempRoot, 'state')
+  })
+  t.after(() => client.close())
+  await client.request('initialize', {
+    protocolVersion: '2024-11-05',
+    capabilities: {},
+    clientInfo: { name: 'item1219-r2-git-test', version: '1.0.0' }
+  })
+
+  // 1. History redacts proxy credentials and JSON [ / { scalar secrets in commit subject
+  const histRes = await client.callTool('ovs_git_version_control', {
+    action: 'history',
+    projectPath: projPath
+  })
+  assert.equal(histRes.isError, false)
+  const subjectsText = JSON.stringify(histRes.structuredContent.commits.map((c) => c.subject))
+  assert.equal(subjectsText.includes('supersecret99'), false)
+  assert.equal(subjectsText.includes('abc[123'), false)
+  assert.equal(subjectsText.includes('xyz{999'), false)
+  assert.ok(subjectsText.includes('http://[REDACTED]@proxy.corp:8080'))
+
+  // 2. Lossless rollback restores token-named file (notes/sk-trackfile12345.txt) without path corruption
+  const rbRes = await client.callTool('ovs_git_version_control', {
+    action: 'rollback',
+    projectPath: projPath,
+    targetSha: v1Sha
+  })
+  assert.equal(rbRes.isError, false, JSON.stringify(rbRes))
+  assert.equal(fs.existsSync(tokenNamedFile), true)
+  assert.equal(fs.readFileSync(tokenNamedFile, 'utf8'), 'tracked token-named file v1\n')
+
+  // 3. Git stderr secret redaction on failing checkpoint wrapper
+  const fakeGit = path.join(tempRoot, 'fake-git.sh')
+  fs.writeFileSync(
+    fakeGit,
+    [
+      '#!/bin/sh',
+      'for arg in "$@"; do',
+      '  if [ "$arg" = "commit" ]; then',
+      '    echo \'fatal: unable to access proxy http://bob:proxypass42@corp.proxy:8080 payload {"password": "abc[123", "secret": "xyz{999"}\' >&2',
+      '    exit 128',
+      '  fi',
+      'done',
+      'exec git "$@"'
+    ].join('\n'),
+    { mode: 0o755 }
+  )
+  fs.writeFileSync(projPath, `${JSON.stringify({ ...v1Doc, name: 'R2 Dirty', revision: 3 }, null, 2)}\n`)
+  const failClient = startMcpClient({
+    OVS_WORKSPACE_ROOT: tempRoot,
+    OVS_STATE_FILE: path.join(tempRoot, '.ovs', 'studio-state.json'),
+    OVS_STATE_DIR: path.join(tempRoot, 'state'),
+    OVS_GIT_BINARY: fakeGit
+  })
+  t.after(() => failClient.close())
+  await failClient.request('initialize', {
+    protocolVersion: '2024-11-05',
+    capabilities: {},
+    clientInfo: { name: 'item1219-r2-git-fail-test', version: '1.0.0' }
+  })
+  const cpFail = await failClient.callTool('ovs_git_version_control', {
+    action: 'checkpoint',
+    projectPath: projPath,
+    message: 'trigger stderr secret redaction'
+  })
+  assert.equal(cpFail.isError, true)
+  const failText = JSON.stringify(cpFail.structuredContent)
+  assert.equal(failText.includes('proxypass42'), false)
+  assert.equal(failText.includes('abc[123'), false)
+  assert.equal(failText.includes('xyz{999'), false)
+  assert.ok(failText.includes('http://[REDACTED]@corp.proxy:8080'))
+})
+
+test('Item #1219 Round 2 (9): resources/read rejects symlinked manual file or ancestor with -32602 and zero leak (1219-R1-PLG-P1-02)', async (t) => {
+  const tempRoot = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ovs-1219-r2-sym-')))
+  t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }))
+
+  const appRoot = path.join(tempRoot, 'app')
+  const mcpDir = path.join(appRoot, 'mcp')
+  const skillsDir = path.join(appRoot, 'skills', 'ovs-studio-operator')
+  fs.mkdirSync(path.join(mcpDir, 'editor', 'vendor'), { recursive: true })
+  fs.mkdirSync(path.join(skillsDir, 'references'), { recursive: true })
+  fs.writeFileSync(path.join(appRoot, 'package.json'), JSON.stringify({ type: 'module' }))
+
+  for (const rel of [
+    'aesthetic-mcp-core.mjs',
+    'bridge-core.mjs',
+    'dotlottie-guard.mjs',
+    'dual-carrier-runtime.mjs',
+    'external-code-video.mjs',
+    'github-sync.mjs',
+    'live-bridge.mjs',
+    'manim-probe.mjs',
+    'mcp-server.mjs',
+    'motion-transitions-core.mjs',
+    'rendered-clip-project.mjs',
+    'universal-providers-mcp-core.mjs',
+    'wave3-bridge-core.mjs',
+    'editor/vendor/core-schema.js',
+    'editor/vendor/zod-vendor.js'
+  ]) {
+    fs.copyFileSync(path.join(REPO_ROOT, 'src', rel), path.join(mcpDir, rel))
+  }
+  fs.copyFileSync(path.join(REPO_ROOT, 'skills', 'ovs-studio-operator', 'SKILL.md'), path.join(skillsDir, 'SKILL.md'))
+
+  const outsideSecret = path.join(tempRoot, 'outside-secret.txt')
+  fs.writeFileSync(outsideSecret, 'TOP_SECRET_MANUAL_LEAK_TOKEN')
+  fs.symlinkSync(outsideSecret, path.join(skillsDir, 'references', 'media-library.md'))
+
+  const client = startMcpClient(
+    {
+      OVS_WORKSPACE_ROOT: tempRoot,
+      OVS_STATE_FILE: path.join(tempRoot, '.ovs', 'studio-state.json'),
+      OVS_STATE_DIR: path.join(tempRoot, 'state')
+    },
+    path.join(mcpDir, 'mcp-server.mjs')
+  )
+  t.after(() => client.close())
+  await client.request('initialize', {
+    protocolVersion: '2024-11-05',
+    capabilities: {},
+    clientInfo: { name: 'item1219-r2-sym-test', version: '1.0.0' }
+  })
+
+  const symRead = await client.request('resources/read', { uri: 'ovs://manuals/media-library' })
+  assert.ok(symRead.error, 'Expected JSON-RPC error on symlinked manual')
+  assert.equal(symRead.error.code, -32602)
+  assert.equal(JSON.stringify(symRead).includes('TOP_SECRET_MANUAL_LEAK_TOKEN'), false)
+
+  // Also test symlinked references/ ancestor directory -> -32602
+  const outsideRefs = path.join(tempRoot, 'outside-refs')
+  fs.mkdirSync(outsideRefs, { recursive: true })
+  fs.writeFileSync(path.join(outsideRefs, 'multi-timeline.md'), 'OUTSIDE_REFS_SECRET')
+  fs.rmSync(path.join(skillsDir, 'references'), { recursive: true, force: true })
+  fs.symlinkSync(outsideRefs, path.join(skillsDir, 'references'))
+
+  const ancestorSymRead = await client.request('resources/read', { uri: 'ovs://manuals/multi-timeline' })
+  assert.ok(ancestorSymRead.error, 'Expected JSON-RPC error on symlinked references ancestor')
+  assert.equal(ancestorSymRead.error.code, -32602)
+  assert.equal(JSON.stringify(ancestorSymRead).includes('OUTSIDE_REFS_SECRET'), false)
+})
+
+test('Item #1219 Round 2 (10): ovs_manage_timelines enforces strict width/height/fps bounds and duplicate name length <= 160 (1219-R1-PLG-P1-03 & P2-01)', async (t) => {
+  const tempRoot = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ovs-1219-r2-tl-')))
+  t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }))
+
+  const projPath = path.join(tempRoot, 'project.ovs.json')
+  const initDoc = createBlankStudioProject({ name: 'Bounds Project', fps: 24, width: 1920, height: 1080 })
+  fs.writeFileSync(projPath, `${JSON.stringify(initDoc, null, 2)}\n`)
+  const bytesBefore = fs.readFileSync(projPath)
+
+  const client = startMcpClient({
+    OVS_WORKSPACE_ROOT: tempRoot,
+    OVS_STATE_FILE: path.join(tempRoot, '.ovs', 'studio-state.json'),
+    OVS_STATE_DIR: path.join(tempRoot, 'state')
+  })
+  t.after(() => client.close())
+  await client.request('initialize', {
+    protocolVersion: '2024-11-05',
+    capabilities: {},
+    clientInfo: { name: 'item1219-r2-tl-test', version: '1.0.0' }
+  })
+
+  const invalidSettingsCases = [
+    { width: 999999, height: 1080, fps: 24 },
+    { width: -100, height: 1080, fps: 24 },
+    { width: 15, height: 1080, fps: 24 },
+    { width: 1920.5, height: 1080, fps: 24 },
+    { width: 1920, height: 15, fps: 24 },
+    { width: 1920, height: 16385, fps: 24 },
+    { width: 1920, height: 1080, fps: -5 },
+    { width: 1920, height: 1080, fps: 0 },
+    { width: 1920, height: 1080, fps: 241 },
+    { width: null }
+  ]
+
+  for (const invalidArgs of invalidSettingsCases) {
+    const res = await client.callTool('ovs_manage_timelines', {
+      action: 'create',
+      projectPath: projPath,
+      name: 'Invalid Settings',
+      ...invalidArgs
+    })
+    assert.equal(res.isError, true, `Expected error for ${JSON.stringify(invalidArgs)}`)
+    assert.equal(res.structuredContent.statusCode, 400)
+    assert.equal(res.structuredContent.code, 'INVALID_SETTINGS')
+    assert.equal(Buffer.compare(fs.readFileSync(projPath), bytesBefore), 0, 'Project file must remain unmodified')
+  }
+
+  // P2-01: duplicate with explicit name > 160 chars rejected with 400 INVALID_NAME
+  const dupTooLong = await client.callTool('ovs_manage_timelines', {
+    action: 'duplicate',
+    projectPath: projPath,
+    name: 'Y'.repeat(165),
+    switchTo: false
+  })
+  assert.equal(dupTooLong.isError, true)
+  assert.equal(dupTooLong.structuredContent.statusCode, 400)
+  assert.equal(dupTooLong.structuredContent.code, 'INVALID_NAME')
+  assert.equal(Buffer.compare(fs.readFileSync(projPath), bytesBefore), 0)
+
+  // Boundary valid create succeeds with collision-free random ID
+  const validBoundary = await client.callTool('ovs_manage_timelines', {
+    action: 'create',
+    projectPath: projPath,
+    name: 'Boundary Valid',
+    width: 16,
+    height: 16384,
+    fps: 240,
+    switchTo: false
+  })
+  assert.equal(validBoundary.isError, false, JSON.stringify(validBoundary))
+  assert.match(validBoundary.structuredContent.createdTimelineId, /^tl_[0-9a-f-]{12,}$/)
 })

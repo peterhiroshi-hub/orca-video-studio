@@ -16,6 +16,71 @@ import path from 'node:path'
 import { BridgeContractError, redactSensitiveText } from './bridge-core.mjs'
 import { ProjectDocumentSchema } from './editor/vendor/core-schema.js'
 
+const PROXY_URL_USERINFO_PATTERN = /\b([a-z][a-z0-9+.-]{1,15}:\/\/)([^\s/@?#'"`<>\\]+)@/gi
+const SENSITIVE_KEY_NAMES_SRC =
+  '(?:api[_-]?key|fal[_-]?key|ovs[_-]?fal[_-]?key|comfyui[_-]?api[_-]?key|access[_-]?token|refresh[_-]?token|auth[_-]?token|token|secret|password|passwd|authorization|cookie|credential|private[_-]?key)'
+const KEY_ASSIGN_PREFIX_PATTERN = new RegExp(
+  `(?:(?:\\\\?"|')${SENSITIVE_KEY_NAMES_SRC}(?:\\\\?"|')|(?<![A-Za-z0-9_])${SENSITIVE_KEY_NAMES_SRC})\\s*[:=]\\s*`,
+  'gi'
+)
+const SENSITIVE_SCALAR_VALUE_STICKY_PATTERN =
+  /\\"(?:[^"\\\r\n]|\\(?!")[^\r\n])*(?:\\")?|"(?:[^"\\\r\n]|\\[^\r\n])*"?|'(?:[^'\\\r\n]|\\[^\r\n])*'?|[^\s,;'"`)}>\]]+/y
+
+function redactKeyValueScalarSecrets(text) {
+  if (typeof text !== 'string' || (!text.includes(':') && !text.includes('='))) return text
+  KEY_ASSIGN_PREFIX_PATTERN.lastIndex = 0
+  let out = ''
+  let lastEmit = 0
+  let match
+  while ((match = KEY_ASSIGN_PREFIX_PATTERN.exec(text)) !== null) {
+    const valueStart = match.index + match[0].length
+    if (valueStart < lastEmit || valueStart >= text.length) {
+      continue
+    }
+    const ch = text[valueStart]
+    // Preserve JSON arrays/objects (e.g. "canonicalTraitTokens": [...]) and already-redacted values.
+    if (ch === '[' || ch === '{') {
+      KEY_ASSIGN_PREFIX_PATTERN.lastIndex = valueStart + 1
+      continue
+    }
+    if (
+      text.startsWith('[REDACTED]', valueStart) ||
+      text.startsWith('"[REDACTED]"', valueStart) ||
+      text.startsWith("'[REDACTED]'", valueStart) ||
+      text.startsWith('\\"[REDACTED]\\"', valueStart) ||
+      text.startsWith('Digest ', valueStart)
+    ) {
+      KEY_ASSIGN_PREFIX_PATTERN.lastIndex = valueStart + 1
+      continue
+    }
+    SENSITIVE_SCALAR_VALUE_STICKY_PATTERN.lastIndex = valueStart
+    const valMatch = SENSITIVE_SCALAR_VALUE_STICKY_PATTERN.exec(text)
+    if (!valMatch || valMatch[0].length === 0) continue
+    const rawVal = valMatch[0]
+    const valueEnd = valueStart + rawVal.length
+    let replacement = '[REDACTED]'
+    if (rawVal.startsWith('\\"')) {
+      replacement = '\\"[REDACTED]\\"'
+    } else if (rawVal.startsWith('"')) {
+      replacement = '"[REDACTED]"'
+    } else if (rawVal.startsWith("'")) {
+      replacement = "'[REDACTED]'"
+    }
+    out += text.slice(lastEmit, valueStart) + replacement
+    lastEmit = valueEnd
+    KEY_ASSIGN_PREFIX_PATTERN.lastIndex = valueEnd
+  }
+  if (lastEmit === 0) return text
+  return out + text.slice(lastEmit)
+}
+
+export function redactGitSensitiveText(input) {
+  if (typeof input !== 'string' || input.length === 0) return typeof input === 'string' ? '' : ''
+  const withUserinfoRedacted = input.replace(PROXY_URL_USERINFO_PATTERN, '$1[REDACTED]@')
+  const withKvRedacted = redactKeyValueScalarSecrets(withUserinfoRedacted)
+  return redactSensitiveText(withKvRedacted)
+}
+
 export const OVS_GITHUB_MAX_MEDIA_FILE_BYTES = 5 * 1024 * 1024
 export const GITHUB_AUTH_REQUIRED_GUIDANCE =
   '请先运行 gh auth login 或在 Orca 中连接 GitHub 账号'
@@ -190,7 +255,7 @@ const VALID_ACTIONS = new Set([
 ])
 
 function makeSandboxViolation(message, details = {}) {
-  return new BridgeContractError('SANDBOX_VIOLATION', redactSensitiveText(message), {
+  return new BridgeContractError('SANDBOX_VIOLATION', redactGitSensitiveText(message), {
     committed: false,
     ...details
   })
@@ -517,20 +582,20 @@ function assertNonSymlinkIfPresent(targetPath, repoRoot, label, requireDirectory
 function sanitizeSyncActionResult(result) {
   const binding = {
     ...result.binding,
-    ...(result.binding.branch ? { branch: redactSensitiveText(result.binding.branch) } : {}),
+    ...(result.binding.branch ? { branch: redactGitSensitiveText(result.binding.branch) } : {}),
     ...(result.binding.lastCommitSummary
-      ? { lastCommitSummary: redactSensitiveText(result.binding.lastCommitSummary) }
+      ? { lastCommitSummary: redactGitSensitiveText(result.binding.lastCommitSummary) }
       : {}),
     ...(result.binding.authGuidanceText
-      ? { authGuidanceText: redactSensitiveText(result.binding.authGuidanceText) }
+      ? { authGuidanceText: redactGitSensitiveText(result.binding.authGuidanceText) }
       : {}),
     ...(result.binding.openPrUrl
-      ? { openPrUrl: redactSensitiveText(result.binding.openPrUrl) }
+      ? { openPrUrl: redactGitSensitiveText(result.binding.openPrUrl) }
       : {}),
     ...(Array.isArray(result.binding.pendingChangeSummary)
       ? {
           pendingChangeSummary: result.binding.pendingChangeSummary.map((line) =>
-            redactSensitiveText(line)
+            redactGitSensitiveText(line)
           )
         }
       : {})
@@ -538,9 +603,9 @@ function sanitizeSyncActionResult(result) {
   return {
     ...result,
     binding,
-    message: redactSensitiveText(result.message),
-    ...(result.branch ? { branch: redactSensitiveText(result.branch) } : {}),
-    ...(result.openPrUrl ? { openPrUrl: redactSensitiveText(result.openPrUrl) } : {})
+    message: redactGitSensitiveText(result.message),
+    ...(result.branch ? { branch: redactGitSensitiveText(result.branch) } : {}),
+    ...(result.openPrUrl ? { openPrUrl: redactGitSensitiveText(result.openPrUrl) } : {})
   }
 }
 
@@ -565,10 +630,10 @@ async function runBinaryStrict(
       if (timer) clearTimeout(timer)
       resolve({
         ...res,
-        stdout: rawStdout ? res.stdout : redactSensitiveText(res.stdout),
-        stderr: redactSensitiveText(res.stderr),
+        stdout: rawStdout ? res.stdout : redactGitSensitiveText(res.stdout),
+        stderr: redactGitSensitiveText(res.stderr),
         ...(res.spawnErrorMessage
-          ? { spawnErrorMessage: redactSensitiveText(res.spawnErrorMessage) }
+          ? { spawnErrorMessage: redactGitSensitiveText(res.spawnErrorMessage) }
           : {})
       })
     }
@@ -633,7 +698,7 @@ async function assertTrustedGitRepository(repoRoot, gitBinary, env, timeoutMs) {
   const cfgRes = await runGitStrict(
     gitBinary,
     ['config', '--local', '--no-includes', '--list', '-z'],
-    { cwd: repoRoot, env, timeoutMs }
+    { cwd: repoRoot, env, timeoutMs, rawStdout: true }
   )
   if (cfgRes.exitCode !== 0) {
     throw makeSandboxViolation(
@@ -699,7 +764,7 @@ async function readLiveOriginRemoteUrl(repoRoot, gitBinary, env, timeoutMs) {
   const cfgRes = await runGitStrict(
     gitBinary,
     ['config', '--local', '--no-includes', '--list', '-z'],
-    { cwd: repoRoot, env, timeoutMs }
+    { cwd: repoRoot, env, timeoutMs, rawStdout: true }
   )
   if (cfgRes.exitCode !== 0) {
     throw makeSandboxViolation(
@@ -827,13 +892,13 @@ function parseGitPorcelainZ(raw) {
 }
 
 function formatPendingChangeSummary(entries) {
-  return entries.map((entry) => redactSensitiveText(`${entry.status.trim() || '?'} ${entry.path}`))
+  return entries.map((entry) => redactGitSensitiveText(`${entry.status.trim() || '?'} ${entry.path}`))
 }
 
 async function checkGhAuthStatus(ghBinary, cwd, env, timeoutMs) {
   const res = await runBinaryStrict(ghBinary, ['auth', 'status'], { cwd, env, timeoutMs })
   if (res.exitCode === 0) return { authenticated: true, detail: res.stdout.trim() }
-  const detail = redactSensitiveText(
+  const detail = redactGitSensitiveText(
     res.stderr.trim() || res.stdout.trim() || res.spawnErrorMessage || 'GitHub CLI not authenticated'
   )
   return { authenticated: false, detail }
@@ -845,11 +910,16 @@ async function inspectRepoGitState(repoRoot, gitBinary, env, timeoutMs) {
     runGitStrict(gitBinary, ['rev-parse', 'HEAD'], { cwd: repoRoot, env, timeoutMs }),
     runGitStrict(gitBinary, ['log', '-1', '--format=%s'], { cwd: repoRoot, env, timeoutMs }),
     runGitStrict(gitBinary, ['remote', 'get-url', '--', 'origin'], { cwd: repoRoot, env, timeoutMs }),
-    runGitStrict(gitBinary, ['status', '--porcelain', '-z', '--'], { cwd: repoRoot, env, timeoutMs })
+    runGitStrict(gitBinary, ['status', '--porcelain', '-z', '--'], {
+      cwd: repoRoot,
+      env,
+      timeoutMs,
+      rawStdout: true
+    })
   ])
 
   let branch =
-    branchRes.exitCode === 0 ? redactSensitiveText(branchRes.stdout.trim()) || undefined : undefined
+    branchRes.exitCode === 0 ? redactGitSensitiveText(branchRes.stdout.trim()) || undefined : undefined
   if (!branch) {
     const symRef = await runGitStrict(gitBinary, ['symbolic-ref', '--short', '--', 'HEAD'], {
       cwd: repoRoot,
@@ -857,7 +927,7 @@ async function inspectRepoGitState(repoRoot, gitBinary, env, timeoutMs) {
       timeoutMs
     })
     if (symRef.exitCode === 0) {
-      branch = redactSensitiveText(symRef.stdout.trim()) || undefined
+      branch = redactGitSensitiveText(symRef.stdout.trim()) || undefined
     }
   }
 
@@ -867,7 +937,7 @@ async function inspectRepoGitState(repoRoot, gitBinary, env, timeoutMs) {
       : undefined
   const lastCommitSummary =
     headSubjRes.exitCode === 0
-      ? redactSensitiveText(headSubjRes.stdout.trim()) || undefined
+      ? redactGitSensitiveText(headSubjRes.stdout.trim()) || undefined
       : undefined
   const originUrl = remoteRes.exitCode === 0 ? remoteRes.stdout.trim() || undefined : undefined
   const repoFullName = originUrl ? parseGitHubRepoSlugFromRemoteUrl(originUrl) : undefined
@@ -1077,12 +1147,14 @@ async function detectOversizedCommitCandidates(
     runGitStrict(gitBinary, ['diff', '--cached', '--name-only', '-z', '--'], {
       cwd: repoRoot,
       env,
-      timeoutMs
+      timeoutMs,
+      rawStdout: true
     }),
     runGitStrict(gitBinary, ['status', '--porcelain', '-z', '--'], {
       cwd: repoRoot,
       env,
-      timeoutMs
+      timeoutMs,
+      rawStdout: true
     })
   ])
 
@@ -1161,7 +1233,7 @@ function validateStrictRequest(rawRequest) {
     if (!ALLOWED_ACTION_KEYS.has(key)) {
       throw new BridgeContractError(
         'INVARIANT_VIOLATION',
-        `Unrecognized or forbidden key "${redactSensitiveText(key)}" in ovs_github_sync_action request (plaintext tokens/secrets are strictly forbidden).`
+        `Unrecognized or forbidden key "${redactGitSensitiveText(key)}" in ovs_github_sync_action request (plaintext tokens/secrets are strictly forbidden).`
       )
     }
   }
@@ -1169,7 +1241,7 @@ function validateStrictRequest(rawRequest) {
   if (typeof action !== 'string' || !VALID_ACTIONS.has(action)) {
     throw new BridgeContractError(
       'INVARIANT_VIOLATION',
-      `Unsupported GitHub sync action "${redactSensitiveText(String(action))}".`
+      `Unsupported GitHub sync action "${redactGitSensitiveText(String(action))}".`
     )
   }
   const projectFilePath = rawRequest.projectFilePath
@@ -2110,7 +2182,7 @@ export async function listGitVersionHistory(options) {
     runGitStrict(gitBinary, ['rev-parse', '--verify', '--quiet', 'HEAD'], { cwd: repoRoot, env, timeoutMs })
   ])
   const branch =
-    branchRes.exitCode === 0 ? redactSensitiveText(branchRes.stdout.trim()) || undefined : undefined
+    branchRes.exitCode === 0 ? redactGitSensitiveText(branchRes.stdout.trim()) || undefined : undefined
   if (headRes.exitCode !== 0 || !headRes.stdout.trim()) {
     return { ok: true, isGitRepo: true, ...(branch ? { branch } : {}), commits: [] }
   }
@@ -2137,8 +2209,8 @@ export async function listGitVersionHistory(options) {
     const sha = parts[0].trim()
     const shortSha = parts[1].trim()
     const committedAtIso = parts[2].trim()
-    const authorName = redactSensitiveText(parts[3].trim())
-    const subject = redactSensitiveText(parts.slice(4).join('\x1f').trim())
+    const authorName = redactGitSensitiveText(parts[3].trim())
+    const subject = redactGitSensitiveText(parts.slice(4).join('\x1f').trim())
     if (!sha) continue
     commits.push({
       sha,
@@ -2207,13 +2279,14 @@ export async function createLocalGitCheckpoint(options) {
   const dirtyTrackedRes = await runGitStrict(gitBinary, ['diff', '--name-only', '-z', '--'], {
     cwd: repoRoot,
     env,
-    timeoutMs
+    timeoutMs,
+    rawStdout: true
   })
   if (dirtyTrackedRes.exitCode !== 0) {
     return {
       ok: false,
       code: 'GIT_COMMAND_FAILED',
-      message: redactSensitiveText(
+      message: redactGitSensitiveText(
         `git diff failed: ${dirtyTrackedRes.stderr || dirtyTrackedRes.stdout || 'unknown error'}`
       )
     }
@@ -2269,7 +2342,7 @@ export async function createLocalGitCheckpoint(options) {
       return {
         ok: false,
         code: 'GIT_COMMAND_FAILED',
-        message: redactSensitiveText(
+        message: redactGitSensitiveText(
           `git add failed: ${addRes.stderr || addRes.stdout || 'unknown error'}`
         )
       }
@@ -2305,7 +2378,7 @@ export async function createLocalGitCheckpoint(options) {
     return {
       ok: false,
       code: 'GIT_COMMAND_FAILED',
-      message: redactSensitiveText(
+      message: redactGitSensitiveText(
         `git commit failed: ${commitRes.stderr || commitRes.stdout || 'unknown error'}`
       )
     }
@@ -2325,7 +2398,7 @@ export async function createLocalGitCheckpoint(options) {
     noChanges: false,
     ...(binding.lastCommitSha ? { commitSha: binding.lastCommitSha } : {}),
     binding,
-    message: redactSensitiveText(`已保存 Git 快照：${msg}`)
+    message: redactGitSensitiveText(`已保存 Git 快照：${msg}`)
   }
 }
 
@@ -2392,8 +2465,18 @@ export async function rollbackGitVersion(options) {
 
   // Inspect HEAD and target trees BEFORE touching working tree (reject mode 120000 / 160000)
   const [preHeadTreeRes, targetTreeRes, subjectRes] = await Promise.all([
-    runGitStrict(gitBinary, ['ls-tree', '-r', '-z', 'HEAD'], { cwd: repoRoot, env, timeoutMs }),
-    runGitStrict(gitBinary, ['ls-tree', '-r', '-z', resolvedSha], { cwd: repoRoot, env, timeoutMs }),
+    runGitStrict(gitBinary, ['ls-tree', '-r', '-z', 'HEAD'], {
+      cwd: repoRoot,
+      env,
+      timeoutMs,
+      rawStdout: true
+    }),
+    runGitStrict(gitBinary, ['ls-tree', '-r', '-z', resolvedSha], {
+      cwd: repoRoot,
+      env,
+      timeoutMs,
+      rawStdout: true
+    }),
     runGitStrict(gitBinary, ['log', '-1', '--format=%s', resolvedSha, '--'], { cwd: repoRoot, env, timeoutMs })
   ])
   if (preHeadTreeRes.exitCode !== 0 || targetTreeRes.exitCode !== 0) {
@@ -2430,7 +2513,7 @@ export async function rollbackGitVersion(options) {
   const postCheckpointStatus = await runGitStrict(
     gitBinary,
     ['status', '--porcelain', '-z', '--'],
-    { cwd: repoRoot, env, timeoutMs }
+    { cwd: repoRoot, env, timeoutMs, rawStdout: true }
   )
   if (postCheckpointStatus.exitCode !== 0) {
     return {
@@ -2446,14 +2529,15 @@ export async function rollbackGitVersion(options) {
     return {
       ok: false,
       code: 'CHECKPOINT_FAILED',
-      message: `回滚前工作区仍存在未提交的已跟踪文件改动 (${remainingTrackedDirty.map((e) => e.path).join(', ')})，已中止回滚以防止数据丢失。`
+      message: `回滚前工作区仍存在未提交的已跟踪文件改动 (${remainingTrackedDirty.map((e) => redactGitSensitiveText(e.path)).join(', ')})，已中止回滚以防止数据丢失。`
     }
   }
 
   const headTreeRes = await runGitStrict(gitBinary, ['ls-tree', '-r', '-z', 'HEAD'], {
     cwd: repoRoot,
     env,
-    timeoutMs
+    timeoutMs,
+    rawStdout: true
   })
   if (headTreeRes.exitCode !== 0) {
     return {
@@ -2480,7 +2564,7 @@ export async function rollbackGitVersion(options) {
       return {
         ok: false,
         code: 'GIT_COMMAND_FAILED',
-        message: redactSensitiveText(
+        message: redactGitSensitiveText(
           `还原目标版本文件失败: ${checkoutRes.stderr || checkoutRes.stdout || 'unknown'}`
         )
       }
@@ -2497,7 +2581,7 @@ export async function rollbackGitVersion(options) {
       return {
         ok: false,
         code: 'GIT_COMMAND_FAILED',
-        message: redactSensitiveText(
+        message: redactGitSensitiveText(
           `移除多余已跟踪文件失败: ${rmRes.stderr || rmRes.stdout || 'unknown'}`
         )
       }
@@ -2506,7 +2590,7 @@ export async function rollbackGitVersion(options) {
 
   const shortSha = resolvedSha.slice(0, 7)
   const rawSubject = subjectRes.exitCode === 0 ? subjectRes.stdout.trim() : ''
-  const cleanSubject = redactSensitiveText(rawSubject).replace(/[\r\n\0]+/g, ' ').slice(0, 60)
+  const cleanSubject = redactGitSensitiveText(rawSubject).replace(/[\r\n\0]+/g, ' ').slice(0, 60)
   const rollbackMsg = `回滚至版本 ${shortSha}${cleanSubject ? `（${cleanSubject}）` : ''}`
 
   const stagedDiff = await runGitStrict(gitBinary, ['diff', '--cached', '--quiet', '--'], {
@@ -2520,7 +2604,7 @@ export async function rollbackGitVersion(options) {
       return {
         ok: false,
         code: 'GIT_COMMAND_FAILED',
-        message: redactSensitiveText(
+        message: redactGitSensitiveText(
           `提交回滚版本失败: ${commitRes.stderr || commitRes.stdout || 'unknown'}`
         )
       }
