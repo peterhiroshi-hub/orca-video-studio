@@ -156,6 +156,104 @@ import {
 
 const SERVER_INFO = { name: 'video-studio', version: '0.1.0' }
 const PROTOCOL_VERSION = '2024-11-05'
+const MODULE_DIR = path.dirname(fileURLToPath(import.meta.url))
+const MAX_MANUAL_FILE_BYTES = 256 * 1024
+
+const MANUAL_RESOURCES = Object.freeze([
+  Object.freeze({
+    uri: 'ovs://manuals/studio-operator',
+    name: 'OVS Studio Operator Index',
+    description:
+      'Studio onboarding index, active-session targeting, quick-action decision tree, and safety redlines.',
+    mimeType: 'text/markdown',
+    relativeSegments: Object.freeze(['SKILL.md'])
+  }),
+  Object.freeze({
+    uri: 'ovs://manuals/media-library',
+    name: 'OVS Media Library & Asset Placement Manual',
+    description:
+      'Querying project media/assetReferences, structured registerAsAsset registration, cross-shot assetIds reuse, and placeOnTrack placement.',
+    mimeType: 'text/markdown',
+    relativeSegments: Object.freeze(['references', 'media-library.md'])
+  }),
+  Object.freeze({
+    uri: 'ovs://manuals/multi-timeline',
+    name: 'OVS Multi-Timeline Manual',
+    description:
+      'DaVinci multi-timeline management (ovs_manage_timelines), CN/INTL cuts, activeTimelineId checks, and anti-overwrite export.',
+    mimeType: 'text/markdown',
+    relativeSegments: Object.freeze(['references', 'multi-timeline.md'])
+  }),
+  Object.freeze({
+    uri: 'ovs://manuals/git-version-control',
+    name: 'OVS Git Version Control & Lossless Rollback Manual',
+    description:
+      'Local Git checkpoints and linear-forward lossless rollback (ovs_git_version_control) with media and secret safety redlines.',
+    mimeType: 'text/markdown',
+    relativeSegments: Object.freeze(['references', 'git-version-control.md'])
+  }),
+  Object.freeze({
+    uri: 'ovs://manuals/mcp-workflow',
+    name: 'OVS MCP & Dynamic Model Selection Manual',
+    description:
+      '3-primitive AI model workflow (ovs_search_provider_models -> ovs_get_provider_model_schema -> ovs_invoke_provider_model), budget checks, and Need Me boundaries.',
+    mimeType: 'text/markdown',
+    relativeSegments: Object.freeze(['references', 'mcp-workflow.md'])
+  })
+])
+
+const MANUAL_BY_URI = new Map(MANUAL_RESOURCES.map((entry) => [entry.uri, entry]))
+
+const SERVER_INSTRUCTIONS =
+  'Orca Video Studio MCP server. Read the 5 read-only ovs://manuals/* resources via resources/list and resources/read before operating on projects (ovs://manuals/studio-operator, ovs://manuals/media-library, ovs://manuals/multi-timeline, ovs://manuals/git-version-control, ovs://manuals/mcp-workflow). Core workflows: target active-session.json via ovs_get_active_session and ovs_timeline_inspect; manage CN/INTL/variant timelines via ovs_manage_timelines; checkpoint and losslessly roll back via ovs_git_version_control; discover and invoke AI models via ovs_search_provider_models -> ovs_get_provider_model_schema -> ovs_invoke_provider_model.'
+
+function isStrictlyInsideDir(candidate, rootDir) {
+  const rel = path.relative(rootDir, candidate)
+  return Boolean(rel) && rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel)
+}
+
+function readManualMarkdownSafe(uri) {
+  const spec = MANUAL_BY_URI.get(uri)
+  if (!spec) {
+    return { ok: false, code: -32602, message: `Resource not found: ${String(uri)}` }
+  }
+  const skillDirCandidate = path.resolve(MODULE_DIR, '..', 'skills', 'ovs-studio-operator')
+  let skillDirSt
+  try {
+    skillDirSt = fs.lstatSync(skillDirCandidate)
+  } catch {
+    return { ok: false, code: -32603, message: 'Bundled ovs-studio-operator skill directory not found.' }
+  }
+  if (skillDirSt.isSymbolicLink() || !skillDirSt.isDirectory()) {
+    return { ok: false, code: -32603, message: 'Refusing symlink or non-directory ovs-studio-operator skill root.' }
+  }
+  const canonicalSkillDir = fs.realpathSync(skillDirCandidate)
+  let cur = canonicalSkillDir
+  for (const seg of spec.relativeSegments) {
+    cur = path.join(cur, seg)
+    let st
+    try {
+      st = fs.lstatSync(cur)
+    } catch {
+      return { ok: false, code: -32603, message: `Manual resource file missing: ${spec.uri}` }
+    }
+    if (st.isSymbolicLink()) {
+      return { ok: false, code: -32603, message: `Refusing symlink manual path for ${spec.uri}` }
+    }
+  }
+  const stFile = fs.lstatSync(cur)
+  if (stFile.isSymbolicLink() || !stFile.isFile()) {
+    return { ok: false, code: -32603, message: `Manual resource is not a regular file: ${spec.uri}` }
+  }
+  if (stFile.size > MAX_MANUAL_FILE_BYTES) {
+    return { ok: false, code: -32603, message: `Manual resource exceeds size limit: ${spec.uri}` }
+  }
+  const canonicalFile = fs.realpathSync(cur)
+  if (!isStrictlyInsideDir(canonicalFile, canonicalSkillDir)) {
+    return { ok: false, code: -32603, message: `Manual resource escaped skill directory: ${spec.uri}` }
+  }
+  return { ok: true, text: fs.readFileSync(canonicalFile, 'utf8') }
+}
 
 function envPositiveMs(name, fallback) {
   const raw = process.env[name]
@@ -4712,8 +4810,9 @@ async function handleRequest(msg) {
       if (hasId) {
         sendResult(id, {
           protocolVersion: PROTOCOL_VERSION,
-          capabilities: { tools: {} },
-          serverInfo: SERVER_INFO
+          capabilities: { tools: {}, resources: {} },
+          serverInfo: SERVER_INFO,
+          instructions: SERVER_INSTRUCTIONS
         })
       }
       return
@@ -4728,6 +4827,44 @@ async function handleRequest(msg) {
     case 'tools/list':
       if (hasId) sendResult(id, { tools: TOOLS })
       return
+
+    case 'resources/list':
+      if (hasId) {
+        sendResult(id, {
+          resources: MANUAL_RESOURCES.map(({ uri, name, description, mimeType }) => ({
+            uri,
+            name,
+            description,
+            mimeType
+          }))
+        })
+      }
+      return
+
+    case 'resources/read': {
+      const uri = msg.params?.uri
+      if (typeof uri !== 'string' || !uri.trim()) {
+        if (hasId) sendError(id, -32602, 'Invalid params: missing resource uri')
+        return
+      }
+      const outcome = readManualMarkdownSafe(uri)
+      if (!outcome.ok) {
+        if (hasId) sendError(id, outcome.code, outcome.message)
+        return
+      }
+      if (hasId) {
+        sendResult(id, {
+          contents: [
+            {
+              uri,
+              mimeType: 'text/markdown',
+              text: outcome.text
+            }
+          ]
+        })
+      }
+      return
+    }
 
     case 'tools/call': {
       const toolName = msg.params?.name

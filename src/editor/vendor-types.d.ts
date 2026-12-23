@@ -1971,6 +1971,7 @@ declare module "*/vendor/workbench-ui.js" {
 
   export type KnownSelectableSkillId =
     | BuiltinDirectorSkillId
+    | 'ovs-studio-operator'
     | 'ovs-cinematic-taste'
     | 'ovs-brand-15s'
     | 'ovs-beat-tighten'

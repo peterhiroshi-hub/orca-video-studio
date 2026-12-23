@@ -1,0 +1,41 @@
+# Media Library, Structured Assets & Track Placement
+
+Use this manual when inspecting project media, registering reusable character/product/scene references, reusing assets across shots, or placing clips onto multi-track timelines.
+
+## 1. Querying Project Media & Asset References
+1. Call `ovs_get_active_session` to resolve `activeProjectPath`.
+2. Call `ovs_timeline_inspect` to read `availableMedia` and current `tracks` (`V1`/`V2`/`A1`/`A2`/`S1`) on the active timeline.
+3. Call `ovs_get_state` to inspect `assetLocks`, `saved_clips`, `candidate_takes`, `voiceProfiles`, and `syncAnchors`.
+4. To pin a consistency lock explicitly on an existing asset, call `ovs_upsert_asset_lock` (and `ovs_upsert_voice_profile` for voice consistency).
+
+## 2. Structured Registration (`registerAsAsset`)
+When generating new hero media via `ovs_invoke_provider_model`, pass `registerAsAsset` so the generated output is persisted under `<project>/assets/<category>/` and idempotently registered in `.ovs.json` (`assetReferences`):
+- `kind`: `"character"` | `"product_sku"` | `"scene"` | `"brand_palette"` | `"lut_preset"` | `"3d_model"` | `"3d"` | `"audio"`
+- `name`: human-readable asset name (e.g. `"Lead Presenter"`, `"Hero Bottle SKU"`)
+- Optional fields:
+  - `assetId`: stable ID for cross-shot reuse and updates (`replaceExisting: true` when intentionally updating)
+  - `description`: concise visual description
+  - `canonicalTraitTokens`: consistency trait tokens (e.g. `["matte-black", "amber-label"]`)
+  - `seedAnchor`: integer seed anchor
+  - `framingAnchor`: `"close_up"` | `"medium"` | `"wide"` | `"product_hero"`
+
+## 3. Cross-Shot Reuse (`assetIds`)
+On follow-up `ovs_invoke_provider_model` calls (e.g. I2V, new angles, product scenes):
+- Pass `assetIds: ["<assetId>"]` instead of re-uploading or guessing file paths.
+- The MCP runtime resolves the registered reference URIs and automatically injects them into the model's OpenAPI 3.0 reference fields strictly after preflight, budget, and approval checks (never overwriting explicit caller fields).
+
+## 4. Safe Path Authorization & Track Placement (`placeOnTrack`)
+Only workspace-contained, non-symlink files are accepted by Studio tools (`403` / `SANDBOX_VIOLATION` on path escapes or symlinks).
+
+### Direct Placement After AI Generation
+Pass `placeOnTrack` on `ovs_invoke_provider_model`:
+- `enabled: true`
+- `targetTrack`: semantic target track — `"V1"` (primary footage), `"V2"` (alpha HUD / overlay / B-roll), `"A1"` (music bed), `"A2"` (SFX / dialogue), or `"S1"` (subtitles)
+- `startSec`: exact timeline start time in seconds (`>= 0`)
+- `title`: optional clip label
+- `replaceTrack`: set `true` only when intentionally replacing an entire track's content
+
+### Local Renders & Manual Timeline Placement
+1. Verify workspace-local external engine outputs (HyperFrames / Remotion / Blender / Manim) with `ovs_probe_external_video_engines` and import via `ovs_import_rendered_clip` (`filePath`, `engineId`, `expectedRevision`, `targetTrack: "T1" | "V1"`).
+2. Promote approved candidate takes via `ovs_promote_take` (host-locked `applyMode: "propose_only"` when human confirmation is required).
+3. Perform frame-exact placement, trims, splits, beat snapping, or subtitles with `ovs_propose_timeline_edit` (`insert_clip`, `move_clip`, `split_clip`, `trim_clip`, `snap_to_beats`, `upsert_subtitle_cue`) using the latest `expectedRevision` from `ovs_timeline_inspect`.

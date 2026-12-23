@@ -8,8 +8,10 @@
 //    saved in pre-rollback protective snapshot, linear-forward rollback commit, double-rollback recovery,
 //    untracked .mp4/.mov masters untouched, .gitignore preserved, mode 120000 symlink rejected with
 //    SANDBOX_VIOLATION, invalid targetSha rejected with INVALID_TARGET_SHA, actor="orca-plugin" guard)
-// 4. SKILL.md byte-exact parity, Core SHA pin 45ac8712bf31d6fe3e3f92213d36ce46f5129443,
+// 4. SKILL.md byte-exact parity, Core SHA pin fb99b9a00a6e83dbb24e5db20e444f89ce8a8d22,
 //    11/11 vendor files (< 512,000 B incl. ovs-engines.js), 0 ghost exports & 0 duplicates, 0 B protected diff.
+// 5. Pillar 6: 5/5 skills/ovs-studio-operator/ manuals exist, non-empty, Core parity, all ovs_* refs in 41 live tools,
+//    MCP initialize.instructions + capabilities.resources + resources/list (5) + resources/read + error on traversal/unknown URIs.
 
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
@@ -33,7 +35,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(__dirname, '..')
 const SERVER_PATH = path.resolve(__dirname, 'mcp-server.mjs')
 const VENDOR_DIR = path.join(REPO_ROOT, 'src', 'editor', 'vendor')
-const PINNED_CORE_SHA = '45ac8712bf31d6fe3e3f92213d36ce46f5129443'
+const PINNED_CORE_SHA = 'fb99b9a00a6e83dbb24e5db20e444f89ce8a8d22'
 const STRICT_500_KIB = 500 * 1024 // 512,000 B
 const SKILL_SHA256 = '51766ecfa43a68d336a8a37650419bc5e881dfcf066e3fe83c330106d2a79ff4'
 
@@ -639,7 +641,7 @@ test('Item #1219 (3): ovs_git_version_control enforces history guards, clean che
   )
 })
 
-test('Item #1219 (4): SKILL.md parity, Core SHA pin 45ac8712, 11/11 vendor < 512,000 B, 0 ghost exports, and 0 B protected diff', () => {
+test('Item #1219 (4): SKILL.md parity, Core SHA pin fb99b9a0, 11/11 vendor < 512,000 B, 0 ghost exports, and 0 B protected diff', () => {
   const skillPath = path.join(REPO_ROOT, 'skills', 'ovs-cinematic-taste', 'SKILL.md')
   const skillBuf = fs.readFileSync(skillPath)
   const skillText = skillBuf.toString('utf8')
@@ -710,4 +712,137 @@ test('Item #1219 (4): SKILL.md parity, Core SHA pin 45ac8712, 11/11 vendor < 512
     const actualHash = createHash('sha256').update(fs.readFileSync(path.join(REPO_ROOT, relPath))).digest('hex')
     assert.equal(actualHash, expectedHash, `${relPath} must have 0 B diff`)
   }
+})
+
+const OPERATOR_MANUAL_MAP = [
+  ['ovs://manuals/studio-operator', 'skills/ovs-studio-operator/SKILL.md'],
+  ['ovs://manuals/media-library', 'skills/ovs-studio-operator/references/media-library.md'],
+  ['ovs://manuals/multi-timeline', 'skills/ovs-studio-operator/references/multi-timeline.md'],
+  ['ovs://manuals/git-version-control', 'skills/ovs-studio-operator/references/git-version-control.md'],
+  ['ovs://manuals/mcp-workflow', 'skills/ovs-studio-operator/references/mcp-workflow.md']
+]
+
+test('Item #1219 (5): Pillar 6 ovs-studio-operator 5/5 files exist, non-empty, match Core, and all ovs_* tool refs exist in live stdio 41 tools', async (t) => {
+  const tempRoot = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ovs-1219-p6-tools-')))
+  t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }))
+
+  const client = startMcpClient({
+    OVS_WORKSPACE_ROOT: tempRoot,
+    OVS_STATE_FILE: path.join(tempRoot, '.ovs', 'studio-state.json'),
+    OVS_STATE_DIR: path.join(tempRoot, 'state')
+  })
+  t.after(() => client.close())
+
+  await client.request('initialize', {
+    protocolVersion: '2024-11-05',
+    capabilities: {},
+    clientInfo: { name: 'item1219-p6-tools-test', version: '1.0.0' }
+  })
+
+  const listRes = await client.request('tools/list', {})
+  assert.equal(listRes.error, undefined)
+  const liveTools = listRes.result.tools
+  assert.equal(liveTools.length, 41)
+  const liveToolNames = new Set(liveTools.map((tool) => tool.name))
+
+  const coreOperatorRoot = '/Users/mahao/orca/workspaces/video-studio-core/item-1219-core-auto-mcp'
+  for (const [, relPath] of OPERATOR_MANUAL_MAP) {
+    const absPath = path.join(REPO_ROOT, relPath)
+    assert.equal(fs.existsSync(absPath), true, `Missing operator manual: ${relPath}`)
+    const buf = fs.readFileSync(absPath)
+    assert.ok(buf.length > 0, `Operator manual must be non-empty: ${relPath}`)
+
+    const corePath = path.join(coreOperatorRoot, relPath)
+    if (fs.existsSync(corePath)) {
+      assert.equal(Buffer.compare(buf, fs.readFileSync(corePath)), 0, `Byte mismatch vs Core for ${relPath}`)
+    }
+
+    const text = buf.toString('utf8')
+    const refs = [...new Set(text.match(/\bovs_[a-z0-9_]+\b/g) ?? [])]
+    assert.ok(refs.length > 0, `Expected ovs_* tool references in ${relPath}`)
+    for (const toolName of refs) {
+      assert.ok(
+        liveToolNames.has(toolName),
+        `${relPath} references "${toolName}" missing from live stdio tools/list`
+      )
+    }
+  }
+})
+
+test('Item #1219 (6): Pillar 6 Channel 2 MCP initialize.instructions, capabilities.resources, resources/list (5), resources/read, and traversal error guards', async (t) => {
+  const tempRoot = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ovs-1219-p6-res-')))
+  t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }))
+
+  const client = startMcpClient({
+    OVS_WORKSPACE_ROOT: tempRoot,
+    OVS_STATE_FILE: path.join(tempRoot, '.ovs', 'studio-state.json'),
+    OVS_STATE_DIR: path.join(tempRoot, 'state')
+  })
+  t.after(() => client.close())
+
+  const init = await client.request('initialize', {
+    protocolVersion: '2024-11-05',
+    capabilities: {},
+    clientInfo: { name: 'item1219-p6-res-test', version: '1.0.0' }
+  })
+  assert.equal(init.error, undefined)
+  assert.ok(init.result.capabilities && typeof init.result.capabilities.resources === 'object')
+  assert.equal(typeof init.result.instructions, 'string')
+  assert.ok(init.result.instructions.length > 40)
+  for (const needle of [
+    'ovs://manuals/',
+    'ovs_get_active_session',
+    'ovs_manage_timelines',
+    'ovs_git_version_control',
+    'ovs_search_provider_models',
+    'ovs_get_provider_model_schema',
+    'ovs_invoke_provider_model'
+  ]) {
+    assert.ok(init.result.instructions.includes(needle), `initialize.instructions missing "${needle}"`)
+  }
+
+  const resList = await client.request('resources/list', {})
+  assert.equal(resList.error, undefined)
+  assert.equal(Array.isArray(resList.result.resources), true)
+  assert.equal(resList.result.resources.length, 5)
+  assert.deepEqual(
+    resList.result.resources.map((r) => r.uri),
+    OPERATOR_MANUAL_MAP.map(([uri]) => uri)
+  )
+  for (const entry of resList.result.resources) {
+    assert.equal(entry.mimeType, 'text/markdown')
+    assert.equal(typeof entry.name, 'string')
+    assert.ok(entry.name.length > 0)
+    assert.equal(typeof entry.description, 'string')
+    assert.ok(entry.description.length > 0)
+  }
+
+  for (const [uri, relPath] of OPERATOR_MANUAL_MAP) {
+    const readRes = await client.request('resources/read', { uri })
+    assert.equal(readRes.error, undefined, `resources/read failed for ${uri}: ${JSON.stringify(readRes.error)}`)
+    assert.equal(readRes.result.contents.length, 1)
+    assert.equal(readRes.result.contents[0].uri, uri)
+    assert.equal(readRes.result.contents[0].mimeType, 'text/markdown')
+    assert.equal(
+      readRes.result.contents[0].text,
+      fs.readFileSync(path.join(REPO_ROOT, relPath), 'utf8'),
+      `resources/read content mismatch for ${uri}`
+    )
+  }
+
+  for (const badUri of [
+    'ovs://manuals/../package.json',
+    'ovs://manuals/../../etc/passwd',
+    'ovs://manuals/unknown',
+    'file:///etc/passwd',
+    ''
+  ]) {
+    const errRes = await client.request('resources/read', { uri: badUri })
+    assert.ok(errRes.error, `Expected JSON-RPC error for bad URI "${badUri}"`)
+    assert.equal(errRes.error.code, -32602)
+  }
+
+  const missingParamRes = await client.request('resources/read', {})
+  assert.ok(missingParamRes.error)
+  assert.equal(missingParamRes.error.code, -32602)
 })

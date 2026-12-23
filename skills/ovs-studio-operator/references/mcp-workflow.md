@@ -1,0 +1,34 @@
+# Full MCP & Dynamic Open Model Workflow
+
+Follow this end-to-end MCP workflow to discover models dynamically, respect budget guards, honor `Need Me` approval boundaries, and deliver verified multi-track edits.
+
+## 1. Session & Project Bootstrap
+1. `ovs_get_active_session`: target `~/.orca/video-studio/active-session.json` (`activeProjectPath`, `permissionMode`, `pendingNeedsMeIds`, `defaultResponderBotId`).
+2. `ovs_timeline_inspect`: inspect `activeTimelineId`, `revision`, `settings`, `tracks`, `availableMedia`.
+3. `ovs_get_state`: inspect `assetLocks`, `candidate_takes`, `saved_clips`, `voiceProfiles`, `syncAnchors`.
+
+## 2. 3-Primitive Open Model Selection Workflow
+Never hardcode unverified model schemas or bypass pricing/budget checks:
+1. **Discover (`$0.00` read-only)**: Call `ovs_search_provider_models` (`providerId: "fal" | "comfyui"`, `q`, `modality`, `limit`, `durationSeconds`). Inspect `budgetSnapshot` and `fitsRemainingBudget` in the result.
+2. **Inspect Schema (`$0.00` read-only, 15m LRU cached)**: Before calling any unfamiliar `modelId`, ALWAYS call `ovs_get_provider_model_schema` (`providerId`, `modelId`, `durationSeconds`) to read exact required fields, enums, `localFileFields`, real-time pricing, `budgetSnapshot`, and `fitsRemainingBudget`.
+3. **Invoke (`$0.00` preflight + guarded execution)**: Call `ovs_invoke_provider_model` (`providerId`, `modelId`, `input`, optional `dryRunQuoteOnly`, `assetIds`, `registerAsAsset`, `placeOnTrack`).
+   - Also available when routing curated shot classes or multi-model candidate takes: `ovs_select_shot_model` and `ovs_propose_generation` (strictly `applyMode: "propose_only"`).
+
+## 3. Budget Guard Tiers (`budgetSnapshot` & `fitsRemainingBudget`)
+- **`$0` Local-Only (`localOnlyMode === true` or `fitsRemainingBudget === false`)**:
+  - Do NOT invoke paid external models.
+  - Use `$0.00` local engines: `ovs_apply_motion_graphic`, `ovs_apply_ae_template`, `ovs_list_3d_motion` / `ovs_apply_3d_motion`, `ovs_list_programmatic_motion` / `ovs_apply_programmatic_motion`, `ovs_probe_manim_connector` / `ovs_list_math_explainer_templates` / `ovs_apply_math_explainer`, `ovs_list_transitions` / `ovs_apply_transition`, `ovs_probe_external_video_engines` / `ovs_import_rendered_clip`, or local ComfyUI.
+- **Tight Budget (`fitsRemainingBudget === true`, low remaining balance)**:
+  - Choose lightweight models from `ovs_search_provider_models` for still keyframes (`image`) and keep titles/HUDs on `$0.00` local layers.
+- **Standard / High Budget**:
+  - Reserve cloud budget for hero I2V shots (`registerAsAsset` + `assetIds`) and core audio; keep supporting motion graphics `$0.00` local.
+
+## 4. `Need Me` & Approval Boundaries (`ovs_sync_needs_me`)
+Pause and surface a structured `Need Me` card via `ovs_sync_needs_me` whenever:
+- `ovs_invoke_provider_model` returns `NEEDS_APPROVAL` (e.g. `pricingUnknown`, budget cap exceeded, or `requirePerCallApproval=true`). Never forge or reuse an `approvalToken`.
+- `ovs_propose_timeline_edit` performs `ripple_delete_clip` or runs with `mode: "propose_only"`.
+- A bot config/prompt update (`ovs_apply_bot_patch`) or external connector call (`ovs_list_external_connectors` / `ovs_invoke_external_connector`) requires creator confirmation.
+
+## 5. Multi-Bot Coordination & Quality Verification
+- Check active team members with `ovs_list_studio_bots`; route peer handoffs explicitly via `ovs_send_room_message` / `ovs_post_room_message`.
+- Before declaring a cut ready, run `ovs_extract_aesthetic_contact_sheet` (`4x3` contact sheet + objective blackframe/LUFS/collision telemetry), adjust color/AV via `ovs_update_grade` and `ovs_propose_av_sync`, record bounded lessons with `ovs_manage_aesthetic_sim`, checkpoint with `ovs_git_version_control`, and prepare `ovs_export_plan`.
