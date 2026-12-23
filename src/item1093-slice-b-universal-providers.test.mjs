@@ -6,7 +6,7 @@
 //    SHA-256 cache reuse -> replay rejection -> invalid .glb magic rejection
 // 2. SSRF 403 SSRF_HOST_BLOCKED, dangling symlink / out-of-root 403, secret scrubbing (dynamic .join tokens)
 // 3. Real MCP stdio (`tools/list` === 41 tools, descriptions, loopback desktopBridgeUrl + local guardrails)
-// 4. Provenance pinned to `fb99b9a00a6e83dbb24e5db20e444f89ce8a8d22`, 10/10 chunks < 500 KiB, 0 B protected diff
+// 4. Provenance pinned to `0f856a6e3ae74490500f57e522583cf5623cfabd`, 10/10 chunks < 500 KiB, 0 B protected diff
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -40,7 +40,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(__dirname, '..')
 const SERVER_PATH = path.join(__dirname, 'mcp-server.mjs')
 const VENDOR_DIR = path.join(__dirname, 'editor', 'vendor')
-const PINNED_CORE_SHA = 'fb99b9a00a6e83dbb24e5db20e444f89ce8a8d22'
+const PINNED_CORE_SHA = '0f856a6e3ae74490500f57e522583cf5623cfabd'
 const CHUNK_LIMIT_500_KIB = 500 * 1024 // 512,000 B
 
 function makeSyntheticFalKey() {
@@ -827,7 +827,7 @@ test('Item #1093 Slice B (3): MCP stdio exposes 41 tools and enforces universal 
   assert.equal(overBudgetInvoke.structuredContent.code, 'BUDGET_CAP_EXCEEDED')
 })
 
-test('Item #1093 Slice B (4): provenance pins fb99b9a00a6e83dbb24e5db20e444f89ce8a8d22, 10/10 chunks < 500 KiB, and 0 B protected diff', () => {
+test('Item #1093 Slice B (4): provenance pins 0f856a6e3ae74490500f57e522583cf5623cfabd, 10/10 chunks < 500 KiB, and 0 B protected diff', () => {
   const provenance = JSON.parse(fs.readFileSync(path.join(VENDOR_DIR, 'provenance.json'), 'utf8'))
   assert.equal(provenance.sourceRepo, 'IcestoneTech/video-studio-core')
   assert.equal(provenance.sourceCommit, PINNED_CORE_SHA)

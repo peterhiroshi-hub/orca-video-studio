@@ -1178,7 +1178,7 @@ declare module "*/vendor/workbench-ui.js" {
     readonly defaultResponderBotId: string | null
     readonly memberStatuses: readonly Record<string, unknown>[]
     readonly guidedGroupSetupPayload?: Record<string, unknown>
-    readonly messageZh: string
+    readonly messageZh?: string
     readonly autoInstalledMcpBotIds?: readonly string[]
     readonly mcpInstallStatuses?: readonly BotMcpInstallStatus[]
   }
@@ -2113,6 +2113,13 @@ declare module "*/vendor/workbench-ui.js" {
     parse(input: unknown): GitHubBotActionRequestInput
     safeParse(input: unknown):
       | { success: true; data: GitHubBotActionRequestInput }
+      | { success: false; error: unknown }
+  }
+
+  export const TeamProvisioningResultSchema: {
+    parse(input: unknown): TeamProvisioningResult
+    safeParse(input: unknown):
+      | { success: true; data: TeamProvisioningResult }
       | { success: false; error: unknown }
   }
 
