@@ -1,4 +1,4 @@
-/* Bundled offline from IcestoneTech/video-studio-core@888d62c1889c0704397b6d97116b5248d9995cbc (@ovs/workbench-ui) */
+/* Bundled offline from IcestoneTech/video-studio-core@b5edc263317d38f5d80a1dbc6ab26d5e50ce6a2b (@ovs/workbench-ui) */
 :root {
   color-scheme: dark;
   --bg-app: #0c0e13;
@@ -7569,7 +7569,12 @@ body,
   align-items: flex-start;
 }
 
-.aio-github-manual-toggle {
+.aio-github-manual-fallback .aio-text-input {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.aio-link-btn.aio-github-manual-toggle {
   font-size: 11px;
 }
 
