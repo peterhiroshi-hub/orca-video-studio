@@ -3,7 +3,7 @@
  * Reproducible offline bundler for `@ovs/workbench-ui` (`IcestoneTech/video-studio-core`).
  *
  * Reads `video-studio-core` strictly read-only at pinned commit
- * `d5cf18867f0b5ab7b1660c202f048ca343de262a`, bundles `@ovs/workbench-ui` and its
+ * `4c908aaddb4ceaee0e81f429979376b7cb7a5569`, bundles `@ovs/workbench-ui` and its
  * pure browser dependencies into chunked production ESM files under `src/editor/vendor/`
  * with every single file strictly < 505 KiB (target < 500 KiB for UI component/modal chunks,
  * comfortably below the 512 KiB strict cap and Orca's 1 MiB hard limit),
@@ -23,8 +23,8 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { findForbiddenVendorPackage, forbiddenPackageModulePath, forbiddenPackageSpecifier } from './offline-vendor-license.mjs'
 
-const PINNED_CORE_SHA = 'd5cf18867f0b5ab7b1660c202f048ca343de262a'
-const DEFAULT_CORE_DIR = '/Users/mahao/orca/workspaces/video-studio-core/item-1260-wave2c-core'
+const PINNED_CORE_SHA = '4c908aaddb4ceaee0e81f429979376b7cb7a5569'
+const DEFAULT_CORE_DIR = '/Users/mahao/orca/workspaces/video-studio-core/item-1260-r2-core-fix'
 const MAX_CHUNK_BYTES = 512 * 1024 // 512 KiB strict budget (< 1 MiB Orca hard limit)
 const PROACTIVE_CHUNK_BYTES = 505 * 1024 // 517,120 B proactive safety ceiling for every vendor file
 const COMPONENT_CHUNK_TARGET_BYTES = 500 * 1024 // 512,000 B target for workbench-components & workbench-modals

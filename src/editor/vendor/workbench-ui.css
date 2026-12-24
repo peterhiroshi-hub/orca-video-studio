@@ -1,4 +1,4 @@
-/* Bundled offline from IcestoneTech/video-studio-core@d5cf18867f0b5ab7b1660c202f048ca343de262a (@ovs/workbench-ui) */
+/* Bundled offline from IcestoneTech/video-studio-core@4c908aaddb4ceaee0e81f429979376b7cb7a5569 (@ovs/workbench-ui) */
 :root {
   color-scheme: dark;
   --bg-app: #0c0e13;
@@ -7988,7 +7988,8 @@ body,
   overflow: auto;
 }
 
-.ovs-media-lightbox-body img {
+.ovs-media-lightbox-body img,
+.ovs-media-lightbox-body video {
   max-width: 100%;
   max-height: 76vh;
   object-fit: contain;

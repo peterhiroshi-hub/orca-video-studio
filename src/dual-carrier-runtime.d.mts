@@ -553,6 +553,10 @@ export declare function resolveConfiguredMcpStateFilePath(options?: {
   homeDir?: string
   platform?: string
 }): string | null
+export declare function readActiveRenderedClipProject(
+  projectPath: string,
+  workspaceRoot?: string | null
+): Record<string, unknown> | null
 export declare function readSharedMcpStateFileSafe(options?: {
   workspaceRoot?: string | null
   allowStateDirFallback?: boolean

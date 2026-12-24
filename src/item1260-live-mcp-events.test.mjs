@@ -6,10 +6,10 @@
 //    (STATE_SYMLINK_BLOCKED / STATE_OVERSIZED without reading > 1 MiB files into heap).
 // 3. Exact 41 MCP tools + 5 ovs://manuals/* resources + byte-exact Core SHA-256 parity
 //    (mcp-server.mjs, dual-carrier-runtime.mjs, 78/78 skills files, THIRD_PARTY_NOTICES.md),
-//    11/11 vendor files (< 512,000 B), Core SHA pin d5cf18867f0b5ab7b1660c202f048ca343de262a,
+//    11/11 vendor files (< 512,000 B), Core SHA pin 4c908aaddb4ceaee0e81f429979376b7cb7a5569,
 //    0 ghost exports / 0 duplicates in vendor-types.d.ts, and 0 B protected file diff.
 import assert from 'node:assert/strict'
-import { spawn } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -23,6 +23,7 @@ import {
   MAX_LIVE_MCP_EVENTS_RING,
   StateStoreSecurityError,
   emitLiveMcpEvent,
+  readActiveStudioSessionPointer,
   readLiveMcpEvents
 } from './dual-carrier-runtime.mjs'
 import * as coreSchemaBundle from './editor/vendor/core-schema.js'
@@ -33,11 +34,11 @@ import { MCP_TOOL_NAMES, TOOLS } from './mcp-server.mjs'
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(__dirname, '..')
 const VENDOR_DIR = path.join(REPO_ROOT, 'src', 'editor', 'vendor')
-const CORE_ROOT = '/Users/mahao/orca/workspaces/video-studio-core/item-1260-wave2c-core'
+const CORE_ROOT = '/Users/mahao/orca/workspaces/video-studio-core/item-1260-r2-core-fix'
 
-const PINNED_CORE_SHA = 'd5cf18867f0b5ab7b1660c202f048ca343de262a'
-const EXPECTED_MCP_SERVER_SHA256 = 'e2a3d8b8b922c0d52be451bbe513aaa39d57b519bcfbe081d94ffa4049454eb2'
-const EXPECTED_DUAL_CARRIER_SHA256 = 'f2641a7f0349c2d7be2788752ed2c2d187463cfb348d5f7302cfa58c24cafbca'
+const PINNED_CORE_SHA = '4c908aaddb4ceaee0e81f429979376b7cb7a5569'
+const EXPECTED_MCP_SERVER_SHA256 = 'b1db5909e3e6b7fb27d82ba83461e32809316fb1282a9b0d153275c98bb5f767'
+const EXPECTED_DUAL_CARRIER_SHA256 = '60606491b4a91b41deba13aa09cbb70956dcc56ca063ffc87e3f7b2ad936175c'
 const EXPECTED_OPERATOR_SKILL_SHA256 = '10a9187c04a585ee2920bfcdcfd6bc4ed3f582cacbd1c581a931c967611844fe'
 const EXPECTED_MCP_WORKFLOW_SHA256 = '5227272a9fe80d32e87f7776db9651fa81bd70fab13febed4920bfbfafd7465e'
 const STRICT_512K_BYTES = 512_000
@@ -280,9 +281,20 @@ test('Item #1260 (3): live stdio MCP server emits start/media/complete events wi
   const tempRoot = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ovs-1260-stdio-events-')))
   t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }))
 
+  const workspace = path.join(tempRoot, 'workspace')
+  fs.mkdirSync(workspace, { recursive: true })
+  const binDir = path.join(tempRoot, 'bin')
+  fs.mkdirSync(binDir, { recursive: true, mode: 0o755 })
+  const ffprobeStub = path.join(binDir, 'ffprobe')
+  fs.writeFileSync(
+    ffprobeStub,
+    '#!/bin/sh\nprintf \'{"streams":[{"codec_type":"video","codec_name":"h264","nb_read_frames":"24","width":1920,"height":1080,"duration":"1.0"}],"format":{"duration":"1.0"}}\\n\'\n',
+    { mode: 0o755 }
+  )
+
   const stateDir = path.join(tempRoot, 'state')
   fs.mkdirSync(stateDir, { recursive: true })
-  const projPath = path.join(tempRoot, 'demo.ovs.json')
+  const projPath = path.join(workspace, 'demo.ovs.json')
   const projectDoc = coreSchemaBundle.createBlankStudioProject({ name: 'Live Event Cut', fps: 24, width: 1920, height: 1080 })
   fs.writeFileSync(projPath, `${JSON.stringify(projectDoc, null, 2)}\n`, 'utf8')
   fs.writeFileSync(
@@ -295,8 +307,10 @@ test('Item #1260 (3): live stdio MCP server emits start/media/complete events wi
   )
 
   const client = startMcpClient({
-    OVS_WORKSPACE_ROOT: tempRoot,
-    OVS_STATE_FILE: path.join(tempRoot, '.ovs', 'studio-state.json'),
+    PATH: `${binDir}${path.delimiter}${process.env.PATH ?? ''}`,
+    OVS_ENABLE_LIVE_BRIDGE: '0',
+    OVS_WORKSPACE_ROOT: workspace,
+    OVS_STATE_FILE: path.join(workspace, '.ovs', 'studio-state.json'),
     OVS_STATE_DIR: stateDir
   })
   t.after(() => client.close())
@@ -319,9 +333,9 @@ test('Item #1260 (3): live stdio MCP server emits start/media/complete events wi
   assert.equal(inspectRes.isError, false, JSON.stringify(inspectRes))
 
   // 2. Import rendered clip -> emits start, media (video), and complete events
-  const clipMp4 = path.join(tempRoot, 'rendered-shot.mp4')
-  fs.writeFileSync(clipMp4, Buffer.from('not-a-real-mp4-but-exists'))
-  await client.callTool('ovs_import_rendered_clip', {
+  const clipMp4 = path.join(workspace, 'rendered-shot.mp4')
+  fs.writeFileSync(clipMp4, Buffer.from('stub-mp4-for-ffprobe'))
+  const importRes = await client.callTool('ovs_import_rendered_clip', {
     filePath: clipMp4,
     engineId: 'external',
     expectedRevision: projectDoc.revision,
@@ -329,6 +343,7 @@ test('Item #1260 (3): live stdio MCP server emits start/media/complete events wi
     botId: 'director-bot',
     reason: 'Preview Bearer secret_live_mcp_token_999'
   })
+  assert.equal(importRes.isError, false, JSON.stringify(importRes))
 
   const events = readLiveMcpEvents({ stateDir })
   assert.ok(events.length >= 4, `Expected >= 4 live MCP events, got ${events.length}`)
@@ -369,7 +384,7 @@ test('Item #1260 (3): live stdio MCP server emits start/media/complete events wi
   assert.ok(symClient.getStderr().includes('STATE_SYMLINK_BLOCKED'))
 })
 
-test('Item #1260 (4): byte-exact Core parity, 78/78 skills, 41 MCP tools, Core SHA d5cf18867f0b5ab7b1660c202f048ca343de262a pin, 11/11 vendor < 512,000 B, 0 ghost exports, and 0 B protected diff', () => {
+test('Item #1260 (4): byte-exact Core parity, 78/78 skills, 41 MCP tools, Core SHA 4c908aaddb4ceaee0e81f429979376b7cb7a5569 pin, 11/11 vendor < 512,000 B, 0 ghost exports, and 0 B protected diff', () => {
   assert.equal(TOOLS.length, 41)
   assert.equal(MCP_TOOL_NAMES.length, 41)
 
@@ -480,4 +495,135 @@ test('Item #1260 (4): byte-exact Core parity, 78/78 skills, 41 MCP tools, Core S
   for (const [relPath, expectedSha] of Object.entries(protectedHashes)) {
     assert.equal(sha256File(path.join(REPO_ROOT, relPath)), expectedSha, `${relPath} must remain 0 B diff`)
   }
+})
+
+test('Item #1260 R1-P1-01: rejected ovs_import_rendered_clip emits ZERO phase:media and emitLiveMcpEvent + ovs_timeline_inspect redact sensitive paths and drop sensitive mediaPath', async (t) => {
+  const tempRoot = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ovs-1260-r2-p1-01-')))
+  t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }))
+
+  const unitStateDir = path.join(tempRoot, 'unit-state')
+  const emitted = emitLiveMcpEvent(
+    {
+      toolName: 'ovs_timeline_inspect',
+      phase: 'media',
+      turnTag: 'turn_/Users/peter/.ssh/id_rsa_and_/etc/passwd',
+      summary: 'Inspected /Users/peter/.ssh/id_rsa and /etc/passwd',
+      argsHint: { target: '/Users/peter/.ssh/id_rsa', fallback: '/etc/passwd' },
+      caption: 'Preview /Users/peter/.ssh/id_rsa /etc/passwd',
+      mediaPath: '/Users/peter/.ssh/id_rsa',
+      mediaKind: 'file'
+    },
+    { stateDir: unitStateDir }
+  )
+  assert.equal(emitted.mediaPath, undefined)
+  for (const field of ['turnTag', 'summary', 'argsHint', 'caption']) {
+    assert.ok(typeof emitted[field] === 'string' && emitted[field].includes('[path]'), `${field} must redact host paths`)
+    assert.equal(emitted[field].includes('/Users/peter/.ssh/id_rsa'), false, `${field} leaked /Users/peter/.ssh/id_rsa`)
+    assert.equal(emitted[field].includes('/etc/passwd'), false, `${field} leaked /etc/passwd`)
+  }
+
+  const emittedPasswdMedia = emitLiveMcpEvent(
+    {
+      toolName: 'ovs_timeline_inspect',
+      phase: 'media',
+      mediaPath: '/etc/passwd',
+      mediaKind: 'file'
+    },
+    { stateDir: unitStateDir }
+  )
+  assert.equal(emittedPasswdMedia.mediaPath, undefined)
+
+  // Live stdio MCP server checks
+  const mcpStateDir = path.join(tempRoot, 'mcp-state')
+  fs.mkdirSync(mcpStateDir, { recursive: true })
+  const projPath = path.join(tempRoot, 'demo.ovs.json')
+  const projectDoc = coreSchemaBundle.createBlankStudioProject({ name: 'R2 Redaction Check', fps: 24, width: 1920, height: 1080 })
+  fs.writeFileSync(projPath, `${JSON.stringify(projectDoc, null, 2)}\n`, 'utf8')
+  fs.writeFileSync(
+    path.join(mcpStateDir, 'active-session.json'),
+    JSON.stringify({
+      projectId: projectDoc.id,
+      filePath: projPath,
+      updatedAtIso: '2026-12-24T12:00:00.000Z'
+    })
+  )
+
+  const client = startMcpClient({
+    OVS_ENABLE_LIVE_BRIDGE: '0',
+    OVS_WORKSPACE_ROOT: tempRoot,
+    OVS_STATE_FILE: path.join(tempRoot, '.ovs', 'studio-state.json'),
+    OVS_STATE_DIR: mcpStateDir
+  })
+  t.after(() => client.close())
+
+  const init = await client.request('initialize', {
+    protocolVersion: '2024-11-05',
+    capabilities: {},
+    clientInfo: { name: 'item1260-r2-p1-01-test', version: '1.0.0' }
+  })
+  assert.equal(init.error, undefined)
+
+  // 1. Live stdio ovs_import_rendered_clip with /Users/peter/.ssh/id_rsa returns isError: true and emits ZERO phase: "media"
+  const importRes = await client.callTool('ovs_import_rendered_clip', {
+    filePath: '/Users/peter/.ssh/id_rsa',
+    engineId: 'external',
+    expectedRevision: projectDoc.revision,
+    targetTrack: 'T1',
+    botId: 'director-bot',
+    label: 'secret key'
+  })
+  assert.equal(importRes.isError, true)
+  assert.equal(importRes.structuredContent?.code, 'INVALID_MEDIA_PATH')
+
+  // 2. Live stdio ovs_timeline_inspect with sensitive paths in timelineId/turnTag/summary/argsHint/caption/mediaPath
+  const inspectRes1 = await client.callTool('ovs_timeline_inspect', {
+    projectPath: projPath,
+    timelineId: '/Users/peter/.ssh/id_rsa'
+  })
+  assert.equal(inspectRes1.isError, true)
+
+  const inspectRes2 = await client.callTool('ovs_timeline_inspect', {
+    projectPath: '/etc/passwd',
+    timelineId: '/etc/passwd',
+    turnTag: 'turn_/Users/peter/.ssh/id_rsa_/etc/passwd',
+    summary: 'summary /Users/peter/.ssh/id_rsa',
+    argsHint: '/etc/passwd',
+    caption: 'caption /Users/peter/.ssh/id_rsa',
+    mediaPath: '/Users/peter/.ssh/id_rsa'
+  })
+  assert.equal(inspectRes2.isError, true)
+
+  const events = readLiveMcpEvents({ stateDir: mcpStateDir })
+  assert.equal(events.some((e) => e.toolName === 'ovs_import_rendered_clip' && e.phase === 'media'), false)
+  assert.equal(events.some((e) => e.phase === 'media'), false)
+  const serialized = JSON.stringify(events)
+  assert.equal(serialized.includes('/Users/peter/.ssh/id_rsa'), false, `Sensitive ssh path leaked: ${serialized}`)
+  assert.equal(serialized.includes('/etc/passwd'), false, `Sensitive passwd path leaked: ${serialized}`)
+  assert.ok(events.some((e) => e.toolName === 'ovs_timeline_inspect' && typeof e.turnTag === 'string' && e.turnTag.includes('[path]')))
+  assert.ok(events.some((e) => e.toolName === 'ovs_timeline_inspect' && typeof e.argsHint === 'string' && e.argsHint.includes('[path]')))
+  assert.ok(events.some((e) => e.toolName === 'ovs_timeline_inspect' && typeof e.summary === 'string' && e.summary.includes('[path]')))
+})
+
+test('Item #1260 R1-P2-02: O_NONBLOCK FIFO rejection in readStateStoreFileStrict / readLiveMcpEvents does not hang and fails closed', (t) => {
+  if (process.platform === 'win32') return
+  const tempRoot = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ovs-1260-r2-fifo-')))
+  t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }))
+
+  const stateDir = path.join(tempRoot, 'fifo-state')
+  fs.mkdirSync(stateDir, { recursive: true })
+  const eventsFifo = path.join(stateDir, LIVE_MCP_EVENTS_FILENAME)
+  const activeSessionFifo = path.join(stateDir, 'active-studio-session.json')
+  execFileSync('mkfifo', [eventsFifo])
+  execFileSync('mkfifo', [activeSessionFifo])
+
+  const startedAt = performance.now()
+  assert.throws(
+    () => readLiveMcpEvents({ stateDir }),
+    (err) => err instanceof StateStoreSecurityError && err.code === 'STATE_SYMLINK_BLOCKED'
+  )
+  assert.throws(
+    () => readActiveStudioSessionPointer({ stateDir }),
+    (err) => err instanceof StateStoreSecurityError && err.code === 'STATE_SYMLINK_BLOCKED'
+  )
+  assert.ok(performance.now() - startedAt < 1000, 'FIFO rejection via O_NONBLOCK must not block')
 })

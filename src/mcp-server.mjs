@@ -5008,7 +5008,9 @@ async function handleToolCallWithLiveEvents(toolName, toolArgs) {
   try {
     const outcome = await handleToolCall(toolName, toolArgs)
     if (!outcome.unknownTool) {
-      emitMediaEventsFromToolOutcome(context, toolName, toolArgs, outcome.result)
+      if (!outcome.isToolError && outcome.result?.ok !== false) {
+        emitMediaEventsFromToolOutcome(context, toolName, toolArgs, outcome.result)
+      }
       const summary =
         typeof outcome.result?.summaryZh === 'string'
           ? outcome.result.summaryZh
