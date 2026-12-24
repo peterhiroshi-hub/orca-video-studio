@@ -786,6 +786,72 @@ declare module "*/vendor/workbench-ui.js" {
     readonly projectScope?: string
   }
 
+  export interface ProjectResourceItem {
+    readonly id: string
+    readonly filePath: string
+    readonly uri: string
+    readonly name: string
+    readonly mediaKind: ProjectResourceMediaKind
+    readonly mimeType?: string
+    readonly category: ProjectResourceCategory
+    readonly isRenderOutput: boolean
+    readonly isReferenceAsset: boolean
+    readonly canReveal: boolean
+    readonly assetReferenceId?: string
+    readonly assetReferenceKind?: string
+    readonly brandHexColors?: readonly string[]
+    readonly sourceTag: ProjectResourceSourceTag
+    readonly playbackUrl: string | null
+    readonly sizeBytes?: number
+    readonly modifiedAtMs: number
+    readonly durationSec?: number
+    readonly width?: number
+    readonly height?: number
+    readonly usedInTimelineIds: readonly string[]
+    readonly usedInTimelineNames: readonly string[]
+  }
+
+  export type ProjectResourceMediaKind = 'video' | 'image' | 'audio' | '3d' | 'motion' | 'other'
+  export type ProjectResourceCategory = 'video' | 'image' | 'audio' | '3d_motion' | 'render' | 'reference'
+  export type ProjectResourceSourceTag =
+    | 'ai_generated'
+    | 'blender'
+    | 'hyperframes'
+    | 'voiceover'
+    | 'local_import'
+    | 'render_export'
+    | 'reference_asset'
+
+  export interface ListProjectResourcesResult {
+    readonly projectId: string
+    readonly projectPath: string | null
+    readonly indexedAtMs: number
+    readonly truncated: boolean
+    readonly items: readonly ProjectResourceItem[]
+  }
+
+  export interface RevealProjectResourceResult {
+    readonly ok: boolean
+    readonly code?: string
+    readonly message?: string
+  }
+
+  export interface ProjectVisualBible {
+    locked?: boolean
+    palette?: string[]
+    lightingAndLens?: string
+    filmGrainAndLut?: string
+    typographyRule?: string
+    referenceAssetIds?: string[]
+    antiPlasticNotes?: string
+    updatedAtIso?: string
+  }
+
+  export const ProjectVisualBibleSchema: {
+    parse(input: unknown): ProjectVisualBible
+    safeParse(input: unknown): { success: true; data: ProjectVisualBible } | { success: false; error: unknown }
+  }
+
   export interface MediaPlaybackResolveDetail {
     readonly uri: string
     readonly playbackUrl: string | null
@@ -1613,6 +1679,8 @@ declare module "*/vendor/workbench-ui.js" {
       input: ResolveOrcaBotItemNeedsYouInput
     ) => Promise<ResolveOrcaBotItemNeedsYouResult>
     onLiveMcpEvent?: (listener: (event: LiveMcpIntermediateEvent) => void) => () => void
+    listProjectResources?: (input?: { readonly projectId?: string }) => Promise<ListProjectResourcesResult>
+    revealProjectResource?: (filePath: string) => Promise<RevealProjectResourceResult>
   }
 
   export interface CoreRationalTime {
@@ -1777,6 +1845,7 @@ declare module "*/vendor/workbench-ui.js" {
     defaultResponderBotId?: string | null
     linkedGroupLabel?: string | null
     collaborationRoom?: CollaborationRoomState
+    visualBible?: ProjectVisualBible
   }
 
   export interface WorkbenchStoreSnapshot {
@@ -1831,6 +1900,7 @@ declare module "*/vendor/workbench-ui.js" {
     findConvergedCollaborationMessage(messageId: string, turnId?: string): CollaborationRoomMessage | undefined
     mergeOrcaGroupHistory(messages: readonly CollaborationRoomMessage[]): void
     setStage(stage: WorkbenchStage): void
+    updateVisualBible(patch: Partial<ProjectVisualBible> | ProjectVisualBible): boolean
     setExecutionPermissionMode(
       mode: ExecutionPermissionMode,
       options?: SetExecutionPermissionModeOptions
@@ -2618,6 +2688,9 @@ declare module "*/vendor/core-schema.js" {
     readonly projectId?: string | null
     readonly revision: number
     readonly carrier?: string
+    readonly visualBible?: import("*/vendor/workbench-ui.js").ProjectVisualBible | null
+    readonly activeLutId?: string | null
+    readonly assetReferences?: readonly Pick<import("*/vendor/workbench-ui.js").AssetReference, 'id' | 'kind' | 'name'>[]
   }): string
   export function splitRoleSoulSections(markdown: string): {
     readonly editableBody: string
@@ -2711,4 +2784,273 @@ declare module "*/vendor/core-schema.js" {
   export const renameTimelineInProject: typeof import("*/vendor/workbench-ui.js").renameTimelineInProject
   export const deleteTimelineInProject: typeof import("*/vendor/workbench-ui.js").deleteTimelineInProject
   export const importTimelinesIntoProject: typeof import("*/vendor/workbench-ui.js").importTimelinesIntoProject
+
+  export type ProjectVisualBible = import("*/vendor/workbench-ui.js").ProjectVisualBible
+  export const ProjectVisualBibleSchema: typeof import("*/vendor/workbench-ui.js").ProjectVisualBibleSchema
+
+  export const AESTHETIC_RELEASE_GATE_SCORE: 85
+  export const MAX_AESTHETIC_REFINEMENT_ROUNDS: 2
+  export const CROSS_SHOT_LUMINANCE_JUMP_WARN_THRESHOLD: 45
+  export const CROSS_SHOT_CHROMA_JUMP_WARN_THRESHOLD: 35
+  export type AestheticDimensionKey =
+    | 'D1_composition'
+    | 'D2_color_lut'
+    | 'D3_kinetic_type'
+    | 'D4_rhythm_av'
+    | 'D5_hook_arc'
+    | 'D6_visual_purity'
+  export const AESTHETIC_DIMENSION_KEYS: readonly AestheticDimensionKey[]
+  export const AestheticDimensionKeySchema: {
+    parse(input: unknown): AestheticDimensionKey
+    safeParse(input: unknown): { success: true; data: AestheticDimensionKey } | { success: false; error: unknown }
+  }
+  export interface AestheticDimensionSpec {
+    readonly key: AestheticDimensionKey
+    readonly labelZh: string
+    readonly maxPoints: number
+    readonly floorPoints: number
+    readonly isHardGate: boolean
+  }
+  export const AESTHETIC_DIMENSION_SPECS: Readonly<Record<AestheticDimensionKey, AestheticDimensionSpec>>
+  export interface ObjectiveLumaStats {
+    meanYavg: number
+    clipHighRatio: number
+    maxSceneLumaJump: number
+  }
+  export const ObjectiveLumaStatsSchema: {
+    parse(input: unknown): ObjectiveLumaStats
+    safeParse(input: unknown): { success: true; data: ObjectiveLumaStats } | { success: false; error: unknown }
+  }
+  export interface ObjectiveAudioStats {
+    integratedLufs: number
+    truePeakDbtp: number
+    meanBeatOffsetFrames: number
+    midFilmSilenceGapCount: number
+    maxMidFilmSilenceGapSec: number
+  }
+  export const ObjectiveAudioStatsSchema: {
+    parse(input: unknown): ObjectiveAudioStats
+    safeParse(input: unknown): { success: true; data: ObjectiveAudioStats } | { success: false; error: unknown }
+  }
+  export interface ObjectiveFrameTelemetry {
+    blackFrameRatio: number
+    colorbarOrSyntheticDetected: boolean
+    overlayCollisionCount: number
+    rawPromptLeakDetected: boolean
+    missingClipDetected: boolean
+    testsrc2Detected: boolean
+    primitiveCgDetected: boolean
+    faceOrAnatomyArtifactDetected: boolean
+    aiSlopMgDetected: boolean
+    plasticAiLookDetected: boolean
+    collageStyleMismatchDetected: boolean
+    crossShotLuminanceJumpMax?: number
+    crossShotChromaJumpMax?: number
+    lumaStats: ObjectiveLumaStats
+    audioStats: ObjectiveAudioStats
+  }
+  export type ObjectiveFrameTelemetryInput = Omit<
+    ObjectiveFrameTelemetry,
+    | 'missingClipDetected'
+    | 'testsrc2Detected'
+    | 'primitiveCgDetected'
+    | 'faceOrAnatomyArtifactDetected'
+    | 'aiSlopMgDetected'
+    | 'plasticAiLookDetected'
+    | 'collageStyleMismatchDetected'
+    | 'audioStats'
+  > & {
+    missingClipDetected?: boolean
+    testsrc2Detected?: boolean
+    primitiveCgDetected?: boolean
+    faceOrAnatomyArtifactDetected?: boolean
+    aiSlopMgDetected?: boolean
+    plasticAiLookDetected?: boolean
+    collageStyleMismatchDetected?: boolean
+    audioStats: Omit<ObjectiveAudioStats, 'midFilmSilenceGapCount' | 'maxMidFilmSilenceGapSec'> & {
+      midFilmSilenceGapCount?: number
+      maxMidFilmSilenceGapSec?: number
+    }
+  }
+  export const ObjectiveFrameTelemetrySchema: {
+    parse(input: unknown): ObjectiveFrameTelemetry
+    safeParse(input: unknown): { success: true; data: ObjectiveFrameTelemetry } | { success: false; error: unknown }
+  }
+  export interface AestheticDimensionScore {
+    maxPoints: number
+    floorPoints: number
+    earnedPoints: number
+    passedFloor: boolean
+    notesZh?: string
+  }
+  export const AestheticDimensionScoreSchema: {
+    parse(input: unknown): AestheticDimensionScore
+    safeParse(input: unknown): { success: true; data: AestheticDimensionScore } | { success: false; error: unknown }
+  }
+  export type AestheticDimensionsMap = Record<AestheticDimensionKey, AestheticDimensionScore>
+  export const AestheticDimensionsMapSchema: {
+    parse(input: unknown): AestheticDimensionsMap
+    safeParse(input: unknown): { success: true; data: AestheticDimensionsMap } | { success: false; error: unknown }
+  }
+  export type AestheticGradeTier = 'S' | 'A' | 'B' | 'REJECT'
+  export const AestheticGradeTierSchema: {
+    parse(input: unknown): AestheticGradeTier
+    safeParse(input: unknown): { success: true; data: AestheticGradeTier } | { success: false; error: unknown }
+  }
+  export type AestheticRefinementRound = 0 | 1 | 2
+  export const AestheticRefinementRoundSchema: {
+    parse(input: unknown): AestheticRefinementRound
+    safeParse(input: unknown): { success: true; data: AestheticRefinementRound } | { success: false; error: unknown }
+  }
+  export interface SurgicalCritique {
+    clipId: string
+    timecodeRange: string
+    timecode?: string
+    atSec?: number
+    violationCode?: string
+    preservePassingShots?: boolean
+    ownerRoleKey: string
+    dimensionKey?: AestheticDimensionKey
+    issueZh: string
+    exactFixPrescriptionZh: string
+  }
+  export const SurgicalCritiqueSchema: {
+    parse(input: unknown): SurgicalCritique
+    safeParse(input: unknown): { success: true; data: SurgicalCritique } | { success: false; error: unknown }
+  }
+  export interface AestheticEvaluationReport {
+    round: AestheticRefinementRound
+    totalScore: number
+    gradeTier: AestheticGradeTier
+    purityHardGatePassed: boolean
+    passedReleaseGate: boolean
+    purityViolationReasonsZh: string[]
+    continuityWarningsZh?: string[]
+    dimensions: AestheticDimensionsMap
+    telemetry: ObjectiveFrameTelemetry
+    surgicalCritiques: SurgicalCritique[]
+    summaryZh?: string
+  }
+  export const AestheticEvaluationReportSchema: {
+    parse(input: unknown): AestheticEvaluationReport
+    safeParse(input: unknown): { success: true; data: AestheticEvaluationReport } | { success: false; error: unknown }
+  }
+  export interface PurityHardGateEvaluation {
+    readonly passed: boolean
+    readonly violationCodes: readonly string[]
+    readonly reasonsZh: readonly string[]
+  }
+  export interface PrimitiveHeroAbuseCheckResult {
+    readonly abused: boolean
+    readonly matchedPrimitives: readonly string[]
+    readonly reasonZh: string
+    readonly violationCode?: 'PRIMITIVE_TOY_CG_VETO'
+  }
+  export interface AiSlopMotionGraphicCheckResult {
+    readonly abused: boolean
+    readonly matchedPatterns: readonly string[]
+    readonly reasonZh: string
+    readonly violationCode?: 'AI_SLOP_MG_VETO'
+  }
+  export interface ViolatingShotSpec {
+    readonly clipId: string
+    readonly timecode?: string
+    readonly timecodeRange?: string
+    readonly atSec?: number
+    readonly violationCode?: string
+    readonly ownerRoleKey?: string
+    readonly issueZh?: string
+    readonly exactFixPrescriptionZh?: string
+  }
+  export interface EvaluateAestheticReportInput {
+    readonly round: AestheticRefinementRound
+    readonly telemetry: ObjectiveFrameTelemetryInput
+    readonly dimensionScores: {
+      readonly D1_composition: number
+      readonly D2_color_lut: number
+      readonly D3_kinetic_type: number
+      readonly D4_rhythm_av: number
+      readonly D5_hook_arc: number
+      readonly D6_visual_purity?: number
+    }
+    readonly dimensionNotesZh?: Partial<Record<AestheticDimensionKey, string>>
+    readonly surgicalCritiques?: readonly SurgicalCritique[]
+    readonly violatingShots?: readonly ViolatingShotSpec[]
+    readonly summaryZh?: string
+  }
+  export type EvaluateAestheticRubricInput = Omit<EvaluateAestheticReportInput, 'round' | 'dimensionScores'> & {
+    readonly round?: AestheticRefinementRound
+    readonly dimensionScores?: EvaluateAestheticReportInput['dimensionScores']
+  }
+  export interface AestheticRefinementDecision {
+    readonly shouldAutoRefine: boolean
+    readonly nextRound: 1 | 2 | null
+    readonly decision: 'PASS_RELEASE_GATE' | 'AUTO_REFINE_TARGETED_CLIPS' | 'CIRCUIT_BREAKER_HUMAN_HANDOFF'
+    readonly targetClipIds: readonly string[]
+    readonly reasonZh: string
+  }
+  export function evaluatePurityHardGate(rawTelemetry: ObjectiveFrameTelemetryInput): PurityHardGateEvaluation
+  export function detectPrimitiveHeroAbuse(sourceCode: string, shotIntent?: string): PrimitiveHeroAbuseCheckResult
+  export function detectAiSlopMotionGraphic(sourceCode: string): AiSlopMotionGraphicCheckResult
+  export function evaluateAestheticReport(input: EvaluateAestheticReportInput): AestheticEvaluationReport
+  export function evaluateAestheticRubric(input: EvaluateAestheticRubricInput): AestheticEvaluationReport
+  export function decideAestheticRefinement(rawReport: AestheticEvaluationReport): AestheticRefinementDecision
+
+  export const MAX_SIM_MUTATIONS_PER_CYCLE: 3
+  export const SIM_ACTIVE_RULE_SOFT_PRUNE_THRESHOLD: 20
+  export const SIM_ACTIVE_RULE_HARD_CAP: 50
+  export const SIM_RETRIEVAL_TOP_K: 5
+  export type CreativeSimRuleStatus = 'ADOPTED' | 'ROLLED_BACK'
+  export const CreativeSimRuleStatusSchema: {
+    parse(input: unknown): CreativeSimRuleStatus
+    safeParse(input: unknown): { success: true; data: CreativeSimRuleStatus } | { success: false; error: unknown }
+  }
+  export interface CreativeSimRule {
+    ruleId: string
+    createdAtIso: string
+    scopeTag: string
+    problemClass: string
+    hypothesisZh: string
+    actionableDirectiveZh: string
+    beforeScore: number
+    afterScore: number
+    rollbackSnapshotHash: string
+    status: CreativeSimRuleStatus
+  }
+  export const CreativeSimRuleSchema: {
+    parse(input: unknown): CreativeSimRule
+    safeParse(input: unknown): { success: true; data: CreativeSimRule } | { success: false; error: unknown }
+  }
+  export interface CreativeSimStoreSnapshot {
+    schemaVersion: 1
+    updatedAtIso: string
+    snapshotHash: string
+    rules: CreativeSimRule[]
+  }
+  export const CreativeSimStoreSnapshotSchema: {
+    parse(input: unknown): CreativeSimStoreSnapshot
+    safeParse(input: unknown): { success: true; data: CreativeSimStoreSnapshot } | { success: false; error: unknown }
+  }
+  export interface PruneCreativeSimRulesResult {
+    readonly rules: readonly CreativeSimRule[]
+    readonly activeCount: number
+    readonly prunedRuleIds: readonly string[]
+    readonly mergedDuplicateCount: number
+  }
+  export function normalizeSimDirective(directive: string): string
+  export function computeSimRuleDedupKey(
+    rule: Pick<CreativeSimRule, 'scopeTag' | 'problemClass' | 'actionableDirectiveZh'>
+  ): string
+  export function computeSimRuleWeight(rule: CreativeSimRule): number
+  export function computeSimSnapshotHash(rules: readonly CreativeSimRule[]): string
+  export function assertSimCycleMutationBudget<T>(mutations: readonly T[], maxMutations?: number): void
+  export function pruneActiveCreativeSimRules(
+    rules: readonly CreativeSimRule[],
+    options?: { readonly softThreshold?: number; readonly hardCap?: number }
+  ): PruneCreativeSimRulesResult
+  export function retrieveTopCreativeSimRules(
+    rules: readonly CreativeSimRule[],
+    scopeTag: string,
+    topK?: number
+  ): readonly CreativeSimRule[]
 }

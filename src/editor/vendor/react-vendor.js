@@ -1,4 +1,4 @@
-/* Bundled offline from IcestoneTech/video-studio-core@4c908aaddb4ceaee0e81f429979376b7cb7a5569 (@ovs/workbench-ui) */
+/* Bundled offline from IcestoneTech/video-studio-core@ddb4e268ce2c534baa27e187d740e54ccf19bc74 (@ovs/workbench-ui) */
 function zc(L) {
   return L && L.__esModule && Object.prototype.hasOwnProperty.call(L, "default") ? L.default : L;
 }

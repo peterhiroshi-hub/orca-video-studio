@@ -9,7 +9,7 @@ Use this manual when inspecting project media, registering reusable character/pr
 4. To pin a consistency lock explicitly on an existing asset, call `ovs_upsert_asset_lock` (and `ovs_upsert_voice_profile` for voice consistency).
 
 ### Workbench Zero-Reflow Overlay Resource Library (Human UI)
-- In the Studio desktop workbench, creators inspect the unified deduplicated project index (`assetReferences`, `<project>/assets/`, `<project>/renders/`, `<project>/previews/`, all `project.timelines`, and authorized local imports) inside the default-collapsed zero-reflow overlay drawer via the floating edge toggle or **`Cmd+Shift+L`** (`Ctrl+Shift+L`), and press **`Esc`** to close Lightbox previews or the drawer (unless pinned).
+- In the Studio desktop workbench, creators inspect the unified deduplicated project index (`assetReferences`, `<project>/assets/`, `<project>/renders/`, `<project>/previews/`, all `project.timelines`, and authorized local imports) inside the default-collapsed zero-reflow overlay drawer via the floating edge toggle or **`Cmd+Shift+L`** (`Ctrl+Shift+L`), and press **`Esc`** to close Lightbox previews or the drawer (click outside auto-closes unless pinned).
 - Creators can filter by category, search/sort, preview media through `ovs-media://` URLs, reveal verified non-symlink files in Finder, place items onto semantic `V1`/`V2`/`A1`/`A2` tracks, or save any item into `.ovs.json` (`assetReferences`) so bots can immediately reuse it via `assetIds` or `ovs_upsert_asset_lock`.
 
 ## 2. Structured Registration (`registerAsAsset`)

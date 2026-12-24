@@ -2,7 +2,7 @@
 // 1. Exact per_second billing multiplier parity (`estimateInvocationCostUsd`, `fitsRemainingBudget`, `402`, `actualCostUsd`)
 // 2. Clear 1093SBP-R2-PLG-P2-01: Malformed truncated-quote RFC 7616 `Authorization: Digest` tail redaction (< 5 ms 50 KB O(n))
 // 3. Anti-AI-Slop MG Rules in MCP tool descriptions, verbatim `SKILL.md` sync, and `fullResInspectionFrames`
-// 4. Core SHA `4c908aaddb4ceaee0e81f429979376b7cb7a5569` pin, 10/10 chunks < 500 KiB, and 0 B protected diff
+// 4. Core SHA `ddb4e268ce2c534baa27e187d740e54ccf19bc74` pin, 10/10 chunks < 500 KiB, and 0 B protected diff
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -26,7 +26,7 @@ import {
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(__dirname, '..')
 const VENDOR_DIR = path.join(REPO_ROOT, 'src', 'editor', 'vendor')
-const PINNED_CORE_SHA = '4c908aaddb4ceaee0e81f429979376b7cb7a5569'
+const PINNED_CORE_SHA = 'ddb4e268ce2c534baa27e187d740e54ccf19bc74'
 const CHUNK_LIMIT_500_KIB = 500 * 1024
 
 function makeSyntheticFalKey() {
@@ -512,8 +512,8 @@ test('Item #1127 (3): Anti-AI-Slop MG Rules in MCP descriptions, SKILL.md parity
   assert.match(skillText, /precisionQuartOut/)
   assert.match(skillText, /cinematicExpoOut/)
   assert.match(skillText, /tabular-nums/)
-  assert.match(skillText, /fullResInspectionFrames/)
-  assert.match(skillText, /aiSlopMgDetected/)
+  assert.match(skillText, /fullres_inspect_01\.\.03\.png/)
+  assert.match(skillText, /AI_SLOP_MG_VETO/)
   assert.doesNotMatch(skillText, /orca\.|mcp__miora__/)
 
   const tempRoot = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ovs-1127-mcp-')))
@@ -605,7 +605,7 @@ test('Item #1127 (3): Anti-AI-Slop MG Rules in MCP descriptions, SKILL.md parity
   assert.equal(mcpSheetRes.structuredContent.fullResInspectionFrames.length, 3)
 })
 
-test('Item #1127 (4): provenance pins 4c908aaddb4ceaee0e81f429979376b7cb7a5569, 10/10 chunks < 500 KiB, and 0 B protected diff', () => {
+test('Item #1127 (4): provenance pins ddb4e268ce2c534baa27e187d740e54ccf19bc74, 10/10 chunks < 500 KiB, and 0 B protected diff', () => {
   const provenance = JSON.parse(fs.readFileSync(path.join(VENDOR_DIR, 'provenance.json'), 'utf8'))
   assert.equal(provenance.sourceCommit, PINNED_CORE_SHA)
   assert.equal(provenance.pinnedCommit, PINNED_CORE_SHA)

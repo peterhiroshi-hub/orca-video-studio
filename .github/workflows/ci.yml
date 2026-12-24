@@ -116,6 +116,7 @@ jobs:
           node --check src/item1217-multi-timeline-sync.test.mjs
           node --check src/item1219-auto-mcp-tools.test.mjs
           node --check src/item1260-live-mcp-events.test.mjs
+          node --check src/item1261-universal-aesthetic-dna.test.mjs
           node --check src/external-code-video.mjs
           node --check src/rendered-clip-project.mjs
           node --check src/adapters/generic-mcp-node-storage.mjs
@@ -174,7 +175,7 @@ jobs:
           command -v ffprobe
           mkdir -p "$RUNNER_TEMP/ovs951-home" "$RUNNER_TEMP/ovs951-tmp"
           HOME="$RUNNER_TEMP/ovs951-home" TMPDIR="$RUNNER_TEMP/ovs951-tmp" \
-            node --test src/item951-external-code-video.test.mjs src/item1079-aesthetic-mcp-and-skills.test.mjs src/item1093-slice-b-universal-providers.test.mjs src/item1127-billing-digest-anti-ai-mg.test.mjs src/item1130-asset-storage-and-injection.test.mjs src/item1139-fal-queue-and-allowlist.test.mjs src/item1141-budget-multitrack-parity.test.mjs src/item1163-auto-track-parity.test.mjs
+            node --test src/item951-external-code-video.test.mjs src/item1079-aesthetic-mcp-and-skills.test.mjs src/item1093-slice-b-universal-providers.test.mjs src/item1127-billing-digest-anti-ai-mg.test.mjs src/item1130-asset-storage-and-injection.test.mjs src/item1139-fal-queue-and-allowlist.test.mjs src/item1141-budget-multitrack-parity.test.mjs src/item1163-auto-track-parity.test.mjs src/item1261-universal-aesthetic-dna.test.mjs
 
       - name: Verify orca-plugin.json manifest & plugin size budgets
         if: steps.changes.outputs.docs_only != 'true'
@@ -291,7 +292,7 @@ jobs:
               throw new Error("Missing src/editor/vendor/provenance.json");
             }
             const prov = JSON.parse(fs.readFileSync(provPath, "utf8"));
-            const EXPECTED_CORE_SHA = "4c908aaddb4ceaee0e81f429979376b7cb7a5569";
+            const EXPECTED_CORE_SHA = "ddb4e268ce2c534baa27e187d740e54ccf19bc74";
             if (prov.pinnedCommit !== EXPECTED_CORE_SHA || prov.sourceCommit !== EXPECTED_CORE_SHA) {
               throw new Error(`Unexpected vendor commit: pinned=${prov.pinnedCommit} source=${prov.sourceCommit}`);
             }

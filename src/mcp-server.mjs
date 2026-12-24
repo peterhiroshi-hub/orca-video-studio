@@ -206,7 +206,7 @@ const MANUAL_RESOURCES = Object.freeze([
 const MANUAL_BY_URI = new Map(MANUAL_RESOURCES.map((entry) => [entry.uri, entry]))
 
 const SERVER_INSTRUCTIONS =
-  'Orca Video Studio MCP server (ovs-studio-operator). Read the 5 read-only ovs://manuals/* resources (bundled from skills/ovs-studio-operator) via resources/list and resources/read before operating on projects (ovs://manuals/studio-operator, ovs://manuals/media-library, ovs://manuals/multi-timeline, ovs://manuals/git-version-control, ovs://manuals/mcp-workflow). Core workflows: target active-session.json via ovs_get_active_session and ovs_timeline_inspect; manage CN/INTL/variant timelines via ovs_manage_timelines; checkpoint and losslessly roll back via ovs_git_version_control; discover and invoke AI models via ovs_search_provider_models -> ovs_get_provider_model_schema -> ovs_invoke_provider_model.'
+  'Orca Video Studio MCP server (ovs-studio-operator). Read the 5 read-only ovs://manuals/* resources (bundled from skills/ovs-studio-operator) via resources/list and resources/read before operating on projects (ovs://manuals/studio-operator, ovs://manuals/media-library, ovs://manuals/multi-timeline, ovs://manuals/git-version-control, ovs://manuals/mcp-workflow). Core workflows: target active-session.json via ovs_get_active_session and ovs_timeline_inspect; manage CN/INTL/variant timelines via ovs_manage_timelines; checkpoint and losslessly roll back via ovs_git_version_control; discover and invoke AI models via ovs_search_provider_models -> ovs_get_provider_model_schema -> ovs_invoke_provider_model. Mandatory Aesthetic DNA: (1) Visual Bible First — lock unified palette, optical lighting/lens/film grain, master 3D LUT, max 2 font weights + 4-zone safe grid, and assetReferences reuse anchors before generating shots; (2) Anti-Plastic — reject waxy skin, cheap cyan/magenta neon glare, shadowless plastic materials, over-saturated AI highlights, and linear easing; (3) Anti-Collage — enforce cross-shot luminance/chroma/motion/eyeline continuity + J/L-cut/room-tone audio stitching (zero blank gaps); (4) 12-panel 4x3 Contact-Sheet Gate — always inspect ovs_extract_aesthetic_contact_sheet before delivery and only locally remake failing clipIds (preserving passing shots).'
 
 function isStrictlyInsideDir(candidate, rootDir) {
   const rel = path.relative(rootDir, candidate)
@@ -1203,7 +1203,7 @@ export const TOOLS = [
   {
     name: 'ovs_propose_timeline_edit',
     description:
-      'Atomically propose multi-op minimalist DaVinci timeline edits (split_clip, move_clip, trim_clip, ripple_delete_clip, insert_clip, close_gaps, snap_to_beats, upsert_subtitle_cue, toggle_track). Enforces mode="propose_only" (403 UNAUTHORIZED_APPLY), expectedRevision (409 REVISION_CONFLICT), 423 TRACK_LOCKED, 400 INVALID_FRAME_RANGE all-or-nothing rollback, min 6-frame invariant, cross-track kind guard, 4-color targetAnchor presence, and requiresNeedsMe=true + NeedsMeDecisionCard on ripple_delete_clip.',
+      'Atomically propose multi-op minimalist DaVinci timeline edits (split_clip, move_clip, trim_clip, ripple_delete_clip, insert_clip, close_gaps, snap_to_beats, upsert_subtitle_cue, toggle_track). Anti-Collage & Aesthetic DNA: enforce cross-shot luminance/chroma/eyeline continuity and J/L-cut/room-tone audio stitching with zero blank gaps, and only replace failing clips on localized remake. Enforces mode="propose_only" (403 UNAUTHORIZED_APPLY), expectedRevision (409 REVISION_CONFLICT), 423 TRACK_LOCKED, 400 INVALID_FRAME_RANGE all-or-nothing rollback, min 6-frame invariant, cross-track kind guard, 4-color targetAnchor presence, and requiresNeedsMe=true + NeedsMeDecisionCard on ripple_delete_clip.',
     inputSchema: {
       type: 'object',
       required: ['expectedRevision', 'mode', 'operations'],
@@ -1884,7 +1884,7 @@ export const TOOLS = [
   },
   {
     name: 'ovs_extract_aesthetic_contact_sheet',
-    description: 'Extract a 4x3 (1920x1080, 12 tiles) PNG contact sheet and deterministic blackdetect/signalstats/ebur128 objective telemetry via local FFmpeg/FFprobe ($0.00, shell: false).',
+    description: 'Mandatory 12-panel 4x3 (1920x1080) Contact-Sheet Gate before final delivery. Extracts 12-tile PNG contact sheet and deterministic blackdetect/signalstats/ebur128 telemetry via local FFmpeg/FFprobe ($0.00, shell: false), enforcing PLASTIC_AI_LOOK_VETO, COLLAGE_STYLE_MISMATCH_VETO, and cross-shot luminance/chroma continuity checks.',
     inputSchema: {
       type: 'object',
       required: ['videoPath'],
@@ -1910,7 +1910,9 @@ export const TOOLS = [
                   endSec: { type: 'number', minimum: 0 },
                   isSyntheticOrColorbar: { type: 'boolean' },
                   isTestsrc2: { type: 'boolean' },
-                  isMissing: { type: 'boolean' }
+                  isMissing: { type: 'boolean' },
+                  isPlasticAiLook: { type: 'boolean' },
+                  isCollageMismatch: { type: 'boolean' }
                 }
               }
             },
@@ -1924,6 +1926,10 @@ export const TOOLS = [
             missingClipDetected: { type: 'boolean' },
             overlayCollisionCount: { type: 'integer', minimum: 0 },
             rawPromptLeakDetected: { type: 'boolean' },
+            plasticAiLookDetected: { type: 'boolean' },
+            collageStyleMismatchDetected: { type: 'boolean' },
+            crossShotLuminanceJumpMax: { type: 'number', minimum: 0 },
+            crossShotChromaJumpMax: { type: 'number', minimum: 0 },
             meanBeatOffsetFrames: { type: 'number', minimum: 0 }
           }
         }
@@ -2017,7 +2023,7 @@ export const TOOLS = [
   {
     name: UNIVERSAL_PROVIDER_TOOL_NAMES.INVOKE_PROVIDER_MODEL,
     description:
-      'Invokes a media provider model after $0.00 local OpenAPI 3.0 / JSON Schema preflight, dryRunQuoteOnly support, BudgetGuardConfig cap check (autonomous atomic pre-deduction within outer run/project/cycle caps unless requirePerCallApproval=true), mandatory NEEDS_APPROVAL pause on pricingUnknown (regardless of permissionMode, recommended $0.50 ceiling), bound single-use approvalToken verification, SHA-256 cache reuse, and .glb magic verification. Supports assetIds for automatic OpenAPI 3.0 reference asset injection (evaluated strictly after preflight/budget/approval, never overwriting explicit caller fields), registerAsAsset for structured <project>/assets/ persistence & idempotent .ovs.json upsert on success, and optional placeOnTrack for direct semantic track placement after media persistence.',
+      'Invokes a media provider model after Visual Bible First checks (lock palette, optical lighting/lens/film grain, master 3D LUT, and reuse assetIds; Anti-Plastic: reject waxy skin, cheap cyan/magenta neon glare, shadowless plastic surfaces, and over-saturated AI highlights; Anti-Collage: maintain cross-shot tone/eyeline continuity), $0.00 local OpenAPI 3.0 / JSON Schema preflight, dryRunQuoteOnly support, BudgetGuardConfig cap check (autonomous atomic pre-deduction within outer run/project/cycle caps unless requirePerCallApproval=true), mandatory NEEDS_APPROVAL pause on pricingUnknown (regardless of permissionMode, recommended $0.50 ceiling), bound single-use approvalToken verification, SHA-256 cache reuse, and .glb magic verification. Supports assetIds for automatic OpenAPI 3.0 reference asset injection (evaluated strictly after preflight/budget/approval, never overwriting explicit caller fields), registerAsAsset for structured <project>/assets/ persistence & idempotent .ovs.json upsert on success, and optional placeOnTrack for direct semantic track placement after media persistence.',
     inputSchema: {
       type: 'object',
       required: ['providerId', 'modelId', 'input'],
@@ -2190,6 +2196,10 @@ const AESTHETIC_METADATA_ALLOWED_KEYS = new Set([
   'missingClipDetected',
   'overlayCollisionCount',
   'rawPromptLeakDetected',
+  'plasticAiLookDetected',
+  'collageStyleMismatchDetected',
+  'crossShotLuminanceJumpMax',
+  'crossShotChromaJumpMax',
   'meanBeatOffsetFrames'
 ])
 const AESTHETIC_CLIP_ALLOWED_KEYS = new Set([
@@ -2198,7 +2208,9 @@ const AESTHETIC_CLIP_ALLOWED_KEYS = new Set([
   'endSec',
   'isSyntheticOrColorbar',
   'isTestsrc2',
-  'isMissing'
+  'isMissing',
+  'isPlasticAiLook',
+  'isCollageMismatch'
 ])
 
 const UNIVERSAL_PROVIDER_SCHEMAS = new Map(

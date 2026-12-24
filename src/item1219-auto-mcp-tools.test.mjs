@@ -8,7 +8,7 @@
 //    saved in pre-rollback protective snapshot, linear-forward rollback commit, double-rollback recovery,
 //    untracked .mp4/.mov masters untouched, .gitignore preserved, mode 120000 symlink rejected with
 //    SANDBOX_VIOLATION, invalid targetSha rejected with INVALID_TARGET_SHA, actor="orca-plugin" guard)
-// 4. SKILL.md byte-exact parity, Core SHA pin 4c908aaddb4ceaee0e81f429979376b7cb7a5569,
+// 4. SKILL.md byte-exact parity, Core SHA pin ddb4e268ce2c534baa27e187d740e54ccf19bc74,
 //    11/11 vendor files (< 512,000 B incl. ovs-engines.js), 0 ghost exports & 0 duplicates, 0 B protected diff.
 // 5. Pillar 6: 5/5 skills/ovs-studio-operator/ manuals exist, non-empty, Core parity, all ovs_* refs in 41 live tools,
 //    MCP initialize.instructions + capabilities.resources + resources/list (5) + resources/read + error on traversal/unknown URIs.
@@ -46,9 +46,9 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(__dirname, '..')
 const SERVER_PATH = path.resolve(__dirname, 'mcp-server.mjs')
 const VENDOR_DIR = path.join(REPO_ROOT, 'src', 'editor', 'vendor')
-const PINNED_CORE_SHA = '4c908aaddb4ceaee0e81f429979376b7cb7a5569'
+const PINNED_CORE_SHA = 'ddb4e268ce2c534baa27e187d740e54ccf19bc74'
 const STRICT_500_KIB = 500 * 1024 // 512,000 B
-const SKILL_SHA256 = '51766ecfa43a68d336a8a37650419bc5e881dfcf066e3fe83c330106d2a79ff4'
+const SKILL_SHA256 = 'acb443496e8ccb1557f5f0dfc70d1b37a8400a6d29bfa19b46f1744f7326c562'
 
 function startMcpClient(envOverrides = {}, serverPath = SERVER_PATH) {
   const child = spawn(process.execPath, [serverPath], {
@@ -652,18 +652,18 @@ test('Item #1219 (3): ovs_git_version_control enforces history guards, clean che
   )
 })
 
-test('Item #1219 (4): SKILL.md parity, Core SHA pin 4c908aaddb4ceaee0e81f429979376b7cb7a5569, 11/11 vendor < 512,000 B, 0 ghost exports, and 0 B protected diff', () => {
+test('Item #1219 (4): SKILL.md parity, Core SHA pin ddb4e268ce2c534baa27e187d740e54ccf19bc74, 11/11 vendor < 512,000 B, 0 ghost exports, and 0 B protected diff', () => {
   const skillPath = path.join(REPO_ROOT, 'skills', 'ovs-cinematic-taste', 'SKILL.md')
   const skillBuf = fs.readFileSync(skillPath)
   const skillText = skillBuf.toString('utf8')
   const skillLines = skillText.trimEnd().split(/\r?\n/)
-  assert.equal(skillLines.length, 74)
+  assert.equal(skillLines.length, 58)
   assert.ok(skillLines.length <= 80)
   assert.equal(createHash('sha256').update(skillBuf).digest('hex'), SKILL_SHA256)
   assert.ok(skillText.includes('ovs_manage_timelines'))
   assert.ok(skillText.includes('ovs_git_version_control'))
 
-  const coreSkillPath = '/Users/mahao/orca/workspaces/video-studio-core/item-1260-wave2c-core/skills/ovs-cinematic-taste/SKILL.md'
+  const coreSkillPath = '/Users/mahao/orca/workspaces/video-studio-core/item-1261-wave3-core/skills/ovs-cinematic-taste/SKILL.md'
   if (fs.existsSync(coreSkillPath)) {
     assert.equal(Buffer.compare(skillBuf, fs.readFileSync(coreSkillPath)), 0)
   }
@@ -775,7 +775,7 @@ test('Item #1219 (5): Pillar 6 ovs-studio-operator 5/5 files exist, non-empty, m
   assert.equal(liveTools.length, 41)
   const liveToolNames = new Set(liveTools.map((tool) => tool.name))
 
-  const coreOperatorRoot = '/Users/mahao/orca/workspaces/video-studio-core/item-1260-wave2c-core'
+  const coreOperatorRoot = '/Users/mahao/orca/workspaces/video-studio-core/item-1261-wave3-core'
   for (const [, relPath] of OPERATOR_MANUAL_MAP) {
     const absPath = path.join(REPO_ROOT, relPath)
     assert.equal(fs.existsSync(absPath), true, `Missing operator manual: ${relPath}`)
