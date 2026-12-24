@@ -114,6 +114,7 @@ import {
 } from './motion-transitions-core.mjs'
 import {
   discoverStudioCapableBots,
+  emitLiveMcpEvent,
   readActiveRenderedClipProject,
   readActiveStudioSessionPointer,
   resolveVideoStudioStateDir,
@@ -217,25 +218,38 @@ function readManualMarkdownSafe(uri) {
   if (!spec) {
     return { ok: false, code: -32602, message: `Resource not found: ${String(uri)}` }
   }
-  const skillsParentCandidate = path.resolve(MODULE_DIR, '..', 'skills')
-  let skillsParentSt
-  try {
-    skillsParentSt = fs.lstatSync(skillsParentCandidate)
-  } catch {
+  const candidateSkillsParents = [
+    path.resolve(MODULE_DIR, '..', 'skills'),
+    path.resolve(MODULE_DIR, '../../../..', 'skills')
+  ]
+  let skillDirCandidate = null
+  for (const skillsParentCandidate of candidateSkillsParents) {
+    let skillsParentSt
+    try {
+      skillsParentSt = fs.lstatSync(skillsParentCandidate)
+    } catch (err) {
+      if (err && err.code === 'ENOENT') continue
+      return { ok: false, code: -32603, message: 'Bundled ovs-studio-operator skill directory not found.' }
+    }
+    if (skillsParentSt.isSymbolicLink() || !skillsParentSt.isDirectory()) {
+      return { ok: false, code: -32602, message: 'Refusing symlink or non-directory skills root.' }
+    }
+    const candidate = path.join(skillsParentCandidate, 'ovs-studio-operator')
+    let skillDirSt
+    try {
+      skillDirSt = fs.lstatSync(candidate)
+    } catch (err) {
+      if (err && err.code === 'ENOENT') continue
+      return { ok: false, code: -32603, message: 'Bundled ovs-studio-operator skill directory not found.' }
+    }
+    if (skillDirSt.isSymbolicLink() || !skillDirSt.isDirectory()) {
+      return { ok: false, code: -32602, message: 'Refusing symlink or non-directory ovs-studio-operator skill root.' }
+    }
+    skillDirCandidate = candidate
+    break
+  }
+  if (!skillDirCandidate) {
     return { ok: false, code: -32603, message: 'Bundled ovs-studio-operator skill directory not found.' }
-  }
-  if (skillsParentSt.isSymbolicLink() || !skillsParentSt.isDirectory()) {
-    return { ok: false, code: -32602, message: 'Refusing symlink or non-directory skills root.' }
-  }
-  const skillDirCandidate = path.join(skillsParentCandidate, 'ovs-studio-operator')
-  let skillDirSt
-  try {
-    skillDirSt = fs.lstatSync(skillDirCandidate)
-  } catch {
-    return { ok: false, code: -32603, message: 'Bundled ovs-studio-operator skill directory not found.' }
-  }
-  if (skillDirSt.isSymbolicLink() || !skillDirSt.isDirectory()) {
-    return { ok: false, code: -32602, message: 'Refusing symlink or non-directory ovs-studio-operator skill root.' }
   }
   const canonicalSkillDir = fs.realpathSync(skillDirCandidate)
   let cur = canonicalSkillDir
@@ -4896,6 +4910,138 @@ async function handleToolCall(name, args) {
   })
 }
 
+function safeInferLiveMediaKind(filePath) {
+  const lower = String(filePath || '').toLowerCase()
+  if (/\.(png|jpg|jpeg|webp|gif)(?:$|[?#])/i.test(lower)) return 'image'
+  if (/\.(mp4|mov|webm|mkv)(?:$|[?#])/i.test(lower)) return 'video'
+  if (/\.(mp3|wav|m4a|aac)(?:$|[?#])/i.test(lower)) return 'audio'
+  return 'file'
+}
+
+function resolveLiveEventContext(args) {
+  try {
+    const pointer = readActiveStudioSessionPointer()
+    const botId =
+      (typeof args?.botId === 'string' && args.botId.trim()) ||
+      (typeof args?.senderId === 'string' && args.senderId.trim()) ||
+      pointer?.defaultResponderBotId ||
+      undefined
+    return {
+      ...(pointer?.activeProjectPath ? { projectPath: pointer.activeProjectPath } : {}),
+      ...(botId ? { botId } : {}),
+      ...(typeof args?.turnTag === 'string' && args.turnTag.trim() ? { turnTag: args.turnTag.trim() } : {})
+    }
+  } catch {
+    return {}
+  }
+}
+
+function buildLiveArgsHint(toolName, args) {
+  if (!args || typeof args !== 'object' || Array.isArray(args)) return undefined
+  const hint = {}
+  for (const key of ['targetAnchor', 'anchor', 'zone', 'timelineId', 'trackId', 'trackCode', 'trackKind', 'clipId', 'cueId', 'action', 'operation', 'op', 'presetId', 'templateId', 'lutId', 'modelId', 'providerId']) {
+    if (args[key] !== undefined && args[key] !== null) {
+      hint[key] = args[key]
+    }
+  }
+  if (Object.keys(hint).length === 0) return undefined
+  return JSON.stringify(hint)
+}
+
+function emitSafeLiveMcpEvent(payload) {
+  try {
+    emitLiveMcpEvent(payload)
+  } catch (err) {
+    if (err instanceof StateStoreSecurityError && err.code === 'STATE_SYMLINK_BLOCKED') {
+      process.stderr.write(`[ovs-mcp] Blocked unsafe live event store write: ${err.code}\n`)
+    }
+  }
+}
+
+function emitMediaEventsFromToolOutcome(context, toolName, args, result) {
+  if (!result || typeof result !== 'object') return
+  const seen = new Set()
+  const emitPath = (candidate, caption) => {
+    if (typeof candidate !== 'string' || !candidate.trim() || seen.has(candidate.trim())) return
+    seen.add(candidate.trim())
+    emitSafeLiveMcpEvent({
+      ...context,
+      toolName,
+      phase: 'media',
+      mediaPath: candidate.trim(),
+      mediaKind: safeInferLiveMediaKind(candidate.trim()),
+      ...(caption ? { caption } : {})
+    })
+  }
+  for (const key of ['contactSheetPngPath', 'outputPath', 'filePath', 'mediaPath', 'videoPath', 'imagePath', 'audioPath']) {
+    if (typeof result[key] === 'string') emitPath(result[key], result.summaryZh || result.messageZh)
+    if (typeof args?.[key] === 'string' && toolName === 'ovs_import_rendered_clip') emitPath(args[key], args.title)
+  }
+  if (Array.isArray(result.takes)) {
+    for (const take of result.takes) {
+      if (take && typeof take === 'object') {
+        emitPath(take.outputPath || take.filePath || take.uri || take.url, take.label || take.modelId)
+      }
+    }
+  }
+  if (Array.isArray(result.outputFiles)) {
+    for (const item of result.outputFiles) {
+      if (typeof item === 'string') emitPath(item)
+      else if (item && typeof item === 'object') emitPath(item.filePath || item.path || item.url, item.caption)
+    }
+  }
+}
+
+async function handleToolCallWithLiveEvents(toolName, toolArgs) {
+  const known = TOOLS.some((t) => t.name === toolName)
+  if (!known) {
+    return { ok: false, unknownTool: true }
+  }
+  const context = resolveLiveEventContext(toolArgs)
+  const argsHint = buildLiveArgsHint(toolName, toolArgs)
+  emitSafeLiveMcpEvent({
+    ...context,
+    toolName,
+    phase: 'start',
+    ...(argsHint ? { argsHint } : {})
+  })
+  try {
+    const outcome = await handleToolCall(toolName, toolArgs)
+    if (!outcome.unknownTool) {
+      if (!outcome.isToolError && outcome.result?.ok !== false) {
+        emitMediaEventsFromToolOutcome(context, toolName, toolArgs, outcome.result)
+      }
+      const summary =
+        typeof outcome.result?.summaryZh === 'string'
+          ? outcome.result.summaryZh
+          : typeof outcome.result?.messageZh === 'string'
+            ? outcome.result.messageZh
+            : typeof outcome.result?.message === 'string'
+              ? outcome.result.message
+              : outcome.isToolError
+                ? '执行返回错误'
+                : '已完成工具调用'
+      emitSafeLiveMcpEvent({
+        ...context,
+        toolName,
+        phase: 'complete',
+        ...(argsHint ? { argsHint } : {}),
+        summary
+      })
+    }
+    return outcome
+  } catch (err) {
+    emitSafeLiveMcpEvent({
+      ...context,
+      toolName,
+      phase: 'complete',
+      ...(argsHint ? { argsHint } : {}),
+      summary: err instanceof Error ? err.message : '执行失败'
+    })
+    throw err
+  }
+}
+
 async function handleRequest(msg) {
   const hasId = Object.prototype.hasOwnProperty.call(msg, 'id') && msg.id !== undefined
   const id = msg.id
@@ -4974,7 +5120,7 @@ async function handleRequest(msg) {
         return
       }
       try {
-        const outcome = await handleToolCall(toolName, toolArgs)
+        const outcome = await handleToolCallWithLiveEvents(toolName, toolArgs)
         if (outcome.unknownTool) {
           if (hasId) sendError(id, -32602, `Unknown tool: ${toolName}`)
           return
