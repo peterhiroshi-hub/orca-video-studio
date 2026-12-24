@@ -1,4 +1,4 @@
-/* Bundled offline from IcestoneTech/video-studio-core@13a4ec20665d9cb2633d5841544c208776f1384e (@ovs/workbench-ui) */
+/* Bundled offline from IcestoneTech/video-studio-core@14d7b6911b82eefa63ad43d89b2c0048de8ee8be (@ovs/workbench-ui) */
 /**
  * Anime.js - core - ESM
  * @version v4.5.0

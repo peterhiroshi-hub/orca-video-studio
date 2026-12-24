@@ -72,6 +72,8 @@ declare module "*/vendor/workbench-ui.js" {
 
   export type BotClipTargetAnchor = `clip:${string}`
   export type BotTargetAnchor = BotStaticTargetAnchor | BotClipTargetAnchor
+  export type ChoreoTargetAnchor = BotTargetAnchor | 'zone:timeline_tabs'
+  export type ChoreographyStepKind = 'add' | 'modify' | 'delete' | 'zone'
   export type BotPresenceStatus = 'working' | 'waiting_approval' | 'idle'
 
   export interface BotPresenceState {
@@ -86,6 +88,21 @@ declare module "*/vendor/workbench-ui.js" {
     progressPct?: number
     updatedAtIso: string
     ttlMs: number
+  }
+
+  export interface EphemeralBotPresenceState extends Omit<BotPresenceState, 'targetAnchor'> {
+    readonly targetAnchor: ChoreoTargetAnchor
+  }
+
+  export interface LiveBotToolEvent {
+    readonly botId: string
+    readonly displayName?: string
+    readonly toolName: string
+    readonly status: 'running' | 'completed' | 'failed' | 'interrupted'
+    readonly argsPreview?: unknown
+    readonly detail?: string
+    readonly label?: string
+    readonly timestampMs?: number
   }
 
   export interface BotActionEvent {
@@ -628,13 +645,167 @@ declare module "*/vendor/workbench-ui.js" {
     sizeBytes?: number
   }
 
+  export interface CollaborationIntermediateMedia {
+    mediaId: string
+    kind: 'image' | 'video' | 'audio' | 'file'
+    sourceUriOrPath: string
+    playbackUrl?: string
+    displayName: string
+    mimeType?: string
+    caption?: string
+    sizeBytes?: number
+    authorized: boolean
+    createdAtIso?: string
+  }
+
+  export interface HarnessNeedMeOption {
+    optionId: string
+    label: string
+    detail?: string
+    recommended?: boolean
+  }
+
+  export interface HarnessNeedMeSnapshot {
+    snapshotId?: string
+    source:
+      | 'orca_bot_item'
+      | 'orca_gate'
+      | 'orca_permission'
+      | 'orca_waiting_reply'
+      | 'local_mcp'
+    itemId?: string
+    version?: number
+    gateId?: string
+    dispatchId?: string
+    approvalId?: string
+    sessionId?: string
+    environmentId?: string
+    botId?: string
+    botName?: string
+    title?: string
+    question: string
+    context?: string
+    options?: HarnessNeedMeOption[]
+    multiSelect?: boolean
+    status: 'pending' | 'resolved'
+    selectedSummary?: string
+    resolvedAtIso?: string
+  }
+
+  export interface LiveMcpIntermediateEvent {
+    readonly eventId: string
+    readonly projectPath?: string
+    readonly projectId?: string
+    readonly turnTag?: string
+    readonly botId?: string
+    readonly displayName?: string
+    readonly toolName: string
+    readonly phase: 'start' | 'progress' | 'media' | 'complete'
+    readonly argsHint?: string
+    readonly summary?: string
+    readonly mediaPath?: string
+    readonly mediaKind?: 'image' | 'video' | 'audio' | 'file'
+    readonly caption?: string
+    readonly timestampIso: string
+  }
+
+  export interface ResolveChatIntermediateMediaInput {
+    readonly mediaPathOrUri: string
+    readonly displayName?: string
+    readonly caption?: string
+    readonly kind?: 'image' | 'video' | 'audio' | 'file'
+    readonly projectFilePath?: string | null
+  }
+
+  export interface ResolveChatIntermediateMediaResult {
+    readonly ok: boolean
+    readonly authorized: boolean
+    readonly requiresConfirmation?: boolean
+    readonly sourceUriOrPath: string
+    readonly playbackUrl?: string
+    readonly displayName: string
+    readonly kind: 'image' | 'video' | 'audio' | 'file'
+    readonly mimeType?: string
+    readonly sizeBytes?: number
+    readonly error?: string
+  }
+
+  export interface PollNativeNeedsMeInput {
+    readonly environmentId?: string
+    readonly botIds?: readonly string[]
+    readonly includeOrchestration?: boolean
+  }
+
+  export interface PollNativeNeedsMeResult {
+    readonly ok: boolean
+    readonly items: readonly HarnessNeedMeSnapshot[]
+    readonly error?: string
+  }
+
+  export interface ResolveOrcaBotItemNeedsYouInput {
+    readonly environmentId?: string
+    readonly itemId: string
+    readonly expectedVersion: number
+    readonly comment: string
+    readonly selectedOptions?: readonly string[]
+  }
+
+  export interface ResolveOrcaBotItemNeedsYouResult {
+    readonly ok: boolean
+    readonly itemId: string
+    readonly newStatus?: string
+    readonly selectedSummary?: string
+    readonly resolvedAtIso?: string
+    readonly versionConflict?: boolean
+    readonly refreshedItem?: HarnessNeedMeSnapshot
+    readonly messageZh: string
+    readonly error?: string
+  }
+
+  export type MediaPlaybackResolveCause =
+    | 'missing_file'
+    | 'unauthorized'
+    | 'transcoding'
+    | 'decode_failed'
+    | 'expired'
+    | 'unknown'
+
+  export interface MediaPlaybackUrlUpdatedEvent {
+    readonly originalUri: string
+    readonly playbackUrl: string | null
+    readonly reason: 'inode_rotated' | 'project_reloaded' | 'proxy_ready' | 'revoked' | 'refreshed'
+    readonly cause?: MediaPlaybackResolveCause
+    readonly projectScope?: string
+  }
+
+  export interface PreviewProxyStatusEvent {
+    readonly originalUri: string
+    readonly status: 'pending' | 'ready' | 'failed' | 'native'
+    readonly proxyUrl?: string
+    readonly hasAlpha?: boolean
+    readonly projectScope?: string
+  }
+
+  export interface MediaPlaybackResolveDetail {
+    readonly uri: string
+    readonly playbackUrl: string | null
+    readonly cause?: MediaPlaybackResolveCause
+    readonly message?: string
+  }
+
   export interface HarnessActivityStep {
     stepId: string
-    kind: 'tool' | 'assistant_note' | 'status'
+    kind: 'tool' | 'assistant_note' | 'status' | 'thinking' | 'media' | 'need_me'
     label: string
     toolName?: string
     state?: 'running' | 'completed' | 'failed' | 'info' | 'interrupted'
     detail?: string
+    argsPreview?: string
+    outputPreview?: string
+    durationMs?: number
+    mediaItems?: CollaborationIntermediateMedia[]
+    needMeSnapshot?: HarnessNeedMeSnapshot
+    timestampIso?: string
   }
 
   export interface HarnessTurnTrace {
@@ -664,6 +835,8 @@ declare module "*/vendor/workbench-ui.js" {
     orcaChatId?: string
     orcaChatEnvironment?: string
     activitySteps?: HarnessActivityStep[]
+    intermediateMedia?: CollaborationIntermediateMedia[]
+    needMeSnapshots?: HarnessNeedMeSnapshot[]
     startedAtMs?: number
     completedAtMs?: number
     agentStatusDetail?: string
@@ -694,6 +867,7 @@ declare module "*/vendor/workbench-ui.js" {
 
   export interface CollaborationRoomMessage {
     messageId: string
+    roomMessageId?: string
     senderType: 'user' | 'bot' | 'system'
     senderId: string
     senderName: string
@@ -703,6 +877,8 @@ declare module "*/vendor/workbench-ui.js" {
     mentions: string[]
     routedToBotIds: string[]
     sourceCarrier: StudioCarrierMode
+    orcaChatId?: string
+    readOnlySideChat?: boolean
     turnTrace?: HarnessTurnTrace
     linkedProposalId?: string
     linkedDecisionId?: string
@@ -1190,6 +1366,12 @@ declare module "*/vendor/workbench-ui.js" {
     resolveMediaPlaybackUrl?: (filePath: string) => Promise<string>
     resolveMediaPlaybackUrlsBatch?: (filePaths: readonly string[]) => Promise<Readonly<Record<string, string>>>
     onPreviewProxyReady?: (listener: (event: PreviewProxyReadyEvent) => void) => () => void
+    onPreviewProxyStatus?: (listener: (event: PreviewProxyStatusEvent) => void) => () => void
+    onMediaPlaybackUrlUpdated?: (listener: (event: MediaPlaybackUrlUpdatedEvent) => void) => () => void
+    resolveMediaPlaybackUrlDetail?: (
+      filePath: string,
+      options?: { readonly forceRefresh?: boolean }
+    ) => Promise<MediaPlaybackResolveDetail>
     runLocalFfmpegExport?: (request: Record<string, unknown>) => Promise<LocalFfmpegExportResult>
     cancelLocalFfmpegExport?: (jobId: string) => Promise<boolean>
     onLocalFfmpegExportProgress?: (listener: (progress: LocalFfmpegExportProgress) => void) => () => void
@@ -1420,6 +1602,17 @@ declare module "*/vendor/workbench-ui.js" {
       readonly backend: string
       readonly wasmUrl: string
     }>
+    resolveChatIntermediateMedia?: (
+      input: ResolveChatIntermediateMediaInput
+    ) => Promise<ResolveChatIntermediateMediaResult>
+    authorizeChatIntermediateMedia?: (
+      input: ResolveChatIntermediateMediaInput
+    ) => Promise<ResolveChatIntermediateMediaResult>
+    pollNativeNeedsMe?: (input?: PollNativeNeedsMeInput) => Promise<PollNativeNeedsMeResult>
+    resolveOrcaBotItemNeedsYou?: (
+      input: ResolveOrcaBotItemNeedsYouInput
+    ) => Promise<ResolveOrcaBotItemNeedsYouResult>
+    onLiveMcpEvent?: (listener: (event: LiveMcpIntermediateEvent) => void) => () => void
   }
 
   export interface CoreRationalTime {
@@ -1601,8 +1794,11 @@ declare module "*/vendor/workbench-ui.js" {
       readonly notice: string
       readonly coveredCapabilities: readonly string[]
     }
-    readonly ephemeralBotPresence?: readonly BotPresenceState[]
+    readonly ephemeralBotPresence?: readonly EphemeralBotPresenceState[]
     readonly choreoEnteringTargets?: Readonly<Record<string, number>>
+    readonly choreoPendingTargetIds?: readonly string[]
+    readonly choreoActiveTargetId?: string | null
+    readonly choreoRevealedTargetIds?: readonly string[]
     readonly pendingNeedsMeCards?: readonly NeedsMeDecisionCard[]
   }
 
@@ -1706,6 +1902,21 @@ declare module "*/vendor/workbench-ui.js" {
     undo(): boolean
     redo(): boolean
     cancelChoreography?(): void
+    flushBotChoreography?(): void
+    ingestLiveBotToolEvent?(event: LiveBotToolEvent): void
+    ingestLiveMcpEventToChatAndCursors?(
+      event: LiveMcpIntermediateEvent,
+      resolvedMedia?: CollaborationIntermediateMedia
+    ): void
+    updateMessageIntermediateMedia?(
+      messageId: string,
+      updatedMedia: CollaborationIntermediateMedia
+    ): void
+    resolveNativeNeedMeInProject?(
+      snapshot: HarnessNeedMeSnapshot,
+      selectedSummary: string,
+      resolvedAtIso: string
+    ): void
     dispose?(): void
   }
 
@@ -2260,11 +2471,12 @@ declare module "*/vendor/workbench-ui.js" {
   export function isBotPresenceActive(bot: BotPresenceState, nowMs?: number): boolean
 
   export function MultiBotCursorLayer(props: {
-    readonly presence: readonly BotPresenceState[]
+    readonly presence: readonly EphemeralBotPresenceState[]
     readonly containerRef?: { current: HTMLElement | null }
     readonly hidden?: boolean
     readonly nowMs?: number
     readonly reducedMotion?: boolean
+    readonly activeTargetId?: string | null
   }): unknown
 
   export function mountWorkbenchUi(
