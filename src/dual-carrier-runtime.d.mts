@@ -1,4 +1,5 @@
 export declare const ACTIVE_SESSION_FILENAME: string
+export declare const ACTIVE_STUDIO_SESSION_FILENAME: string
 export declare const STUDIO_BOTS_REGISTRY_FILENAME: string
 export declare const ORCA_PLUGIN_KEY: string
 export declare const EDITOR_OPEN_CLI_TIMEOUT_MS: number
@@ -272,16 +273,31 @@ export declare function resolveVideoStudioStateDir(options?: {
 export declare function resolveActiveSessionFilePath(options?: {
   stateDir?: string
   homeDir?: string
+  separateLiveProjectPointer?: boolean
+}): string
+export declare function resolveActiveStudioSessionFilePath(options?: {
+  stateDir?: string
+  homeDir?: string
 }): string
 export declare function resolveStudioBotsRegistryPath(options?: {
   stateDir?: string
   homeDir?: string
 }): string
 export declare function backupCorruptJsonFile(targetPath: string): string | null
+export declare function validateLiveProjectSessionPointer(raw: unknown): {
+  projectId: string
+  filePath: string
+  updatedAtIso: string
+} | null
 export declare function validateActiveSessionPointer(raw: unknown): Record<string, unknown> | null
 export declare function writeActiveStudioSessionPointer(
   rawPointer: Record<string, unknown>,
-  options?: { stateDir?: string; homeDir?: string }
+  options?: {
+    stateDir?: string
+    homeDir?: string
+    platform?: string
+    separateLiveProjectPointer?: boolean
+  }
 ): {
   pointer: Record<string, unknown>
   filePath: string
@@ -290,6 +306,8 @@ export declare function writeActiveStudioSessionPointer(
 export declare function readActiveStudioSessionPointer(options?: {
   stateDir?: string
   homeDir?: string
+  platform?: string
+  separateLiveProjectPointer?: boolean
 }): Record<string, unknown> | null
 export declare function syncActiveSessionFromState(
   state: Record<string, unknown>,

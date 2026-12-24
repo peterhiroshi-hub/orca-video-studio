@@ -24,6 +24,7 @@ import {
 import { appendRenderedClipToBridgeTracks, appendRenderedClipToCoreTracks } from './rendered-clip-project.mjs'
 
 export const ACTIVE_SESSION_FILENAME = 'active-session.json'
+export const ACTIVE_STUDIO_SESSION_FILENAME = 'active-studio-session.json'
 export const STUDIO_BOTS_REGISTRY_FILENAME = 'studio-bots.json'
 export const ORCA_PLUGIN_KEY = 'peterhiroshi-hub.video-studio'
 export const EDITOR_OPEN_CLI_TIMEOUT_MS = 8000
@@ -429,7 +430,15 @@ export function resolveVideoStudioStateDir(options = {}) {
 }
 
 export function resolveActiveSessionFilePath(options = {}) {
-  return path.join(resolveVideoStudioStateDir(options), ACTIVE_SESSION_FILENAME)
+  const fileName =
+    options.separateLiveProjectPointer === true
+      ? ACTIVE_STUDIO_SESSION_FILENAME
+      : ACTIVE_SESSION_FILENAME
+  return path.join(resolveVideoStudioStateDir(options), fileName)
+}
+
+export function resolveActiveStudioSessionFilePath(options = {}) {
+  return path.join(resolveVideoStudioStateDir(options), ACTIVE_STUDIO_SESSION_FILENAME)
 }
 
 export function resolveStudioBotsRegistryPath(options = {}) {
@@ -447,6 +456,21 @@ export function backupCorruptJsonFile(targetPath) {
     return bakPath
   } catch {
     return null
+  }
+}
+
+export function validateLiveProjectSessionPointer(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
+  if (raw.schemaVersion !== undefined) return null
+  if (typeof raw.projectId !== 'string' || !raw.projectId.trim()) return null
+  if (typeof raw.filePath !== 'string' || raw.filePath.includes('\0') || !raw.filePath.trim()) {
+    return null
+  }
+  if (typeof raw.updatedAtIso !== 'string' || !raw.updatedAtIso.trim()) return null
+  return {
+    projectId: raw.projectId.trim(),
+    filePath: raw.filePath.trim(),
+    updatedAtIso: raw.updatedAtIso.trim()
   }
 }
 
@@ -599,14 +623,85 @@ function writeJsonAtomic(targetPath, data, prefix, options = {}) {
   }
 }
 
+function assertStateStoreFileNamesSafe(targetFileNames, options = {}) {
+  const stateDir = resolveVideoStudioStateDir(options)
+  const checkParentOrcaDir = !options.stateDir && !(process.env.OVS_STATE_DIR || '').trim()
+  for (const targetFileName of targetFileNames) {
+    assertSafeStateStorePaths(stateDir, targetFileName, {
+      createDir: false,
+      checkParentOrcaDir,
+      platform: options.platform
+    })
+  }
+}
+
+function parseActivePointerFile(readResult, validatePrimary, validateSecondary = null) {
+  if (readResult.raw === null) {
+    return { primary: null, secondary: null }
+  }
+  try {
+    const parsed = JSON.parse(readResult.raw)
+    const primary = validatePrimary(parsed)
+    if (primary) {
+      return { primary, secondary: null }
+    }
+    if (validateSecondary) {
+      const secondary = validateSecondary(parsed)
+      if (secondary) {
+        return { primary: null, secondary }
+      }
+    }
+    backupCorruptJsonFile(readResult.targetPath)
+    return { primary: null, secondary: null }
+  } catch {
+    backupCorruptJsonFile(readResult.targetPath)
+    return { primary: null, secondary: null }
+  }
+}
+
+function resolveWriteTargetSessionFileName(validated, options = {}) {
+  if (options.separateLiveProjectPointer === true) {
+    return ACTIVE_STUDIO_SESSION_FILENAME
+  }
+  if (options.separateLiveProjectPointer === false) {
+    return ACTIVE_SESSION_FILENAME
+  }
+  if (validated.carrier !== 'desktop_app') {
+    return ACTIVE_SESSION_FILENAME
+  }
+
+  assertStateStoreFileNamesSafe(
+    [ACTIVE_SESSION_FILENAME, ACTIVE_STUDIO_SESSION_FILENAME],
+    options
+  )
+  const studioRead = readStateStoreFileStrict(ACTIVE_STUDIO_SESSION_FILENAME, options)
+  const activeRead = readStateStoreFileStrict(ACTIVE_SESSION_FILENAME, options)
+
+  if (studioRead.raw !== null) {
+    return ACTIVE_STUDIO_SESSION_FILENAME
+  }
+  if (activeRead.raw !== null) {
+    try {
+      const parsedActive = JSON.parse(activeRead.raw)
+      if (validateLiveProjectSessionPointer(parsedActive)) {
+        return ACTIVE_STUDIO_SESSION_FILENAME
+      }
+    } catch {
+      // Ignore corrupt JSON when choosing write target; caller overwrites active-session.json
+    }
+  }
+  return ACTIVE_SESSION_FILENAME
+}
+
 export function writeActiveStudioSessionPointer(rawPointer, options = {}) {
   const startedAt = Date.now()
   const validated = validateActiveSessionPointer(rawPointer)
   if (!validated) {
     throw new Error('Invalid ActiveStudioSessionPointer payload.')
   }
-  const targetPath = resolveActiveSessionFilePath(options)
-  writeJsonAtomic(targetPath, validated, ACTIVE_SESSION_FILENAME, options)
+  const targetFileName = resolveWriteTargetSessionFileName(validated, options)
+  const targetPath = path.join(resolveVideoStudioStateDir(options), targetFileName)
+  writeJsonAtomic(targetPath, validated, targetFileName, options)
   return {
     pointer: validated,
     filePath: targetPath,
@@ -615,19 +710,83 @@ export function writeActiveStudioSessionPointer(rawPointer, options = {}) {
 }
 
 export function readActiveStudioSessionPointer(options = {}) {
-  const { raw, targetPath } = readStateStoreFileStrict(ACTIVE_SESSION_FILENAME, options)
-  if (raw === null) return null
-  try {
-    const parsed = JSON.parse(raw)
-    const validated = validateActiveSessionPointer(parsed)
-    if (validated) return validated
-    backupCorruptJsonFile(targetPath)
-    return null
-  } catch (err) {
-    if (err instanceof StateStoreSecurityError) throw err
-    backupCorruptJsonFile(targetPath)
-    return null
+  if (options.separateLiveProjectPointer === true) {
+    const studioRead = readStateStoreFileStrict(ACTIVE_STUDIO_SESSION_FILENAME, options)
+    return parseActivePointerFile(studioRead, validateActiveSessionPointer).primary
   }
+
+  assertStateStoreFileNamesSafe(
+    [ACTIVE_SESSION_FILENAME, ACTIVE_STUDIO_SESSION_FILENAME],
+    options
+  )
+  const activeRead = readStateStoreFileStrict(ACTIVE_SESSION_FILENAME, options)
+  const studioRead = readStateStoreFileStrict(ACTIVE_STUDIO_SESSION_FILENAME, options)
+
+  const { primary: activeSchemaV1, secondary: livePointer } = parseActivePointerFile(
+    activeRead,
+    validateActiveSessionPointer,
+    validateLiveProjectSessionPointer
+  )
+  const { primary: studioMetadata } = parseActivePointerFile(
+    studioRead,
+    validateActiveSessionPointer
+  )
+
+  if (studioMetadata && livePointer) {
+    const liveTs = Date.parse(livePointer.updatedAtIso)
+    const metaTs = Date.parse(studioMetadata.updatedAtIso)
+    const isDifferentProject = livePointer.filePath !== studioMetadata.activeProjectPath
+    const shouldAdoptLive =
+      !studioMetadata.activeProjectPath ||
+      (isDifferentProject &&
+        Number.isFinite(liveTs) &&
+        (!Number.isFinite(metaTs) || liveTs >= metaTs))
+
+    return {
+      ...studioMetadata,
+      carrier: 'desktop_app',
+      ...(shouldAdoptLive
+        ? {
+            activeProjectPath: livePointer.filePath,
+            updatedAtIso: livePointer.updatedAtIso,
+            activeProjectRevision: isDifferentProject ? 0 : studioMetadata.activeProjectRevision
+          }
+        : {})
+    }
+  }
+
+  if (studioMetadata && activeSchemaV1) {
+    const studioTs = Date.parse(studioMetadata.updatedAtIso)
+    const activeTs = Date.parse(activeSchemaV1.updatedAtIso)
+    if (Number.isFinite(studioTs) && Number.isFinite(activeTs)) {
+      return studioTs > activeTs ? studioMetadata : activeSchemaV1
+    }
+    return activeSchemaV1
+  }
+
+  if (studioMetadata) {
+    return studioMetadata
+  }
+
+  if (livePointer) {
+    return {
+      schemaVersion: 1,
+      activeProjectPath: livePointer.filePath,
+      activeProjectRevision: 0,
+      carrier: 'desktop_app',
+      defaultResponderBotId: null,
+      linkedStudioBots: [],
+      permissionMode: EXECUTION_PERMISSION_MODES[0],
+      pendingNeedsMeIds: [],
+      updatedAtIso: livePointer.updatedAtIso
+    }
+  }
+
+  if (activeSchemaV1) {
+    return activeSchemaV1
+  }
+
+  return null
 }
 
 export function syncActiveSessionFromState(state, options = {}) {
