@@ -26,6 +26,14 @@ const EXPECTED_WORKFLOW_SKILLS = [
   'ovs-external-code-video'
 ]
 const EXPECTED_AESTHETIC_SKILLS = ['ovs-cinematic-taste']
+const EXPECTED_OPERATOR_SKILLS = ['ovs-studio-operator']
+const EXPECTED_OPERATOR_MANUAL_FILES = [
+  'SKILL.md',
+  'references/media-library.md',
+  'references/multi-timeline.md',
+  'references/git-version-control.md',
+  'references/mcp-workflow.md'
+]
 const EXPECTED_DIRECTOR_SKILLS = [
   'seedance-motion-studio',
   'cinematic-asset-prompts',
@@ -37,6 +45,7 @@ const EXPECTED_DIRECTOR_SKILLS = [
 const EXPECTED_SKILLS = [
   ...EXPECTED_WORKFLOW_SKILLS,
   ...EXPECTED_AESTHETIC_SKILLS,
+  ...EXPECTED_OPERATOR_SKILLS,
   ...EXPECTED_DIRECTOR_SKILLS
 ]
 const AESTHETIC_STORE_ONLY_TOOLS = new Set(['ovs_manage_aesthetic_sim'])
@@ -101,7 +110,7 @@ function parseFrontmatter(markdown, filePath) {
   return fields
 }
 
-test('Video Studio skills contract: all 14 skills (7 workflow + 1 aesthetic + 6 director) exist and cover all 39 MCP tools', () => {
+test('Video Studio skills contract: all 15 skills (7 workflow + 1 aesthetic + 1 operator + 6 director) exist and cover all 41 MCP tools', () => {
   assert.ok(fs.existsSync(SKILLS_DIR), 'skills/ directory must exist')
   const actualDirs = fs
     .readdirSync(SKILLS_DIR, { withFileTypes: true })
@@ -123,8 +132,8 @@ test('Video Studio skills contract: all 14 skills (7 workflow + 1 aesthetic + 6 
   )
   assert.equal(
     exportedToolSet.size,
-    39,
-    'Expected 36 existing tools plus 3 universal provider MCP tools (Item #1093 Slice B)'
+    41,
+    'Expected 39 existing tools plus ovs_manage_timelines and ovs_git_version_control (Item #1219)'
   )
   for (const univTool of UNIVERSAL_PROVIDER_TOOLS) {
     assert.ok(exportedToolSet.has(univTool), `Missing required universal provider MCP tool "${univTool}"`)
@@ -192,6 +201,33 @@ test('Video Studio skills contract: all 14 skills (7 workflow + 1 aesthetic + 6 
     assert.match(content, /\bD6_visual_purity\b/)
     assert.match(content, /\bovs_extract_aesthetic_contact_sheet\b/)
     assert.doesNotMatch(content, /\borca\s*\./, `${skillPath} must not reference direct orca.* globals`)
+  }
+
+  for (const skillName of EXPECTED_OPERATOR_SKILLS) {
+    const skillDir = path.join(SKILLS_DIR, skillName)
+    const skillPath = path.join(skillDir, 'SKILL.md')
+    assert.ok(fs.existsSync(skillPath), `Missing ${skillPath}`)
+    const indexContent = fs.readFileSync(skillPath, 'utf8')
+    const fm = parseFrontmatter(indexContent, skillPath)
+    assert.equal(fm.name, skillName, `${skillPath} frontmatter name must equal "${skillName}"`)
+    assert.ok(
+      typeof fm.description === 'string' && fm.description.length >= 24,
+      `${skillPath} frontmatter must include a meaningful description`
+    )
+    for (const relFile of EXPECTED_OPERATOR_MANUAL_FILES) {
+      const manualPath = path.join(skillDir, relFile)
+      assert.ok(fs.existsSync(manualPath), `Missing operator manual file ${manualPath}`)
+      const manualText = fs.readFileSync(manualPath, 'utf8')
+      assert.ok(manualText.trim().length > 0, `Operator manual file must be non-empty: ${manualPath}`)
+      assert.doesNotMatch(manualText, /\borca\s*\./, `${manualPath} must not reference direct orca.* globals`)
+      const matches = manualText.match(/\bovs_[a-z0-9_]+\b/g) ?? []
+      for (const ref of new Set(matches)) {
+        assert.ok(
+          exportedToolSet.has(ref),
+          `${manualPath} references unknown MCP tool "${ref}" not exported by src/mcp-server.mjs`
+        )
+      }
+    }
   }
 
   // Ensure every workflow/aesthetic MCP tool is referenced by at least one bundled skill

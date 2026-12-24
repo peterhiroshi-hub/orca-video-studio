@@ -1,5 +1,5 @@
 // Item #1130 Plugin Delivery Tests (RED -> GREEN):
-// 1. ovs_invoke_provider_model MCP schema (registerAsAsset + assetIds) & strict 39-tool contract
+// 1. ovs_invoke_provider_model MCP schema (registerAsAsset + assetIds) & strict 41-tool contract
 // 2. Structured <project>/assets/{characters,products,scenes,3d,audio}/ storage, symlink check, GLB magic, idempotent .ovs.json upsert, 0-write on dryRun/402/NEEDS_APPROVAL
 // 3. assetIds preflight (400 ASSET_REFERENCE_NOT_FOUND), budget/approval before upload, never overwrite explicit fields, OpenAPI 3.0 mapping & non-silent 400
 // 4. Desktop bridge forwarding of registerAsAsset & assetIds
@@ -29,7 +29,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(__dirname, '..')
 const SERVER_PATH = path.join(REPO_ROOT, 'src', 'mcp-server.mjs')
 const VENDOR_DIR = path.join(REPO_ROOT, 'src', 'editor', 'vendor')
-const PINNED_CORE_SHA = 'b5edc263317d38f5d80a1dbc6ab26d5e50ce6a2b'
+const PINNED_CORE_SHA = '13a4ec20665d9cb2633d5841544c208776f1384e'
 
 const PNG_BYTES = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4])
 const WAV_BYTES = new Uint8Array([0x52, 0x49, 0x46, 0x46, 0x24, 0x00, 0x00, 0x00, 0x57, 0x41, 0x56, 0x45])
@@ -122,7 +122,7 @@ function startMcpClient(envOverrides = {}) {
   }
 }
 
-test('Item #1130 (1): ovs_invoke_provider_model exposes registerAsAsset & assetIds in MCP schema while preserving 39 tools', async (t) => {
+test('Item #1130 (1): ovs_invoke_provider_model exposes registerAsAsset & assetIds in MCP schema while preserving 41 tools', async (t) => {
   const tempRoot = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ovs-1130-mcp-schema-')))
   t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }))
 
@@ -141,7 +141,7 @@ test('Item #1130 (1): ovs_invoke_provider_model exposes registerAsAsset & assetI
 
   const listRes = await client.request('tools/list', {})
   const tools = listRes.result.tools
-  assert.equal(new Set(tools.map((x) => x.name)).size, 39)
+  assert.equal(new Set(tools.map((x) => x.name)).size, 41)
 
   const invokeTool = tools.find((x) => x.name === 'ovs_invoke_provider_model')
   assert.ok(invokeTool, 'Missing ovs_invoke_provider_model')
@@ -1192,7 +1192,7 @@ test('Item #1130 (6): [OVS-Context] 1-line asset index via synced vendor bundle,
   assert.ok(skillText.includes('registerAsAsset'))
   assert.ok(skillText.includes('assetIds'))
 
-  // 4. Vendor provenance pinned to b5edc263317d38f5d80a1dbc6ab26d5e50ce6a2b & all 10 chunks < 500 KiB
+  // 4. Vendor provenance pinned to 13a4ec20665d9cb2633d5841544c208776f1384e & all 10 chunks < 500 KiB
   const prov = JSON.parse(fs.readFileSync(path.join(VENDOR_DIR, 'provenance.json'), 'utf8'))
   assert.equal(prov.sourceCommit, PINNED_CORE_SHA)
   assert.equal(prov.pinnedCommit, PINNED_CORE_SHA)

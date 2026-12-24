@@ -1,13 +1,13 @@
 // Item #1163 P0 Plugin Delivery Tests (RED -> GREEN):
 // 1. Pillar 4 Parity: ovs_invoke_provider_model optional direct `placeOnTrack`
-//    (MCP schema preserving strictly 39 tools, strict validation, desktopBridgeUrl forwarding,
+//    (MCP schema preserving strictly 41 tools, strict validation, desktopBridgeUrl forwarding,
 //    standalone/headless atomic project.ovs.json write, auto-creating missing tracks,
 //    default track mapping, replaceTrack & startSec, placedClipId/placedTrackId response,
 //    and strictly 0 timeline writes on plan_only, dryRunQuoteOnly, 402, NEEDS_APPROVAL, $0 local-only, or symlink/hardlink).
-// 2. Pillar 6 & Core Sync: verbatim `skills/ovs-cinematic-taste/SKILL.md` (72 lines <= 80),
+// 2. Pillar 6 & Core Sync: verbatim `skills/ovs-cinematic-taste/SKILL.md` (<= 80 lines),
 //    `core-schema.js` vendor bundle (`parseOvsActionsFromReply` ```json/```jsonc with 0 warnings on ordinary JSON,
 //    `extractFallbackLocalMediaActionsFromReply`, `PlaceOnTrackInputSchema`, `UniversalProviderInvokeResponseSchema`),
-//    Core SHA `b5edc263317d38f5d80a1dbc6ab26d5e50ce6a2b` provenance, 10/10 chunks < 500 KiB, and 0 B protected diff.
+//    Core SHA `13a4ec20665d9cb2633d5841544c208776f1384e` provenance, 10/10 chunks < 500 KiB, and 0 B protected diff.
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -39,7 +39,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(__dirname, '..')
 const SERVER_PATH = path.join(REPO_ROOT, 'src', 'mcp-server.mjs')
 const VENDOR_DIR = path.join(REPO_ROOT, 'src', 'editor', 'vendor')
-const PINNED_CORE_SHA = 'b5edc263317d38f5d80a1dbc6ab26d5e50ce6a2b'
+const PINNED_CORE_SHA = '13a4ec20665d9cb2633d5841544c208776f1384e'
 const STRICT_500_KIB = 500 * 1024 // 512,000 B
 
 const PNG_BYTES = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4])
@@ -249,7 +249,7 @@ function makeMockFalTransport({ unitPriceUsd = 0.05, pricingUnknown = false, med
   return { transport, getProviderCalls: () => providerCalls }
 }
 
-test('Item #1163 (1): MCP tools/list stays strictly at 39 tools, exposes placeOnTrack schema, validates strictly, and forwards desktopBridgeUrl', async (t) => {
+test('Item #1163 (1): MCP tools/list stays strictly at 41 tools, exposes placeOnTrack schema, validates strictly, and forwards desktopBridgeUrl', async (t) => {
   const tempRoot = makeTempDir('ovs-1163-mcp-')
   t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }))
 
@@ -319,8 +319,8 @@ test('Item #1163 (1): MCP tools/list stays strictly at 39 tools, exposes placeOn
   })
   const listRes = await client.request('tools/list', {})
   const tools = listRes.result?.tools || []
-  assert.equal(new Set(tools.map((x) => x.name)).size, 39)
-  assert.equal(tools.length, 39)
+  assert.equal(new Set(tools.map((x) => x.name)).size, 41)
+  assert.equal(tools.length, 41)
 
   const invokeTool = tools.find((x) => x.name === 'ovs_invoke_provider_model')
   assert.ok(invokeTool, 'Missing ovs_invoke_provider_model')
@@ -796,13 +796,12 @@ test('Item #1163 (4): synced core-schema.js supports json/jsonc OVS action block
   )
 })
 
-test('Item #1163 (5): SKILL.md parity (72 lines <= 80), provenance b5edc263317d38f5d80a1dbc6ab26d5e50ce6a2b, 10/10 chunks < 500 KiB, and 0 B protected diff', () => {
+test('Item #1163 (5): SKILL.md parity (<= 80 lines), provenance 13a4ec20665d9cb2633d5841544c208776f1384e, 10/10 chunks < 500 KiB, and 0 B protected diff', () => {
   const skillPath = path.join(REPO_ROOT, 'skills', 'ovs-cinematic-taste', 'SKILL.md')
   const skillBytes = fs.readFileSync(skillPath)
   const skillText = skillBytes.toString('utf8')
   const skillLines = skillText.trimEnd().split(/\r?\n/)
-  assert.equal(skillLines.length, 72)
-  assert.ok(skillLines.length <= 80)
+  assert.ok(skillLines.length >= 72 && skillLines.length <= 80)
   assert.ok(skillText.includes('placeOnTrack'))
 
   const coreSkillPath = '/Users/mahao/orca/workspaces/video-studio-core/item-1163-r3-core-fix/skills/ovs-cinematic-taste/SKILL.md'

@@ -70,3 +70,5 @@ Read `budgetSnapshot` & `fitsRemainingBudget` from `ovs_search_provider_models` 
 1. **预算预授权直连工具**：剩余预算 `> $0` 即创作者预授权，直接调 `ovs_search_provider_models` → `ovs_invoke_provider_model`（带 `registerAsAsset`/`assetIds` 与可选 `placeOnTrack` 直接上轨）→ 多轨 `import_local_media`/`upsert_subtitle` 交付可播工程，禁纯文字方案空转或仅在正文贴原始路径。
 2. **显式唤醒交接**：协同交接必须显式 `@成员名` 唤醒，禁发被动「等待XX」空消息。
 3. **强制可编辑多轨**：默认铺排 `V1` 主画面 + `V2` 透明 HUD + `A1` 配乐 + `A2` 音效 + `S1` 字幕，产媒必经 `placeOnTrack` 或末尾 `ovs-actions` 的 `import_local_media` 自动上轨，禁压扁成单一 MP4 塞入 `trk_v1`。
+4. **多时间轴协同 (`ovs_manage_timelines`)**：需衍生版本（竖屏/多语言/备选剪辑）时，调 `ovs_manage_timelines` 创建、切换或复制多条时间轴，保持主轴无损。
+5. **本地版本检查点 (`ovs_git_version_control`)**：重大剪辑调色前后调 `ovs_git_version_control` 创建本地 Git 检查点并支持无损回滚；严禁写入任何明文密钥。

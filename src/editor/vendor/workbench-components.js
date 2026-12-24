@@ -1,4 +1,4 @@
-/* Bundled offline from IcestoneTech/video-studio-core@b5edc263317d38f5d80a1dbc6ab26d5e50ce6a2b (@ovs/workbench-ui) */
+/* Bundled offline from IcestoneTech/video-studio-core@13a4ec20665d9cb2633d5841544c208776f1384e (@ovs/workbench-ui) */
 import { r as c, j as t } from "./react-vendor.js";
 import { Y as ua, B as de, y as Oa, Z as Ea, o as Zi, u as Ui, createRationalTime as Xt, D as li, w as Na, _ as Rn, getProjectTimelines as Vi, getActiveTimelineId as qi, $ as Ki, a0 as Xi, createTimeRange as fs, a1 as Ca, a2 as bs, a3 as gs, a4 as Gi, a5 as Yi, a6 as Ji, a7 as Qi, a8 as vs, a9 as er, BROADCAST_MENTION_ALIASES as tr, aa as nr, ab as ar, ac as sr, isBuiltinDirectorSkillId as xs, ad as ir, z as Ht, ae as rr, af as or, ag as cr, E as ys, getMathExplainerTemplate as Ns, e as lr, d as dr, ah as ur, ai as mr, H as Cs, i as ks } from "./core-schema.js";
 import { A as hr, s as pr, C as fr, a as br, b as gr, c as vr, M as xr } from "./workbench-modals.js";
@@ -6112,7 +6112,7 @@ const Ac = c.memo(function({
                               "aria-hidden": "true"
                             }
                           ),
-                          /* @__PURE__ */ t.jsx("span", { children: ta.status === "ready" ? "视频工具服务已连接" : "本地视频引擎就绪" })
+                          /* @__PURE__ */ t.jsx("span", { children: ta.status === "ready" ? "视频工具 MCP 已自动就绪" : "本地视频引擎就绪" })
                         ]
                       }
                     )

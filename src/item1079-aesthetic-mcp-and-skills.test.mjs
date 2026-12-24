@@ -3,7 +3,7 @@
 // 2. Real FFmpeg 1920x1080 4x3 PNG contact sheet + telemetry <= 5.0s, 12-slot distribution, symlink & %03d guards
 // 3. Atomic SIM store (`0700`/`0600`), secret rejection, <= 3 mutations/cycle, RRSI pruning, top-K retrieval & rollback
 // 4. Bundled `skills/ovs-cinematic-taste/SKILL.md` contract & zero banned tokens
-// 5. Pinned Core SHA `b5edc263317d38f5d80a1dbc6ab26d5e50ce6a2b`, 10/10 vendor chunks < 500 KiB, UI symbols & 0 B protected diff
+// 5. Pinned Core SHA `13a4ec20665d9cb2633d5841544c208776f1384e`, 10/10 vendor chunks < 500 KiB, UI symbols & 0 B protected diff
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -27,7 +27,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(__dirname, '..')
 const SERVER_PATH = path.join(__dirname, 'mcp-server.mjs')
 const VENDOR_DIR = path.join(__dirname, 'editor', 'vendor')
-const PINNED_CORE_SHA = 'b5edc263317d38f5d80a1dbc6ab26d5e50ce6a2b'
+const PINNED_CORE_SHA = '13a4ec20665d9cb2633d5841544c208776f1384e'
 const CHUNK_LIMIT_500_KIB = 500 * 1024 // 512,000 B
 
 function resolveFfmpegBin() {
@@ -182,7 +182,7 @@ test('Item #1079 BO-210 (1): MCP stdio round-trip for ovs_extract_aesthetic_cont
   const toolNames = listRes.result.tools.map((tool) => tool.name)
   assert.ok(toolNames.includes('ovs_extract_aesthetic_contact_sheet'))
   assert.ok(toolNames.includes('ovs_manage_aesthetic_sim'))
-  assert.equal(new Set(toolNames).size, 39)
+  assert.equal(new Set(toolNames).size, 41)
 
   // Real FFmpeg contact sheet via MCP stdio (<= 5.0s, 1920x1080 PNG + telemetry)
   const extractRes = await client.callTool('ovs_extract_aesthetic_contact_sheet', {
@@ -406,7 +406,7 @@ test('Item #1079 BO-210 (2): skills/ovs-cinematic-taste/SKILL.md satisfies contr
   assert.match(content, /\bD6_visual_purity\b/)
 })
 
-test('Item #1079 BO-210 (3): provenance pins b5edc263317d38f5d80a1dbc6ab26d5e50ce6a2b, 10/10 chunks < 500 KiB, exact SHA-256, and UI exports aesthetic symbols', async () => {
+test('Item #1079 BO-210 (3): provenance pins 13a4ec20665d9cb2633d5841544c208776f1384e, 10/10 chunks < 500 KiB, exact SHA-256, and UI exports aesthetic symbols', async () => {
   const provenancePath = path.join(VENDOR_DIR, 'provenance.json')
   const provenance = JSON.parse(fs.readFileSync(provenancePath, 'utf8'))
   assert.equal(provenance.sourceRepo, 'IcestoneTech/video-studio-core')
