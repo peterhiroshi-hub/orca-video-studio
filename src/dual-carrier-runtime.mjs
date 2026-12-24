@@ -26,6 +26,9 @@ import { appendRenderedClipToBridgeTracks, appendRenderedClipToCoreTracks } from
 export const ACTIVE_SESSION_FILENAME = 'active-session.json'
 export const ACTIVE_STUDIO_SESSION_FILENAME = 'active-studio-session.json'
 export const STUDIO_BOTS_REGISTRY_FILENAME = 'studio-bots.json'
+export const LIVE_MCP_EVENTS_FILENAME = 'live-mcp-events.jsonl'
+export const MAX_LIVE_MCP_EVENT_LOG_BYTES = 1024 * 1024
+export const MAX_LIVE_MCP_EVENTS_RING = 200
 export const ORCA_PLUGIN_KEY = 'peterhiroshi-hub.video-studio'
 export const EDITOR_OPEN_CLI_TIMEOUT_MS = 8000
 export const MAX_LOCAL_BOT_FILE_BYTES = 64 * 1024
@@ -531,7 +534,7 @@ function readStateStoreFileStrict(targetFileName, options = {}) {
   })
   if (!verified.stateDirExists) return { raw: null, targetPath: verified.targetPath }
 
-  const openFlags = fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0)
+  const openFlags = fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0) | (fs.constants.O_NONBLOCK ?? 0)
   let fd
   try {
     fd = fs.openSync(verified.targetPath, openFlags)
@@ -1699,7 +1702,7 @@ function readRegularFileNoFollowSafe(filePath, maxBytes, expectedCanonicalParent
     if (!stat || stat.isSymbolicLink() || !stat.isFile() || stat.size > maxBytes) {
       return null
     }
-    const openFlags = fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0) | (fs.constants.O_NONBLOCK ?? 0)
+    const openFlags = fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0) | (fs.constants.O_NONBLOCK ?? 0) | (fs.constants.O_NONBLOCK ?? 0)
     const fd = fs.openSync(filePath, openFlags)
     try {
       const fdStat = fs.fstatSync(fd)
@@ -5226,7 +5229,7 @@ export function applyApprovedMotionProposalToProjectFileAtomic(
   let rawText
   let fd
   try {
-    const openFlags = fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0)
+    const openFlags = fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0) | (fs.constants.O_NONBLOCK ?? 0)
     fd = fs.openSync(resolvedTarget, openFlags)
     rawText = fs.readFileSync(fd, 'utf8')
   } catch (err) {
@@ -5334,5 +5337,255 @@ export function applyApprovedMotionProposalToProjectFileAtomic(
       blocked: false,
       reason: `Atomic write-back failed: ${err instanceof Error ? err.message : String(err)}`
     }
+  }
+}
+
+const LIVE_EVENT_PHASES = new Set(['start', 'progress', 'media', 'complete'])
+const LIVE_EVENT_MEDIA_KINDS = new Set(['image', 'video', 'audio', 'file'])
+const LIVE_URL_USERINFO_RE = /(https?:\/\/)[^/@\s]+@/gi
+const LIVE_TOKEN_RE = /\b(?:sk|pk|rk|ghp|gho|ghu|ghs|ghr|xox[baprs]|AIza|fal)[-_A-Za-z0-9]{4,}|\bgithub_pat_[A-Za-z0-9_]{6,}|\bAKIA[0-9A-Z]{16}\b|\bya29\.[0-9A-Za-z._-]{8,}|\b(?:Bearer|Key)\s+[A-Za-z0-9._~+/=-]{4,}/gi
+const LIVE_KV_HEADER_RE = /["']?\b(?:api[_-]?key|apikey|token|secret|password|passwd|auth(?:orization)?|cookie|private[_-]?key|client[_-]?secret|access[_-]?key|credential)\b["']?\s*[:=]\s*/gi
+const LIVE_FILE_PATH_RE =
+  /(?:file:\/\/|\/(?:private\/)?(?:Users|home|var|etc|tmp|opt|Volumes|root)\/|~\/|[A-Za-z]:[\\/]|\\\\[A-Za-z0-9._-]+\\)[^\s"',;)}\]]+/g
+const LIVE_SENSITIVE_MEDIA_PATH_RE =
+  /(?:^|[\\/])\.(?:ssh|aws|gnupg|kube|npmrc|netrc|env(?:\.|$))|[\\/]id_(?:rsa|ed25519|dsa|ecdsa)(?:\.|$)|\.(?:pem|key|p12|pfx|kdbx)(?:$|[?#])|(?:^|[\\/])(?:private[\\/])?etc[\\/](?:passwd|shadow|sudoers|master\.passwd)/i
+const LIVE_UNSAFE_MEDIA_SCHEME_RE = /^(?:file|javascript|vbscript|data):/i
+
+function isSensitiveOrUnsafeLiveMediaPath(rawPath) {
+  const trimmed = typeof rawPath === 'string' ? rawPath.trim() : ''
+  if (!trimmed || /[\u0000-\u001f\u007f]/.test(trimmed)) return true
+  return LIVE_UNSAFE_MEDIA_SCHEME_RE.test(trimmed) || LIVE_SENSITIVE_MEDIA_PATH_RE.test(trimmed)
+}
+
+function redactLiveMcpString(raw, maxLen = 400, { redactPaths = true } = {}) {
+  if (typeof raw !== 'string') return ''
+  let text = raw
+    .replace(LIVE_URL_USERINFO_RE, '$1[redacted]@')
+    .replace(LIVE_TOKEN_RE, '[redacted]')
+  LIVE_KV_HEADER_RE.lastIndex = 0
+  let match
+  const spans = []
+  while ((match = LIVE_KV_HEADER_RE.exec(text)) !== null) {
+    const start = match.index
+    let cursor = start + match[0].length
+    if (cursor < text.length) {
+      const first = text[cursor]
+      if (first === '"' || first === "'") {
+        cursor += 1
+        while (cursor < text.length) {
+          const ch = text[cursor]
+          if (ch === '\r' || ch === '\n') break
+          if (ch === '\\') {
+            cursor += cursor + 1 < text.length && text[cursor + 1] !== '\r' && text[cursor + 1] !== '\n' ? 2 : 1
+            continue
+          }
+          cursor += 1
+          if (ch === first) break
+        }
+      } else {
+        while (cursor < text.length && !/[\s,;}\]"']/.test(text[cursor])) cursor += 1
+      }
+    }
+    spans.push({ start, end: cursor })
+    LIVE_KV_HEADER_RE.lastIndex = cursor
+  }
+  if (spans.length > 0) {
+    const out = []
+    let pos = 0
+    for (const s of spans) {
+      if (s.start > pos) out.push(text.slice(pos, s.start))
+      out.push('[redacted]')
+      pos = s.end
+    }
+    if (pos < text.length) out.push(text.slice(pos))
+    text = out.join('')
+  }
+  if (redactPaths) {
+    text = text.replace(LIVE_FILE_PATH_RE, '[path]')
+  }
+  text = text.replace(/\0/g, '').trim()
+  return text.length <= maxLen ? text : `${text.slice(0, Math.max(0, maxLen - 1)).trimEnd()}…`
+}
+
+function sanitizeLiveMcpEventRecord(rawEvent) {
+  if (!rawEvent || typeof rawEvent !== 'object' || Array.isArray(rawEvent)) {
+    throw new Error('Live MCP event must be a plain object')
+  }
+  const proto = Object.getPrototypeOf(rawEvent)
+  if (proto !== Object.prototype && proto !== null) {
+    throw new Error('Live MCP event must be a plain object')
+  }
+  const toolName = typeof rawEvent.toolName === 'string' ? rawEvent.toolName.replace(/\0/g, '').trim().slice(0, 128) : ''
+  if (!toolName) {
+    throw new Error('Live MCP event requires a non-empty toolName')
+  }
+  const phase = LIVE_EVENT_PHASES.has(rawEvent.phase) ? rawEvent.phase : 'progress'
+  const eventId =
+    typeof rawEvent.eventId === 'string' && rawEvent.eventId.trim()
+      ? rawEvent.eventId.trim().slice(0, 128)
+      : `evt_${Date.now()}_${randomBytes(4).toString('hex')}`
+  const timestampIso =
+    typeof rawEvent.timestampIso === 'string' && rawEvent.timestampIso.trim()
+      ? rawEvent.timestampIso.trim().slice(0, 64)
+      : new Date().toISOString()
+
+  const out = { eventId, toolName, phase, timestampIso }
+  if (typeof rawEvent.projectPath === 'string' && rawEvent.projectPath.trim()) {
+    const cleanProjectPath = redactLiveMcpString(rawEvent.projectPath, 1024, { redactPaths: false })
+    if (cleanProjectPath && !isSensitiveOrUnsafeLiveMediaPath(cleanProjectPath)) {
+      out.projectPath = cleanProjectPath
+    }
+  }
+  if (typeof rawEvent.projectId === 'string' && rawEvent.projectId.trim()) {
+    const cleanProjectId = redactLiveMcpString(rawEvent.projectId, 256, { redactPaths: true })
+    if (cleanProjectId) out.projectId = cleanProjectId
+  }
+  if (typeof rawEvent.turnTag === 'string' && rawEvent.turnTag.trim()) {
+    const cleanTurnTag = redactLiveMcpString(rawEvent.turnTag, 256, { redactPaths: true })
+    if (cleanTurnTag) out.turnTag = cleanTurnTag
+  }
+  if (typeof rawEvent.botId === 'string' && rawEvent.botId.trim()) {
+    const cleanBotId = redactLiveMcpString(rawEvent.botId, 128, { redactPaths: true })
+    if (cleanBotId) out.botId = cleanBotId
+  }
+  if (typeof rawEvent.displayName === 'string' && rawEvent.displayName.trim()) {
+    const cleanDisplayName = redactLiveMcpString(rawEvent.displayName, 128, { redactPaths: true })
+    if (cleanDisplayName) out.displayName = cleanDisplayName
+  }
+  if (rawEvent.argsHint !== undefined && rawEvent.argsHint !== null) {
+    const hintStr = typeof rawEvent.argsHint === 'string' ? rawEvent.argsHint : JSON.stringify(rawEvent.argsHint)
+    const cleanHint = redactLiveMcpString(hintStr, 240, { redactPaths: true })
+    if (cleanHint) out.argsHint = cleanHint
+  }
+  if (rawEvent.summary !== undefined && rawEvent.summary !== null) {
+    const sumStr = typeof rawEvent.summary === 'string' ? rawEvent.summary : JSON.stringify(rawEvent.summary)
+    const cleanSummary = redactLiveMcpString(sumStr, 400, { redactPaths: true })
+    if (cleanSummary) out.summary = cleanSummary
+  }
+  if (typeof rawEvent.mediaPath === 'string' && rawEvent.mediaPath.trim()) {
+    const trimmedMedia = rawEvent.mediaPath.trim().slice(0, 2048)
+    if (trimmedMedia && !isSensitiveOrUnsafeLiveMediaPath(trimmedMedia)) {
+      const cleanMedia = redactLiveMcpString(trimmedMedia, 2048, { redactPaths: false })
+      if (cleanMedia) out.mediaPath = cleanMedia
+    }
+  }
+  if (LIVE_EVENT_MEDIA_KINDS.has(rawEvent.mediaKind)) {
+    out.mediaKind = rawEvent.mediaKind
+  }
+  if (typeof rawEvent.caption === 'string' && rawEvent.caption.trim()) {
+    const cleanCaption = redactLiveMcpString(rawEvent.caption, 240, { redactPaths: true })
+    if (cleanCaption) out.caption = cleanCaption
+  }
+  return out
+}
+
+export function readLiveMcpEvents(options = {}) {
+  const readResult = readStateStoreFileStrict(LIVE_MCP_EVENTS_FILENAME, options)
+  if (readResult.oversized) {
+    throw new StateStoreSecurityError(
+      'STATE_OVERSIZED',
+      `STATE_OVERSIZED: live MCP event log "${readResult.targetPath}" exceeds 1 MiB safety limit`
+    )
+  }
+  if (readResult.raw === null) return []
+  const events = []
+  for (const line of readResult.raw.split(/\r?\n/)) {
+    const trimmed = line.trim()
+    if (!trimmed) continue
+    try {
+      const parsed = JSON.parse(trimmed)
+      events.push(sanitizeLiveMcpEventRecord(parsed))
+    } catch {
+      // Skip malformed partial lines without crashing reader
+    }
+  }
+  return events
+}
+
+export function emitLiveMcpEvent(rawEvent, options = {}) {
+  const cleanEvent = sanitizeLiveMcpEventRecord(rawEvent)
+  assertNoCredentialsInStatePayload(cleanEvent, LIVE_MCP_EVENTS_FILENAME)
+  const stateDir = resolveVideoStudioStateDir(options)
+  const checkParentOrcaDir = !options.stateDir && !(process.env.OVS_STATE_DIR || '').trim()
+
+  let existing = []
+  try {
+    existing = readLiveMcpEvents(options)
+  } catch (err) {
+    if (err instanceof StateStoreSecurityError && err.code === 'STATE_SYMLINK_BLOCKED') {
+      throw err
+    }
+    // Reset only when oversized or unreadable corrupt content
+    existing = []
+  }
+
+  const ring = [...existing, cleanEvent].slice(-MAX_LIVE_MCP_EVENTS_RING)
+  while (ring.length > 1) {
+    const serializedBytes = Buffer.byteLength(ring.map((e) => JSON.stringify(e)).join('\n') + '\n', 'utf8')
+    if (serializedBytes <= MAX_LIVE_MCP_EVENT_LOG_BYTES) break
+    ring.shift()
+  }
+  const serialized = ring.map((e) => JSON.stringify(e)).join('\n') + '\n'
+  if (Buffer.byteLength(serialized, 'utf8') > MAX_LIVE_MCP_EVENT_LOG_BYTES) {
+    throw new StateStoreSecurityError(
+      'STATE_OVERSIZED',
+      'STATE_OVERSIZED: single live MCP event exceeds 1 MiB limit'
+    )
+  }
+
+  assertSafeStateStorePaths(stateDir, LIVE_MCP_EVENTS_FILENAME, {
+    createDir: false,
+    checkParentOrcaDir,
+    platform: options.platform
+  })
+  const verified = assertSafeStateStorePaths(stateDir, LIVE_MCP_EVENTS_FILENAME, {
+    createDir: true,
+    checkParentOrcaDir,
+    platform: options.platform
+  })
+  const tmpPath = path.join(
+    stateDir,
+    `.live-mcp-events.${process.pid}.${randomBytes(4).toString('hex')}.tmp`
+  )
+  assertSafeStateStorePaths(stateDir, LIVE_MCP_EVENTS_FILENAME, {
+    createDir: false,
+    checkParentOrcaDir,
+    tempPath: tmpPath,
+    platform: options.platform
+  })
+  const writeFlags =
+    fs.constants.O_WRONLY |
+    fs.constants.O_CREAT |
+    fs.constants.O_EXCL |
+    (fs.constants.O_NOFOLLOW ?? 0)
+  let fd
+  try {
+    fd = fs.openSync(tmpPath, writeFlags, 0o600)
+    try {
+      fs.writeFileSync(fd, serialized, 'utf8')
+    } finally {
+      fs.closeSync(fd)
+    }
+    assertSafeStateStorePaths(stateDir, LIVE_MCP_EVENTS_FILENAME, {
+      createDir: false,
+      checkParentOrcaDir,
+      tempPath: tmpPath,
+      platform: options.platform
+    })
+    fs.renameSync(tmpPath, verified.targetPath)
+    return cleanEvent
+  } catch (err) {
+    try {
+      fs.unlinkSync(tmpPath)
+    } catch {
+      // ignore cleanup error
+    }
+    if (err?.code === 'ELOOP' || err?.code === 'EMLINK') {
+      throw new StateStoreSecurityError(
+        'STATE_SYMLINK_BLOCKED',
+        `STATE_SYMLINK_BLOCKED: refused symlink write on "${verified.targetPath}"`
+      )
+    }
+    throw err
   }
 }
