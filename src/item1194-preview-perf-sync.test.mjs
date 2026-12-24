@@ -1,5 +1,5 @@
 // Item #1194 P0 Preview Smoothness & Fast Loading — plugin vendor sync regression suite:
-// 1. Pinned Core SHA `2c1db09c4e777026928ab307bf87552eb8d7c3f7`, 11/11 vendor files, 10/10 chunks < 512,000 B (< 500 KiB), 0 B protected diff
+// 1. Pinned Core SHA `a5e6aa6dc80611715b2bc144857dc4c918526271`, 11/11 vendor files, 10/10 chunks < 512,000 B (< 500 KiB), 0 B protected diff
 // 2. Synced `workbench-components.js` & `workbench-ui.js` include zero-copy 960x540, LRU decoder pool, lookahead, batch URL & proxy markers
 // 3. Synced `WorkbenchStore` playhead isolation (`subscribePlayhead` / `getPlayhead` / `scrubPlayhead`) without full-tree subscribe churn
 // 4. Zero ghost exports & zero duplicate declarations in `src/editor/vendor-types.d.ts`
@@ -20,7 +20,7 @@ const { VENDOR_PROVENANCE, WorkbenchStore } = workbenchUiBundle
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(__dirname, '..')
 const VENDOR_DIR = path.join(REPO_ROOT, 'src', 'editor', 'vendor')
-const PINNED_CORE_SHA = '2c1db09c4e777026928ab307bf87552eb8d7c3f7'
+const PINNED_CORE_SHA = 'a5e6aa6dc80611715b2bc144857dc4c918526271'
 const STRICT_500_KIB = 500 * 1024 // 512,000 B
 
 function extractModuleBlock(dts, moduleSpecifier) {
@@ -30,7 +30,7 @@ function extractModuleBlock(dts, moduleSpecifier) {
   return match[1]
 }
 
-test('Item #1194 (1): provenance pins 2c1db09c4e777026928ab307bf87552eb8d7c3f7, 11/11 vendor files, 10/10 chunks < 512,000 B, and 0 B protected diff', () => {
+test('Item #1194 (1): provenance pins a5e6aa6dc80611715b2bc144857dc4c918526271, 11/11 vendor files, 10/10 chunks < 512,000 B, and 0 B protected diff', () => {
   const provenancePath = path.join(VENDOR_DIR, 'provenance.json')
   const provenance = JSON.parse(fs.readFileSync(provenancePath, 'utf8'))
 
