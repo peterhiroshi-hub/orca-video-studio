@@ -11,7 +11,7 @@ import { VENDOR_PROVENANCE } from './editor/vendor/workbench-ui.js'
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(__dirname, '..')
 const VENDOR_DIR = path.join(REPO_ROOT, 'src', 'editor', 'vendor')
-const PINNED_CORE_SHA = '14d7b6911b82eefa63ad43d89b2c0048de8ee8be'
+const PINNED_CORE_SHA = 'd5cf18867f0b5ab7b1660c202f048ca343de262a'
 const BASELINE_PLUGIN_SHA = '910568a4c34989365372aa8b51a647e8fe82df3b'
 const STRICT_500_KIB = 500 * 1024 // 512,000 B
 const STRICT_512_KIB = 512 * 1024 // 524,288 B

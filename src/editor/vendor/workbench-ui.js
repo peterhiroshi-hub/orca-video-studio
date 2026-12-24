@@ -1,4 +1,4 @@
-/* Bundled offline from IcestoneTech/video-studio-core@14d7b6911b82eefa63ad43d89b2c0048de8ee8be (@ovs/workbench-ui) */
+/* Bundled offline from IcestoneTech/video-studio-core@d5cf18867f0b5ab7b1660c202f048ca343de262a (@ovs/workbench-ui) */
 import { r as I, j as fe, c as dl, R as mi } from "./react-vendor.js";
 import { getActiveTimelineId as vt, aG as en, D as cn, syncActiveTimelineSnapshot as Ve, createTimelineInProject as $i, getProjectTimelines as tn, duplicateTimelineInProject as Li, switchTimelineInProject as Ui, renameTimelineInProject as Fi, deleteTimelineInProject as Hi, createTimeRange as He, ClipSchema as is, S as ul, B as as, aH as pl, M as Gi, createRationalTime as le, aI as zi, aJ as Ki, v as ft, aK as Rt, o as Vi, t as hl, aL as ml, createBlankStudioProject as gl, ProjectDocumentSchema as Yt, AssetReferenceSchema as Fo, l as fl, aM as vl, aN as yl, importTimelinesIntoProject as bl, aO as Il, MathExplainerSceneSchema as Cl, e as kl, d as Sl, aP as Pl, _ as Qe, af as Tl, aQ as Ml, aR as Rl, aS as xl, aT as _l, a as Bl, aU as Al, aV as wl, aW as El, aX as Nl, a7 as gi, aE as Ol, ab as jl, aY as Dl, ah as sn, aZ as $l, a_ as Ll, a4 as Ul, a$ as Fl, b0 as fi, b1 as Hl, b2 as Ho, b3 as Gl, b4 as zl, b5 as Kl, b6 as Vl, b7 as Zl, a9 as Ft, parseOvsActionsFromReply as Vs, orcaHistoryFingerprint as Zs, b8 as Pt, b9 as Go, extractFallbackLocalMediaActionsFromReply as zo, ba as Wl, bb as on, routeRoomMessage as ql, ac as Ql, bc as Ys, bd as Jl, a8 as vi, ar as Xl, aa as Yl, be as ed, bf as td, bg as sd, bh as od, bi as nd, bj as yi, ai as id, bk as Ws, extractRawMentionHandles as ad, O as rd } from "./core-schema.js";
 import { bl as Xu, bm as Yu, bn as ep, BUILTIN_DIRECTOR_SKILL_IDS as tp, bo as sp, bp as op, BuiltinDirectorSkillIdSchema as np, X as ip, bq as ap, br as rp, ax as cp, bs as lp, DIRECTOR_SKILLS_CATALOG as dp, DIRECTOR_SKILLS_UPSTREAM_SOURCE as up, DirectorSkillCatalogEntrySchema as pp, DirectorSkillUpstreamSourceSchema as hp, bt as mp, MATH_EXPLAINER_TEMPLATES as gp, MATH_EXPLAINER_TEMPLATE_IDS as fp, x as vp, bu as yp, bv as bp, bw as Ip, bx as Cp, aF as kp, by as Sp, bz as Pp, c as Tp, bA as Mp, bB as Rp, bC as xp, bD as _p, bE as Bp, bF as Ap, bG as wp, TimelineSequenceSchema as Ep, bH as Np, as as Op, bI as jp, bJ as Dp, createInitialProject as $p, bK as Lp, getDirectorSkillById as Up, getDirectorSkillsForRole as Fp, E as Hp, isBuiltinDirectorSkillId as Gp, bL as zp, matchExplicitDirectorSkillIdInText as Kp, bM as Vp, aw as Zp, am as Wp } from "./core-schema.js";
@@ -8655,7 +8655,7 @@ ${S}`);
 }
 const Wu = Object.freeze({
   coreRepo: "IcestoneTech/video-studio-core",
-  coreCommit: "14d7b6911b82eefa63ad43d89b2c0048de8ee8be",
+  coreCommit: "d5cf18867f0b5ab7b1660c202f048ca343de262a",
   packageName: "@ovs/workbench-ui",
   coreSchemaVersion: rd
 });
