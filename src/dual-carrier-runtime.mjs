@@ -29,6 +29,7 @@ export const STUDIO_BOTS_REGISTRY_FILENAME = 'studio-bots.json'
 export const ORCA_PLUGIN_KEY = 'peterhiroshi-hub.video-studio'
 export const EDITOR_OPEN_CLI_TIMEOUT_MS = 8000
 export const MAX_LOCAL_BOT_FILE_BYTES = 64 * 1024
+const MAX_STATE_POINTER_FILE_BYTES = 1024 * 1024
 export const MAX_DISCOVERY_BUDGET_MS = 3000
 export const MAX_BOT_TOOLS_CONCURRENCY = 3
 export const PER_BOT_TOOLS_TIMEOUT_MS = 2500
@@ -354,10 +355,10 @@ export function assertSafeStateStorePaths(stateDir, targetFileName, options = {}
 
   const targetStat = lstatSafeOrNull(targetPath, targetFileName)
   if (targetStat !== null) {
-    if (targetStat.isSymbolicLink() || !targetStat.isFile()) {
+    if (targetStat.isSymbolicLink() || !targetStat.isFile() || targetStat.nlink !== 1) {
       throw new StateStoreSecurityError(
         'STATE_SYMLINK_BLOCKED',
-        `STATE_SYMLINK_BLOCKED: state file "${targetPath}" must be a regular file, not a symlink`
+        `STATE_SYMLINK_BLOCKED: state file "${targetPath}" must be a regular non-hardlinked file`
       )
     }
     const canonicalTarget = fs.realpathSync(targetPath)
@@ -386,10 +387,10 @@ export function assertSafeStateStorePaths(stateDir, targetFileName, options = {}
     }
     const sStat = lstatSafeOrNull(resolvedSibling, label)
     if (sStat !== null) {
-      if (sStat.isSymbolicLink() || !sStat.isFile()) {
+      if (sStat.isSymbolicLink() || !sStat.isFile() || sStat.nlink !== 1) {
         throw new StateStoreSecurityError(
           'STATE_SYMLINK_BLOCKED',
-          `STATE_SYMLINK_BLOCKED: ${label} "${resolvedSibling}" must not be a symlink`
+          `STATE_SYMLINK_BLOCKED: ${label} "${resolvedSibling}" must be a regular non-hardlinked file`
         )
       }
       const canonicalSibling = fs.realpathSync(resolvedSibling)
@@ -448,10 +449,10 @@ export function resolveStudioBotsRegistryPath(options = {}) {
 export function backupCorruptJsonFile(targetPath) {
   try {
     const stat = lstatSafeOrNull(targetPath, 'corruptTarget')
-    if (!stat || stat.isSymbolicLink() || !stat.isFile()) return null
+    if (!stat || stat.isSymbolicLink() || !stat.isFile() || stat.nlink !== 1) return null
     const bakPath = `${targetPath}.bak`
     const bakStat = lstatSafeOrNull(bakPath, 'corruptBackup')
-    if (bakStat && (bakStat.isSymbolicLink() || !bakStat.isFile())) return null
+    if (bakStat && (bakStat.isSymbolicLink() || !bakStat.isFile() || bakStat.nlink !== 1)) return null
     fs.renameSync(targetPath, bakPath)
     return bakPath
   } catch {
@@ -548,13 +549,16 @@ function readStateStoreFileStrict(targetFileName, options = {}) {
 
   try {
     const fdStat = fs.fstatSync(fd)
-    if (!fdStat.isFile()) {
+    if (!fdStat.isFile() || fdStat.nlink !== 1) {
       throw new StateStoreSecurityError(
         'STATE_SYMLINK_BLOCKED',
-        `STATE_SYMLINK_BLOCKED: opened descriptor for "${verified.targetPath}" is not a regular file`
+        `STATE_SYMLINK_BLOCKED: opened descriptor for "${verified.targetPath}" is not a regular non-hardlinked file`
       )
     }
-    return { raw: fs.readFileSync(fd, 'utf8'), targetPath: verified.targetPath }
+    if (fdStat.size > MAX_STATE_POINTER_FILE_BYTES) {
+      return { raw: null, targetPath: verified.targetPath, oversized: true }
+    }
+    return { raw: fs.readFileSync(fd, 'utf8'), targetPath: verified.targetPath, oversized: false }
   } finally {
     fs.closeSync(fd)
   }
@@ -636,6 +640,10 @@ function assertStateStoreFileNamesSafe(targetFileNames, options = {}) {
 }
 
 function parseActivePointerFile(readResult, validatePrimary, validateSecondary = null) {
+  if (readResult.oversized) {
+    backupCorruptJsonFile(readResult.targetPath)
+    return { primary: null, secondary: null }
+  }
   if (readResult.raw === null) {
     return { primary: null, secondary: null }
   }
@@ -758,8 +766,8 @@ export function readActiveStudioSessionPointer(options = {}) {
   if (studioMetadata && activeSchemaV1) {
     const studioTs = Date.parse(studioMetadata.updatedAtIso)
     const activeTs = Date.parse(activeSchemaV1.updatedAtIso)
-    if (Number.isFinite(studioTs) && Number.isFinite(activeTs)) {
-      return studioTs > activeTs ? studioMetadata : activeSchemaV1
+    if (Number.isFinite(studioTs) && (!Number.isFinite(activeTs) || studioTs > activeTs)) {
+      return studioMetadata
     }
     return activeSchemaV1
   }
@@ -823,7 +831,11 @@ export function readStudioBotsRegistrySafe(options = {}) {
     groupLabelByProject: {},
     displayNameByBotId: {}
   }
-  const { raw, targetPath: registryPath } = readStateStoreFileStrict(STUDIO_BOTS_REGISTRY_FILENAME, options)
+  const { raw, targetPath: registryPath, oversized } = readStateStoreFileStrict(STUDIO_BOTS_REGISTRY_FILENAME, options)
+  if (oversized) {
+    backupCorruptJsonFile(registryPath)
+    return empty
+  }
   if (raw === null) return empty
   try {
     const parsed = JSON.parse(raw)

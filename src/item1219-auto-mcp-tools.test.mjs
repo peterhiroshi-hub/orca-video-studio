@@ -28,6 +28,7 @@ import * as workbenchUiBundle from './editor/vendor/workbench-ui.js'
 import {
   ACTIVE_SESSION_FILENAME,
   ACTIVE_STUDIO_SESSION_FILENAME,
+  backupCorruptJsonFile,
   readActiveStudioSessionPointer,
   resolveActiveSessionFilePath,
   resolveActiveStudioSessionFilePath,
@@ -1624,4 +1625,173 @@ test('Item #1219 Hotfix (13): live stdio JSON-RPC zero-projectPath probe with De
   assert.equal(updatedStudio.activeProjectPath, projPath)
   assert.equal(updatedStudio.activeProjectRevision, initialDoc.revision + 1)
   assert.equal(updatedStudio.carrier, 'desktop_app')
+})
+
+test('Item #1219 Hotfix R2 (14): hardlinked active-session.json and active-studio-session.json fail closed with STATE_SYMLINK_BLOCKED', async (t) => {
+  const tempRoot = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ovs-1219-hf-r2-hardlink-')))
+  t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }))
+
+  const externalTarget = path.join(tempRoot, 'external-pointer.json')
+  const validPayload = {
+    schemaVersion: 1,
+    activeProjectPath: path.join(tempRoot, 'proj.ovs.json'),
+    activeProjectRevision: 1,
+    carrier: 'desktop_app',
+    defaultResponderBotId: null,
+    linkedStudioBots: [],
+    permissionMode: 'auto_within_budget',
+    pendingNeedsMeIds: [],
+    updatedAtIso: '2026-12-24T11:00:00.000Z'
+  }
+  fs.writeFileSync(externalTarget, `${JSON.stringify(validPayload, null, 2)}\n`, 'utf8')
+
+  // Case A: active-session.json is a hardlink (nlink === 2)
+  const dirA = path.join(tempRoot, 'state-a')
+  fs.mkdirSync(dirA, { recursive: true })
+  const activeA = path.join(dirA, 'active-session.json')
+  fs.linkSync(externalTarget, activeA)
+  assert.equal(fs.lstatSync(activeA).nlink, 2)
+
+  assert.throws(
+    () => readActiveStudioSessionPointer({ stateDir: dirA }),
+    (err) => err instanceof StateStoreSecurityError && err.code === 'STATE_SYMLINK_BLOCKED'
+  )
+  assert.throws(
+    () => writeActiveStudioSessionPointer(validPayload, { stateDir: dirA }),
+    (err) => err instanceof StateStoreSecurityError && err.code === 'STATE_SYMLINK_BLOCKED'
+  )
+  assert.throws(
+    () => writeActiveStudioSessionPointer(validPayload, { stateDir: dirA, separateLiveProjectPointer: false }),
+    (err) => err instanceof StateStoreSecurityError && err.code === 'STATE_SYMLINK_BLOCKED'
+  )
+
+  // Case B: active-studio-session.json is a hardlink (nlink === 2)
+  const externalTargetB = path.join(tempRoot, 'external-pointer-b.json')
+  fs.writeFileSync(externalTargetB, `${JSON.stringify(validPayload, null, 2)}\n`, 'utf8')
+  const dirB = path.join(tempRoot, 'state-b')
+  fs.mkdirSync(dirB, { recursive: true })
+  const studioB = path.join(dirB, 'active-studio-session.json')
+  fs.linkSync(externalTargetB, studioB)
+  assert.equal(fs.lstatSync(studioB).nlink, 2)
+
+  assert.throws(
+    () => readActiveStudioSessionPointer({ stateDir: dirB }),
+    (err) => err instanceof StateStoreSecurityError && err.code === 'STATE_SYMLINK_BLOCKED'
+  )
+  assert.throws(
+    () => writeActiveStudioSessionPointer(validPayload, { stateDir: dirB }),
+    (err) => err instanceof StateStoreSecurityError && err.code === 'STATE_SYMLINK_BLOCKED'
+  )
+  assert.throws(
+    () => writeActiveStudioSessionPointer(validPayload, { stateDir: dirB, separateLiveProjectPointer: true }),
+    (err) => err instanceof StateStoreSecurityError && err.code === 'STATE_SYMLINK_BLOCKED'
+  )
+
+  // Case C: backupCorruptJsonFile refuses quarantine rename when target or .bak is hardlinked
+  assert.equal(backupCorruptJsonFile(activeA), null)
+  assert.equal(fs.existsSync(activeA), true)
+  assert.equal(fs.existsSync(`${activeA}.bak`), false)
+
+  // Case D: Live stdio MCP ovs_get_active_session({}) rejects hardlinked active-session.json with 403 STATE_SYMLINK_BLOCKED
+  const client = startMcpClient({
+    OVS_WORKSPACE_ROOT: tempRoot,
+    OVS_STATE_FILE: path.join(tempRoot, '.ovs', 'studio-state.json'),
+    OVS_STATE_DIR: dirA
+  })
+  t.after(() => client.close())
+  await client.request('initialize', {
+    protocolVersion: '2024-11-05',
+    capabilities: {},
+    clientInfo: { name: 'item1219-hf-r2-hardlink-mcp', version: '1.0.0' }
+  })
+
+  const getSessionRes = await client.callTool('ovs_get_active_session', {})
+  assert.equal(getSessionRes.isError, true)
+  assert.equal(getSessionRes.structuredContent.statusCode, 403)
+  assert.equal(getSessionRes.structuredContent.code, 'STATE_SYMLINK_BLOCKED')
+})
+
+test('Item #1219 Hotfix R2 (15): invalid ISO updatedAtIso never beats valid ISO timestamp in dual full schema-v1 tie-breaker', (t) => {
+  const tempRoot = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ovs-1219-hf-r2-tiebreak-')))
+  t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }))
+
+  const makeV1 = (projectName, updatedAtIso) => ({
+    schemaVersion: 1,
+    activeProjectPath: path.join(tempRoot, `${projectName}.ovs.json`),
+    activeProjectRevision: 3,
+    carrier: 'desktop_app',
+    defaultResponderBotId: 'director-bot',
+    linkedStudioBots: ['director-bot'],
+    permissionMode: 'auto_within_budget',
+    pendingNeedsMeIds: [],
+    updatedAtIso
+  })
+
+  // Case 1: active-session.json has invalid ISO, active-studio-session.json has valid ISO -> returns studioMetadata
+  const dir1 = path.join(tempRoot, 'dir1')
+  fs.mkdirSync(dir1, { recursive: true })
+  fs.writeFileSync(path.join(dir1, 'active-session.json'), JSON.stringify(makeV1('active-bad', 'not-a-date')))
+  fs.writeFileSync(path.join(dir1, 'active-studio-session.json'), JSON.stringify(makeV1('studio-valid', '2026-12-24T11:00:00.000Z')))
+  const res1 = readActiveStudioSessionPointer({ stateDir: dir1 })
+  assert.equal(res1?.activeProjectPath, path.join(tempRoot, 'studio-valid.ovs.json'))
+
+  // Case 2: active-studio-session.json has invalid ISO, active-session.json has valid ISO -> returns activeSchemaV1
+  const dir2 = path.join(tempRoot, 'dir2')
+  fs.mkdirSync(dir2, { recursive: true })
+  fs.writeFileSync(path.join(dir2, 'active-session.json'), JSON.stringify(makeV1('active-valid', '2026-12-24T11:00:00.000Z')))
+  fs.writeFileSync(path.join(dir2, 'active-studio-session.json'), JSON.stringify(makeV1('studio-bad', 'not-a-date')))
+  const res2 = readActiveStudioSessionPointer({ stateDir: dir2 })
+  assert.equal(res2?.activeProjectPath, path.join(tempRoot, 'active-valid.ovs.json'))
+
+  // Case 3: equal valid ISO timestamps -> tie breaks to activeSchemaV1
+  const dir3 = path.join(tempRoot, 'dir3')
+  fs.mkdirSync(dir3, { recursive: true })
+  fs.writeFileSync(path.join(dir3, 'active-session.json'), JSON.stringify(makeV1('active-tie', '2026-12-24T11:00:00.000Z')))
+  fs.writeFileSync(path.join(dir3, 'active-studio-session.json'), JSON.stringify(makeV1('studio-tie', '2026-12-24T11:00:00.000Z')))
+  const res3 = readActiveStudioSessionPointer({ stateDir: dir3 })
+  assert.equal(res3?.activeProjectPath, path.join(tempRoot, 'active-tie.ovs.json'))
+})
+
+test('Item #1219 Hotfix R2 (16): oversized (> 1 MiB) state pointer file is quarantined to .bak without reading into heap and falls back to valid sibling', (t) => {
+  const tempRoot = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ovs-1219-hf-r2-oversize-')))
+  t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }))
+
+  const stateDir = path.join(tempRoot, 'state')
+  fs.mkdirSync(stateDir, { recursive: true })
+
+  const validProjPath = path.join(tempRoot, 'live.ovs.json')
+  fs.writeFileSync(
+    path.join(stateDir, 'active-session.json'),
+    JSON.stringify({
+      projectId: 'proj_live_1',
+      filePath: validProjPath,
+      updatedAtIso: '2026-12-24T11:05:00.000Z'
+    })
+  )
+
+  const studioPath = path.join(stateDir, 'active-studio-session.json')
+  // Write > 1 MiB file (1 MiB + 1024 bytes)
+  const oversizedBuf = Buffer.alloc(1024 * 1024 + 1024, 'x')
+  fs.writeFileSync(studioPath, oversizedBuf)
+
+  let oversizedReadAttempted = false
+  const origReadFileSync = fs.readFileSync
+  fs.readFileSync = (target, ...args) => {
+    if (typeof target === 'number' && fs.fstatSync(target).size > 1024 * 1024) {
+      oversizedReadAttempted = true
+    }
+    return origReadFileSync.call(fs, target, ...args)
+  }
+  let resolved
+  try {
+    resolved = readActiveStudioSessionPointer({ stateDir })
+  } finally {
+    fs.readFileSync = origReadFileSync
+  }
+
+  assert.equal(oversizedReadAttempted, false, 'must NOT call fs.readFileSync on > 1 MiB file')
+  assert.equal(resolved?.activeProjectPath, validProjPath)
+  assert.equal(resolved?.carrier, 'desktop_app')
+  assert.equal(fs.existsSync(studioPath), false)
+  assert.equal(fs.existsSync(`${studioPath}.bak`), true)
 })
