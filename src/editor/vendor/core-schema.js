@@ -1,4 +1,4 @@
-/* Bundled offline from IcestoneTech/video-studio-core@657bd617a02d6de99250bff7a327c936dc145bd2 (@ovs/workbench-ui) */
+/* Bundled offline from IcestoneTech/video-studio-core@9dbd0560404675f5023866e7405137ed67a3c49b (@ovs/workbench-ui) */
 import { s as o, e as b, o as h, n as f, b as v, a as _, c as ms, Z as V, r as G, u as re, d as ge, l as x, t as us, f as Ae } from "./zod-vendor.js";
 const eo = o().trim().regex(/^#[0-9a-fA-F]{6}$/, "Color must be a 6-digit hex color like #38BDF8"), ps = [
   "hero_kinetic_3d_bloom",
@@ -5227,7 +5227,7 @@ function Me(e) {
       return !0;
   return !1;
 }
-const tl = /-----BEGIN\s+[A-Z0-9 ]*PRIVATE KEY(?:\s+BLOCK)?-----[\s\S]*?-----END\s+[A-Z0-9 ]*PRIVATE KEY(?:\s+BLOCK)?-----/gi, ol = /-----BEGIN\s+[A-Z0-9 ]*PRIVATE KEY(?:\s+BLOCK)?-----[ \t]*(?:[\r\n]+[A-Za-z0-9+/=:-]{16,}){0,64}/gi, nl = /-----END\s+[A-Z0-9 ]*PRIVATE KEY(?:\s+BLOCK)?-----/gi, al = /(["']?[A-Za-z0-9_.-]*(?:api[_-]?key|fal[_-]?key|access[_-]?token|refresh[_-]?token|bearer[_-]?token|auth[_-]?token|client[_-]?secret|private[_-]?key|access[_-]?key|secret|token|password|passwd|pwd|credential|authorization)[A-Za-z0-9_.-]*["']?)\s*[:=]\s*(["']?)[^\s,;'"}\]]+\2/gi, il = Object.freeze([
+const tl = /-----BEGIN\s{1,8}[A-Z0-9 ]{0,48}PRIVATE KEY(?:\s{1,8}BLOCK)?-----(?:(?!-----BEGIN)[\s\S]){0,16384}?-----END\s{1,8}[A-Z0-9 ]{0,48}PRIVATE KEY(?:\s{1,8}BLOCK)?-----/gi, ol = /-----BEGIN\s{1,8}[A-Z0-9 ]{0,48}PRIVATE KEY(?:\s{1,8}BLOCK)?-----[ \t]{0,64}(?:[\r\n]{1,8}[A-Za-z0-9+/=:-]{16,}){0,64}/gi, nl = /-----END\s{1,8}[A-Z0-9 ]{0,48}PRIVATE KEY(?:\s{1,8}BLOCK)?-----/gi, al = /(?<![A-Za-z0-9_.-])(["']?[A-Za-z0-9_.-]{0,64}(?:api[_-]?key|fal[_-]?key|access[_-]?token|refresh[_-]?token|bearer[_-]?token|auth[_-]?token|client[_-]?secret|private[_-]?key|access[_-]?key|secret|token|password|passwd|pwd|credential|authorization)[A-Za-z0-9_.-]{0,64}["']?)\s*[:=]\s*(["']?)[^\s,;'"}\]]+\2/gi, il = Object.freeze([
   ...ki.map(
     (e) => new RegExp(
       e.source,
