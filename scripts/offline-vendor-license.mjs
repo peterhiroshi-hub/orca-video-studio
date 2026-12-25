@@ -19,10 +19,18 @@ const allowedSchemaLines = new Set([
 ])
 
 export function findForbiddenVendorPackage(text, file) {
-  const found = text.match(forbiddenPackageText)
+  let candidate = text
+  if (file === 'workbench-modals.js' || file === 'workbench-ui.js') {
+    // Item #1266 ResourceLibraryDrawer UI sourceTag display labels only (never package imports).
+    candidate = candidate
+      .replace(/\bcase\s*["']hyperframes["']\s*:/g, 'case "":')
+      .replace(/\breturn\s*["']HyperFrames["']\s*[;}]/g, 'return "";')
+      .replace(/\.sourceTag\s*===\s*["']hyperframes["']/g, '.sourceTag === ""')
+  }
+  const found = candidate.match(forbiddenPackageText)
   if (!found || file !== 'core-schema.js') return found?.[0]
   // Match whole generated lines for director and Settings guidance.
-  for (const line of text.split('\n')) {
+  for (const line of candidate.split('\n')) {
     const match = line.match(forbiddenPackageText)
     if (match && !allowedSchemaLines.has(line.trim().replace(/,$/, ''))) return match[0]
   }

@@ -10,6 +10,239 @@ import { lstat, mkdir, readFile, realpath } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 
+export const AESTHETIC_RELEASE_GATE_SCORE = 85
+export const MAX_AESTHETIC_REFINEMENT_ROUNDS = 2
+export const CROSS_SHOT_LUMINANCE_JUMP_WARN_THRESHOLD = 45
+export const CROSS_SHOT_CHROMA_JUMP_WARN_THRESHOLD = 35
+export const AESTHETIC_DIMENSION_SPECS = Object.freeze({
+  D1_composition: Object.freeze({ key: 'D1_composition', maxPoints: 20, floorPoints: 14 }),
+  D2_color_lut: Object.freeze({ key: 'D2_color_lut', maxPoints: 15, floorPoints: 10.5 }),
+  D3_kinetic_type: Object.freeze({ key: 'D3_kinetic_type', maxPoints: 20, floorPoints: 14 }),
+  D4_rhythm_av: Object.freeze({ key: 'D4_rhythm_av', maxPoints: 15, floorPoints: 10.5 }),
+  D5_hook_arc: Object.freeze({ key: 'D5_hook_arc', maxPoints: 15, floorPoints: 10.5 }),
+  D6_visual_purity: Object.freeze({ key: 'D6_visual_purity', maxPoints: 15, floorPoints: 15 })
+})
+
+export function evaluatePurityHardGate(telemetry) {
+  const violationCodes = []
+  const reasonsZh = []
+  const audio = telemetry?.audioStats ?? {}
+  if (telemetry?.testsrc2Detected) {
+    violationCodes.push('TESTSRC2_DETECTED')
+    reasonsZh.push('检测到测试信号画面（testsrc2），严禁作为成片交付。')
+  }
+  if (telemetry?.colorbarOrSyntheticDetected) {
+    violationCodes.push('COLORBAR_OR_SYNTHETIC_DETECTED')
+    reasonsZh.push('检测到彩条或占位合成图（colorbar/synthetic），必须替换为真实媒体镜头。')
+  }
+  if (telemetry?.missingClipDetected) {
+    violationCodes.push('MISSING_CLIP_DETECTED')
+    reasonsZh.push('存在未绑定实拍或生成素材的缺失镜头（missing）。')
+  }
+  if ((telemetry?.blackFrameRatio ?? 0) > 0) {
+    violationCodes.push('BLACK_FRAME_DETECTED')
+    reasonsZh.push(`检测到黑帧占比 ${((telemetry.blackFrameRatio ?? 0) * 100).toFixed(2)}% > 0%，必须裁剪或补帧。`)
+  }
+  if ((telemetry?.overlayCollisionCount ?? 0) > 0) {
+    violationCodes.push('OVERLAY_COLLISION_DETECTED')
+    reasonsZh.push(`检测到 ${telemetry.overlayCollisionCount} 处字幕/标题/标签安全区重叠碰撞。`)
+  }
+  if (telemetry?.rawPromptLeakDetected) {
+    violationCodes.push('RAW_PROMPT_LEAK_DETECTED')
+    reasonsZh.push('检测到原始提示词文本泄漏到成片画面或字幕层。')
+  }
+  if (telemetry?.primitiveCgDetected) {
+    violationCodes.push('PRIMITIVE_TOY_CG_VETO')
+    reasonsZh.push('检测到基础几何体或黑底线框拼装英雄主体（Primitive Toy-CG），必须替换为 AI 实拍/生成素材或 Studio PBR .glb 模型。')
+  }
+  if (telemetry?.faceOrAnatomyArtifactDetected) {
+    violationCodes.push('FACE_OR_ANATOMY_ARTIFACT_VETO')
+    reasonsZh.push('检测到远景小人脸或人体解剖畸变伪影（Small-Face/Anatomy Artifact），必须改用深色反光玻璃、全遮光头盔、剪影或独立大特写镜头。')
+  }
+  if (telemetry?.aiSlopMgDetected) {
+    violationCodes.push('AI_SLOP_MG_VETO')
+    reasonsZh.push('检测到 AI 味动效/字卡，必须改用瑞士网格无框暖白 #F4F2EE + 1px 发丝线 + Alpha=0 电影感排版。')
+  }
+  if (telemetry?.plasticAiLookDetected) {
+    violationCodes.push('PLASTIC_AI_LOOK_VETO')
+    reasonsZh.push('检测到塑料 AI 质感（蜡质皮肤、廉价青紫霓虹反光、无阴影塑料材质、过曝高光或机械线性缓动），触发 PLASTIC_AI_LOOK_VETO 否决，必须改为自然光学对比与真实胶片质感。')
+  }
+  if (telemetry?.collageStyleMismatchDetected) {
+    violationCodes.push('COLLAGE_STYLE_MISMATCH_VETO')
+    reasonsZh.push('检测到跨镜头拼贴割裂（影调/色温/动势/视线跳变或 PPT 式硬切静音断层），触发 COLLAGE_STYLE_MISMATCH_VETO 否决，必须对齐 Visual Bible 与 J/L-cut 声画缝合。')
+  }
+  if ((audio.midFilmSilenceGapCount ?? 0) > 0) {
+    violationCodes.push('AUDIO_MIDFILM_SILENCE_GAP')
+    reasonsZh.push(`检测到 ${audio.midFilmSilenceGapCount} 处片中异常静音断层（最长 ${(audio.maxMidFilmSilenceGapSec ?? 0).toFixed(2)}s），严禁无声 3D/AI 片段直接打断主音轨。`)
+  }
+  return {
+    passed: violationCodes.length === 0,
+    violationCodes,
+    reasonsZh
+  }
+}
+
+function buildRubricDimScore(key, rawEarned, notesZh) {
+  const spec = AESTHETIC_DIMENSION_SPECS[key]
+  if (typeof rawEarned !== 'number' || !Number.isFinite(rawEarned) || rawEarned < 0 || rawEarned > spec.maxPoints) {
+    throw new RangeError(`Invalid aesthetic score for ${key}: expected finite number in [0, ${spec.maxPoints}]`)
+  }
+  const earned = Math.round(rawEarned * 100) / 100
+  return {
+    maxPoints: spec.maxPoints,
+    floorPoints: spec.floorPoints,
+    earnedPoints: earned,
+    passedFloor: earned >= spec.floorPoints,
+    ...(notesZh ? { notesZh } : {})
+  }
+}
+
+export function evaluateAestheticRubric(input) {
+  const round = input?.round ?? 0
+  const telemetry = input?.telemetry ?? {}
+  if (
+    telemetry.crossShotLuminanceJumpMax !== undefined &&
+    (typeof telemetry.crossShotLuminanceJumpMax !== 'number' ||
+      !Number.isFinite(telemetry.crossShotLuminanceJumpMax) ||
+      telemetry.crossShotLuminanceJumpMax < 0)
+  ) {
+    throw new RangeError('crossShotLuminanceJumpMax must be a finite non-negative number')
+  }
+  if (
+    telemetry.crossShotChromaJumpMax !== undefined &&
+    (typeof telemetry.crossShotChromaJumpMax !== 'number' ||
+      !Number.isFinite(telemetry.crossShotChromaJumpMax) ||
+      telemetry.crossShotChromaJumpMax < 0)
+  ) {
+    throw new RangeError('crossShotChromaJumpMax must be a finite non-negative number')
+  }
+
+  const purity = evaluatePurityHardGate(telemetry)
+  const continuityWarningsZh = []
+  if (
+    telemetry.crossShotLuminanceJumpMax !== undefined &&
+    telemetry.crossShotLuminanceJumpMax > CROSS_SHOT_LUMINANCE_JUMP_WARN_THRESHOLD
+  ) {
+    continuityWarningsZh.push(
+      `跨镜头亮度跳变 ${telemetry.crossShotLuminanceJumpMax.toFixed(1)} 超过电影连续性阈值 ${CROSS_SHOT_LUMINANCE_JUMP_WARN_THRESHOLD}。`
+    )
+  }
+  if (
+    telemetry.crossShotChromaJumpMax !== undefined &&
+    telemetry.crossShotChromaJumpMax > CROSS_SHOT_CHROMA_JUMP_WARN_THRESHOLD
+  ) {
+    continuityWarningsZh.push(
+      `跨镜头色度跳变 ${telemetry.crossShotChromaJumpMax.toFixed(1)} 超过电影连续性阈值 ${CROSS_SHOT_CHROMA_JUMP_WARN_THRESHOLD}。`
+    )
+  }
+
+  const scores = input?.dimensionScores ?? {
+    D1_composition: 18,
+    D2_color_lut: 14,
+    D3_kinetic_type: 18,
+    D4_rhythm_av: 14,
+    D5_hook_arc: 14
+  }
+  const d1 = buildRubricDimScore('D1_composition', scores.D1_composition, input?.dimensionNotesZh?.D1_composition)
+  const d2Effective =
+    continuityWarningsZh.length > 0
+      ? Math.max(0, Math.min(scores.D2_color_lut - 4.5, AESTHETIC_DIMENSION_SPECS.D2_color_lut.floorPoints - 0.5))
+      : scores.D2_color_lut
+  const d2Note = [input?.dimensionNotesZh?.D2_color_lut, ...continuityWarningsZh].filter(Boolean).join(' ')
+  const d2 = buildRubricDimScore('D2_color_lut', d2Effective, d2Note || undefined)
+  const d3 = buildRubricDimScore('D3_kinetic_type', scores.D3_kinetic_type, input?.dimensionNotesZh?.D3_kinetic_type)
+  const d4 = buildRubricDimScore('D4_rhythm_av', scores.D4_rhythm_av, input?.dimensionNotesZh?.D4_rhythm_av)
+  const d5 = buildRubricDimScore('D5_hook_arc', scores.D5_hook_arc, input?.dimensionNotesZh?.D5_hook_arc)
+  const rawD6 = purity.passed ? (scores.D6_visual_purity ?? 15) : 0
+  const d6 = buildRubricDimScore(
+    'D6_visual_purity',
+    purity.passed ? rawD6 : 0,
+    purity.passed ? input?.dimensionNotesZh?.D6_visual_purity : purity.reasonsZh.join(' ')
+  )
+
+  const dimensions = {
+    D1_composition: d1,
+    D2_color_lut: d2,
+    D3_kinetic_type: d3,
+    D4_rhythm_av: d4,
+    D5_hook_arc: d5,
+    D6_visual_purity: d6
+  }
+  const totalScore =
+    Math.round(
+      (d1.earnedPoints + d2.earnedPoints + d3.earnedPoints + d4.earnedPoints + d5.earnedPoints + d6.earnedPoints) * 100
+    ) / 100
+  const allFloorsPassed = Object.values(dimensions).every((d) => d.passedFloor)
+  const passedReleaseGate = purity.passed && totalScore >= AESTHETIC_RELEASE_GATE_SCORE && allFloorsPassed
+  let gradeTier = 'B'
+  if (!purity.passed || totalScore < 75) gradeTier = 'REJECT'
+  else if (!allFloorsPassed) gradeTier = 'B'
+  else if (totalScore >= 90) gradeTier = 'S'
+  else if (totalScore >= 85) gradeTier = 'A'
+
+  const surgicalCritiques = [...(input?.surgicalCritiques ?? [])]
+  if (!purity.passed && surgicalCritiques.length === 0) {
+    if (Array.isArray(input?.violatingShots) && input.violatingShots.length > 0) {
+      for (const shot of input.violatingShots) {
+        const tc = shot.timecode ?? (shot.atSec !== undefined ? `${shot.atSec.toFixed(2)}s` : '00:00:00:00')
+        surgicalCritiques.push({
+          clipId: shot.clipId,
+          timecodeRange: shot.timecodeRange ?? `${tc}-end`,
+          timecode: tc,
+          ...(shot.atSec !== undefined ? { atSec: shot.atSec } : {}),
+          ...(shot.violationCode ? { violationCode: shot.violationCode } : {}),
+          preservePassingShots: true,
+          ownerRoleKey: shot.ownerRoleKey ?? 'visual-grade-bot',
+          dimensionKey: 'D6_visual_purity',
+          issueZh: shot.issueZh ?? purity.reasonsZh.join(' '),
+          exactFixPrescriptionZh:
+            shot.exactFixPrescriptionZh ??
+            `仅局部重做镜头 ${shot.clipId}（@${tc}），保留其余已通过镜头（preserve passing shots），对齐 Visual Bible 后重新抽检接触表。`
+        })
+      }
+    } else {
+      const code = purity.violationCodes[0]
+      surgicalCritiques.push({
+        clipId: code === 'PLASTIC_AI_LOOK_VETO' ? 'shot_plastic_01' : code === 'COLLAGE_STYLE_MISMATCH_VETO' ? 'shot_collage_01' : 'timeline_master',
+        timecodeRange: '00:00:00:00-end',
+        timecode: '00:00:00:00',
+        atSec: 0,
+        ...(code ? { violationCode: code } : {}),
+        preservePassingShots: true,
+        ownerRoleKey: 'color-qa',
+        dimensionKey: 'D6_visual_purity',
+        issueZh: purity.reasonsZh.join(' '),
+        exactFixPrescriptionZh: '仅局部重做异常镜头，保留其余已通过镜头后重新抽检接触表。'
+      })
+    }
+  } else if (continuityWarningsZh.length > 0 && surgicalCritiques.length === 0) {
+    surgicalCritiques.push({
+      clipId: input?.violatingShots?.[0]?.clipId ?? 'shot_continuity_01',
+      timecodeRange: input?.violatingShots?.[0]?.timecodeRange ?? '00:00:00:00-end',
+      timecode: input?.violatingShots?.[0]?.timecode ?? '00:00:00:00',
+      atSec: input?.violatingShots?.[0]?.atSec ?? 0,
+      preservePassingShots: true,
+      ownerRoleKey: 'color-qa',
+      dimensionKey: 'D2_color_lut',
+      issueZh: continuityWarningsZh.join(' '),
+      exactFixPrescriptionZh: '按 Visual Bible 主 LUT 与曝光锚点局部微调跳变镜头的色温与亮度衔接，保留其余已通过镜头。'
+    })
+  }
+
+  return {
+    round,
+    totalScore,
+    gradeTier,
+    purityHardGatePassed: purity.passed,
+    passedReleaseGate,
+    purityViolationReasonsZh: [...purity.reasonsZh],
+    ...(continuityWarningsZh.length > 0 ? { continuityWarningsZh } : {}),
+    dimensions,
+    telemetry,
+    surgicalCritiques
+  }
+}
+
 export const CONTACT_SHEET_COLUMNS = 4
 export const CONTACT_SHEET_ROWS = 3
 export const CONTACT_SHEET_TILE_COUNT = 12
@@ -40,7 +273,7 @@ const CREDENTIAL_PATTERNS = Object.freeze([
   /(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9_]{6,}/,
   /github_pat_[A-Za-z0-9_]{6,}/,
   /\bfal_[A-Za-z0-9._:-]{4,}/i,
-  /\bKey\s+[A-Za-z0-9._~+/:=-]{4,}/,
+  /(?:\bAuthorization\s*:\s*Key\s+[A-Za-z0-9._~+/:=-]{4,}|\bKey\s+(?=[A-Za-z0-9._~+/:=-]*[0-9._~+/:=-])[A-Za-z0-9._~+/:=-]{4,})/,
   /\bBearer\s+[A-Za-z0-9._~+/:=-]{4,}/i,
   /\bsk-[A-Za-z0-9_-]{6,}/,
   /\bxox[baprs]-[A-Za-z0-9-]{6,}/,
@@ -565,6 +798,98 @@ function resolveClipIdAtTime(timeSec, clips) {
   return matched?.clipId ?? clips[0].clipId
 }
 
+export function validateAestheticContactSheetMetadata(metadata) {
+  if (metadata === undefined) return
+  if (!isPlainObjectStrict(metadata)) {
+    throw new AestheticMcpError('INVALID_SCHEMA', 'metadata must be a JSON object', 400)
+  }
+  for (const numField of ['crossShotLuminanceJumpMax', 'crossShotChromaJumpMax', 'meanBeatOffsetFrames']) {
+    const val = metadata[numField]
+    if (val !== undefined && (typeof val !== 'number' || !Number.isFinite(val) || val < 0)) {
+      throw new AestheticMcpError(
+        'INVALID_SCHEMA',
+        `metadata.${numField} must be a finite non-negative number`,
+        400
+      )
+    }
+  }
+  if (
+    metadata.overlayCollisionCount !== undefined &&
+    (typeof metadata.overlayCollisionCount !== 'number' ||
+      !Number.isInteger(metadata.overlayCollisionCount) ||
+      metadata.overlayCollisionCount < 0)
+  ) {
+    throw new AestheticMcpError(
+      'INVALID_SCHEMA',
+      'metadata.overlayCollisionCount must be a non-negative integer',
+      400
+    )
+  }
+  for (const boolField of [
+    'colorbarOrSyntheticDetected',
+    'testsrc2Detected',
+    'missingClipDetected',
+    'rawPromptLeakDetected',
+    'plasticAiLookDetected',
+    'collageStyleMismatchDetected'
+  ]) {
+    const val = metadata[boolField]
+    if (val !== undefined && typeof val !== 'boolean') {
+      throw new AestheticMcpError('INVALID_SCHEMA', `metadata.${boolField} must be a boolean`, 400)
+    }
+  }
+  for (const arrField of ['subtitleTimestampsSec', 'overlayTimestampsSec', 'beatTimesSec', 'cutTimesSec']) {
+    const arr = metadata[arrField]
+    if (arr !== undefined) {
+      if (!Array.isArray(arr) || arr.some((n) => typeof n !== 'number' || !Number.isFinite(n) || n < 0)) {
+        throw new AestheticMcpError(
+          'INVALID_SCHEMA',
+          `metadata.${arrField} must be an array of finite non-negative numbers`,
+          400
+        )
+      }
+    }
+  }
+  if (metadata.visibleCaptions !== undefined) {
+    if (!Array.isArray(metadata.visibleCaptions) || metadata.visibleCaptions.some((cap) => typeof cap !== 'string')) {
+      throw new AestheticMcpError('INVALID_SCHEMA', 'metadata.visibleCaptions must be an array of strings', 400)
+    }
+  }
+  if (metadata.clips !== undefined) {
+    if (!Array.isArray(metadata.clips) || metadata.clips.length > 500) {
+      throw new AestheticMcpError('INVALID_SCHEMA', 'metadata.clips must be an array with length <= 500', 400)
+    }
+    for (const clip of metadata.clips) {
+      if (!isPlainObjectStrict(clip)) {
+        throw new AestheticMcpError('INVALID_SCHEMA', 'metadata.clips entries must be JSON objects', 400)
+      }
+      if (
+        typeof clip.clipId !== 'string' ||
+        !clip.clipId.trim() ||
+        typeof clip.startSec !== 'number' ||
+        !Number.isFinite(clip.startSec) ||
+        clip.startSec < 0 ||
+        typeof clip.endSec !== 'number' ||
+        !Number.isFinite(clip.endSec) ||
+        clip.endSec < 0
+      ) {
+        throw new AestheticMcpError('INVALID_SCHEMA', 'metadata.clips entry requires valid clipId/startSec/endSec', 400)
+      }
+      for (const clipBool of [
+        'isSyntheticOrColorbar',
+        'isTestsrc2',
+        'isMissing',
+        'isPlasticAiLook',
+        'isCollageMismatch'
+      ]) {
+        if (clip[clipBool] !== undefined && typeof clip[clipBool] !== 'boolean') {
+          throw new AestheticMcpError('INVALID_SCHEMA', `metadata.clips[].${clipBool} must be a boolean`, 400)
+        }
+      }
+    }
+  }
+}
+
 function parseTelemetryFromFfmpegStderr(stderr, durationSec, hasAudio, fps, metadata) {
   let totalBlackSec = 0
   for (const match of stderr.matchAll(/black_duration:([0-9]+(?:\.[0-9]+)?)/g)) {
@@ -660,6 +985,28 @@ function parseTelemetryFromFfmpegStderr(stderr, durationSec, hasAudio, fps, meta
     meanBeatOffsetFrames = Math.round(meanSec * fps * 100) / 100
   }
 
+  const uavgs = []
+  for (const match of stderr.matchAll(/lavfi\.signalstats\.UAVG=([0-9]+(?:\.[0-9]+)?)/g)) {
+    const v = Number.parseFloat(match[1] ?? '')
+    if (Number.isFinite(v)) uavgs.push(v)
+  }
+  const vavgs = []
+  for (const match of stderr.matchAll(/lavfi\.signalstats\.VAVG=([0-9]+(?:\.[0-9]+)?)/g)) {
+    const v = Number.parseFloat(match[1] ?? '')
+    if (Number.isFinite(v)) vavgs.push(v)
+  }
+
+  let maxSceneChromaJump = 0
+  const chromaCount = Math.min(uavgs.length, vavgs.length)
+  for (let i = 1; i < chromaCount; i++) {
+    const du = uavgs[i] - uavgs[i - 1]
+    const dv = vavgs[i] - vavgs[i - 1]
+    const jump = Math.hypot(du, dv)
+    if (jump > maxSceneChromaJump) maxSceneChromaJump = jump
+  }
+
+  validateAestheticContactSheetMetadata(metadata)
+
   const colorbarOrSyntheticDetected =
     Boolean(metadata?.colorbarOrSyntheticDetected) ||
     Boolean(metadata?.clips?.some((c) => c.isSyntheticOrColorbar))
@@ -670,6 +1017,24 @@ function parseTelemetryFromFfmpegStderr(stderr, durationSec, hasAudio, fps, meta
   const rawPromptLeakDetected =
     Boolean(metadata?.rawPromptLeakDetected) ||
     Boolean(metadata?.visibleCaptions?.some((cap) => RAW_PROMPT_LEAK_REGEX.test(cap)))
+  const plasticAiLookDetected =
+    Boolean(metadata?.plasticAiLookDetected) ||
+    Boolean(metadata?.clips?.some((c) => c.isPlasticAiLook))
+  const collageStyleMismatchDetected =
+    Boolean(metadata?.collageStyleMismatchDetected) ||
+    Boolean(metadata?.clips?.some((c) => c.isCollageMismatch))
+  const crossShotLuminanceJumpMax =
+    metadata?.crossShotLuminanceJumpMax !== undefined
+      ? metadata.crossShotLuminanceJumpMax
+      : Array.isArray(metadata?.clips) && metadata.clips.length >= 2
+        ? Math.round(maxSceneLumaJump * 100) / 100
+        : undefined
+  const crossShotChromaJumpMax =
+    metadata?.crossShotChromaJumpMax !== undefined
+      ? metadata.crossShotChromaJumpMax
+      : Array.isArray(metadata?.clips) && metadata.clips.length >= 2 && chromaCount >= 2
+        ? Math.round(maxSceneChromaJump * 100) / 100
+        : undefined
   const overlayCollisionCount = Math.max(0, Math.trunc(metadata?.overlayCollisionCount ?? 0))
 
   return {
@@ -679,6 +1044,10 @@ function parseTelemetryFromFfmpegStderr(stderr, durationSec, hasAudio, fps, meta
     rawPromptLeakDetected,
     missingClipDetected,
     testsrc2Detected,
+    plasticAiLookDetected,
+    collageStyleMismatchDetected,
+    ...(crossShotLuminanceJumpMax !== undefined ? { crossShotLuminanceJumpMax } : {}),
+    ...(crossShotChromaJumpMax !== undefined ? { crossShotChromaJumpMax } : {}),
     lumaStats: {
       meanYavg: Math.round(meanYavg * 100) / 100,
       clipHighRatio: Math.round(clipHighRatio * 10000) / 10000,
@@ -697,6 +1066,7 @@ export async function extractAestheticContactSheet(input) {
     throw new AestheticMcpError('INVALID_SCHEMA', 'extractAestheticContactSheet input must be an object', 400)
   }
   assertNoForbiddenKeys(input, 'ovs_extract_aesthetic_contact_sheet')
+  validateAestheticContactSheetMetadata(input.metadata)
 
   const startedAt = Date.now()
   const timeoutMs = Math.max(1000, Math.min(60_000, Math.trunc(input.timeoutMs ?? 20_000)))
@@ -917,6 +1287,10 @@ export async function extractAestheticContactSheet(input) {
     fps,
     input.metadata
   )
+  const rubricGate = evaluateAestheticRubric({
+    round: 0,
+    telemetry
+  })
 
   let previewDataUrl
   if (input.includePreviewDataUrl === true) {
@@ -943,6 +1317,14 @@ export async function extractAestheticContactSheet(input) {
     tileLabels,
     elapsedMs: Date.now() - startedAt,
     telemetry,
+    purityEvaluation: {
+      passed: rubricGate.purityHardGatePassed,
+      violationCodes: evaluatePurityHardGate(telemetry).violationCodes,
+      reasonsZh: rubricGate.purityViolationReasonsZh,
+      continuityWarningsZh: rubricGate.continuityWarningsZh ?? [],
+      gradeTier: rubricGate.gradeTier,
+      passedReleaseGate: rubricGate.passedReleaseGate
+    },
     ...(previewDataUrl ? { previewDataUrl } : {})
   }
 }

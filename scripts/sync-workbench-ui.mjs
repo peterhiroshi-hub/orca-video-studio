@@ -3,7 +3,7 @@
  * Reproducible offline bundler for `@ovs/workbench-ui` (`IcestoneTech/video-studio-core`).
  *
  * Reads `video-studio-core` strictly read-only at pinned commit
- * `13a4ec20665d9cb2633d5841544c208776f1384e`, bundles `@ovs/workbench-ui` and its
+ * `9dbd0560404675f5023866e7405137ed67a3c49b`, bundles `@ovs/workbench-ui` and its
  * pure browser dependencies into chunked production ESM files under `src/editor/vendor/`
  * with every single file strictly < 505 KiB (target < 500 KiB for UI component/modal chunks,
  * comfortably below the 512 KiB strict cap and Orca's 1 MiB hard limit),
@@ -23,8 +23,8 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { findForbiddenVendorPackage, forbiddenPackageModulePath, forbiddenPackageSpecifier } from './offline-vendor-license.mjs'
 
-const PINNED_CORE_SHA = '13a4ec20665d9cb2633d5841544c208776f1384e'
-const DEFAULT_CORE_DIR = '/Users/mahao/orca/workspaces/video-studio-core/item-1219-r2-core-fix'
+const PINNED_CORE_SHA = '9dbd0560404675f5023866e7405137ed67a3c49b'
+const DEFAULT_CORE_DIR = '/Users/mahao/orca/workspaces/video-studio-core/item-1261-r3-core-seal'
 const MAX_CHUNK_BYTES = 512 * 1024 // 512 KiB strict budget (< 1 MiB Orca hard limit)
 const PROACTIVE_CHUNK_BYTES = 505 * 1024 // 517,120 B proactive safety ceiling for every vendor file
 const COMPONENT_CHUNK_TARGET_BYTES = 500 * 1024 // 512,000 B target for workbench-components & workbench-modals
@@ -97,7 +97,13 @@ const REQUIRED_HEADLESS_EXPORTS = [
   'switchTimelineInProject',
   'renameTimelineInProject',
   'deleteTimelineInProject',
-  'importTimelinesIntoProject'
+  'importTimelinesIntoProject',
+  'ProjectVisualBibleSchema',
+  'evaluatePurityHardGate',
+  'evaluateAestheticReport',
+  'evaluateAestheticRubric',
+  'CROSS_SHOT_LUMINANCE_JUMP_WARN_THRESHOLD',
+  'CROSS_SHOT_CHROMA_JUMP_WARN_THRESHOLD'
 ]
 
 const __filename = fileURLToPath(import.meta.url)
@@ -204,6 +210,12 @@ import {
   type WorkbenchStage,
   type WorkbenchTheme,
   type WorkbenchLocale,
+  type ProjectResourceMediaKind,
+  type ProjectResourceCategory,
+  type ProjectResourceSourceTag,
+  type ProjectResourceItem,
+  type ListProjectResourcesResult,
+  type RevealProjectResourceResult,
   type VaultSecretsListResult,
   type VaultSecretUpsertInput,
   type VaultSecretUpsertResult,
@@ -279,6 +291,7 @@ import {
   PluginSidebarCockpitStateSchema,
   ProjectDocumentSchema,
   ProposeNewStudioBotResultSchema,
+  ProjectVisualBibleSchema,
   TimelineSequenceSchema,
   StudioBotCapabilityRecordSchema,
   StudioCarrierModeSchema,
@@ -366,6 +379,7 @@ import {
   type PostprocessingStack,
   type PostprocessingStackInput,
   type PreviewProxyReadyEvent,
+  type ProjectVisualBible,
   type ProgrammaticMotionParams,
   type ProgrammaticMotionParamsInput,
   type ProgrammaticMotionScene,
@@ -483,6 +497,7 @@ export {
   PluginSidebarCockpitStateSchema,
   ProjectDocumentSchema,
   ProposeNewStudioBotResultSchema,
+  ProjectVisualBibleSchema,
   TimelineSequenceSchema,
   StudioBotCapabilityRecordSchema,
   StudioCarrierModeSchema,
@@ -536,6 +551,12 @@ export type {
   WorkbenchStage,
   WorkbenchTheme,
   WorkbenchLocale,
+  ProjectResourceMediaKind,
+  ProjectResourceCategory,
+  ProjectResourceSourceTag,
+  ProjectResourceItem,
+  ListProjectResourcesResult,
+  RevealProjectResourceResult,
   VaultSecretsListResult,
   VaultSecretUpsertInput,
   VaultSecretUpsertResult,
@@ -587,6 +608,7 @@ export type {
   PostprocessingStack,
   PostprocessingStackInput,
   PreviewProxyReadyEvent,
+  ProjectVisualBible,
   ProgrammaticMotionParams,
   ProgrammaticMotionParamsInput,
   ProgrammaticMotionScene,
@@ -650,6 +672,7 @@ export type {
               export { ClipSchema } from "./timeline.js";
               export { ProviderBalanceStatusSchema, ProviderBalanceSnapshotSchema } from "./modelGatewayContracts.js";
               export * from "./multiTimeline.js";
+              export * from "./aestheticRubric.js";
             `
           }
         },

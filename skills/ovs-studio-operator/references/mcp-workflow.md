@@ -28,6 +28,7 @@ Pause and surface a structured `Need Me` card via `ovs_sync_needs_me` whenever:
 - `ovs_invoke_provider_model` returns `NEEDS_APPROVAL` (e.g. `pricingUnknown`, budget cap exceeded, or `requirePerCallApproval=true`). Never forge or reuse an `approvalToken`.
 - `ovs_propose_timeline_edit` performs `ripple_delete_clip` or runs with `mode: "propose_only"`.
 - A bot config/prompt update (`ovs_apply_bot_patch`) or external connector call (`ovs_list_external_connectors` / `ovs_invoke_external_connector`) requires creator confirmation.
+- During multi-step generation/editing, keep `ovs_post_room_message` / `ovs_invoke_provider_model` / `ovs_import_rendered_clip` / `ovs_extract_aesthetic_contact_sheet` progress and concrete output media paths visible for live chat gallery preview and timeline insertion.
 
 ## 5. Multi-Bot Coordination & Quality Verification
 - Check active team members with `ovs_list_studio_bots`; route peer handoffs explicitly via `ovs_send_room_message` / `ovs_post_room_message`.

@@ -8,7 +8,7 @@
 //    saved in pre-rollback protective snapshot, linear-forward rollback commit, double-rollback recovery,
 //    untracked .mp4/.mov masters untouched, .gitignore preserved, mode 120000 symlink rejected with
 //    SANDBOX_VIOLATION, invalid targetSha rejected with INVALID_TARGET_SHA, actor="orca-plugin" guard)
-// 4. SKILL.md byte-exact parity, Core SHA pin 13a4ec20665d9cb2633d5841544c208776f1384e,
+// 4. SKILL.md byte-exact parity, Core SHA pin 9dbd0560404675f5023866e7405137ed67a3c49b,
 //    11/11 vendor files (< 512,000 B incl. ovs-engines.js), 0 ghost exports & 0 duplicates, 0 B protected diff.
 // 5. Pillar 6: 5/5 skills/ovs-studio-operator/ manuals exist, non-empty, Core parity, all ovs_* refs in 41 live tools,
 //    MCP initialize.instructions + capabilities.resources + resources/list (5) + resources/read + error on traversal/unknown URIs.
@@ -25,7 +25,17 @@ import { fileURLToPath } from 'node:url'
 import * as coreSchemaBundle from './editor/vendor/core-schema.js'
 import * as workbenchUiStylesBundle from './editor/vendor/workbench-ui-styles.js'
 import * as workbenchUiBundle from './editor/vendor/workbench-ui.js'
-import { writeActiveStudioSessionPointer } from './dual-carrier-runtime.mjs'
+import {
+  ACTIVE_SESSION_FILENAME,
+  ACTIVE_STUDIO_SESSION_FILENAME,
+  backupCorruptJsonFile,
+  readActiveStudioSessionPointer,
+  resolveActiveSessionFilePath,
+  resolveActiveStudioSessionFilePath,
+  StateStoreSecurityError,
+  validateLiveProjectSessionPointer,
+  writeActiveStudioSessionPointer
+} from './dual-carrier-runtime.mjs'
 import { redactGitSensitiveText } from './github-sync.mjs'
 import { TOOLS } from './mcp-server.mjs'
 
@@ -36,9 +46,9 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(__dirname, '..')
 const SERVER_PATH = path.resolve(__dirname, 'mcp-server.mjs')
 const VENDOR_DIR = path.join(REPO_ROOT, 'src', 'editor', 'vendor')
-const PINNED_CORE_SHA = '13a4ec20665d9cb2633d5841544c208776f1384e'
+const PINNED_CORE_SHA = '9dbd0560404675f5023866e7405137ed67a3c49b'
 const STRICT_500_KIB = 500 * 1024 // 512,000 B
-const SKILL_SHA256 = '51766ecfa43a68d336a8a37650419bc5e881dfcf066e3fe83c330106d2a79ff4'
+const SKILL_SHA256 = 'acb443496e8ccb1557f5f0dfc70d1b37a8400a6d29bfa19b46f1744f7326c562'
 
 function startMcpClient(envOverrides = {}, serverPath = SERVER_PATH) {
   const child = spawn(process.execPath, [serverPath], {
@@ -642,18 +652,18 @@ test('Item #1219 (3): ovs_git_version_control enforces history guards, clean che
   )
 })
 
-test('Item #1219 (4): SKILL.md parity, Core SHA pin 13a4ec20665d9cb2633d5841544c208776f1384e, 11/11 vendor < 512,000 B, 0 ghost exports, and 0 B protected diff', () => {
+test('Item #1219 (4): SKILL.md parity, Core SHA pin 9dbd0560404675f5023866e7405137ed67a3c49b, 11/11 vendor < 512,000 B, 0 ghost exports, and 0 B protected diff', () => {
   const skillPath = path.join(REPO_ROOT, 'skills', 'ovs-cinematic-taste', 'SKILL.md')
   const skillBuf = fs.readFileSync(skillPath)
   const skillText = skillBuf.toString('utf8')
   const skillLines = skillText.trimEnd().split(/\r?\n/)
-  assert.equal(skillLines.length, 74)
+  assert.equal(skillLines.length, 58)
   assert.ok(skillLines.length <= 80)
   assert.equal(createHash('sha256').update(skillBuf).digest('hex'), SKILL_SHA256)
   assert.ok(skillText.includes('ovs_manage_timelines'))
   assert.ok(skillText.includes('ovs_git_version_control'))
 
-  const coreSkillPath = '/Users/mahao/orca/workspaces/video-studio-core/item-1219-r2-core-fix/skills/ovs-cinematic-taste/SKILL.md'
+  const coreSkillPath = '/Users/mahao/orca/workspaces/video-studio-core/item-1261-wave3-core/skills/ovs-cinematic-taste/SKILL.md'
   if (fs.existsSync(coreSkillPath)) {
     assert.equal(Buffer.compare(skillBuf, fs.readFileSync(coreSkillPath)), 0)
   }
@@ -765,7 +775,7 @@ test('Item #1219 (5): Pillar 6 ovs-studio-operator 5/5 files exist, non-empty, m
   assert.equal(liveTools.length, 41)
   const liveToolNames = new Set(liveTools.map((tool) => tool.name))
 
-  const coreOperatorRoot = '/Users/mahao/orca/workspaces/video-studio-core/item-1219-r2-core-fix'
+  const coreOperatorRoot = '/Users/mahao/orca/workspaces/video-studio-core/item-1261-wave3-core'
   for (const [, relPath] of OPERATOR_MANUAL_MAP) {
     const absPath = path.join(REPO_ROOT, relPath)
     assert.equal(fs.existsSync(absPath), true, `Missing operator manual: ${relPath}`)
@@ -1159,4 +1169,629 @@ test('Item #1219 Round 2 (10): ovs_manage_timelines enforces strict width/height
   })
   assert.equal(validBoundary.isError, false, JSON.stringify(validBoundary))
   assert.match(validBoundary.structuredContent.createdTimelineId, /^tl_[0-9a-f-]{12,}$/)
+})
+
+test('Item #1219 Hotfix (11): desktop dual-file reconciliation, path helpers, live-only synthesis, and corrupt quarantine rules', (t) => {
+  const tempRoot = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ovs-1219-hotfix-unit-')))
+  t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }))
+
+  assert.equal(ACTIVE_SESSION_FILENAME, 'active-session.json')
+  assert.equal(ACTIVE_STUDIO_SESSION_FILENAME, 'active-studio-session.json')
+
+  // Path helper contracts
+  const dirA = path.join(tempRoot, 'state-paths')
+  assert.equal(resolveActiveSessionFilePath({ stateDir: dirA }), path.join(dirA, 'active-session.json'))
+  assert.equal(
+    resolveActiveSessionFilePath({ stateDir: dirA, separateLiveProjectPointer: false }),
+    path.join(dirA, 'active-session.json')
+  )
+  assert.equal(
+    resolveActiveSessionFilePath({ stateDir: dirA, separateLiveProjectPointer: true }),
+    path.join(dirA, 'active-studio-session.json')
+  )
+  assert.equal(
+    resolveActiveStudioSessionFilePath({ stateDir: dirA }),
+    path.join(dirA, 'active-studio-session.json')
+  )
+
+  // validateLiveProjectSessionPointer strictness
+  assert.equal(validateLiveProjectSessionPointer(null), null)
+  assert.equal(validateLiveProjectSessionPointer([]), null)
+  assert.equal(validateLiveProjectSessionPointer({ schemaVersion: 1, projectId: 'p1', filePath: '/a.ovs.json', updatedAtIso: '2026-12-24T00:00:00.000Z' }), null)
+  assert.equal(validateLiveProjectSessionPointer({ projectId: 'p1', filePath: '/a\0b.ovs.json', updatedAtIso: '2026-12-24T00:00:00.000Z' }), null)
+  assert.equal(validateLiveProjectSessionPointer({ projectId: '  ', filePath: '/a.ovs.json', updatedAtIso: '2026-12-24T00:00:00.000Z' }), null)
+  assert.deepEqual(
+    validateLiveProjectSessionPointer({
+      projectId: ' proj-1 ',
+      filePath: ' /tmp/demo.ovs.json ',
+      updatedAtIso: ' 2026-12-24T01:00:00.000Z '
+    }),
+    {
+      projectId: 'proj-1',
+      filePath: '/tmp/demo.ovs.json',
+      updatedAtIso: '2026-12-24T01:00:00.000Z'
+    }
+  )
+
+  // Case 1: Desktop dual-file switches activeProjectPath & resets activeProjectRevision=0 when live pointer is newer
+  const case1Dir = path.join(tempRoot, 'case1')
+  fs.mkdirSync(case1Dir, { recursive: true })
+  const liveFile1 = path.join(case1Dir, 'active-session.json')
+  const studioFile1 = path.join(case1Dir, 'active-studio-session.json')
+  fs.writeFileSync(
+    liveFile1,
+    JSON.stringify({
+      projectId: 'proj_b',
+      filePath: '/tmp/project-b.ovs.json',
+      updatedAtIso: '2026-12-24T02:00:00.000Z'
+    })
+  )
+  fs.writeFileSync(
+    studioFile1,
+    JSON.stringify({
+      schemaVersion: 1,
+      activeProjectPath: '/tmp/project-a.ovs.json',
+      activeProjectRevision: 19,
+      carrier: 'desktop_app',
+      defaultResponderBotId: 'director-bot',
+      linkedStudioBots: ['director-bot', 'edit-export-bot'],
+      permissionMode: 'auto_within_budget',
+      pendingNeedsMeIds: ['nm_1'],
+      updatedAtIso: '2026-12-24T01:00:00.000Z'
+    })
+  )
+  const reconciled1 = readActiveStudioSessionPointer({ stateDir: case1Dir })
+  assert.deepEqual(reconciled1, {
+    schemaVersion: 1,
+    activeProjectPath: '/tmp/project-b.ovs.json',
+    activeProjectRevision: 0,
+    carrier: 'desktop_app',
+    defaultResponderBotId: 'director-bot',
+    linkedStudioBots: ['director-bot', 'edit-export-bot'],
+    permissionMode: 'auto_within_budget',
+    pendingNeedsMeIds: ['nm_1'],
+    updatedAtIso: '2026-12-24T02:00:00.000Z'
+  })
+  assert.equal(fs.existsSync(`${liveFile1}.bak`), false)
+  assert.equal(fs.existsSync(`${studioFile1}.bak`), false)
+
+  // Case 1b: Same filePath preserves activeProjectRevision & metadata; older live pointer keeps studioMetadata
+  fs.writeFileSync(
+    liveFile1,
+    JSON.stringify({
+      projectId: 'proj_a',
+      filePath: '/tmp/project-a.ovs.json',
+      updatedAtIso: '2026-12-24T02:30:00.000Z'
+    })
+  )
+  const reconciledSamePath = readActiveStudioSessionPointer({ stateDir: case1Dir })
+  assert.equal(reconciledSamePath.activeProjectPath, '/tmp/project-a.ovs.json')
+  assert.equal(reconciledSamePath.activeProjectRevision, 19)
+  assert.equal(reconciledSamePath.updatedAtIso, '2026-12-24T01:00:00.000Z')
+
+  fs.writeFileSync(
+    liveFile1,
+    JSON.stringify({
+      projectId: 'proj_old',
+      filePath: '/tmp/project-old.ovs.json',
+      updatedAtIso: '2026-12-24T00:30:00.000Z'
+    })
+  )
+  const reconciledOlderLive = readActiveStudioSessionPointer({ stateDir: case1Dir })
+  assert.equal(reconciledOlderLive.activeProjectPath, '/tmp/project-a.ovs.json')
+  assert.equal(reconciledOlderLive.activeProjectRevision, 19)
+
+  // Case 2: Live-only active-session.json synthesizes valid schema-v1 pointer and creates ZERO .bak files
+  const case2Dir = path.join(tempRoot, 'case2-live-only')
+  fs.mkdirSync(case2Dir, { recursive: true })
+  const liveFile2 = path.join(case2Dir, 'active-session.json')
+  fs.writeFileSync(
+    liveFile2,
+    JSON.stringify({
+      projectId: 'proj_live_only',
+      filePath: '/tmp/live-only.ovs.json',
+      updatedAtIso: '2026-12-24T03:00:00.000Z'
+    })
+  )
+  const liveOnlyPtr = readActiveStudioSessionPointer({ stateDir: case2Dir })
+  assert.deepEqual(liveOnlyPtr, {
+    schemaVersion: 1,
+    activeProjectPath: '/tmp/live-only.ovs.json',
+    activeProjectRevision: 0,
+    carrier: 'desktop_app',
+    defaultResponderBotId: null,
+    linkedStudioBots: [],
+    permissionMode: 'ask_before_generating',
+    pendingNeedsMeIds: [],
+    updatedAtIso: '2026-12-24T03:00:00.000Z'
+  })
+  assert.deepEqual(fs.readdirSync(case2Dir), ['active-session.json'])
+
+  // Case 3: Corrupt active-studio-session.json quarantined to .bak while valid live active-session.json still resolves
+  const case3Dir = path.join(tempRoot, 'case3-corrupt-studio')
+  fs.mkdirSync(case3Dir, { recursive: true })
+  const liveFile3 = path.join(case3Dir, 'active-session.json')
+  const studioFile3 = path.join(case3Dir, 'active-studio-session.json')
+  fs.writeFileSync(
+    liveFile3,
+    JSON.stringify({
+      projectId: 'proj_3',
+      filePath: '/tmp/project-3.ovs.json',
+      updatedAtIso: '2026-12-24T04:00:00.000Z'
+    })
+  )
+  fs.writeFileSync(studioFile3, '{corrupt-studio-json', 'utf8')
+  const resolved3 = readActiveStudioSessionPointer({ stateDir: case3Dir })
+  assert.equal(resolved3.activeProjectPath, '/tmp/project-3.ovs.json')
+  assert.equal(resolved3.carrier, 'desktop_app')
+  assert.equal(fs.existsSync(`${studioFile3}.bak`), true)
+  assert.equal(fs.existsSync(liveFile3), true)
+  assert.equal(fs.existsSync(`${liveFile3}.bak`), false)
+
+  // separateLiveProjectPointer=true reads active-studio-session.json directly and quarantines corrupt payload
+  fs.writeFileSync(studioFile3, JSON.stringify({ projectId: 'wrong-shape' }), 'utf8')
+  assert.equal(readActiveStudioSessionPointer({ stateDir: case3Dir, separateLiveProjectPointer: true }), null)
+  assert.equal(fs.existsSync(`${studioFile3}.bak`), true)
+
+  // Case 4: Corrupt/unparseable active-session.json gets quarantined to active-session.json.bak
+  const case4Dir = path.join(tempRoot, 'case4-corrupt-active')
+  fs.mkdirSync(case4Dir, { recursive: true })
+  const liveFile4 = path.join(case4Dir, 'active-session.json')
+  fs.writeFileSync(liveFile4, '{bad-active-json', 'utf8')
+  assert.equal(readActiveStudioSessionPointer({ stateDir: case4Dir }), null)
+  assert.equal(fs.existsSync(`${liveFile4}.bak`), true)
+
+  const case4bDir = path.join(tempRoot, 'case4b-invalid-shape')
+  fs.mkdirSync(case4bDir, { recursive: true })
+  const liveFile4b = path.join(case4bDir, 'active-session.json')
+  fs.writeFileSync(liveFile4b, JSON.stringify({ projectId: 'p4b', filePath: '/tmp/\0bad.ovs.json', updatedAtIso: '2026-12-24T04:00:00.000Z' }))
+  assert.equal(readActiveStudioSessionPointer({ stateDir: case4bDir }), null)
+  assert.equal(fs.existsSync(`${liveFile4b}.bak`), true)
+
+  // Case 5: Dual full schema-v1 pointers pick strictly newer updatedAtIso (tie -> active-session.json)
+  const case5Dir = path.join(tempRoot, 'case5-dual-v1')
+  fs.mkdirSync(case5Dir, { recursive: true })
+  const activeV1 = {
+    schemaVersion: 1,
+    activeProjectPath: '/tmp/custom-editor.ovs.json',
+    activeProjectRevision: 5,
+    carrier: 'orca_custom_editor',
+    defaultResponderBotId: 'editor-bot',
+    linkedStudioBots: ['editor-bot'],
+    permissionMode: 'ask_before_generating',
+    pendingNeedsMeIds: [],
+    updatedAtIso: '2026-12-24T05:00:00.000Z'
+  }
+  const studioV1Newer = {
+    schemaVersion: 1,
+    activeProjectPath: '/tmp/desktop-newer.ovs.json',
+    activeProjectRevision: 8,
+    carrier: 'desktop_app',
+    defaultResponderBotId: 'desktop-bot',
+    linkedStudioBots: ['desktop-bot'],
+    permissionMode: 'auto_within_budget',
+    pendingNeedsMeIds: [],
+    updatedAtIso: '2026-12-24T06:00:00.000Z'
+  }
+  fs.writeFileSync(path.join(case5Dir, 'active-session.json'), JSON.stringify(activeV1))
+  fs.writeFileSync(path.join(case5Dir, 'active-studio-session.json'), JSON.stringify(studioV1Newer))
+  assert.equal(readActiveStudioSessionPointer({ stateDir: case5Dir }).activeProjectPath, '/tmp/desktop-newer.ovs.json')
+
+  // Tie breaks to active-session.json
+  fs.writeFileSync(
+    path.join(case5Dir, 'active-studio-session.json'),
+    JSON.stringify({ ...studioV1Newer, updatedAtIso: activeV1.updatedAtIso })
+  )
+  assert.equal(readActiveStudioSessionPointer({ stateDir: case5Dir }).activeProjectPath, '/tmp/custom-editor.ovs.json')
+
+  // Non-finite date breaks to active-session.json
+  fs.writeFileSync(
+    path.join(case5Dir, 'active-studio-session.json'),
+    JSON.stringify({ ...studioV1Newer, updatedAtIso: 'not-a-date' })
+  )
+  assert.equal(readActiveStudioSessionPointer({ stateDir: case5Dir }).activeProjectPath, '/tmp/custom-editor.ovs.json')
+
+  // Case 7: writeActiveStudioSessionPointer routes desktop_app writes to active-studio-session.json leaving active-session.json SHA-256 unchanged
+  const case7Dir = path.join(tempRoot, 'case7-write-routing')
+  fs.mkdirSync(case7Dir, { recursive: true })
+  const liveFile7 = path.join(case7Dir, 'active-session.json')
+  const studioFile7 = path.join(case7Dir, 'active-studio-session.json')
+  fs.writeFileSync(
+    liveFile7,
+    JSON.stringify({
+      projectId: 'proj_7',
+      filePath: '/tmp/project-7.ovs.json',
+      updatedAtIso: '2026-12-24T07:00:00.000Z'
+    })
+  )
+  const liveShaBefore = sha256File(liveFile7)
+  const write7 = writeActiveStudioSessionPointer(
+    {
+      schemaVersion: 1,
+      activeProjectPath: '/tmp/project-7.ovs.json',
+      activeProjectRevision: 3,
+      carrier: 'desktop_app',
+      defaultResponderBotId: 'director-bot',
+      linkedStudioBots: ['director-bot'],
+      permissionMode: 'auto_within_budget',
+      pendingNeedsMeIds: [],
+      updatedAtIso: '2026-12-24T07:05:00.000Z'
+    },
+    { stateDir: case7Dir }
+  )
+  assert.equal(write7.filePath, studioFile7)
+  assert.equal(sha256File(liveFile7), liveShaBefore)
+  assert.equal(JSON.parse(fs.readFileSync(studioFile7, 'utf8')).activeProjectRevision, 3)
+
+  // Also routes to active-studio-session.json when active-studio-session.json already exists even without live active-session.json
+  const case7bDir = path.join(tempRoot, 'case7b-existing-studio')
+  fs.mkdirSync(case7bDir, { recursive: true })
+  const studioFile7b = path.join(case7bDir, 'active-studio-session.json')
+  fs.writeFileSync(studioFile7b, JSON.stringify({ ...studioV1Newer }))
+  const write7b = writeActiveStudioSessionPointer(
+    { ...studioV1Newer, activeProjectRevision: 12 },
+    { stateDir: case7bDir }
+  )
+  assert.equal(write7b.filePath, studioFile7b)
+  assert.equal(fs.existsSync(path.join(case7bDir, 'active-session.json')), false)
+})
+
+test('Item #1219 Hotfix (12): symlink attacks on either active-session.json or active-studio-session.json throw STATE_SYMLINK_BLOCKED on read & write and return MCP 403', async (t) => {
+  const tempRoot = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ovs-1219-hotfix-sym-')))
+  t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }))
+
+  const outsideSecret = path.join(tempRoot, 'outside-secret.json')
+  fs.writeFileSync(
+    outsideSecret,
+    JSON.stringify({
+      schemaVersion: 1,
+      activeProjectPath: '/tmp/secret.ovs.json',
+      activeProjectRevision: 99,
+      carrier: 'desktop_app',
+      defaultResponderBotId: null,
+      linkedStudioBots: [],
+      permissionMode: 'ask_before_generating',
+      pendingNeedsMeIds: [],
+      updatedAtIso: '2026-12-24T08:00:00.000Z'
+    })
+  )
+
+  const desktopPtr = {
+    schemaVersion: 1,
+    activeProjectPath: '/tmp/safe.ovs.json',
+    activeProjectRevision: 1,
+    carrier: 'desktop_app',
+    defaultResponderBotId: null,
+    linkedStudioBots: [],
+    permissionMode: 'ask_before_generating',
+    pendingNeedsMeIds: [],
+    updatedAtIso: '2026-12-24T08:01:00.000Z'
+  }
+
+  // Attack A: active-studio-session.json is a symlink while active-session.json is corrupt -> neither read nor quarantined!
+  const dirA = path.join(tempRoot, 'sym-studio')
+  fs.mkdirSync(dirA, { recursive: true })
+  const activeA = path.join(dirA, 'active-session.json')
+  const studioA = path.join(dirA, 'active-studio-session.json')
+  fs.writeFileSync(activeA, '{corrupt-do-not-touch', 'utf8')
+  fs.symlinkSync(outsideSecret, studioA)
+
+  assert.throws(
+    () => readActiveStudioSessionPointer({ stateDir: dirA }),
+    (err) => err instanceof StateStoreSecurityError && err.code === 'STATE_SYMLINK_BLOCKED'
+  )
+  assert.equal(fs.existsSync(activeA), true)
+  assert.equal(fs.existsSync(`${activeA}.bak`), false)
+
+  assert.throws(
+    () => writeActiveStudioSessionPointer(desktopPtr, { stateDir: dirA }),
+    (err) => err instanceof StateStoreSecurityError && err.code === 'STATE_SYMLINK_BLOCKED'
+  )
+  assert.throws(
+    () => writeActiveStudioSessionPointer(desktopPtr, { stateDir: dirA, separateLiveProjectPointer: true }),
+    (err) => err instanceof StateStoreSecurityError && err.code === 'STATE_SYMLINK_BLOCKED'
+  )
+
+  // Attack B: active-session.json is a symlink while active-studio-session.json is corrupt -> neither read nor quarantined!
+  const dirB = path.join(tempRoot, 'sym-active')
+  fs.mkdirSync(dirB, { recursive: true })
+  const activeB = path.join(dirB, 'active-session.json')
+  const studioB = path.join(dirB, 'active-studio-session.json')
+  fs.symlinkSync(outsideSecret, activeB)
+  fs.writeFileSync(studioB, '{corrupt-do-not-touch', 'utf8')
+
+  assert.throws(
+    () => readActiveStudioSessionPointer({ stateDir: dirB }),
+    (err) => err instanceof StateStoreSecurityError && err.code === 'STATE_SYMLINK_BLOCKED'
+  )
+  assert.equal(fs.existsSync(studioB), true)
+  assert.equal(fs.existsSync(`${studioB}.bak`), false)
+
+  assert.throws(
+    () => writeActiveStudioSessionPointer(desktopPtr, { stateDir: dirB }),
+    (err) => err instanceof StateStoreSecurityError && err.code === 'STATE_SYMLINK_BLOCKED'
+  )
+  assert.throws(
+    () => writeActiveStudioSessionPointer(desktopPtr, { stateDir: dirB, separateLiveProjectPointer: false }),
+    (err) => err instanceof StateStoreSecurityError && err.code === 'STATE_SYMLINK_BLOCKED'
+  )
+
+  // Live MCP stdio probe rejects symlinked active-studio-session.json with statusCode 403 STATE_SYMLINK_BLOCKED
+  const client = startMcpClient({
+    OVS_WORKSPACE_ROOT: tempRoot,
+    OVS_STATE_FILE: path.join(tempRoot, '.ovs', 'studio-state.json'),
+    OVS_STATE_DIR: dirA
+  })
+  t.after(() => client.close())
+  await client.request('initialize', {
+    protocolVersion: '2024-11-05',
+    capabilities: {},
+    clientInfo: { name: 'item1219-hotfix-sym-mcp', version: '1.0.0' }
+  })
+
+  const getSessionRes = await client.callTool('ovs_get_active_session', {})
+  assert.equal(getSessionRes.isError, true)
+  assert.equal(getSessionRes.structuredContent.statusCode, 403)
+  assert.equal(getSessionRes.structuredContent.code, 'STATE_SYMLINK_BLOCKED')
+
+  const inspectRes = await client.callTool('ovs_timeline_inspect', {})
+  assert.equal(inspectRes.isError, true)
+  assert.equal(inspectRes.structuredContent.statusCode, 403)
+  assert.equal(inspectRes.structuredContent.code, 'STATE_SYMLINK_BLOCKED')
+})
+
+test('Item #1219 Hotfix (13): live stdio JSON-RPC zero-projectPath probe with Desktop dual-file state dir', async (t) => {
+  const tempRoot = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ovs-1219-hotfix-stdio-')))
+  t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }))
+
+  const stateDir = path.join(tempRoot, 'desktop-state')
+  const projDir = path.join(tempRoot, 'projects')
+  fs.mkdirSync(stateDir, { recursive: true })
+  fs.mkdirSync(projDir, { recursive: true })
+
+  const projPath = path.join(projDir, 'desktop-open.ovs.json')
+  const initialDoc = createBlankStudioProject({ name: 'Desktop Open Cut', fps: 24, width: 1920, height: 1080 })
+  fs.writeFileSync(projPath, `${JSON.stringify(initialDoc, null, 2)}\n`, 'utf8')
+
+  const liveSessionPath = path.join(stateDir, 'active-session.json')
+  const studioSessionPath = path.join(stateDir, 'active-studio-session.json')
+  fs.writeFileSync(
+    liveSessionPath,
+    JSON.stringify({
+      projectId: initialDoc.id,
+      filePath: projPath,
+      updatedAtIso: '2026-12-24T09:05:00.000Z'
+    })
+  )
+  fs.writeFileSync(
+    studioSessionPath,
+    JSON.stringify({
+      schemaVersion: 1,
+      activeProjectPath: path.join(projDir, 'stale-previous.ovs.json'),
+      activeProjectRevision: 7,
+      carrier: 'desktop_app',
+      defaultResponderBotId: 'director-bot',
+      linkedStudioBots: ['director-bot'],
+      permissionMode: 'auto_within_budget',
+      pendingNeedsMeIds: [],
+      updatedAtIso: '2026-12-24T09:00:00.000Z'
+    })
+  )
+  const liveShaBefore = sha256File(liveSessionPath)
+
+  const client = startMcpClient({
+    OVS_WORKSPACE_ROOT: tempRoot,
+    OVS_STATE_FILE: path.join(tempRoot, '.ovs', 'studio-state.json'),
+    OVS_STATE_DIR: stateDir
+  })
+  t.after(() => client.close())
+  await client.request('initialize', {
+    protocolVersion: '2024-11-05',
+    capabilities: {},
+    clientInfo: { name: 'item1219-hotfix-stdio-probe', version: '1.0.0' }
+  })
+
+  // 1. ovs_get_active_session({}) returns desktop activeProjectPath + carrier="desktop_app"
+  const sessionRes = await client.callTool('ovs_get_active_session', {})
+  assert.equal(sessionRes.isError, false, JSON.stringify(sessionRes))
+  assert.equal(sessionRes.structuredContent.activeProjectPath, projPath)
+  assert.equal(sessionRes.structuredContent.carrier, 'desktop_app')
+  assert.equal(sessionRes.structuredContent.defaultResponderBotId, 'director-bot')
+  assert.deepEqual(sessionRes.structuredContent.linkedStudioBots, ['director-bot'])
+  assert.equal(sessionRes.structuredContent.activeProjectRevision, 0)
+
+  // 2. ovs_timeline_inspect({}) reads the open project with zero projectPath
+  const inspectRes = await client.callTool('ovs_timeline_inspect', {})
+  assert.equal(inspectRes.isError, false, JSON.stringify(inspectRes))
+  assert.equal(inspectRes.structuredContent.projectFilePath, projPath)
+  assert.equal(inspectRes.structuredContent.fps, 24)
+
+  // 3. Real zero-arg mutation succeeds, preserves active-session.json SHA-256, creates 0 .bak files, and syncs revision to active-studio-session.json
+  const createRes = await client.callTool('ovs_manage_timelines', {
+    action: 'create',
+    name: 'Hotfix Zero-Arg'
+  })
+  assert.equal(createRes.isError, false, JSON.stringify(createRes))
+  assert.equal(createRes.structuredContent.projectFilePath, projPath)
+  assert.equal(createRes.structuredContent.timelineCount, 2)
+  assert.equal(createRes.structuredContent.revision, initialDoc.revision + 1)
+
+  assert.equal(sha256File(liveSessionPath), liveShaBefore)
+  const stateEntries = fs.readdirSync(stateDir).sort()
+  assert.deepEqual(stateEntries, ['active-session.json', 'active-studio-session.json', 'live-mcp-events.jsonl'])
+  assert.equal(stateEntries.some((f) => f.endsWith('.bak')), false)
+
+  const updatedStudio = JSON.parse(fs.readFileSync(studioSessionPath, 'utf8'))
+  assert.equal(updatedStudio.activeProjectPath, projPath)
+  assert.equal(updatedStudio.activeProjectRevision, initialDoc.revision + 1)
+  assert.equal(updatedStudio.carrier, 'desktop_app')
+})
+
+test('Item #1219 Hotfix R2 (14): hardlinked active-session.json and active-studio-session.json fail closed with STATE_SYMLINK_BLOCKED', async (t) => {
+  const tempRoot = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ovs-1219-hf-r2-hardlink-')))
+  t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }))
+
+  const externalTarget = path.join(tempRoot, 'external-pointer.json')
+  const validPayload = {
+    schemaVersion: 1,
+    activeProjectPath: path.join(tempRoot, 'proj.ovs.json'),
+    activeProjectRevision: 1,
+    carrier: 'desktop_app',
+    defaultResponderBotId: null,
+    linkedStudioBots: [],
+    permissionMode: 'auto_within_budget',
+    pendingNeedsMeIds: [],
+    updatedAtIso: '2026-12-24T11:00:00.000Z'
+  }
+  fs.writeFileSync(externalTarget, `${JSON.stringify(validPayload, null, 2)}\n`, 'utf8')
+
+  // Case A: active-session.json is a hardlink (nlink === 2)
+  const dirA = path.join(tempRoot, 'state-a')
+  fs.mkdirSync(dirA, { recursive: true })
+  const activeA = path.join(dirA, 'active-session.json')
+  fs.linkSync(externalTarget, activeA)
+  assert.equal(fs.lstatSync(activeA).nlink, 2)
+
+  assert.throws(
+    () => readActiveStudioSessionPointer({ stateDir: dirA }),
+    (err) => err instanceof StateStoreSecurityError && err.code === 'STATE_SYMLINK_BLOCKED'
+  )
+  assert.throws(
+    () => writeActiveStudioSessionPointer(validPayload, { stateDir: dirA }),
+    (err) => err instanceof StateStoreSecurityError && err.code === 'STATE_SYMLINK_BLOCKED'
+  )
+  assert.throws(
+    () => writeActiveStudioSessionPointer(validPayload, { stateDir: dirA, separateLiveProjectPointer: false }),
+    (err) => err instanceof StateStoreSecurityError && err.code === 'STATE_SYMLINK_BLOCKED'
+  )
+
+  // Case B: active-studio-session.json is a hardlink (nlink === 2)
+  const externalTargetB = path.join(tempRoot, 'external-pointer-b.json')
+  fs.writeFileSync(externalTargetB, `${JSON.stringify(validPayload, null, 2)}\n`, 'utf8')
+  const dirB = path.join(tempRoot, 'state-b')
+  fs.mkdirSync(dirB, { recursive: true })
+  const studioB = path.join(dirB, 'active-studio-session.json')
+  fs.linkSync(externalTargetB, studioB)
+  assert.equal(fs.lstatSync(studioB).nlink, 2)
+
+  assert.throws(
+    () => readActiveStudioSessionPointer({ stateDir: dirB }),
+    (err) => err instanceof StateStoreSecurityError && err.code === 'STATE_SYMLINK_BLOCKED'
+  )
+  assert.throws(
+    () => writeActiveStudioSessionPointer(validPayload, { stateDir: dirB }),
+    (err) => err instanceof StateStoreSecurityError && err.code === 'STATE_SYMLINK_BLOCKED'
+  )
+  assert.throws(
+    () => writeActiveStudioSessionPointer(validPayload, { stateDir: dirB, separateLiveProjectPointer: true }),
+    (err) => err instanceof StateStoreSecurityError && err.code === 'STATE_SYMLINK_BLOCKED'
+  )
+
+  // Case C: backupCorruptJsonFile refuses quarantine rename when target or .bak is hardlinked
+  assert.equal(backupCorruptJsonFile(activeA), null)
+  assert.equal(fs.existsSync(activeA), true)
+  assert.equal(fs.existsSync(`${activeA}.bak`), false)
+
+  // Case D: Live stdio MCP ovs_get_active_session({}) rejects hardlinked active-session.json with 403 STATE_SYMLINK_BLOCKED
+  const client = startMcpClient({
+    OVS_WORKSPACE_ROOT: tempRoot,
+    OVS_STATE_FILE: path.join(tempRoot, '.ovs', 'studio-state.json'),
+    OVS_STATE_DIR: dirA
+  })
+  t.after(() => client.close())
+  await client.request('initialize', {
+    protocolVersion: '2024-11-05',
+    capabilities: {},
+    clientInfo: { name: 'item1219-hf-r2-hardlink-mcp', version: '1.0.0' }
+  })
+
+  const getSessionRes = await client.callTool('ovs_get_active_session', {})
+  assert.equal(getSessionRes.isError, true)
+  assert.equal(getSessionRes.structuredContent.statusCode, 403)
+  assert.equal(getSessionRes.structuredContent.code, 'STATE_SYMLINK_BLOCKED')
+})
+
+test('Item #1219 Hotfix R2 (15): invalid ISO updatedAtIso never beats valid ISO timestamp in dual full schema-v1 tie-breaker', (t) => {
+  const tempRoot = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ovs-1219-hf-r2-tiebreak-')))
+  t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }))
+
+  const makeV1 = (projectName, updatedAtIso) => ({
+    schemaVersion: 1,
+    activeProjectPath: path.join(tempRoot, `${projectName}.ovs.json`),
+    activeProjectRevision: 3,
+    carrier: 'desktop_app',
+    defaultResponderBotId: 'director-bot',
+    linkedStudioBots: ['director-bot'],
+    permissionMode: 'auto_within_budget',
+    pendingNeedsMeIds: [],
+    updatedAtIso
+  })
+
+  // Case 1: active-session.json has invalid ISO, active-studio-session.json has valid ISO -> returns studioMetadata
+  const dir1 = path.join(tempRoot, 'dir1')
+  fs.mkdirSync(dir1, { recursive: true })
+  fs.writeFileSync(path.join(dir1, 'active-session.json'), JSON.stringify(makeV1('active-bad', 'not-a-date')))
+  fs.writeFileSync(path.join(dir1, 'active-studio-session.json'), JSON.stringify(makeV1('studio-valid', '2026-12-24T11:00:00.000Z')))
+  const res1 = readActiveStudioSessionPointer({ stateDir: dir1 })
+  assert.equal(res1?.activeProjectPath, path.join(tempRoot, 'studio-valid.ovs.json'))
+
+  // Case 2: active-studio-session.json has invalid ISO, active-session.json has valid ISO -> returns activeSchemaV1
+  const dir2 = path.join(tempRoot, 'dir2')
+  fs.mkdirSync(dir2, { recursive: true })
+  fs.writeFileSync(path.join(dir2, 'active-session.json'), JSON.stringify(makeV1('active-valid', '2026-12-24T11:00:00.000Z')))
+  fs.writeFileSync(path.join(dir2, 'active-studio-session.json'), JSON.stringify(makeV1('studio-bad', 'not-a-date')))
+  const res2 = readActiveStudioSessionPointer({ stateDir: dir2 })
+  assert.equal(res2?.activeProjectPath, path.join(tempRoot, 'active-valid.ovs.json'))
+
+  // Case 3: equal valid ISO timestamps -> tie breaks to activeSchemaV1
+  const dir3 = path.join(tempRoot, 'dir3')
+  fs.mkdirSync(dir3, { recursive: true })
+  fs.writeFileSync(path.join(dir3, 'active-session.json'), JSON.stringify(makeV1('active-tie', '2026-12-24T11:00:00.000Z')))
+  fs.writeFileSync(path.join(dir3, 'active-studio-session.json'), JSON.stringify(makeV1('studio-tie', '2026-12-24T11:00:00.000Z')))
+  const res3 = readActiveStudioSessionPointer({ stateDir: dir3 })
+  assert.equal(res3?.activeProjectPath, path.join(tempRoot, 'active-tie.ovs.json'))
+})
+
+test('Item #1219 Hotfix R2 (16): oversized (> 1 MiB) state pointer file is quarantined to .bak without reading into heap and falls back to valid sibling', (t) => {
+  const tempRoot = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ovs-1219-hf-r2-oversize-')))
+  t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }))
+
+  const stateDir = path.join(tempRoot, 'state')
+  fs.mkdirSync(stateDir, { recursive: true })
+
+  const validProjPath = path.join(tempRoot, 'live.ovs.json')
+  fs.writeFileSync(
+    path.join(stateDir, 'active-session.json'),
+    JSON.stringify({
+      projectId: 'proj_live_1',
+      filePath: validProjPath,
+      updatedAtIso: '2026-12-24T11:05:00.000Z'
+    })
+  )
+
+  const studioPath = path.join(stateDir, 'active-studio-session.json')
+  // Write > 1 MiB file (1 MiB + 1024 bytes)
+  const oversizedBuf = Buffer.alloc(1024 * 1024 + 1024, 'x')
+  fs.writeFileSync(studioPath, oversizedBuf)
+
+  let oversizedReadAttempted = false
+  const origReadFileSync = fs.readFileSync
+  fs.readFileSync = (target, ...args) => {
+    if (typeof target === 'number' && fs.fstatSync(target).size > 1024 * 1024) {
+      oversizedReadAttempted = true
+    }
+    return origReadFileSync.call(fs, target, ...args)
+  }
+  let resolved
+  try {
+    resolved = readActiveStudioSessionPointer({ stateDir })
+  } finally {
+    fs.readFileSync = origReadFileSync
+  }
+
+  assert.equal(oversizedReadAttempted, false, 'must NOT call fs.readFileSync on > 1 MiB file')
+  assert.equal(resolved?.activeProjectPath, validProjPath)
+  assert.equal(resolved?.carrier, 'desktop_app')
+  assert.equal(fs.existsSync(studioPath), false)
+  assert.equal(fs.existsSync(`${studioPath}.bak`), true)
 })

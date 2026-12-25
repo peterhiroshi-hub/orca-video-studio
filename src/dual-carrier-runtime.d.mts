@@ -1,5 +1,9 @@
 export declare const ACTIVE_SESSION_FILENAME: string
+export declare const ACTIVE_STUDIO_SESSION_FILENAME: string
 export declare const STUDIO_BOTS_REGISTRY_FILENAME: string
+export declare const LIVE_MCP_EVENTS_FILENAME: string
+export declare const MAX_LIVE_MCP_EVENT_LOG_BYTES: number
+export declare const MAX_LIVE_MCP_EVENTS_RING: number
 export declare const ORCA_PLUGIN_KEY: string
 export declare const EDITOR_OPEN_CLI_TIMEOUT_MS: number
 export declare const MAX_LOCAL_BOT_FILE_BYTES: number
@@ -19,10 +23,10 @@ export declare const BANNED_TEAM_JARGON_TOKENS: readonly string[]
 export declare const PLUGIN_TEAM_CREATION_HANDOFF_HINT_ZH: string
 
 export declare class StateStoreSecurityError extends Error {
-  readonly code: 'STATE_SYMLINK_BLOCKED' | 'SANDBOX_VIOLATION' | 'STATE_CREDENTIAL_BLOCKED'
+  readonly code: 'STATE_SYMLINK_BLOCKED' | 'SANDBOX_VIOLATION' | 'STATE_CREDENTIAL_BLOCKED' | 'STATE_OVERSIZED'
   readonly statusCode: 403
   constructor(
-    code: 'STATE_SYMLINK_BLOCKED' | 'SANDBOX_VIOLATION' | 'STATE_CREDENTIAL_BLOCKED',
+    code: 'STATE_SYMLINK_BLOCKED' | 'SANDBOX_VIOLATION' | 'STATE_CREDENTIAL_BLOCKED' | 'STATE_OVERSIZED',
     message: string
   )
 }
@@ -272,16 +276,31 @@ export declare function resolveVideoStudioStateDir(options?: {
 export declare function resolveActiveSessionFilePath(options?: {
   stateDir?: string
   homeDir?: string
+  separateLiveProjectPointer?: boolean
+}): string
+export declare function resolveActiveStudioSessionFilePath(options?: {
+  stateDir?: string
+  homeDir?: string
 }): string
 export declare function resolveStudioBotsRegistryPath(options?: {
   stateDir?: string
   homeDir?: string
 }): string
 export declare function backupCorruptJsonFile(targetPath: string): string | null
+export declare function validateLiveProjectSessionPointer(raw: unknown): {
+  projectId: string
+  filePath: string
+  updatedAtIso: string
+} | null
 export declare function validateActiveSessionPointer(raw: unknown): Record<string, unknown> | null
 export declare function writeActiveStudioSessionPointer(
   rawPointer: Record<string, unknown>,
-  options?: { stateDir?: string; homeDir?: string }
+  options?: {
+    stateDir?: string
+    homeDir?: string
+    platform?: string
+    separateLiveProjectPointer?: boolean
+  }
 ): {
   pointer: Record<string, unknown>
   filePath: string
@@ -290,6 +309,8 @@ export declare function writeActiveStudioSessionPointer(
 export declare function readActiveStudioSessionPointer(options?: {
   stateDir?: string
   homeDir?: string
+  platform?: string
+  separateLiveProjectPointer?: boolean
 }): Record<string, unknown> | null
 export declare function syncActiveSessionFromState(
   state: Record<string, unknown>,
@@ -532,6 +553,10 @@ export declare function resolveConfiguredMcpStateFilePath(options?: {
   homeDir?: string
   platform?: string
 }): string | null
+export declare function readActiveRenderedClipProject(
+  projectPath: string,
+  workspaceRoot?: string | null
+): Record<string, unknown> | null
 export declare function readSharedMcpStateFileSafe(options?: {
   workspaceRoot?: string | null
   allowStateDirFallback?: boolean
@@ -576,3 +601,50 @@ export declare function applyApprovedMotionProposalToProjectFileAtomic(
   revision?: number
   reason?: string
 }
+
+export interface LiveMcpIntermediateEvent {
+  readonly eventId: string
+  readonly projectPath?: string
+  readonly projectId?: string
+  readonly turnTag?: string
+  readonly botId?: string
+  readonly displayName?: string
+  readonly toolName: string
+  readonly phase: 'start' | 'progress' | 'media' | 'complete'
+  readonly argsHint?: string
+  readonly summary?: string
+  readonly mediaPath?: string
+  readonly mediaKind?: 'image' | 'video' | 'audio' | 'file'
+  readonly caption?: string
+  readonly timestampIso: string
+}
+
+export declare function readLiveMcpEvents(options?: {
+  stateDir?: string
+  homeDir?: string
+  platform?: string
+}): LiveMcpIntermediateEvent[]
+
+export declare function emitLiveMcpEvent(
+  rawEvent: {
+    eventId?: string
+    projectPath?: string
+    projectId?: string
+    turnTag?: string
+    botId?: string
+    displayName?: string
+    toolName: string
+    phase?: 'start' | 'progress' | 'media' | 'complete'
+    argsHint?: unknown
+    summary?: unknown
+    mediaPath?: string
+    mediaKind?: 'image' | 'video' | 'audio' | 'file'
+    caption?: string
+    timestampIso?: string
+  },
+  options?: {
+    stateDir?: string
+    homeDir?: string
+    platform?: string
+  }
+): LiveMcpIntermediateEvent
