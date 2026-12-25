@@ -273,7 +273,7 @@ const CREDENTIAL_PATTERNS = Object.freeze([
   /(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9_]{6,}/,
   /github_pat_[A-Za-z0-9_]{6,}/,
   /\bfal_[A-Za-z0-9._:-]{4,}/i,
-  /\bKey\s+[A-Za-z0-9._~+/:=-]{4,}/,
+  /(?:\bAuthorization\s*:\s*Key\s+[A-Za-z0-9._~+/:=-]{4,}|\bKey\s+(?=[A-Za-z0-9._~+/:=-]*[0-9._~+/:=-])[A-Za-z0-9._~+/:=-]{4,})/,
   /\bBearer\s+[A-Za-z0-9._~+/:=-]{4,}/i,
   /\bsk-[A-Za-z0-9_-]{6,}/,
   /\bxox[baprs]-[A-Za-z0-9-]{6,}/,
@@ -798,6 +798,98 @@ function resolveClipIdAtTime(timeSec, clips) {
   return matched?.clipId ?? clips[0].clipId
 }
 
+export function validateAestheticContactSheetMetadata(metadata) {
+  if (metadata === undefined) return
+  if (!isPlainObjectStrict(metadata)) {
+    throw new AestheticMcpError('INVALID_SCHEMA', 'metadata must be a JSON object', 400)
+  }
+  for (const numField of ['crossShotLuminanceJumpMax', 'crossShotChromaJumpMax', 'meanBeatOffsetFrames']) {
+    const val = metadata[numField]
+    if (val !== undefined && (typeof val !== 'number' || !Number.isFinite(val) || val < 0)) {
+      throw new AestheticMcpError(
+        'INVALID_SCHEMA',
+        `metadata.${numField} must be a finite non-negative number`,
+        400
+      )
+    }
+  }
+  if (
+    metadata.overlayCollisionCount !== undefined &&
+    (typeof metadata.overlayCollisionCount !== 'number' ||
+      !Number.isInteger(metadata.overlayCollisionCount) ||
+      metadata.overlayCollisionCount < 0)
+  ) {
+    throw new AestheticMcpError(
+      'INVALID_SCHEMA',
+      'metadata.overlayCollisionCount must be a non-negative integer',
+      400
+    )
+  }
+  for (const boolField of [
+    'colorbarOrSyntheticDetected',
+    'testsrc2Detected',
+    'missingClipDetected',
+    'rawPromptLeakDetected',
+    'plasticAiLookDetected',
+    'collageStyleMismatchDetected'
+  ]) {
+    const val = metadata[boolField]
+    if (val !== undefined && typeof val !== 'boolean') {
+      throw new AestheticMcpError('INVALID_SCHEMA', `metadata.${boolField} must be a boolean`, 400)
+    }
+  }
+  for (const arrField of ['subtitleTimestampsSec', 'overlayTimestampsSec', 'beatTimesSec', 'cutTimesSec']) {
+    const arr = metadata[arrField]
+    if (arr !== undefined) {
+      if (!Array.isArray(arr) || arr.some((n) => typeof n !== 'number' || !Number.isFinite(n) || n < 0)) {
+        throw new AestheticMcpError(
+          'INVALID_SCHEMA',
+          `metadata.${arrField} must be an array of finite non-negative numbers`,
+          400
+        )
+      }
+    }
+  }
+  if (metadata.visibleCaptions !== undefined) {
+    if (!Array.isArray(metadata.visibleCaptions) || metadata.visibleCaptions.some((cap) => typeof cap !== 'string')) {
+      throw new AestheticMcpError('INVALID_SCHEMA', 'metadata.visibleCaptions must be an array of strings', 400)
+    }
+  }
+  if (metadata.clips !== undefined) {
+    if (!Array.isArray(metadata.clips) || metadata.clips.length > 500) {
+      throw new AestheticMcpError('INVALID_SCHEMA', 'metadata.clips must be an array with length <= 500', 400)
+    }
+    for (const clip of metadata.clips) {
+      if (!isPlainObjectStrict(clip)) {
+        throw new AestheticMcpError('INVALID_SCHEMA', 'metadata.clips entries must be JSON objects', 400)
+      }
+      if (
+        typeof clip.clipId !== 'string' ||
+        !clip.clipId.trim() ||
+        typeof clip.startSec !== 'number' ||
+        !Number.isFinite(clip.startSec) ||
+        clip.startSec < 0 ||
+        typeof clip.endSec !== 'number' ||
+        !Number.isFinite(clip.endSec) ||
+        clip.endSec < 0
+      ) {
+        throw new AestheticMcpError('INVALID_SCHEMA', 'metadata.clips entry requires valid clipId/startSec/endSec', 400)
+      }
+      for (const clipBool of [
+        'isSyntheticOrColorbar',
+        'isTestsrc2',
+        'isMissing',
+        'isPlasticAiLook',
+        'isCollageMismatch'
+      ]) {
+        if (clip[clipBool] !== undefined && typeof clip[clipBool] !== 'boolean') {
+          throw new AestheticMcpError('INVALID_SCHEMA', `metadata.clips[].${clipBool} must be a boolean`, 400)
+        }
+      }
+    }
+  }
+}
+
 function parseTelemetryFromFfmpegStderr(stderr, durationSec, hasAudio, fps, metadata) {
   let totalBlackSec = 0
   for (const match of stderr.matchAll(/black_duration:([0-9]+(?:\.[0-9]+)?)/g)) {
@@ -913,6 +1005,8 @@ function parseTelemetryFromFfmpegStderr(stderr, durationSec, hasAudio, fps, meta
     if (jump > maxSceneChromaJump) maxSceneChromaJump = jump
   }
 
+  validateAestheticContactSheetMetadata(metadata)
+
   const colorbarOrSyntheticDetected =
     Boolean(metadata?.colorbarOrSyntheticDetected) ||
     Boolean(metadata?.clips?.some((c) => c.isSyntheticOrColorbar))
@@ -931,13 +1025,13 @@ function parseTelemetryFromFfmpegStderr(stderr, durationSec, hasAudio, fps, meta
     Boolean(metadata?.clips?.some((c) => c.isCollageMismatch))
   const crossShotLuminanceJumpMax =
     metadata?.crossShotLuminanceJumpMax !== undefined
-      ? Math.max(0, Number(metadata.crossShotLuminanceJumpMax))
+      ? metadata.crossShotLuminanceJumpMax
       : Array.isArray(metadata?.clips) && metadata.clips.length >= 2
         ? Math.round(maxSceneLumaJump * 100) / 100
         : undefined
   const crossShotChromaJumpMax =
     metadata?.crossShotChromaJumpMax !== undefined
-      ? Math.max(0, Number(metadata.crossShotChromaJumpMax))
+      ? metadata.crossShotChromaJumpMax
       : Array.isArray(metadata?.clips) && metadata.clips.length >= 2 && chromaCount >= 2
         ? Math.round(maxSceneChromaJump * 100) / 100
         : undefined
@@ -972,6 +1066,7 @@ export async function extractAestheticContactSheet(input) {
     throw new AestheticMcpError('INVALID_SCHEMA', 'extractAestheticContactSheet input must be an object', 400)
   }
   assertNoForbiddenKeys(input, 'ovs_extract_aesthetic_contact_sheet')
+  validateAestheticContactSheetMetadata(input.metadata)
 
   const startedAt = Date.now()
   const timeoutMs = Math.max(1000, Math.min(60_000, Math.trunc(input.timeoutMs ?? 20_000)))

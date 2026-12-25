@@ -1,4 +1,4 @@
-/* Bundled offline from IcestoneTech/video-studio-core@a5e6aa6dc80611715b2bc144857dc4c918526271 (@ovs/workbench-ui) */
+/* Bundled offline from IcestoneTech/video-studio-core@657bd617a02d6de99250bff7a327c936dc145bd2 (@ovs/workbench-ui) */
 :root {
   color-scheme: dark;
   --bg-app: #0c0e13;
@@ -7780,7 +7780,12 @@ body,
   font-weight: 600;
   cursor: pointer;
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.36);
-  transition: border-color 140ms ease, background 140ms ease, color 140ms ease;
+  transition: right 180ms ease, border-color 140ms ease, background 140ms ease, color 140ms ease;
+}
+
+.aio-workbench-root[data-pro-inspector-open="true"]:not([data-expanded-zone="preview"]):not([data-expanded-zone="timeline"]) .ovs-reslib-floating-toggle,
+.aio-workbench-root:has(.aio-pro-drawer-open):not([data-expanded-zone="preview"]):not([data-expanded-zone="timeline"]) .ovs-reslib-floating-toggle {
+  right: calc(var(--aio-right-drawer-width, 312px) + 18px);
 }
 
 .ovs-reslib-floating-toggle:hover,

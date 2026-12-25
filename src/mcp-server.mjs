@@ -2438,6 +2438,60 @@ function validateAestheticContactSheetArgs(args) {
         ) {
           return invalid('metadata.clips 元素缺少合法的 clipId/startSec/endSec。')
         }
+        for (const clipBool of [
+          'isSyntheticOrColorbar',
+          'isTestsrc2',
+          'isMissing',
+          'isPlasticAiLook',
+          'isCollageMismatch'
+        ]) {
+          if (clip[clipBool] !== undefined && typeof clip[clipBool] !== 'boolean') {
+            return invalid(`metadata.clips[].${clipBool} 必须为布尔值。`)
+          }
+        }
+      }
+    }
+    for (const numField of ['crossShotLuminanceJumpMax', 'crossShotChromaJumpMax', 'meanBeatOffsetFrames']) {
+      const val = args.metadata[numField]
+      if (val !== undefined && (typeof val !== 'number' || !Number.isFinite(val) || val < 0)) {
+        return invalid(`metadata.${numField} 必须为非负有限数字。`)
+      }
+    }
+    if (
+      args.metadata.overlayCollisionCount !== undefined &&
+      (typeof args.metadata.overlayCollisionCount !== 'number' ||
+        !Number.isInteger(args.metadata.overlayCollisionCount) ||
+        args.metadata.overlayCollisionCount < 0)
+    ) {
+      return invalid('metadata.overlayCollisionCount 必须为非负整数。')
+    }
+    for (const boolField of [
+      'colorbarOrSyntheticDetected',
+      'testsrc2Detected',
+      'missingClipDetected',
+      'rawPromptLeakDetected',
+      'plasticAiLookDetected',
+      'collageStyleMismatchDetected'
+    ]) {
+      const val = args.metadata[boolField]
+      if (val !== undefined && typeof val !== 'boolean') {
+        return invalid(`metadata.${boolField} 必须为布尔值。`)
+      }
+    }
+    for (const arrField of ['subtitleTimestampsSec', 'overlayTimestampsSec', 'beatTimesSec', 'cutTimesSec']) {
+      const arr = args.metadata[arrField]
+      if (arr !== undefined) {
+        if (!Array.isArray(arr) || arr.some((n) => typeof n !== 'number' || !Number.isFinite(n) || n < 0)) {
+          return invalid(`metadata.${arrField} 必须为非负有限数字数组。`)
+        }
+      }
+    }
+    if (args.metadata.visibleCaptions !== undefined) {
+      if (
+        !Array.isArray(args.metadata.visibleCaptions) ||
+        args.metadata.visibleCaptions.some((cap) => typeof cap !== 'string')
+      ) {
+        return invalid('metadata.visibleCaptions 必须为字符串数组。')
       }
     }
   }

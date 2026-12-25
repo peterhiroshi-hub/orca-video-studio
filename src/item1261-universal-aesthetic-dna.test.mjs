@@ -10,7 +10,7 @@
 // 3. ProjectVisualBibleSchema, WorkbenchStore.updateVisualBible, formatOvsChatContext, buildOvsContextHeader.
 // 4. Byte-exact Core parity for all 5 synced files, 78/78 Core skills + THIRD_PARTY_NOTICES.md,
 //    zero unregistered `ovs_*` tools across skills/, 11/11 vendor files (< 512,000 B),
-//    Core SHA a5e6aa6dc80611715b2bc144857dc4c918526271 pin, 0 ghost exports / 0 duplicates,
+//    Core SHA 657bd617a02d6de99250bff7a327c936dc145bd2 pin, 0 ghost exports / 0 duplicates,
 //    and 0 B diff on all protected baseline files.
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
@@ -25,7 +25,8 @@ import {
   CROSS_SHOT_CHROMA_JUMP_WARN_THRESHOLD,
   CROSS_SHOT_LUMINANCE_JUMP_WARN_THRESHOLD,
   evaluateAestheticRubric,
-  evaluatePurityHardGate
+  evaluatePurityHardGate,
+  extractAestheticContactSheet
 } from './aesthetic-mcp-core.mjs'
 import * as coreSchemaBundle from './editor/vendor/core-schema.js'
 import * as workbenchUiStylesBundle from './editor/vendor/workbench-ui-styles.js'
@@ -36,15 +37,15 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(__dirname, '..')
 const SERVER_PATH = path.join(REPO_ROOT, 'src', 'mcp-server.mjs')
 const VENDOR_DIR = path.join(REPO_ROOT, 'src', 'editor', 'vendor')
-const CORE_ROOT = '/Users/mahao/orca/workspaces/video-studio-core/item-1261-wave3-core'
+const CORE_ROOT = '/Users/mahao/orca/workspaces/video-studio-core/item-1261-r2-core-fix'
 
-const PINNED_CORE_SHA = 'a5e6aa6dc80611715b2bc144857dc4c918526271'
+const PINNED_CORE_SHA = '657bd617a02d6de99250bff7a327c936dc145bd2'
 const STRICT_512K_BYTES = 512_000
 
 const EXPECTED_SYNCED_SHA256 = {
-  'src/mcp-server.mjs': 'e83edea7d50dc772832e79f89f40f315260be2bcfb946fa09dc4446f9640621e',
+  'src/mcp-server.mjs': 'bbd53d7cc7de269ce43ac986693928d1f6c1998aaadbb3be81c46f9d300b3e50',
   'src/dual-carrier-runtime.mjs': '60606491b4a91b41deba13aa09cbb70956dcc56ca063ffc87e3f7b2ad936175c',
-  'src/aesthetic-mcp-core.mjs': '39f46b08bbbc1f869cf833d53ac40429bb8957a5d50e1d7775faa039f3e89a37',
+  'src/aesthetic-mcp-core.mjs': 'b8aab4e5d1e0b4fcd5501ee62e1e2335ed8fc0fef5533aa0a16c1771b5729a25',
   'skills/ovs-cinematic-taste/SKILL.md': 'acb443496e8ccb1557f5f0dfc70d1b37a8400a6d29bfa19b46f1744f7326c562',
   'skills/ovs-studio-operator/references/media-library.md':
     '582e7544292cedbd06d7a063cde32921b2d54ad4fc7c18a27752eb419b122bf0'
@@ -491,5 +492,133 @@ test('Item #1261 (3): skills/ovs-cinematic-taste & media-library parity, 78/78 C
   }
   for (const [relPath, expectedSha] of Object.entries(protectedHashes)) {
     assert.equal(sha256File(path.join(REPO_ROOT, relPath)), expectedSha, `${relPath} must remain 0 B diff`)
+  }
+})
+
+test('Item #1261 (4) R2 P2-01: ovs_extract_aesthetic_contact_sheet returns structured 400 INVALID_SCHEMA on invalid metadata (unit & live stdio MCP)', async (t) => {
+  const tempRoot = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ovs-1261-p201-')))
+  t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }))
+
+  const videoPath = path.join(tempRoot, 'sample-p201.mp4')
+  synthesizeFixtureMp4(videoPath, 1.0)
+
+  const invalidUnitMetadatas = [
+    { crossShotLuminanceJumpMax: -5 },
+    { crossShotLuminanceJumpMax: 'not-a-num' },
+    { crossShotLuminanceJumpMax: Number.NaN },
+    { crossShotChromaJumpMax: Number.POSITIVE_INFINITY },
+    { plasticAiLookDetected: 'yes' },
+    { collageStyleMismatchDetected: 1 }
+  ]
+
+  for (const metadata of invalidUnitMetadatas) {
+    await assert.rejects(
+      () => extractAestheticContactSheet({ videoPath, metadata }),
+      (err) => err && err.code === 'INVALID_SCHEMA' && err.statusCode === 400
+    )
+  }
+
+  // Live stdio mcp-server.mjs probe: must return structured 400 INVALID_SCHEMA (never -32603 or silent clamping)
+  const rawCall = (id, rawJsonLine) =>
+    new Promise((resolve, reject) => {
+      const child = spawn(process.execPath, [SERVER_PATH], {
+        cwd: REPO_ROOT,
+        env: {
+          ...process.env,
+          OVS_ENABLE_LIVE_BRIDGE: '0',
+          OVS_WORKSPACE_ROOT: tempRoot,
+          OVS_STATE_FILE: path.join(tempRoot, '.ovs', 'studio-state.json'),
+          OVS_STATE_DIR: path.join(tempRoot, 'state'),
+          OVS_WORKBENCH_URL: 'http://127.0.0.1:1'
+        },
+        stdio: ['pipe', 'pipe', 'pipe']
+      })
+      const timer = setTimeout(() => {
+        child.kill('SIGKILL')
+        reject(new Error(`Timed out waiting for stdio MCP response id=${id}`))
+      }, 10_000)
+      let buf = ''
+      child.stdout.on('data', (chunk) => {
+        buf += chunk.toString('utf8')
+        for (const line of buf.split('\n')) {
+          const trimmed = line.trim()
+          if (!trimmed) continue
+          try {
+            const msg = JSON.parse(trimmed)
+            if (msg.id === id) {
+              clearTimeout(timer)
+              child.kill('SIGKILL')
+              resolve(msg)
+              return
+            }
+          } catch {
+            // partial line
+          }
+        }
+      })
+      child.on('error', (err) => {
+        clearTimeout(timer)
+        reject(err)
+      })
+      child.stdin.write(
+        `${JSON.stringify({
+          jsonrpc: '2.0',
+          id: 1,
+          method: 'initialize',
+          params: { protocolVersion: '2024-11-05', capabilities: {}, clientInfo: { name: 'p201-probe', version: '1.0.0' } }
+        })}\n`
+      )
+      child.stdin.write(`${rawJsonLine}\n`)
+    })
+
+  const rawCases = [
+    JSON.stringify({
+      jsonrpc: '2.0',
+      id: 2,
+      method: 'tools/call',
+      params: {
+        name: 'ovs_extract_aesthetic_contact_sheet',
+        arguments: { videoPath, metadata: { crossShotLuminanceJumpMax: -5 } }
+      }
+    }),
+    JSON.stringify({
+      jsonrpc: '2.0',
+      id: 3,
+      method: 'tools/call',
+      params: {
+        name: 'ovs_extract_aesthetic_contact_sheet',
+        arguments: { videoPath, metadata: { crossShotChromaJumpMax: 'not-a-num' } }
+      }
+    }),
+    // JSON overflow 1e309 parses as Infinity in JS
+    `{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"ovs_extract_aesthetic_contact_sheet","arguments":{"videoPath":${JSON.stringify(videoPath)},"metadata":{"crossShotLuminanceJumpMax":1e309}}}}`,
+    JSON.stringify({
+      jsonrpc: '2.0',
+      id: 5,
+      method: 'tools/call',
+      params: {
+        name: 'ovs_extract_aesthetic_contact_sheet',
+        arguments: { videoPath, metadata: { plasticAiLookDetected: 'true' } }
+      }
+    }),
+    JSON.stringify({
+      jsonrpc: '2.0',
+      id: 6,
+      method: 'tools/call',
+      params: {
+        name: 'ovs_extract_aesthetic_contact_sheet',
+        arguments: { videoPath, metadata: { collageStyleMismatchDetected: 1 } }
+      }
+    })
+  ]
+
+  for (let i = 0; i < rawCases.length; i += 1) {
+    const resp = await rawCall(i + 2, rawCases[i])
+    assert.equal(resp.error, undefined, `Case ${i + 2} must not throw JSON-RPC error: ${JSON.stringify(resp.error)}`)
+    assert.equal(resp.result?.isError, true, `Case ${i + 2} must set isError=true`)
+    const payload = JSON.parse(resp.result?.content?.[0]?.text ?? '{}')
+    assert.equal(payload.ok, false)
+    assert.equal(payload.statusCode, 400)
+    assert.equal(payload.code, 'INVALID_SCHEMA')
   }
 })

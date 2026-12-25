@@ -6,7 +6,7 @@
 //    (STATE_SYMLINK_BLOCKED / STATE_OVERSIZED without reading > 1 MiB files into heap).
 // 3. Exact 41 MCP tools + 5 ovs://manuals/* resources + byte-exact Core SHA-256 parity
 //    (mcp-server.mjs, dual-carrier-runtime.mjs, 78/78 skills files, THIRD_PARTY_NOTICES.md),
-//    11/11 vendor files (< 512,000 B), Core SHA pin a5e6aa6dc80611715b2bc144857dc4c918526271,
+//    11/11 vendor files (< 512,000 B), Core SHA pin 657bd617a02d6de99250bff7a327c936dc145bd2,
 //    0 ghost exports / 0 duplicates in vendor-types.d.ts, and 0 B protected file diff.
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
@@ -34,10 +34,10 @@ import { MCP_TOOL_NAMES, TOOLS } from './mcp-server.mjs'
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(__dirname, '..')
 const VENDOR_DIR = path.join(REPO_ROOT, 'src', 'editor', 'vendor')
-const CORE_ROOT = '/Users/mahao/orca/workspaces/video-studio-core/item-1261-wave3-core'
+const CORE_ROOT = '/Users/mahao/orca/workspaces/video-studio-core/item-1261-r2-core-fix'
 
-const PINNED_CORE_SHA = 'a5e6aa6dc80611715b2bc144857dc4c918526271'
-const EXPECTED_MCP_SERVER_SHA256 = 'e83edea7d50dc772832e79f89f40f315260be2bcfb946fa09dc4446f9640621e'
+const PINNED_CORE_SHA = '657bd617a02d6de99250bff7a327c936dc145bd2'
+const EXPECTED_MCP_SERVER_SHA256 = 'bbd53d7cc7de269ce43ac986693928d1f6c1998aaadbb3be81c46f9d300b3e50'
 const EXPECTED_DUAL_CARRIER_SHA256 = '60606491b4a91b41deba13aa09cbb70956dcc56ca063ffc87e3f7b2ad936175c'
 const EXPECTED_OPERATOR_SKILL_SHA256 = '10a9187c04a585ee2920bfcdcfd6bc4ed3f582cacbd1c581a931c967611844fe'
 const EXPECTED_MCP_WORKFLOW_SHA256 = '5227272a9fe80d32e87f7776db9651fa81bd70fab13febed4920bfbfafd7465e'
@@ -384,7 +384,7 @@ test('Item #1260 (3): live stdio MCP server emits start/media/complete events wi
   assert.ok(symClient.getStderr().includes('STATE_SYMLINK_BLOCKED'))
 })
 
-test('Item #1260 (4): byte-exact Core parity, 78/78 skills, 41 MCP tools, Core SHA a5e6aa6dc80611715b2bc144857dc4c918526271 pin, 11/11 vendor < 512,000 B, 0 ghost exports, and 0 B protected diff', () => {
+test('Item #1260 (4): byte-exact Core parity, 78/78 skills, 41 MCP tools, Core SHA 657bd617a02d6de99250bff7a327c936dc145bd2 pin, 11/11 vendor < 512,000 B, 0 ghost exports, and 0 B protected diff', () => {
   assert.equal(TOOLS.length, 41)
   assert.equal(MCP_TOOL_NAMES.length, 41)
 
