@@ -32,6 +32,7 @@ function startMcpClient(stateFile, extraEnv = {}) {
     env: {
       ...process.env,
       OVS_STATE_FILE: stateFile,
+      OVS_STATE_DIR: path.join(path.dirname(path.dirname(stateFile)), 'state-dir'),
       OVS_ENABLE_LIVE_BRIDGE: '0',
       ...extraEnv
     },

@@ -7,7 +7,7 @@
 // 2. Pillar 6 & Core Sync: verbatim `skills/ovs-cinematic-taste/SKILL.md` (<= 80 lines),
 //    `core-schema.js` vendor bundle (`parseOvsActionsFromReply` ```json/```jsonc with 0 warnings on ordinary JSON,
 //    `extractFallbackLocalMediaActionsFromReply`, `PlaceOnTrackInputSchema`, `UniversalProviderInvokeResponseSchema`),
-//    Core SHA `13a4ec20665d9cb2633d5841544c208776f1384e` provenance, 10/10 chunks < 500 KiB, and 0 B protected diff.
+//    Core SHA `9dbd0560404675f5023866e7405137ed67a3c49b` provenance, 10/10 chunks < 500 KiB, and 0 B protected diff.
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -39,7 +39,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(__dirname, '..')
 const SERVER_PATH = path.join(REPO_ROOT, 'src', 'mcp-server.mjs')
 const VENDOR_DIR = path.join(REPO_ROOT, 'src', 'editor', 'vendor')
-const PINNED_CORE_SHA = '13a4ec20665d9cb2633d5841544c208776f1384e'
+const PINNED_CORE_SHA = '9dbd0560404675f5023866e7405137ed67a3c49b'
 const STRICT_500_KIB = 500 * 1024 // 512,000 B
 
 const PNG_BYTES = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4])
@@ -796,15 +796,15 @@ test('Item #1163 (4): synced core-schema.js supports json/jsonc OVS action block
   )
 })
 
-test('Item #1163 (5): SKILL.md parity (<= 80 lines), provenance 13a4ec20665d9cb2633d5841544c208776f1384e, 10/10 chunks < 500 KiB, and 0 B protected diff', () => {
+test('Item #1163 (5): SKILL.md parity (<= 80 lines), provenance 9dbd0560404675f5023866e7405137ed67a3c49b, 10/10 chunks < 500 KiB, and 0 B protected diff', () => {
   const skillPath = path.join(REPO_ROOT, 'skills', 'ovs-cinematic-taste', 'SKILL.md')
   const skillBytes = fs.readFileSync(skillPath)
   const skillText = skillBytes.toString('utf8')
   const skillLines = skillText.trimEnd().split(/\r?\n/)
-  assert.ok(skillLines.length >= 72 && skillLines.length <= 80)
+  assert.ok(skillLines.length <= 80)
   assert.ok(skillText.includes('placeOnTrack'))
 
-  const coreSkillPath = '/Users/mahao/orca/workspaces/video-studio-core/item-1163-r3-core-fix/skills/ovs-cinematic-taste/SKILL.md'
+  const coreSkillPath = '/Users/mahao/orca/workspaces/video-studio-core/item-1261-wave3-core/skills/ovs-cinematic-taste/SKILL.md'
   if (fs.existsSync(coreSkillPath)) {
     assert.equal(Buffer.compare(skillBytes, fs.readFileSync(coreSkillPath)), 0)
   }

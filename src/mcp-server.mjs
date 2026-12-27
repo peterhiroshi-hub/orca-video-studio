@@ -114,6 +114,7 @@ import {
 } from './motion-transitions-core.mjs'
 import {
   discoverStudioCapableBots,
+  emitLiveMcpEvent,
   readActiveRenderedClipProject,
   readActiveStudioSessionPointer,
   resolveVideoStudioStateDir,
@@ -205,7 +206,7 @@ const MANUAL_RESOURCES = Object.freeze([
 const MANUAL_BY_URI = new Map(MANUAL_RESOURCES.map((entry) => [entry.uri, entry]))
 
 const SERVER_INSTRUCTIONS =
-  'Orca Video Studio MCP server (ovs-studio-operator). Read the 5 read-only ovs://manuals/* resources (bundled from skills/ovs-studio-operator) via resources/list and resources/read before operating on projects (ovs://manuals/studio-operator, ovs://manuals/media-library, ovs://manuals/multi-timeline, ovs://manuals/git-version-control, ovs://manuals/mcp-workflow). Core workflows: target active-session.json via ovs_get_active_session and ovs_timeline_inspect; manage CN/INTL/variant timelines via ovs_manage_timelines; checkpoint and losslessly roll back via ovs_git_version_control; discover and invoke AI models via ovs_search_provider_models -> ovs_get_provider_model_schema -> ovs_invoke_provider_model.'
+  'Orca Video Studio MCP server (ovs-studio-operator). Read the 5 read-only ovs://manuals/* resources (bundled from skills/ovs-studio-operator) via resources/list and resources/read before operating on projects (ovs://manuals/studio-operator, ovs://manuals/media-library, ovs://manuals/multi-timeline, ovs://manuals/git-version-control, ovs://manuals/mcp-workflow). Core workflows: target active-session.json via ovs_get_active_session and ovs_timeline_inspect; manage CN/INTL/variant timelines via ovs_manage_timelines; checkpoint and losslessly roll back via ovs_git_version_control; discover and invoke AI models via ovs_search_provider_models -> ovs_get_provider_model_schema -> ovs_invoke_provider_model. Mandatory Aesthetic DNA: (1) Visual Bible First — lock unified palette, optical lighting/lens/film grain, master 3D LUT, max 2 font weights + 4-zone safe grid, and assetReferences reuse anchors before generating shots; (2) Anti-Plastic — reject waxy skin, cheap cyan/magenta neon glare, shadowless plastic materials, over-saturated AI highlights, and linear easing; (3) Anti-Collage — enforce cross-shot luminance/chroma/motion/eyeline continuity + J/L-cut/room-tone audio stitching (zero blank gaps); (4) 12-panel 4x3 Contact-Sheet Gate — always inspect ovs_extract_aesthetic_contact_sheet before delivery and only locally remake failing clipIds (preserving passing shots).'
 
 function isStrictlyInsideDir(candidate, rootDir) {
   const rel = path.relative(rootDir, candidate)
@@ -217,25 +218,38 @@ function readManualMarkdownSafe(uri) {
   if (!spec) {
     return { ok: false, code: -32602, message: `Resource not found: ${String(uri)}` }
   }
-  const skillsParentCandidate = path.resolve(MODULE_DIR, '..', 'skills')
-  let skillsParentSt
-  try {
-    skillsParentSt = fs.lstatSync(skillsParentCandidate)
-  } catch {
+  const candidateSkillsParents = [
+    path.resolve(MODULE_DIR, '..', 'skills'),
+    path.resolve(MODULE_DIR, '../../../..', 'skills')
+  ]
+  let skillDirCandidate = null
+  for (const skillsParentCandidate of candidateSkillsParents) {
+    let skillsParentSt
+    try {
+      skillsParentSt = fs.lstatSync(skillsParentCandidate)
+    } catch (err) {
+      if (err && err.code === 'ENOENT') continue
+      return { ok: false, code: -32603, message: 'Bundled ovs-studio-operator skill directory not found.' }
+    }
+    if (skillsParentSt.isSymbolicLink() || !skillsParentSt.isDirectory()) {
+      return { ok: false, code: -32602, message: 'Refusing symlink or non-directory skills root.' }
+    }
+    const candidate = path.join(skillsParentCandidate, 'ovs-studio-operator')
+    let skillDirSt
+    try {
+      skillDirSt = fs.lstatSync(candidate)
+    } catch (err) {
+      if (err && err.code === 'ENOENT') continue
+      return { ok: false, code: -32603, message: 'Bundled ovs-studio-operator skill directory not found.' }
+    }
+    if (skillDirSt.isSymbolicLink() || !skillDirSt.isDirectory()) {
+      return { ok: false, code: -32602, message: 'Refusing symlink or non-directory ovs-studio-operator skill root.' }
+    }
+    skillDirCandidate = candidate
+    break
+  }
+  if (!skillDirCandidate) {
     return { ok: false, code: -32603, message: 'Bundled ovs-studio-operator skill directory not found.' }
-  }
-  if (skillsParentSt.isSymbolicLink() || !skillsParentSt.isDirectory()) {
-    return { ok: false, code: -32602, message: 'Refusing symlink or non-directory skills root.' }
-  }
-  const skillDirCandidate = path.join(skillsParentCandidate, 'ovs-studio-operator')
-  let skillDirSt
-  try {
-    skillDirSt = fs.lstatSync(skillDirCandidate)
-  } catch {
-    return { ok: false, code: -32603, message: 'Bundled ovs-studio-operator skill directory not found.' }
-  }
-  if (skillDirSt.isSymbolicLink() || !skillDirSt.isDirectory()) {
-    return { ok: false, code: -32602, message: 'Refusing symlink or non-directory ovs-studio-operator skill root.' }
   }
   const canonicalSkillDir = fs.realpathSync(skillDirCandidate)
   let cur = canonicalSkillDir
@@ -1189,7 +1203,7 @@ export const TOOLS = [
   {
     name: 'ovs_propose_timeline_edit',
     description:
-      'Atomically propose multi-op minimalist DaVinci timeline edits (split_clip, move_clip, trim_clip, ripple_delete_clip, insert_clip, close_gaps, snap_to_beats, upsert_subtitle_cue, toggle_track). Enforces mode="propose_only" (403 UNAUTHORIZED_APPLY), expectedRevision (409 REVISION_CONFLICT), 423 TRACK_LOCKED, 400 INVALID_FRAME_RANGE all-or-nothing rollback, min 6-frame invariant, cross-track kind guard, 4-color targetAnchor presence, and requiresNeedsMe=true + NeedsMeDecisionCard on ripple_delete_clip.',
+      'Atomically propose multi-op minimalist DaVinci timeline edits (split_clip, move_clip, trim_clip, ripple_delete_clip, insert_clip, close_gaps, snap_to_beats, upsert_subtitle_cue, toggle_track). Anti-Collage & Aesthetic DNA: enforce cross-shot luminance/chroma/eyeline continuity and J/L-cut/room-tone audio stitching with zero blank gaps, and only replace failing clips on localized remake. Enforces mode="propose_only" (403 UNAUTHORIZED_APPLY), expectedRevision (409 REVISION_CONFLICT), 423 TRACK_LOCKED, 400 INVALID_FRAME_RANGE all-or-nothing rollback, min 6-frame invariant, cross-track kind guard, 4-color targetAnchor presence, and requiresNeedsMe=true + NeedsMeDecisionCard on ripple_delete_clip.',
     inputSchema: {
       type: 'object',
       required: ['expectedRevision', 'mode', 'operations'],
@@ -1870,7 +1884,7 @@ export const TOOLS = [
   },
   {
     name: 'ovs_extract_aesthetic_contact_sheet',
-    description: 'Extract a 4x3 (1920x1080, 12 tiles) PNG contact sheet and deterministic blackdetect/signalstats/ebur128 objective telemetry via local FFmpeg/FFprobe ($0.00, shell: false).',
+    description: 'Mandatory 12-panel 4x3 (1920x1080) Contact-Sheet Gate before final delivery. Extracts 12-tile PNG contact sheet and deterministic blackdetect/signalstats/ebur128 telemetry via local FFmpeg/FFprobe ($0.00, shell: false), enforcing PLASTIC_AI_LOOK_VETO, COLLAGE_STYLE_MISMATCH_VETO, and cross-shot luminance/chroma continuity checks.',
     inputSchema: {
       type: 'object',
       required: ['videoPath'],
@@ -1896,7 +1910,9 @@ export const TOOLS = [
                   endSec: { type: 'number', minimum: 0 },
                   isSyntheticOrColorbar: { type: 'boolean' },
                   isTestsrc2: { type: 'boolean' },
-                  isMissing: { type: 'boolean' }
+                  isMissing: { type: 'boolean' },
+                  isPlasticAiLook: { type: 'boolean' },
+                  isCollageMismatch: { type: 'boolean' }
                 }
               }
             },
@@ -1910,6 +1926,10 @@ export const TOOLS = [
             missingClipDetected: { type: 'boolean' },
             overlayCollisionCount: { type: 'integer', minimum: 0 },
             rawPromptLeakDetected: { type: 'boolean' },
+            plasticAiLookDetected: { type: 'boolean' },
+            collageStyleMismatchDetected: { type: 'boolean' },
+            crossShotLuminanceJumpMax: { type: 'number', minimum: 0 },
+            crossShotChromaJumpMax: { type: 'number', minimum: 0 },
             meanBeatOffsetFrames: { type: 'number', minimum: 0 }
           }
         }
@@ -2003,7 +2023,7 @@ export const TOOLS = [
   {
     name: UNIVERSAL_PROVIDER_TOOL_NAMES.INVOKE_PROVIDER_MODEL,
     description:
-      'Invokes a media provider model after $0.00 local OpenAPI 3.0 / JSON Schema preflight, dryRunQuoteOnly support, BudgetGuardConfig cap check (autonomous atomic pre-deduction within outer run/project/cycle caps unless requirePerCallApproval=true), mandatory NEEDS_APPROVAL pause on pricingUnknown (regardless of permissionMode, recommended $0.50 ceiling), bound single-use approvalToken verification, SHA-256 cache reuse, and .glb magic verification. Supports assetIds for automatic OpenAPI 3.0 reference asset injection (evaluated strictly after preflight/budget/approval, never overwriting explicit caller fields), registerAsAsset for structured <project>/assets/ persistence & idempotent .ovs.json upsert on success, and optional placeOnTrack for direct semantic track placement after media persistence.',
+      'Invokes a media provider model after Visual Bible First checks (lock palette, optical lighting/lens/film grain, master 3D LUT, and reuse assetIds; Anti-Plastic: reject waxy skin, cheap cyan/magenta neon glare, shadowless plastic surfaces, and over-saturated AI highlights; Anti-Collage: maintain cross-shot tone/eyeline continuity), $0.00 local OpenAPI 3.0 / JSON Schema preflight, dryRunQuoteOnly support, BudgetGuardConfig cap check (autonomous atomic pre-deduction within outer run/project/cycle caps unless requirePerCallApproval=true), mandatory NEEDS_APPROVAL pause on pricingUnknown (regardless of permissionMode, recommended $0.50 ceiling), bound single-use approvalToken verification, SHA-256 cache reuse, and .glb magic verification. Supports assetIds for automatic OpenAPI 3.0 reference asset injection (evaluated strictly after preflight/budget/approval, never overwriting explicit caller fields), registerAsAsset for structured <project>/assets/ persistence & idempotent .ovs.json upsert on success, and optional placeOnTrack for direct semantic track placement after media persistence.',
     inputSchema: {
       type: 'object',
       required: ['providerId', 'modelId', 'input'],
@@ -2176,6 +2196,10 @@ const AESTHETIC_METADATA_ALLOWED_KEYS = new Set([
   'missingClipDetected',
   'overlayCollisionCount',
   'rawPromptLeakDetected',
+  'plasticAiLookDetected',
+  'collageStyleMismatchDetected',
+  'crossShotLuminanceJumpMax',
+  'crossShotChromaJumpMax',
   'meanBeatOffsetFrames'
 ])
 const AESTHETIC_CLIP_ALLOWED_KEYS = new Set([
@@ -2184,7 +2208,9 @@ const AESTHETIC_CLIP_ALLOWED_KEYS = new Set([
   'endSec',
   'isSyntheticOrColorbar',
   'isTestsrc2',
-  'isMissing'
+  'isMissing',
+  'isPlasticAiLook',
+  'isCollageMismatch'
 ])
 
 const UNIVERSAL_PROVIDER_SCHEMAS = new Map(
@@ -2412,6 +2438,60 @@ function validateAestheticContactSheetArgs(args) {
         ) {
           return invalid('metadata.clips 元素缺少合法的 clipId/startSec/endSec。')
         }
+        for (const clipBool of [
+          'isSyntheticOrColorbar',
+          'isTestsrc2',
+          'isMissing',
+          'isPlasticAiLook',
+          'isCollageMismatch'
+        ]) {
+          if (clip[clipBool] !== undefined && typeof clip[clipBool] !== 'boolean') {
+            return invalid(`metadata.clips[].${clipBool} 必须为布尔值。`)
+          }
+        }
+      }
+    }
+    for (const numField of ['crossShotLuminanceJumpMax', 'crossShotChromaJumpMax', 'meanBeatOffsetFrames']) {
+      const val = args.metadata[numField]
+      if (val !== undefined && (typeof val !== 'number' || !Number.isFinite(val) || val < 0)) {
+        return invalid(`metadata.${numField} 必须为非负有限数字。`)
+      }
+    }
+    if (
+      args.metadata.overlayCollisionCount !== undefined &&
+      (typeof args.metadata.overlayCollisionCount !== 'number' ||
+        !Number.isInteger(args.metadata.overlayCollisionCount) ||
+        args.metadata.overlayCollisionCount < 0)
+    ) {
+      return invalid('metadata.overlayCollisionCount 必须为非负整数。')
+    }
+    for (const boolField of [
+      'colorbarOrSyntheticDetected',
+      'testsrc2Detected',
+      'missingClipDetected',
+      'rawPromptLeakDetected',
+      'plasticAiLookDetected',
+      'collageStyleMismatchDetected'
+    ]) {
+      const val = args.metadata[boolField]
+      if (val !== undefined && typeof val !== 'boolean') {
+        return invalid(`metadata.${boolField} 必须为布尔值。`)
+      }
+    }
+    for (const arrField of ['subtitleTimestampsSec', 'overlayTimestampsSec', 'beatTimesSec', 'cutTimesSec']) {
+      const arr = args.metadata[arrField]
+      if (arr !== undefined) {
+        if (!Array.isArray(arr) || arr.some((n) => typeof n !== 'number' || !Number.isFinite(n) || n < 0)) {
+          return invalid(`metadata.${arrField} 必须为非负有限数字数组。`)
+        }
+      }
+    }
+    if (args.metadata.visibleCaptions !== undefined) {
+      if (
+        !Array.isArray(args.metadata.visibleCaptions) ||
+        args.metadata.visibleCaptions.some((cap) => typeof cap !== 'string')
+      ) {
+        return invalid('metadata.visibleCaptions 必须为字符串数组。')
       }
     }
   }
@@ -4896,6 +4976,138 @@ async function handleToolCall(name, args) {
   })
 }
 
+function safeInferLiveMediaKind(filePath) {
+  const lower = String(filePath || '').toLowerCase()
+  if (/\.(png|jpg|jpeg|webp|gif)(?:$|[?#])/i.test(lower)) return 'image'
+  if (/\.(mp4|mov|webm|mkv)(?:$|[?#])/i.test(lower)) return 'video'
+  if (/\.(mp3|wav|m4a|aac)(?:$|[?#])/i.test(lower)) return 'audio'
+  return 'file'
+}
+
+function resolveLiveEventContext(args) {
+  try {
+    const pointer = readActiveStudioSessionPointer()
+    const botId =
+      (typeof args?.botId === 'string' && args.botId.trim()) ||
+      (typeof args?.senderId === 'string' && args.senderId.trim()) ||
+      pointer?.defaultResponderBotId ||
+      undefined
+    return {
+      ...(pointer?.activeProjectPath ? { projectPath: pointer.activeProjectPath } : {}),
+      ...(botId ? { botId } : {}),
+      ...(typeof args?.turnTag === 'string' && args.turnTag.trim() ? { turnTag: args.turnTag.trim() } : {})
+    }
+  } catch {
+    return {}
+  }
+}
+
+function buildLiveArgsHint(toolName, args) {
+  if (!args || typeof args !== 'object' || Array.isArray(args)) return undefined
+  const hint = {}
+  for (const key of ['targetAnchor', 'anchor', 'zone', 'timelineId', 'trackId', 'trackCode', 'trackKind', 'clipId', 'cueId', 'action', 'operation', 'op', 'presetId', 'templateId', 'lutId', 'modelId', 'providerId']) {
+    if (args[key] !== undefined && args[key] !== null) {
+      hint[key] = args[key]
+    }
+  }
+  if (Object.keys(hint).length === 0) return undefined
+  return JSON.stringify(hint)
+}
+
+function emitSafeLiveMcpEvent(payload) {
+  try {
+    emitLiveMcpEvent(payload)
+  } catch (err) {
+    if (err instanceof StateStoreSecurityError && err.code === 'STATE_SYMLINK_BLOCKED') {
+      process.stderr.write(`[ovs-mcp] Blocked unsafe live event store write: ${err.code}\n`)
+    }
+  }
+}
+
+function emitMediaEventsFromToolOutcome(context, toolName, args, result) {
+  if (!result || typeof result !== 'object') return
+  const seen = new Set()
+  const emitPath = (candidate, caption) => {
+    if (typeof candidate !== 'string' || !candidate.trim() || seen.has(candidate.trim())) return
+    seen.add(candidate.trim())
+    emitSafeLiveMcpEvent({
+      ...context,
+      toolName,
+      phase: 'media',
+      mediaPath: candidate.trim(),
+      mediaKind: safeInferLiveMediaKind(candidate.trim()),
+      ...(caption ? { caption } : {})
+    })
+  }
+  for (const key of ['contactSheetPngPath', 'outputPath', 'filePath', 'mediaPath', 'videoPath', 'imagePath', 'audioPath']) {
+    if (typeof result[key] === 'string') emitPath(result[key], result.summaryZh || result.messageZh)
+    if (typeof args?.[key] === 'string' && toolName === 'ovs_import_rendered_clip') emitPath(args[key], args.title)
+  }
+  if (Array.isArray(result.takes)) {
+    for (const take of result.takes) {
+      if (take && typeof take === 'object') {
+        emitPath(take.outputPath || take.filePath || take.uri || take.url, take.label || take.modelId)
+      }
+    }
+  }
+  if (Array.isArray(result.outputFiles)) {
+    for (const item of result.outputFiles) {
+      if (typeof item === 'string') emitPath(item)
+      else if (item && typeof item === 'object') emitPath(item.filePath || item.path || item.url, item.caption)
+    }
+  }
+}
+
+async function handleToolCallWithLiveEvents(toolName, toolArgs) {
+  const known = TOOLS.some((t) => t.name === toolName)
+  if (!known) {
+    return { ok: false, unknownTool: true }
+  }
+  const context = resolveLiveEventContext(toolArgs)
+  const argsHint = buildLiveArgsHint(toolName, toolArgs)
+  emitSafeLiveMcpEvent({
+    ...context,
+    toolName,
+    phase: 'start',
+    ...(argsHint ? { argsHint } : {})
+  })
+  try {
+    const outcome = await handleToolCall(toolName, toolArgs)
+    if (!outcome.unknownTool) {
+      if (!outcome.isToolError && outcome.result?.ok !== false) {
+        emitMediaEventsFromToolOutcome(context, toolName, toolArgs, outcome.result)
+      }
+      const summary =
+        typeof outcome.result?.summaryZh === 'string'
+          ? outcome.result.summaryZh
+          : typeof outcome.result?.messageZh === 'string'
+            ? outcome.result.messageZh
+            : typeof outcome.result?.message === 'string'
+              ? outcome.result.message
+              : outcome.isToolError
+                ? '执行返回错误'
+                : '已完成工具调用'
+      emitSafeLiveMcpEvent({
+        ...context,
+        toolName,
+        phase: 'complete',
+        ...(argsHint ? { argsHint } : {}),
+        summary
+      })
+    }
+    return outcome
+  } catch (err) {
+    emitSafeLiveMcpEvent({
+      ...context,
+      toolName,
+      phase: 'complete',
+      ...(argsHint ? { argsHint } : {}),
+      summary: err instanceof Error ? err.message : '执行失败'
+    })
+    throw err
+  }
+}
+
 async function handleRequest(msg) {
   const hasId = Object.prototype.hasOwnProperty.call(msg, 'id') && msg.id !== undefined
   const id = msg.id
@@ -4974,7 +5186,7 @@ async function handleRequest(msg) {
         return
       }
       try {
-        const outcome = await handleToolCall(toolName, toolArgs)
+        const outcome = await handleToolCallWithLiveEvents(toolName, toolArgs)
         if (outcome.unknownTool) {
           if (hasId) sendError(id, -32602, `Unknown tool: ${toolName}`)
           return

@@ -21,7 +21,7 @@ Read the focused reference manual (or MCP resource `ovs://manuals/*`) matching y
 - **Git Version Control & Lossless Rollback** -> `references/git-version-control.md` (`ovs://manuals/git-version-control`)
   - Use `ovs_git_version_control` (`history`, `checkpoint`, `rollback`) before/after major AI edits; use `ovs_github_sync_action` only when creator-authorized remote sync is requested.
 - **Open AI Model Discovery, Budget & Approval Boundaries** -> `references/mcp-workflow.md` (`ovs://manuals/mcp-workflow`)
-  - Follow the 3-primitive workflow: `ovs_search_provider_models` -> `ovs_get_provider_model_schema` -> `ovs_invoke_provider_model`, honoring `budgetSnapshot`, `fitsRemainingBudget`, and `ovs_sync_needs_me`.
+  - Follow the 3-primitive workflow: `ovs_search_provider_models` -> `ovs_get_provider_model_schema` -> `ovs_invoke_provider_model`, honoring `budgetSnapshot`, `fitsRemainingBudget`, and `ovs_sync_needs_me`. Intermediate progress, generated media paths, and `Needs Me` decisions surface automatically in the Video Studio Bot chat stream.
 - **Editing, Motion, Transitions, Grade & Aesthetic QC**:
   - Timeline edits: `ovs_propose_timeline_edit` (`split_clip`, `move_clip`, `trim_clip`, `ripple_delete_clip`, `insert_clip`, `close_gaps`, `snap_to_beats`, `upsert_subtitle_cue`, `toggle_track`).
   - Transitions & local `$0.00` motion: `ovs_list_transitions`, `ovs_apply_transition`, `ovs_apply_motion_graphic`, `ovs_apply_ae_template`, `ovs_list_3d_motion`, `ovs_apply_3d_motion`, `ovs_list_programmatic_motion`, `ovs_apply_programmatic_motion`, `ovs_probe_manim_connector`, `ovs_list_math_explainer_templates`, `ovs_apply_math_explainer`, `ovs_probe_external_video_engines`.
