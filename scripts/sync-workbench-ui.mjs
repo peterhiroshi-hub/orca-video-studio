@@ -3,7 +3,7 @@
  * Reproducible offline bundler for `@ovs/workbench-ui` (`IcestoneTech/video-studio-core`).
  *
  * Reads `video-studio-core` strictly read-only at pinned commit
- * `9dbd0560404675f5023866e7405137ed67a3c49b`, bundles `@ovs/workbench-ui` and its
+ * `b952048416af84e5efb43d6ac97244f073782bbc`, bundles `@ovs/workbench-ui` and its
  * pure browser dependencies into chunked production ESM files under `src/editor/vendor/`
  * with every single file strictly < 505 KiB (target < 500 KiB for UI component/modal chunks,
  * comfortably below the 512 KiB strict cap and Orca's 1 MiB hard limit),
@@ -23,8 +23,8 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { findForbiddenVendorPackage, forbiddenPackageModulePath, forbiddenPackageSpecifier } from './offline-vendor-license.mjs'
 
-const PINNED_CORE_SHA = '9dbd0560404675f5023866e7405137ed67a3c49b'
-const DEFAULT_CORE_DIR = '/Users/mahao/orca/workspaces/video-studio-core/item-1261-r3-core-seal'
+const PINNED_CORE_SHA = 'b952048416af84e5efb43d6ac97244f073782bbc'
+const DEFAULT_CORE_DIR = '/Users/mahao/orca/workspaces/video-studio-core/item-1375-r2-core'
 const MAX_CHUNK_BYTES = 512 * 1024 // 512 KiB strict budget (< 1 MiB Orca hard limit)
 const PROACTIVE_CHUNK_BYTES = 505 * 1024 // 517,120 B proactive safety ceiling for every vendor file
 const COMPONENT_CHUNK_TARGET_BYTES = 500 * 1024 // 512,000 B target for workbench-components & workbench-modals
@@ -141,14 +141,45 @@ function assertPinnedCoreRepo(coreDir) {
   return { head, dirtyBefore }
 }
 
-function sanitizeOfflineChunk(code) {
+function isObjectPropertyKey(src, startIdx, endIdx) {
+  let left = startIdx - 1
+  while (left >= 0 && /\s/.test(src[left])) left -= 1
+  if (left < 0 || (src[left] !== '{' && src[left] !== ',')) return false
+
+  let right = endIdx
+  while (right < src.length && /\s/.test(src[right])) right += 1
+  return right < src.length && src[right] === ':'
+}
+
+function sanitizeOfflineChunk(code, { isJsChunk = true } = {}) {
+  let out = code
+  if (isJsChunk) {
+    // 1. Preserve React DOM's 5 built-in W3C XML namespace constants as runtime string
+    // concatenations before generic `https?://` -> `ovs-offline://` rewriting, so
+    // `createElementNS` still creates genuine SVGSVGElement/MathML/XHTML nodes.
+    out = out.replace(
+      /(?<!\\)(["'])http:\/\/(www\.w3\.org\/(?:2000\/svg|1999\/xhtml|1998\/Math\/MathML|1999\/xlink|XML\/1998\/namespace))\1/g,
+      (full, _quote, nsPath, offset, src) => {
+        if (isObjectPropertyKey(src, offset, offset + full.length)) return full
+        return `("http:"+"//${nsPath}")`
+      }
+    )
+    // 2. Preserve bare quoted protocol prefix checks (e.g., `startsWith("https://")` / `"http://"`)
+    // without touching non-bare URLs or object property keys.
+    out = out.replace(
+      /(?<!\\)(["'])(https?:)\/\/\1/g,
+      (full, _quote, scheme, offset, src) => {
+        if (isObjectPropertyKey(src, offset, offset + full.length)) return full
+        return `("${scheme}"+"//")`
+      }
+    )
+  }
   // Rewrite external non-loopback http(s):// endpoint strings and React error-decoder
   // doc URLs into offline-safe non-network `ovs-offline://` identifiers so the sandboxed
   // customEditor bundle contains zero external network URLs and never attempts remote fetches.
-  return code
-    .replace(/https?:\/\/(?!127\.0\.0\.1|localhost)([a-zA-Z0-9._:/?=&%#+-]*)/gi, (_, rest) => {
-      return `ovs-offline://${rest}`
-    })
+  return out.replace(/https?:\/\/(?!127\.0\.0\.1|localhost)([a-zA-Z0-9._:/?=&%#+-]*)/gi, (_, rest) => {
+    return `ovs-offline://${rest}`
+  })
 }
 
 function sha256(buf) {
@@ -694,8 +725,13 @@ export type {
             }
             return null
           },
-          renderChunk(code) {
-            return { code: sanitizeOfflineChunk(code), map: null }
+          generateBundle(_options, bundle) {
+            for (const [fileName, output] of Object.entries(bundle)) {
+              if (output.type === 'chunk') {
+                const isJsChunk = /\.(?:[cm]?js)$/i.test(fileName)
+                output.code = sanitizeOfflineChunk(output.code, { isJsChunk })
+              }
+            }
           }
         }
       ],

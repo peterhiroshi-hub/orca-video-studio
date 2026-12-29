@@ -1,4 +1,4 @@
-/* Bundled offline from IcestoneTech/video-studio-core@9dbd0560404675f5023866e7405137ed67a3c49b (@ovs/workbench-ui) */
+/* Bundled offline from IcestoneTech/video-studio-core@b952048416af84e5efb43d6ac97244f073782bbc (@ovs/workbench-ui) */
 :root {
   color-scheme: dark;
   --bg-app: #0c0e13;
@@ -1513,6 +1513,18 @@ body,
   align-items: center;
   gap: 10px;
   min-width: 0;
+}
+
+.aio-topbar-brand .brand-dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  background: transparent;
+  box-shadow: none;
+  flex-shrink: 0;
 }
 
 .aio-title-btn {

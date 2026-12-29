@@ -1,4 +1,4 @@
-/* Bundled offline from IcestoneTech/video-studio-core@9dbd0560404675f5023866e7405137ed67a3c49b (@ovs/workbench-ui) */
+/* Bundled offline from IcestoneTech/video-studio-core@b952048416af84e5efb43d6ac97244f073782bbc (@ovs/workbench-ui) */
 import { r as c, j as n } from "./react-vendor.js";
 import { Y as La, B as ge, y as Is, Z as is, o as Wr, u as Ur, createRationalTime as un, D as nr, w as Ga, getProjectTimelines as Ss, getActiveTimelineId as ws, _ as ia, $ as Zr, a0 as Vr, createTimeRange as si, a1 as Xa, a2 as ii, a3 as ri, a4 as Kr, AESTHETIC_DIMENSION_KEYS as qr, AESTHETIC_DIMENSION_SPECS as Gr, a5 as Xr, a6 as oi, a7 as Jr, BROADCAST_MENTION_ALIASES as Yr, a8 as Qr, a9 as eo, aa as to, isBuiltinDirectorSkillId as ci, ab as no, z as en, ac as ao, ad as so, ae as io, E as li, getMathExplainerTemplate as di, e as ro, d as oo, af as co, ag as lo, H as ui, i as mi } from "./core-schema.js";
 import { A as uo, s as mo, C as ho, a as fo, b as po, c as bo, M as go } from "./workbench-modals.js";
@@ -31,7 +31,7 @@ function fi(e) {
 function pi() {
   return new No();
 }
-function Rl(e) {
+function El(e) {
   return Co(e);
 }
 function sr(e, t, s) {
@@ -176,7 +176,7 @@ function bi(e) {
 function ir(e) {
   return Is(e.tracks).all.filter((t) => t.mediaRef.kind === "missing" || !/^(?:\/|file:|\.ovs\/renders\/)/i.test(t.mediaRef.uri));
 }
-function El(e, t) {
+function $l(e, t) {
   const [s, a] = c.useState();
   c.useEffect(() => {
     if (!t) {
@@ -206,7 +206,7 @@ function El(e, t) {
     draftLabel: o.length < r.length ? "允许将未绑定分镜导出为离线深色占位卡（已绑定实拍素材保持原样，未绑定片段静音）" : "导出纯分镜草稿（离线深色分镜帧，不含实拍画面，静音）"
   };
 }
-const $l = [
+const Al = [
   { format: "otio", label: "OTIO 0.16 JSON", detail: "Lossless multi-track timeline + takes" },
   { format: "fcpxml", label: "FCPXML 1.10", detail: "DaVinci Resolve conform interchange" },
   {
@@ -450,7 +450,7 @@ function cs(e, t, s = {}) {
     ]
   };
 }
-async function Al(e, t, s = {}) {
+async function Dl(e, t, s = {}) {
   if (t === "local-render" && s.captureOverlayAssets) {
     if (s.signal?.aborted)
       return cs(e, t, {
@@ -519,7 +519,7 @@ function Ao(e, t) {
 function js(e, t) {
   return Ao(e.rate, t) ? { value: e.value, rate: t } : nr(e, t, "nearest");
 }
-function Dl(e) {
+function Fl(e) {
   if (!e.selectedClipId) return null;
   for (const t of e.tracks) {
     const s = t.clips.find((a) => a.id === e.selectedClipId);
@@ -1128,7 +1128,7 @@ function nc(e, t, s) {
   }
   return v;
 }
-function Fl(e, t) {
+function Ol(e, t) {
   const s = e ?? [], a = t ?? [];
   if (s.length === 0 && a.length === 0) return [];
   if (a.length === 0) return Ba(s);
@@ -1176,7 +1176,7 @@ function Si(e, t, s) {
       return !0;
   return !1;
 }
-function Ol(e, t) {
+function Bl(e, t) {
   const s = [], a = {};
   let i = 0;
   const r = Ss(e), o = Ss(t), l = new Map(r.map((x) => [x.id, x])), f = new Map(o.map((x) => [x.id, x])), v = ws(e), m = ws(t), u = v !== m;
@@ -1393,7 +1393,7 @@ function Mi(e, t = Ts) {
     ...o.length > 0 ? { maskTargetIds: o } : {}
   }), a;
 }
-class Bl {
+class Pl {
   constructor(t, s) {
     this.onChange = t, this.reducedMotionOverride = s;
   }
@@ -1908,7 +1908,7 @@ function ji() {
   const e = Number.isFinite(window.innerWidth) && window.innerWidth > 0 ? window.innerWidth : 1440, t = Number.isFinite(window.innerHeight) && window.innerHeight > 0 ? window.innerHeight : 900;
   return { width: e, height: t };
 }
-function Pl(e, t) {
+function Ll(e, t) {
   const s = t?.leftHubActive ?? !0, a = t?.rightDrawerOpen ?? !0, [i, r] = c.useState(
     () => mc()
   ), [o, l] = c.useState(() => ji()), [f, v] = c.useState("none"), [m, u] = c.useState(!1);
@@ -2955,7 +2955,7 @@ function At(e, { sourceTime: t, playing: s, muted: a, volume: i = 1, onAudioStat
   Number.isFinite(f) && (!s || o || !e.seeking) && Math.abs(e.currentTime - f) > (s && !o ? 0.35 : 2e-3) && (e.currentTime = f), s && e.paused ? xr(e, r, !a) : s && !e.paused && !a && r?.({ status: "playing" });
 }
 const Cc = 16;
-function Ll({
+function zl({
   testId: e,
   orientation: t,
   ariaLabel: s,
@@ -3123,6 +3123,18 @@ function wc(e, t) {
   }
 }
 function Mc() {
+  return /* @__PURE__ */ n.jsxs("svg", { width: "18", height: "18", viewBox: "0 0 24 24", fill: "none", "aria-hidden": "true", children: [
+    /* @__PURE__ */ n.jsx("defs", { children: /* @__PURE__ */ n.jsxs("linearGradient", { id: "ovs-tb-ring", x1: "4", y1: "4", x2: "20", y2: "20", gradientUnits: "userSpaceOnUse", children: [
+      /* @__PURE__ */ n.jsx("stop", { offset: "0%", stopColor: "#38BDF8" }),
+      /* @__PURE__ */ n.jsx("stop", { offset: "100%", stopColor: "#6366F1" })
+    ] }) }),
+    /* @__PURE__ */ n.jsx("rect", { x: "1", y: "1", width: "22", height: "22", rx: "6", fill: "#0B101B", stroke: "#283548", strokeWidth: "1.2" }),
+    /* @__PURE__ */ n.jsx("path", { d: "M17.2 7.8 A6.8 6.8 0 1 1 15.2 6.0", stroke: "url(#ovs-tb-ring)", strokeWidth: "2.1", strokeLinecap: "round" }),
+    /* @__PURE__ */ n.jsx("circle", { cx: "17.8", cy: "6.2", r: "1.35", fill: "#F59E0B" }),
+    /* @__PURE__ */ n.jsx("path", { d: "M9.6 8.3 L15.7 12 L9.6 15.7 Z", fill: "#38BDF8" })
+  ] });
+}
+function jc() {
   return /* @__PURE__ */ n.jsx("svg", { width: "14", height: "14", viewBox: "0 0 16 16", fill: "none", "aria-hidden": "true", children: /* @__PURE__ */ n.jsx(
     "path",
     {
@@ -3133,10 +3145,10 @@ function Mc() {
     }
   ) });
 }
-function jc() {
+function Tc() {
   return /* @__PURE__ */ n.jsx("svg", { width: "14", height: "14", viewBox: "0 0 16 16", fill: "currentColor", "aria-hidden": "true", children: /* @__PURE__ */ n.jsx("path", { d: "M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z" }) });
 }
-const zl = c.memo(function({
+const Hl = c.memo(function({
   projectName: t,
   locale: s,
   carrierMode: a = "desktop-standalone",
@@ -3184,7 +3196,7 @@ const zl = c.memo(function({
       "data-carrier-mode": a,
       children: [
         /* @__PURE__ */ n.jsxs("div", { className: "aio-topbar-brand", "data-topbar-control": "project-title", children: [
-          /* @__PURE__ */ n.jsx("span", { className: "brand-dot", "aria-hidden": "true" }),
+          /* @__PURE__ */ n.jsx("span", { className: "brand-dot", "data-testid": "topbar-brand-logo", "aria-hidden": "true", children: /* @__PURE__ */ n.jsx(Mc, {}) }),
           S ? /* @__PURE__ */ n.jsx(
             "input",
             {
@@ -3224,7 +3236,7 @@ const zl = c.memo(function({
               title: s === "zh-CN" ? "打开已有项目或新建工程 (Cmd+O)" : "Open or switch project (Cmd+O)",
               onClick: q,
               children: [
-                /* @__PURE__ */ n.jsx(Mc, {}),
+                /* @__PURE__ */ n.jsx(jc, {}),
                 /* @__PURE__ */ n.jsx("span", { children: s === "zh-CN" ? "打开项目 ▾" : "Open ▾" })
               ]
             }
@@ -3329,7 +3341,7 @@ const zl = c.memo(function({
               title: M.title,
               onClick: E,
               children: [
-                /* @__PURE__ */ n.jsx(jc, {}),
+                /* @__PURE__ */ n.jsx(Tc, {}),
                 /* @__PURE__ */ n.jsx("span", { className: `aio-status-dot ${M.dotClass}`, "aria-hidden": "true" }),
                 /* @__PURE__ */ n.jsx("span", { children: M.label })
               ]
@@ -3381,7 +3393,7 @@ const zl = c.memo(function({
     }
   );
 });
-function Tc(e, t) {
+function _c(e, t) {
   let s = Math.abs(Math.round(e)), a = Math.abs(Math.round(t));
   for (; a !== 0; ) {
     const i = a;
@@ -3389,11 +3401,11 @@ function Tc(e, t) {
   }
   return s || 1;
 }
-function _c(e, t) {
-  const s = Tc(e, t);
+function Rc(e, t) {
+  const s = _c(e, t);
   return `${Math.round(e / s)}:${Math.round(t / s)}`;
 }
-function Rc(e) {
+function Ec(e) {
   let t = 0;
   for (const s of e.tracks)
     for (const a of s.clips) {
@@ -3402,7 +3414,7 @@ function Rc(e) {
     }
   return t;
 }
-const Ec = c.memo(function({
+const $c = c.memo(function({
   locale: t,
   project: s,
   importingProject: a = !1,
@@ -3433,7 +3445,7 @@ const Ec = c.memo(function({
       "aria-label": t === "zh-CN" ? "多时间轴列表" : "Timelines",
       children: [
         /* @__PURE__ */ n.jsx("div", { className: "aio-timeline-tabs-scroll", children: m.map((E) => {
-          const y = E.id === u, B = g === E.id, z = Rc(E), ee = _c(E.settings.width, E.settings.height);
+          const y = E.id === u, B = g === E.id, z = Ec(E), ee = Rc(E.settings.width, E.settings.height);
           return /* @__PURE__ */ n.jsxs(
             "div",
             {
@@ -3559,7 +3571,7 @@ const Ec = c.memo(function({
     }
   );
 });
-function Hl({
+function Wl({
   presence: e,
   containerRef: t,
   hidden: s = !1,
@@ -3700,7 +3712,7 @@ function Hl({
     }
   );
 }
-const $c = 8, Fa = 0.05, xs = 184;
+const Ac = 8, Fa = 0.05, xs = 184;
 function Ai(e) {
   let t = !0, s = !1;
   const a = () => {
@@ -3737,7 +3749,7 @@ function Ai(e) {
     }
   };
 }
-function Ac() {
+function Dc() {
   let e = !1;
   return {
     open: () => {
@@ -3748,12 +3760,12 @@ function Ac() {
     handleBlur: (t, s) => e || t ? !1 : (e = !0, s(), !0)
   };
 }
-function Dc(e) {
+function Fc(e) {
   if (!e || typeof HTMLElement > "u" || !(e instanceof HTMLElement)) return !1;
   const t = e.tagName;
   return t === "INPUT" || t === "TEXTAREA" || t === "SELECT" || e.isContentEditable ? !0 : !!e.closest?.('[contenteditable="true"]');
 }
-function Fc(e, t) {
+function Oc(e, t) {
   const s = {
     video: 0,
     "take-candidates": 0,
@@ -3795,7 +3807,7 @@ function Fc(e, t) {
   }
   return a;
 }
-function Oc(e) {
+function Bc(e) {
   switch (e) {
     case "video":
       return "clip-video";
@@ -3807,7 +3819,7 @@ function Oc(e) {
       return "clip-subtitle";
   }
 }
-function Bc(e, t) {
+function Pc(e, t) {
   const s = Math.max(1, Zn(e, t)), i = Math.max(0, e.sourceRange.startTime.value) + s;
   if (e.mediaRef.availableRange) {
     const o = e.mediaRef.availableRange.startTime.value + e.mediaRef.availableRange.duration.value;
@@ -3816,7 +3828,7 @@ function Bc(e, t) {
   const r = e.metadata?.mediaDurationFrames;
   return typeof r == "number" && Number.isFinite(r) && r > 0 ? Math.max(i, Math.round(r)) : i;
 }
-function Pc(e, t) {
+function Lc(e, t) {
   const s = e >= 0 ? "+" : "", a = (e / Math.max(1, t)).toFixed(2);
   return `${s}${e}f / ${s}${a}s`;
 }
@@ -3832,7 +3844,7 @@ function Di(e) {
       return "字幕";
   }
 }
-const Lc = (e) => () => {
+const zc = (e) => () => {
 };
 function Zs(e, t, s) {
   const a = c.useCallback(
@@ -3840,12 +3852,12 @@ function Zs(e, t, s) {
     [s, e]
   );
   return c.useSyncExternalStore(
-    t ?? Lc,
+    t ?? zc,
     a,
     () => e
   );
 }
-const zc = c.memo(function({
+const Hc = c.memo(function({
   fallbackPlayhead: t,
   subscribePlayhead: s,
   getPlayhead: a,
@@ -3878,7 +3890,7 @@ const zc = c.memo(function({
       }
     )
   ] });
-}), Hc = c.memo(function({
+}), Wc = c.memo(function({
   fallbackPlayhead: t,
   subscribePlayhead: s,
   getPlayhead: a,
@@ -3897,7 +3909,7 @@ const zc = c.memo(function({
       title: La(o)
     }
   );
-}), Wc = c.memo(function({
+}), Uc = c.memo(function({
   fallbackPlayhead: t,
   subscribePlayhead: s,
   getPlayhead: a,
@@ -3912,7 +3924,7 @@ const zc = c.memo(function({
       "aria-hidden": "true"
     }
   );
-}), Wl = c.memo(function({
+}), Ul = c.memo(function({
   onImportMedia: t,
   importingMedia: s,
   locale: a,
@@ -3989,7 +4001,7 @@ const zc = c.memo(function({
   const ft = c.useRef(null);
   ft.current = jt;
   const Ge = c.useRef(
-    Ac()
+    Dc()
   ), Xe = c.useRef(null), Pt = c.useRef(null), Dn = B ?? qe;
   c.useEffect(() => {
     if (B !== void 0 || m.length === 0) return;
@@ -4017,7 +4029,7 @@ const zc = c.memo(function({
     () => r.reduce((h, _) => h + _.clips.length, 0),
     [r]
   ) === 0, Mn = c.useMemo(
-    () => Fc(r, a),
+    () => Oc(r, a),
     [r, a]
   ), jn = c.useMemo(() => Fo(i), [i]), Jn = c.useMemo(
     () => jn.filter((h) => h.isDownbeat).map((h) => h.frame),
@@ -4131,7 +4143,7 @@ const zc = c.memo(function({
     (h, _) => Vr({
       rawFrame: h,
       snappingEnabled: yt,
-      snapTolerancePx: $c,
+      snapTolerancePx: Ac,
       zoomPxPerSec: Fn(_?.laneWidthPx),
       fps: be,
       playheadFrame: _?.excludePlayhead ? -1 : Ie().value,
@@ -4182,7 +4194,7 @@ const zc = c.memo(function({
   c.useEffect(() => {
     if (typeof window > "u") return;
     const h = (_) => {
-      if (Dc(_.target)) return;
+      if (Fc(_.target)) return;
       const D = _.key.toLowerCase();
       if ((_.metaKey || _.ctrlKey) && D === "b") {
         _.preventDefault(), Tn();
@@ -4265,7 +4277,7 @@ const zc = c.memo(function({
   }, rn = (h, _, D, $) => {
     if (h.button !== 0 || at === "blade" && _ === "move" || (h.stopPropagation(), Ze(D))) return;
     Xe.current?.dispose(), Xe.current = null;
-    const Y = h.currentTarget.closest(".aio-track-lane")?.getBoundingClientRect(), oe = Math.max(1, Y?.width ?? 960), ye = $.timelineStart.value, V = Math.max(1, Zn($, be)), me = ye + V, De = Math.max(0, $.sourceRange.startTime.value), Se = Bc($, be);
+    const Y = h.currentTarget.closest(".aio-track-lane")?.getBoundingClientRect(), oe = Math.max(1, Y?.width ?? 960), ye = $.timelineStart.value, V = Math.max(1, Zn($, be)), me = ye + V, De = Math.max(0, $.sourceRange.startTime.value), Se = Pc($, be);
     let Nt = 0, et;
     if (D.kind === "video" || D.kind === "subtitle")
       for (const fe of D.clips) {
@@ -4655,7 +4667,7 @@ const zc = c.memo(function({
       },
       children: [
         /* @__PURE__ */ n.jsx(
-          Ec,
+          $c,
           {
             locale: a,
             project: i,
@@ -4839,7 +4851,7 @@ const zc = c.memo(function({
           ] }),
           /* @__PURE__ */ n.jsxs("div", { className: "aio-timeline-toolbar-right", children: [
             /* @__PURE__ */ n.jsx(
-              zc,
+              Hc,
               {
                 fallbackPlayhead: o,
                 subscribePlayhead: l,
@@ -5051,7 +5063,7 @@ const zc = c.memo(function({
                         }
                       ),
                       /* @__PURE__ */ n.jsx(
-                        Hc,
+                        Wc,
                         {
                           fallbackPlayhead: o,
                           subscribePlayhead: l,
@@ -5214,7 +5226,7 @@ const zc = c.memo(function({
                               }
                             ),
                             /* @__PURE__ */ n.jsx(
-                              Wc,
+                              Uc,
                               {
                                 fallbackPlayhead: o,
                                 subscribePlayhead: l,
@@ -5401,7 +5413,7 @@ const zc = c.memo(function({
                                   "data-ovs-target": tt,
                                   "data-choreo-state": ae.choreoState,
                                   "data-ovs-choreo-entering": fe !== void 0 ? "true" : void 0,
-                                  className: `timeline-clip ${Oc(h.kind)} ${st ? "clip-selected" : ""} ${me ? "clip-dragging" : ""} ${ae.choreoClass}`,
+                                  className: `timeline-clip ${Bc(h.kind)} ${st ? "clip-selected" : ""} ${me ? "clip-dragging" : ""} ${ae.choreoClass}`,
                                   style: {
                                     left: `${Nt}%`,
                                     width: `${et}%`,
@@ -5507,7 +5519,7 @@ const zc = c.memo(function({
                                       {
                                         className: "aio-drag-delta-badge",
                                         "data-testid": "timeline-drag-delta-badge",
-                                        children: Pc(We.deltaFrames, be)
+                                        children: Lc(We.deltaFrames, be)
                                       }
                                     ),
                                     /* @__PURE__ */ n.jsx(
@@ -5538,8 +5550,8 @@ const zc = c.memo(function({
       ]
     }
   );
-}), Uc = [0.5, 1, 1.5];
-function Zc({
+}), Zc = [0.5, 1, 1.5];
+function Vc({
   locale: e,
   request: t,
   ceilingUsd: s,
@@ -5607,7 +5619,7 @@ function Zc({
               }
             )
           ] }),
-          /* @__PURE__ */ n.jsx("div", { className: "provider-budget-presets", children: Uc.map((u) => {
+          /* @__PURE__ */ n.jsx("div", { className: "provider-budget-presets", children: Zc.map((u) => {
             const g = Math.abs(o - u) < 1e-3, p = Math.abs(u - r) < 1e-3;
             return /* @__PURE__ */ n.jsxs(
               "button",
@@ -5632,7 +5644,7 @@ function Zc({
     }
   );
 }
-const Vc = {
+const Kc = {
   pre_generation_cost_approval: {
     badgeZh: "Needs Me · 预算确认",
     badgeEn: "Needs Me · Cost Approval",
@@ -5654,13 +5666,13 @@ const Vc = {
     toneClass: "needs-me-tone-conflict"
   }
 };
-function Kc(e, t) {
+function qc(e, t) {
   return t ? { label: "LOCAL $0.00", cls: "needs-route-local" } : e.cacheHit || e.routeTier === "cached_reuse" ? { label: "CACHED $0.00", cls: "needs-route-cached" } : e.routeTier === "local_zero_cost" ? { label: "LOCAL $0.00", cls: "needs-route-local" } : e.offlineUnavailable ? { label: "离线不可用", cls: "needs-route-warn" } : e.priceUnknown ? { label: "外部按量计费（单价未知）", cls: "needs-route-warn" } : {
     label: `RE-RUN $${e.estimatedCostUsd.toFixed(2)}`,
     cls: "needs-route-paid"
   };
 }
-function qc({
+function Gc({
   locale: e,
   card: t,
   activePlan: s,
@@ -5683,7 +5695,7 @@ function qc({
   c.useEffect(() => (E.current = !0, () => {
     E.current = !1;
   }), []);
-  const ee = Vc[t.triggerKind], U = i ?? Kr, S = [...t.options].sort((M, P) => M.recommended && !P.recommended ? -1 : !M.recommended && P.recommended ? 1 : 0), x = s ? Math.round(
+  const ee = Kc[t.triggerKind], U = i ?? Kr, S = [...t.options].sort((M, P) => M.recommended && !P.recommended ? -1 : !M.recommended && P.recommended ? 1 : 0), x = s ? Math.round(
     s.steps.reduce((M, P) => {
       const re = I[P.stepId], te = re?.enabledByUser ?? P.enabledByUser, Q = !!re?.downgradeToLocal;
       return !te || Q || P.routeTier !== "external_paid_hero" ? M : M + P.estimatedCostUsd;
@@ -5730,7 +5742,7 @@ function qc({
                 ] })
               ] }),
               /* @__PURE__ */ n.jsx("ul", { className: "needs-me-step-list", children: s.steps.map((M) => {
-                const P = I[M.stepId], re = P?.enabledByUser ?? M.enabledByUser, te = !!P?.downgradeToLocal, Q = Kc(M, te);
+                const P = I[M.stepId], re = P?.enabledByUser ?? M.enabledByUser, te = !!P?.downgradeToLocal, Q = qc(M, te);
                 return /* @__PURE__ */ n.jsxs(
                   "li",
                   {
@@ -5783,7 +5795,7 @@ function qc({
           }
         ),
         t.providerBudgetRequest && /* @__PURE__ */ n.jsx(
-          Zc,
+          Vc,
           {
             locale: e,
             request: t.providerBudgetRequest,
@@ -6004,7 +6016,7 @@ function qc({
     }
   );
 }
-function Gc(e) {
+function Xc(e) {
   if (!e) return "";
   const t = Date.parse(e);
   if (!Number.isFinite(t)) return e;
@@ -6034,7 +6046,7 @@ function Fi({
 }) {
   const [r, o] = c.useState([]), [l, f] = c.useState(""), [v, m] = c.useState(!1), u = t.snapshotId ?? t.itemId ?? t.gateId ?? t.approvalId ?? t.sessionId ?? "native", g = s || v;
   if (t.status === "resolved") {
-    const C = Gc(t.resolvedAtIso), N = t.selectedSummary || "已确认";
+    const C = Xc(t.resolvedAtIso), N = t.selectedSummary || "已确认";
     return /* @__PURE__ */ n.jsxs(
       "div",
       {
@@ -6202,7 +6214,7 @@ function Fi({
     }
   );
 }
-function Xc(e) {
+function Jc(e) {
   const t = e.replace(/[\s\u0000-\u001f\u007f]/gu, "");
   if (!(!/^(?:https?:\/\/[^/]|mailto:[^/])/i.test(t) || t !== e || e.includes("\\")))
     try {
@@ -6266,7 +6278,7 @@ function va(e, t = 0, s) {
     } else if (e[u] === "[") {
       const k = f[u + 1];
       if (k <= u + 1 || e[k + 1] !== "(" || (p = i[k + 1], p <= k + 2)) continue;
-      const C = Xc(e.slice(k + 2, p)), N = va(e.slice(u + 1, k), t + 1, s);
+      const C = Jc(e.slice(k + 2, p)), N = va(e.slice(u + 1, k), t + 1, s);
       g = C ? /* @__PURE__ */ n.jsx("a", { href: C, target: "_blank", rel: "noopener noreferrer", children: N }, u) : /* @__PURE__ */ n.jsx(c.Fragment, { children: N }, u);
     } else if (e[u] === "*") {
       const k = e[u + 1] === "*", C = u + (k ? 2 : 1), N = l[C] ?? 0;
@@ -6286,7 +6298,7 @@ function Fs(e) {
     t[i] === "\\" ? i++ : t[i] === "|" && (i > 0 && s.push(t.slice(a, i).trim()), a = i + 1);
   return a < t.length && s.push(t.slice(a).trim()), s;
 }
-function Jc(e, t) {
+function Yc(e, t) {
   if (!e.includes("|") || !t?.includes("-")) return;
   const s = Fs(e), a = Fs(t);
   if (!s.length || s.length !== a.length || !a.every((r) => /^:?-+:?$/.test(r))) return;
@@ -6310,7 +6322,7 @@ function Os({
   for (; o < i.length; ) {
     const l = o, f = i[o++];
     if (!f.trim()) continue;
-    const v = f.match(Nr), m = f.match(Ds), u = Jc(f, i[o]);
+    const v = f.match(Nr), m = f.match(Ds), u = Yc(f, i[o]);
     if (kr.test(f)) {
       const g = [];
       for (; o < i.length && !/^\s*```\s*$/.test(i[o]); ) g.push(i[o++]);
@@ -6349,7 +6361,7 @@ function Os({
   }
   return /* @__PURE__ */ n.jsx("div", { className: `ovs-room-bubble-content ovs-chat-markdown${s ? ` ${s}` : ""}`, children: r });
 }
-function Yc({
+function Qc({
   data: e,
   defaultScopeTag: t,
   onLoadContactSheetPreview: s,
@@ -6516,7 +6528,7 @@ function Yc({
     }
   );
 }
-function Qc({
+function el({
   data: e,
   onStartShoot: t,
   onSwitchLook: s
@@ -6602,10 +6614,10 @@ function Qc({
     }
   );
 }
-const el = /(https?:\/\/)[^/@\s]+@/gi, tl = /\b(?:sk|pk|rk|ghp|gho|ghu|ghs|ghr|xoxb|xoxp|xoxa|xoxr|xoxs|AIza)[-_A-Za-z0-9]{4,}|\bgithub_pat_[A-Za-z0-9_]{6,}|\bfal_[A-Za-z0-9._:-]{4,}|\bAKIA[0-9A-Z]{16}\b|\bya29\.[0-9A-Za-z._-]{8,}|\b(?:Bearer|Key)\s+[A-Za-z0-9._~+/=-]{4,}/gi, ks = /["']?\b(?:api[_-]?key|apikey|token|secret|password|passwd|auth(?:orization)?|cookie|private[_-]?key|client[_-]?secret|access[_-]?key|credential)\b["']?\s*[:=]\s*/gi, nl = /(?:file:\/\/|\/(?:private\/)?(?:Users|home|var|etc|tmp|opt|Volumes|root)\/|~\/|[A-Za-z]:[\\/]|\\\\[A-Za-z0-9._-]+\\)[^\s"',;)}\]]+/g;
+const tl = /(https?:\/\/)[^/@\s]+@/gi, nl = /\b(?:sk|pk|rk|ghp|gho|ghu|ghs|ghr|xoxb|xoxp|xoxa|xoxr|xoxs|AIza)[-_A-Za-z0-9]{4,}|\bgithub_pat_[A-Za-z0-9_]{6,}|\bfal_[A-Za-z0-9._:-]{4,}|\bAKIA[0-9A-Z]{16}\b|\bya29\.[0-9A-Za-z._-]{8,}|\b(?:Bearer|Key)\s+[A-Za-z0-9._~+/=-]{4,}/gi, ks = /["']?\b(?:api[_-]?key|apikey|token|secret|password|passwd|auth(?:orization)?|cookie|private[_-]?key|client[_-]?secret|access[_-]?key|credential)\b["']?\s*[:=]\s*/gi, al = /(?:file:\/\/|\/(?:private\/)?(?:Users|home|var|etc|tmp|opt|Volumes|root)\/|~\/|[A-Za-z]:[\\/]|\\\\[A-Za-z0-9._-]+\\)[^\s"',;)}\]]+/g;
 function ga(e) {
   if (!e) return;
-  let t = e.replace(el, "$1[redacted]@").replace(tl, "[redacted]");
+  let t = e.replace(tl, "$1[redacted]@").replace(nl, "[redacted]");
   ks.lastIndex = 0;
   let s;
   const a = [];
@@ -6638,7 +6650,7 @@ function ga(e) {
       l.start > o && r.push(t.slice(o, l.start)), r.push("[redacted]"), o = l.end;
     o < t.length && r.push(t.slice(o)), t = r.join("");
   }
-  return t.replace(nl, "[path]").replace(/\0/g, "").trim() || void 0;
+  return t.replace(al, "[path]").replace(/\0/g, "").trim() || void 0;
 }
 function ha(e) {
   return e.snapshotId ?? `${e.source}:${e.itemId ?? e.gateId ?? e.approvalId ?? e.sessionId ?? e.question}`;
@@ -6657,7 +6669,7 @@ function Cr(e, t) {
   if (!(e === void 0 || t === void 0 || !Number.isFinite(e) || !Number.isFinite(t) || e < 0 || t < e))
     return Math.floor((t - e) / 1e3);
 }
-const al = c.memo(function({
+const sl = c.memo(function({
   startedAtMs: t
 }) {
   const [s, a] = c.useState(Date.now);
@@ -6669,15 +6681,15 @@ const al = c.memo(function({
   const i = Cr(t, Math.max(s, t));
   return i !== void 0 ? /* @__PURE__ */ n.jsx(n.Fragment, { children: ` · ${i}s` }) : null;
 });
-function sl(e) {
+function il(e) {
   return typeof e != "number" || !Number.isFinite(e) || e <= 0 ? null : e < 1e3 ? `${Math.round(e)}ms` : `${(e / 1e3).toFixed(1)}s`;
 }
-function il({ messageId: e, steps: t, live: s }) {
+function rl({ messageId: e, steps: t, live: s }) {
   const a = c.useRef(null);
   return c.useEffect(() => {
     s && a.current && (a.current.scrollTop = a.current.scrollHeight);
   }, [s, t]), /* @__PURE__ */ n.jsx("ul", { ref: a, className: "ovs-tool-calls-list", "data-testid": `turn-tool-calls-drawer-${e}`, children: t.map((i) => {
-    const r = sl(i.durationMs), o = ga(i.argsPreview), l = ga(
+    const r = il(i.durationMs), o = ga(i.argsPreview), l = ga(
       i.detail && i.detail !== i.label ? i.detail : void 0
     ), f = (o && o !== "[path]" ? o : l) || o, v = ga(i.outputPreview);
     return /* @__PURE__ */ n.jsxs("li", { className: "ovs-tool-call-row", children: [
@@ -6698,7 +6710,7 @@ function il({ messageId: e, steps: t, live: s }) {
     ] }, i.stepId);
   }) });
 }
-function rl(e, t) {
+function ol(e, t) {
   const s = /* @__PURE__ */ new Map(), a = (i) => {
     const r = s.get(i.sourceUriOrPath);
     if (!r) {
@@ -6719,7 +6731,7 @@ function rl(e, t) {
     for (const r of i.mediaItems ?? []) a(r);
   return [...s.values()];
 }
-function ol({
+function cl({
   messageId: e,
   items: t,
   onOpenLightbox: s,
@@ -6828,18 +6840,18 @@ function ol({
     }
   );
 }
-function cl(e, t) {
+function ll(e, t) {
   const s = /* @__PURE__ */ new Map();
   for (const r of e)
     r.kind === "tool" && s.set(r.label, (s.get(r.label) ?? 0) + 1);
   const i = [Array.from(s, ([r, o]) => o > 1 ? `${r} ×${o}` : r).join("、"), t === void 0 ? "" : `耗时 ${t}s`].filter(Boolean).join(" · ");
   return `过程记录 · 共 ${e.length} 步${i ? `（${i}）` : ""}`;
 }
-const ll = [
+const dl = [
   "帮我规划一条产品宣传片脚本",
   "分析当前素材并给出剪辑方案",
   "设计片头标题与转场风格"
-], Ns = { working: "工作中", waiting: "等待确认", idle: "空闲", ready: "就绪", offline: "离线" }, dl = {
+], Ns = { working: "工作中", waiting: "等待确认", idle: "空闲", ready: "就绪", offline: "离线" }, ul = {
   queued: "排队中",
   thinking: "思考中",
   working: "执行中",
@@ -6848,13 +6860,13 @@ const ll = [
   done: "已完成",
   interrupted: "已中断"
 };
-function ul(e) {
+function ml(e) {
   return ia[e === "director-bot" || e === "visual-grade-bot" || e === "audio-beat-bot" || e === "edit-export-bot" ? e : "director-bot"];
 }
-function ml(e) {
+function hl(e) {
   return Number.isInteger(e) ? e.toFixed(0) : e.toFixed(2);
 }
-const Ul = c.memo(function({
+const Zl = c.memo(function({
   locale: t,
   demoBusy: s,
   demoStatusMessage: a,
@@ -7232,7 +7244,7 @@ const Ul = c.memo(function({
     ns?.displayName ?? ns?.agentId,
     ta?.label ?? ta?.modelId,
     ta && ta.effortsKnown !== !1 && ta.efforts.length > 0 ? K ?? ta.defaultEffort ?? void 0 : void 0
-  ].filter(Boolean).join(" · ") : "离线内置引擎（未连接 Orca）", Ys = new Map(Gn.map((d) => [d.botId, d])), Fr = Gn.filter(({ state: d }) => d === "working").length, _a = Qn.mcpServers[0], as = E?.trim() || (t === "zh-CN" ? "Orca 协作群聊" : "Orca Group Room"), Ra = vt === "orca_linked_group" ? `${je} 位真实 Bot 已连接 · ${Fr} 位工作中 · 默认负责人：${Wn}` : `本地协作模式 · 默认负责人：${Wn}（连接 Orca 后可切换真实团队）`, Or = new Set(q), Ea = [...F].reverse().find((d) => !Or.has(d.auditId)), Br = i.length > 0 || r.length > 0, Qs = S.length > 0 || Yt.length > 0 || !!(lt && lt.length > 0) || !!(Ea && be), Ua = m.projectCostCapUsd <= 0 || m.runCostCapUsd <= 0, $a = Ua ? t === "zh-CN" ? "$0 纯本地" : "$0 Local" : `$${ja.toFixed(2)}/$${ml(
+  ].filter(Boolean).join(" · ") : "离线内置引擎（未连接 Orca）", Ys = new Map(Gn.map((d) => [d.botId, d])), Fr = Gn.filter(({ state: d }) => d === "working").length, _a = Qn.mcpServers[0], as = E?.trim() || (t === "zh-CN" ? "Orca 协作群聊" : "Orca Group Room"), Ra = vt === "orca_linked_group" ? `${je} 位真实 Bot 已连接 · ${Fr} 位工作中 · 默认负责人：${Wn}` : `本地协作模式 · 默认负责人：${Wn}（连接 Orca 后可切换真实团队）`, Or = new Set(q), Ea = [...F].reverse().find((d) => !Or.has(d.auditId)), Br = i.length > 0 || r.length > 0, Qs = S.length > 0 || Yt.length > 0 || !!(lt && lt.length > 0) || !!(Ea && be), Ua = m.projectCostCapUsd <= 0 || m.runCostCapUsd <= 0, $a = Ua ? t === "zh-CN" ? "$0 纯本地" : "$0 Local" : `$${ja.toFixed(2)}/$${hl(
     m.projectCostCapUsd
   )}`;
   return /* @__PURE__ */ n.jsxs(
@@ -7654,7 +7666,7 @@ const Ul = c.memo(function({
                 /* @__PURE__ */ n.jsx("strong", { className: "ovs-chat-empty-title", children: t === "zh-CN" ? "开始与团队协作" : "Start collaborating" }),
                 /* @__PURE__ */ n.jsx("p", { className: "ovs-chat-empty-hint", children: "输入需求，或 @ 指定成员协作剪辑、调色与分镜" }),
                 ln,
-                /* @__PURE__ */ n.jsx("div", { className: "ovs-chat-empty-chips", children: ll.map((d) => /* @__PURE__ */ n.jsx(
+                /* @__PURE__ */ n.jsx("div", { className: "ovs-chat-empty-chips", children: dl.map((d) => /* @__PURE__ */ n.jsx(
                   "button",
                   {
                     type: "button",
@@ -7703,7 +7715,7 @@ const Ul = c.memo(function({
                       (ie) => ie.kind === "assistant_note" && (kn || !ni || ie.label.trim() !== O.content.trim())
                     ), zr = !kn && Za.length > 0 && (Za.length > 1 || Za.some(
                       (ie) => ie.state === "info" || !!ie.timestampIso || !!ie.mediaItems?.length || /[#*\n`![|]/.test(ie.label)
-                    )), Aa = dn.filter((ie) => ie.kind === "thinking"), Hr = rl(ce, dn), ai = J.get(O.messageId) ?? [];
+                    )), Aa = dn.filter((ie) => ie.kind === "thinking"), Hr = ol(ce, dn), ai = J.get(O.messageId) ?? [];
                     return /* @__PURE__ */ n.jsxs(
                       "article",
                       {
@@ -7717,7 +7729,7 @@ const Ul = c.memo(function({
                               {
                                 className: `ovs-turn-state-pill ovs-turn-state-${ce.state}`,
                                 "data-testid": `turn-state-pill-${O.messageId}`,
-                                children: dl[ce.state]
+                                children: ul[ce.state]
                               }
                             )
                           ] }),
@@ -7726,7 +7738,7 @@ const Ul = c.memo(function({
                               /* @__PURE__ */ n.jsx("span", { className: "ovs-chat-live-dot", "aria-hidden": "true" }),
                               Lr,
                               dn.length > 0 && ` · ${dn.length} 步`,
-                              ce?.startedAtMs !== void 0 && /* @__PURE__ */ n.jsx(al, { startedAtMs: ce.startedAtMs })
+                              ce?.startedAtMs !== void 0 && /* @__PURE__ */ n.jsx(sl, { startedAtMs: ce.startedAtMs })
                             ] }),
                             ze && /* @__PURE__ */ n.jsx(
                               "button",
@@ -7750,11 +7762,11 @@ const Ul = c.memo(function({
                                 onClick: () => Ar(O.messageId),
                                 children: [
                                   /* @__PURE__ */ n.jsx("span", { "aria-hidden": "true", children: rt ? "▾" : "▸" }),
-                                  /* @__PURE__ */ n.jsx("span", { children: cl(dn, Pr) })
+                                  /* @__PURE__ */ n.jsx("span", { children: ll(dn, Pr) })
                                 ]
                               }
                             ),
-                            (kn || rt) && /* @__PURE__ */ n.jsx(il, { messageId: O.messageId, steps: dn, live: kn })
+                            (kn || rt) && /* @__PURE__ */ n.jsx(rl, { messageId: O.messageId, steps: dn, live: kn })
                           ] }),
                           zr && /* @__PURE__ */ n.jsx(
                             "div",
@@ -7804,7 +7816,7 @@ const Ul = c.memo(function({
                                 qe ? qe({ content: Nn }) : fn(Nn);
                               };
                               return /* @__PURE__ */ n.jsx(
-                                Qc,
+                                el,
                                 {
                                   data: ie.data,
                                   onStartShoot: (Nn) => $t(`按视觉方案「${Nn.title}」立即按此开拍执行`),
@@ -7814,7 +7826,7 @@ const Ul = c.memo(function({
                               );
                             }
                             return ie.kind === "aesthetic-report" ? /* @__PURE__ */ n.jsx(
-                              Yc,
+                              Qc,
                               {
                                 data: ie.data,
                                 defaultScopeTag: Mn,
@@ -7834,7 +7846,7 @@ const Ul = c.memo(function({
                             );
                           }) : /* @__PURE__ */ n.jsx("p", { className: "ovs-room-bubble-content", children: O.content })),
                           /* @__PURE__ */ n.jsx(
-                            ol,
+                            cl,
                             {
                               messageId: O.messageId,
                               items: Hr,
@@ -8146,7 +8158,7 @@ const Ul = c.memo(function({
                   (pe) => pe.conflictId === d.conflictId
                 ) ?? null : null, J = (d.planId && k?.planId === d.planId, k);
                 return /* @__PURE__ */ n.jsx(
-                  qc,
+                  Gc,
                   {
                     locale: t,
                     card: d,
@@ -8201,7 +8213,7 @@ const Ul = c.memo(function({
                 ] }),
                 /* @__PURE__ */ n.jsxs("div", { className: "aio-proposal-list", children: [
                   i.map((d) => {
-                    const R = ul(d.authorBotId), J = o === d.patchId;
+                    const R = ml(d.authorBotId), J = o === d.patchId;
                     return /* @__PURE__ */ n.jsxs(
                       "article",
                       {
@@ -8956,7 +8968,7 @@ const Ul = c.memo(function({
     }
   );
 }), Ir = [400, 1200, 2500], qa = Ir.length;
-function hl(e) {
+function fl(e) {
   switch (e) {
     case "missing_file":
       return "文件不存在";
@@ -8972,12 +8984,12 @@ function hl(e) {
       return "媒体加载失败";
   }
 }
-function fl(e) {
+function pl(e) {
   const s = (e.split(/[?#]/)[0] ?? e).split(/[\\/]/).filter(Boolean);
   return s[s.length - 1] ?? e;
 }
-const Vs = 0.25, Ks = 4, Cs = [0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4], zi = [0.5, 1, 1.5, 2, 3], pl = 960, bl = 540, Sr = 480, wr = 270, Hi = Sr, Wi = wr, Mr = 4;
-function gl(e) {
+const Vs = 0.25, Ks = 4, Cs = [0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4], zi = [0.5, 1, 1.5, 2, 3], bl = 960, gl = 540, Sr = 480, wr = 270, Hi = Sr, Wi = wr, Mr = 4;
+function vl(e) {
   if (!e) return !0;
   if (e.domainMin[0] !== 0 || e.domainMin[1] !== 0 || e.domainMin[2] !== 0 || e.domainMax[0] !== 1 || e.domainMax[1] !== 1 || e.domainMax[2] !== 1)
     return !1;
@@ -8990,7 +9002,7 @@ function gl(e) {
           return !1;
   return !0;
 }
-function vl(e, t) {
+function xl(e, t) {
   if (!e) return !0;
   for (const s of e.nodes)
     if (s.enabled)
@@ -9007,7 +9019,7 @@ function vl(e, t) {
         case "lut_3d": {
           if (s.params.lutId !== null && s.params.intensity > 0) {
             const a = t.find((i) => i.id === s.params.lutId);
-            if (!gl(a)) return !1;
+            if (!vl(a)) return !1;
           }
           break;
         }
@@ -9026,7 +9038,7 @@ function vl(e, t) {
       }
   return !0;
 }
-function xl(e, t, s = Mr) {
+function yl(e, t, s = Mr) {
   const a = [], i = t + Math.max(0, s);
   for (const r of e)
     if (!(r.kind !== "video" && r.kind !== "audio" || !en(r)))
@@ -9044,13 +9056,13 @@ function xl(e, t, s = Mr) {
       }
   return a.sort((r, o) => r.timelineStartSec - o.timelineStartSec), a;
 }
-function yl(e, t, s, a, i) {
+function kl(e, t, s, a, i) {
   const r = typeof HTMLVideoElement < "u" && t instanceof HTMLVideoElement ? t.videoWidth : t.naturalWidth, o = typeof HTMLVideoElement < "u" && t instanceof HTMLVideoElement ? t.videoHeight : t.naturalHeight;
   if (!r || !o) return !1;
   const l = Math.min(s / r, a / o), f = r * l, v = o * l, m = (s - f) / 2, u = (a - v) / 2;
   return i ? e.clearRect(0, 0, s, a) : (e.fillStyle = "#000", e.fillRect(0, 0, s, a)), e.drawImage(t, m, u, f, v), !0;
 }
-function kl({
+function Nl({
   subscribePlayhead: e,
   getPlayhead: t,
   fallbackPlayhead: s
@@ -9078,7 +9090,7 @@ function Zi(e, t) {
   }
   return Vs;
 }
-function Nl(e) {
+function Cl(e) {
   switch (e) {
     case "9:16":
       return 9 / 16;
@@ -9088,15 +9100,15 @@ function Nl(e) {
       return 16 / 9;
   }
 }
-function Cl(e, t) {
+function Il(e, t) {
   const s = Ga(e.rate), a = Ga(t);
   return s.num === a.num && s.den === a.den ? e.value : nr(e, t, "nearest").value;
 }
 function Vi(e, t, s) {
-  const a = Number.isFinite(s) && s > 0 ? s : 24, i = Math.max(0, Cl(t, a));
+  const a = Number.isFinite(s) && s > 0 ? s : 24, i = Math.max(0, Il(t, a));
   return io(e, a).filter((r) => r.start <= i && i < r.end).map((r) => r.cue);
 }
-function Il(e) {
+function Sl(e) {
   return !!(e.mediaRef.kind === "generated" && e.mediaRef.uri.startsWith("ovs://motion/") && (e.motion3D || e.mathExplainer || e.metadata?.commercialMotion || e.metadata?.programmaticMotion));
 }
 function Ki(e, t) {
@@ -9105,7 +9117,7 @@ function Ki(e, t) {
   ), i = a.some((l) => l.solo), r = a.filter((l) => !i || l.solo), o = [];
   for (const l of r) {
     const f = l.clips.find((v) => {
-      if (!v.enabled || Il(v)) return !1;
+      if (!v.enabled || Sl(v)) return !1;
       const m = s - ge(v.timelineStart);
       return m >= 0 && m < ge(v.sourceRange.duration);
     });
@@ -9117,7 +9129,7 @@ function Ki(e, t) {
   }
   return o;
 }
-function Sl(e, t, s) {
+function wl(e, t, s) {
   const a = s.filter((r) => !!(r && r.width === e && r.height === t));
   if (a.length === 0) return;
   const i = new Uint8ClampedArray(e * t * 4);
@@ -9421,7 +9433,7 @@ function tr(e, t, s, a) {
     )
   };
 }
-const Zl = c.memo(function({
+const Vl = c.memo(function({
   locale: t,
   embedBotChat: s = !0,
   project: a,
@@ -9527,7 +9539,7 @@ const Zl = c.memo(function({
   }, []);
   const pn = c.useMemo(() => {
     if (ot.width <= 0 || ot.height <= 0) return null;
-    const b = Nl(re), j = Math.max(1, ot.width - 4), Z = Math.max(1, ot.height - 4), ne = Math.max(1, Math.floor(Math.min(j, Z * b))), se = Math.max(1, Math.floor(ne / b));
+    const b = Cl(re), j = Math.max(1, ot.width - 4), Z = Math.max(1, ot.height - 4), ne = Math.max(1, Math.floor(Math.min(j, Z * b))), se = Math.max(1, Math.floor(ne / b));
     return { width: ne, height: se };
   }, [ot.width, ot.height, re]), Lt = he === "fit" ? 1 : ue, sn = he === "custom" && ue > 1, _t = c.useMemo(() => {
     if (!sn) return { maxX: 0, maxY: 0 };
@@ -9608,9 +9620,9 @@ const Zl = c.memo(function({
   ), Rn = Qe ? typeof Qe.volumeDb == "number" ? Qe.volumeDb : typeof Qe.metadata?.volumeDb == "number" ? Qe.metadata.volumeDb : void 0 : void 0, Gt = Math.max(0, Math.min(1, jr(Rn))), on = ht || !Qe || Qe.muted || !en(Qe) || gn && !Qe.solo || Gt <= 0, _e = !!H, En = !!(H && !ao(H) && Ve.length === 0), Xt = Je?.blendOptions, Ke = H && (H.id === Xt?.fromSeed || H.id === Xt?.toSeed) ? Xt : void 0, dt = Ke ? ya(H?.id === Ke.fromSeed ? Ke.toSeed : Ke.fromSeed) : void 0, Rt = c.useMemo(
     () => a.nodeGraphs.find((b) => b.id === H?.nodeGraphId) ?? o,
     [a.nodeGraphs, H?.nodeGraphId, o]
-  ), h = H?.metadata?.storyboard === !0, _ = !!(!E && !Ke && vl(Rt, Ze) && (!H || !h && H.mediaRef.kind !== "missing")), D = !E;
+  ), h = H?.metadata?.storyboard === !0, _ = !!(!E && !Ke && xl(Rt, Ze) && (!H || !h && H.mediaRef.kind !== "missing")), D = !E;
   jn.current = _, Jn.current = D;
-  const $ = _ ? pl : Sr, L = _ ? bl : wr, Y = H?.mediaRef.uri, oe = Y ? ze?.[Y] : void 0, ye = c.useRef(Ae);
+  const $ = _ ? bl : Sr, L = _ ? gl : wr, Y = H?.mediaRef.uri, oe = Y ? ze?.[Y] : void 0, ye = c.useRef(Ae);
   ye.current = Ae;
   const V = c.useCallback(() => {
     Vt.current !== null && (clearTimeout(Vt.current), Vt.current = null), qe.current += 1;
@@ -9902,7 +9914,7 @@ const Zl = c.memo(function({
   }, [I, _e, ut, _, H?.mediaRef.kind]);
   const da = !!(Y && (u?.[Y] === "pending" || Zt[Y]) && !ut), Ca = !!(H && Ae.clipId === H.id && Ae.phase === "retrying"), Ia = c.useMemo(() => {
     if (!H || H.mediaRef.kind === "missing" || Ae.clipId !== H.id || Ae.phase !== "failed") return null;
-    const b = Ae.cause ?? "decode_failed", j = hl(b), Z = fl(H.mediaRef.uri);
+    const b = Ae.cause ?? "decode_failed", j = fl(b), Z = pl(H.mediaRef.uri);
     return {
       clipId: H.id,
       clipName: H.name,
@@ -9935,7 +9947,7 @@ const Zl = c.memo(function({
   const it = c.useCallback(
     (b) => {
       if (!ze) return;
-      const j = xl(a.tracks, b, Mr), Z = [];
+      const j = yl(a.tracks, b, Mr), Z = [];
       for (const ne of j) {
         const se = ze[ne.uri];
         !se || !/^ovs-media:\/\/local\/[a-f0-9]+$/.test(se) || Z.push({
@@ -10055,7 +10067,7 @@ const Zl = c.memo(function({
       const b = mn.current, j = Ot.current;
       if (b && j && j.ready && (j.kind === "image" || j.element.readyState >= 2 && !j.element.seeking)) {
         const ne = b.getContext("2d");
-        if (ne && yl(ne, j.element, $, L, En) && (Xe.current = !0, pt.current.zeroCopyDrawCount += 1, Pt.current && Pt.current.clipId === H.id)) {
+        if (ne && kl(ne, j.element, $, L, En) && (Xe.current = !0, pt.current.zeroCopyDrawCount += 1, Pt.current && Pt.current.clipId === H.id)) {
           const se = typeof performance < "u" ? performance.now() : Date.now();
           pt.current.cutTransitionLatenciesMs.push(
             Number(Math.max(0, se - Pt.current.startMs).toFixed(2))
@@ -10174,7 +10186,7 @@ const Zl = c.memo(function({
       j.clearRect(0, 0, $, L);
       return;
     }
-    const Z = Ve.map((Me) => It[Me.clip.id]), ne = Sl($, L, Z);
+    const Z = Ve.map((Me) => It[Me.clip.id]), ne = wl($, L, Z);
     if (j.clearRect(0, 0, $, L), !ne) return;
     const se = typeof j.createImageData == "function" ? j.createImageData($, L) : new ImageData($, L);
     se.data.set(ne.data), j.putImageData(se, 0, 0);
@@ -10790,7 +10802,7 @@ const Zl = c.memo(function({
               }
             ),
             /* @__PURE__ */ n.jsx(
-              kl,
+              Nl,
               {
                 subscribePlayhead: C,
                 getPlayhead: N,
@@ -10813,7 +10825,7 @@ const Zl = c.memo(function({
       ]
     }
   );
-}), wl = [
+}), Ml = [
   ["startImageUrl", "首帧图片"],
   ["endImageUrl", "尾帧图片"],
   ["videoUrl", "源视频"],
@@ -10821,7 +10833,7 @@ const Zl = c.memo(function({
   ["referenceVideoUrls", "参考视频"],
   ["referenceAudioUrls", "参考音频"]
 ];
-function Vl({ project: e, clip: t, queueAvailable: s, ready: a, quote: i, run: r, adopt: o, audition: l, openSettings: f, focusPrompt: v }) {
+function Kl({ project: e, clip: t, queueAvailable: s, ready: a, quote: i, run: r, adopt: o, audition: l, openSettings: f, focusPrompt: v }) {
   const [m, u] = c.useState(!1), [g, p] = c.useState([]), [k, C] = c.useState(""), N = c.useRef(null);
   c.useEffect(() => {
     v && N.current?.focus();
@@ -10917,13 +10929,13 @@ function Vl({ project: e, clip: t, queueAvailable: s, ready: a, quote: i, run: r
       ] }),
       /* @__PURE__ */ n.jsxs("details", { children: [
         /* @__PURE__ */ n.jsx("summary", { children: "参考素材（公开 HTTPS 链接）" }),
-        wl.map(([K, ue]) => /* @__PURE__ */ n.jsxs("label", { className: "aio-inline-label", children: [
+        Ml.map(([K, ue]) => /* @__PURE__ */ n.jsxs("label", { className: "aio-inline-label", children: [
           ue,
           /* @__PURE__ */ n.jsx(
             "input",
             {
               value: ee[K] ?? "",
-              placeholder: K.endsWith("Urls") ? "多个链接以空格分隔" : "ovs-offline://",
+              placeholder: K.endsWith("Urls") ? "多个链接以空格分隔" : ("https:"+"//"),
               onChange: (Ce) => U({ ...ee, [K]: Ce.target.value })
             }
           )
@@ -10955,38 +10967,38 @@ function Vl({ project: e, clip: t, queueAvailable: s, ready: a, quote: i, run: r
   ] });
 }
 export {
-  zl as A,
-  Bl as B,
-  Vl as F,
-  jc as G,
-  Hl as M,
-  qc as N,
-  Zl as P,
-  $l as S,
-  Qc as V,
-  Al as a,
+  Hl as A,
+  Pl as B,
+  Kl as F,
+  Tc as G,
+  Wl as M,
+  Gc as N,
+  Vl as P,
+  Al as S,
+  el as V,
+  Dl as a,
   cs as b,
-  Rc as c,
-  Ol as d,
+  Ec as c,
+  Bl as d,
   Eo as e,
-  _c as f,
+  Rc as f,
   Ja as g,
-  Dl as h,
+  Fl as h,
   gi as i,
   hs as j,
-  Pl as k,
+  Ll as k,
   Ne as l,
-  Fl as m,
+  Ol as m,
   dr as n,
-  Ul as o,
-  Rl as p,
-  Ll as q,
+  Zl as o,
+  El as p,
+  zl as q,
   bi as r,
-  Wl as s,
+  Ul as s,
   Do as t,
-  El as u,
+  $l as u,
   $s as v,
-  Yc as w,
+  Qc as w,
   Gi as x,
   Xi as y
 };
