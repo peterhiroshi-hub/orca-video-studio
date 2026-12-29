@@ -36,12 +36,12 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(__dirname, '..')
 const SERVER_PATH = path.join(REPO_ROOT, 'src', 'mcp-server.mjs')
 const VENDOR_DIR = path.join(REPO_ROOT, 'src', 'editor', 'vendor')
-const CORE_ROOT = '/Users/mahao/orca/workspaces/video-studio-core/item-1411-wave6-core'
-const PINNED_CORE_SHA = 'fb62ff2ddb0cbb6cea18469ef7adecbff54566c1'
+const CORE_ROOT = '/Users/mahao/orca/workspaces/video-studio-core/item-1411-w6-r2-core'
+const PINNED_CORE_SHA = 'da7e393bd4eba9d83b74c12489630d4b54b1ff07'
 
 const EXPECTED_SHARED_9_SHA256 = {
-  'src/akina-wave4-local-intel.mjs': '227ec5b01b23016d02e3081773b08c084890238869b69b45eb2f11962c3a22aa',
-  'src/mcp-server.mjs': '4a2d1d5d053a3c80b16893adf542bee2c9b3b5758b2686909a7dd2535680b5d3',
+  'src/akina-wave4-local-intel.mjs': 'dd29c04c8fa7d4ee98a52b5b34b6b1679475a79b8406deef6a140022304e1507',
+  'src/mcp-server.mjs': '56828c0231b597d94039b9323e6b0c06fa850d33cd034b524b78c079c3100506',
   'src/wave3-bridge-core.mjs': '56352ea024ec05a54233f9a226d6b9bd06a02623e5d1a5ca71ef9d31797bad0c',
   'src/dual-carrier-runtime.mjs': '60606491b4a91b41deba13aa09cbb70956dcc56ca063ffc87e3f7b2ad936175c',
   'src/aesthetic-mcp-core.mjs': 'b8aab4e5d1e0b4fcd5501ee62e1e2335ed8fc0fef5533aa0a16c1771b5729a25',
@@ -887,7 +887,7 @@ export function Scene({ timeSec }: { timeSec: number }) {
   assert.equal(det.structured.deterministic, true)
 })
 
-test('Item #1411 Parity & Boundary: 9/9 Core SHA-256, 11/11 vendor < 512,000 B pinned to fb62ff2d, and akina-wave4-local-intel isolated from worker/editor', () => {
+test('Item #1411 Parity & Boundary: 9/9 Core SHA-256, 11/11 vendor < 512,000 B pinned to da7e393b, and akina-wave4-local-intel isolated from worker/editor', () => {
   assert.equal(TOOLS.length, 61)
   assert.equal(MCP_TOOL_NAMES.length, 61)
 
@@ -908,7 +908,7 @@ test('Item #1411 Parity & Boundary: 9/9 Core SHA-256, 11/11 vendor < 512,000 B p
     assert.equal(src.includes('akina-wave4-local-intel'), false, `${editorFile} must not reference akina-wave4-local-intel`)
   }
 
-  // Verify 11/11 vendor files pinned to fb62ff2d & W3C SVG NS preserved
+  // Verify 11/11 vendor files pinned to da7e393b & W3C SVG NS preserved
   const provenance = JSON.parse(fs.readFileSync(path.join(VENDOR_DIR, 'provenance.json'), 'utf8'))
   assert.equal(provenance.sourceCommit, PINNED_CORE_SHA)
   assert.equal(provenance.pinnedCommit, PINNED_CORE_SHA)

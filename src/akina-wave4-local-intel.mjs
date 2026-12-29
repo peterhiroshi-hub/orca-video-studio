@@ -265,6 +265,15 @@ function isNonEmptyString(value, maxLen = 8192) {
   return typeof value === 'string' && value.trim().length > 0 && value.length <= maxLen
 }
 
+export function lstatOrNull(targetPath) {
+  try {
+    return fs.lstatSync(targetPath)
+  } catch (err) {
+    if (err && (err.code === 'ENOENT' || err.code === 'ENOTDIR')) return null
+    throw err
+  }
+}
+
 function canonicalizeOrNull(targetPath) {
   try {
     return fs.realpathSync(targetPath)
@@ -491,14 +500,31 @@ export function resolveAuthorizedOutputPath(rawPath, authorizedRoots, label = 'o
     ? path.resolve(lex.trimmed)
     : path.resolve(roots[0], lex.trimmed)
 
-  // Find nearest existing ancestor
+  // Find nearest existing ancestor (using lstatOrNull so dangling symlinks are never skipped)
   let probe = rawTarget
   const missingTail = []
-  while (!fs.existsSync(probe)) {
-    const parent = path.dirname(probe)
-    if (parent === probe) break
-    missingTail.unshift(path.basename(probe))
-    probe = parent
+  try {
+    while (!lstatOrNull(probe)) {
+      const parent = path.dirname(probe)
+      if (parent === probe) break
+      missingTail.unshift(path.basename(probe))
+      probe = parent
+    }
+  } catch (err) {
+    return fail(403, 'SANDBOX_VIOLATION', `${label} 路径检查失败（可能包含无效符号链接）：${err?.message || err}`)
+  }
+
+  let probeStat
+  try {
+    probeStat = lstatOrNull(probe)
+  } catch (err) {
+    return fail(403, 'SANDBOX_VIOLATION', `${label} 路径节点检查失败：${err?.message || err}`)
+  }
+  if (probeStat && probeStat.isSymbolicLink()) {
+    return fail(403, 'SANDBOX_VIOLATION', `输出路径包含符号链接 "${probe}"，已拦截。`)
+  }
+  if (probeStat && missingTail.length > 0 && !probeStat.isDirectory()) {
+    return fail(403, 'SANDBOX_VIOLATION', `输出路径父节点 "${probe}" 不是目录，已拦截。`)
   }
 
   const canonicalExisting = canonicalizeOrNull(probe)
@@ -520,20 +546,20 @@ export function resolveAuthorizedOutputPath(rawPath, authorizedRoots, label = 'o
     let cur = matchedRoot
     for (const seg of relExisting.split(path.sep).filter(Boolean)) {
       cur = path.join(cur, seg)
-      const st = fs.lstatSync(cur)
-      if (st.isSymbolicLink()) {
+      const st = lstatOrNull(cur)
+      if (st && st.isSymbolicLink()) {
         return fail(403, 'SANDBOX_VIOLATION', `输出路径包含符号链接 "${cur}"，已拦截。`)
       }
     }
   }
 
-  if (fs.existsSync(resolvedTarget)) {
-    const st = fs.lstatSync(resolvedTarget)
-    if (st.isSymbolicLink()) {
+  const targetStat = lstatOrNull(resolvedTarget)
+  if (targetStat) {
+    if (targetStat.isSymbolicLink()) {
       return fail(403, 'SANDBOX_VIOLATION', `拒绝覆盖符号链接目标 "${resolvedTarget}"。`)
     }
-    if (st.isFile() && st.nlink !== 1) {
-      return fail(403, 'SANDBOX_VIOLATION', `拒绝覆盖硬链接目标（nlink=${st.nlink}）："${resolvedTarget}"。`)
+    if (targetStat.isFile() && targetStat.nlink !== 1) {
+      return fail(403, 'SANDBOX_VIOLATION', `拒绝覆盖硬链接目标（nlink=${targetStat.nlink}）："${resolvedTarget}"。`)
     }
   }
 
@@ -569,9 +595,9 @@ export function readFileNoFollowStrict(canonicalPath, maxBytes = 64 * 1024 * 102
 export function writeFileAtomicStrict(targetPath, data, encoding = 'utf8') {
   const dir = path.dirname(targetPath)
   fs.mkdirSync(dir, { recursive: true })
-  if (fs.existsSync(targetPath)) {
-    const st = fs.lstatSync(targetPath)
-    if (st.isSymbolicLink() || !st.isFile() || st.nlink !== 1) {
+  const existingSt = lstatOrNull(targetPath)
+  if (existingSt) {
+    if (existingSt.isSymbolicLink() || !existingSt.isFile() || existingSt.nlink !== 1) {
       throw Object.assign(new Error(`Refusing atomic overwrite on unsafe target: ${targetPath}`), {
         code: 'SANDBOX_VIOLATION',
         statusCode: 403
@@ -1266,7 +1292,7 @@ export async function transcribeWordTimestamps(args, context = {}) {
   ]
   let sidecarResolved = null
   for (const cand of sidecarCandidates) {
-    if (fs.existsSync(cand)) {
+    if (lstatOrNull(cand)) {
       const check = resolveAuthorizedExistingFile(cand, [mediaRes.rootDir], 'wordsSidecar')
       if (!check.ok) return check
       sidecarResolved = check.filePath
@@ -4144,9 +4170,8 @@ export async function runOvsDoctor(args = {}, context = {}) {
         : path.join(os.homedir(), '.orca', 'video-studio')
       for (const fname of ['active-studio-session.json', 'active-session.json']) {
         const candidate = path.join(stateDir, fname)
-        if (!fs.existsSync(candidate)) continue
-        const st = fs.lstatSync(candidate)
-        if (st.isSymbolicLink() || !st.isFile() || st.nlink !== 1) continue
+        const st = lstatOrNull(candidate)
+        if (!st || st.isSymbolicLink() || !st.isFile() || st.nlink !== 1) continue
         const parsed = JSON.parse(readFileNoFollowStrict(candidate, 512 * 1024).toString('utf8'))
         activeStudioSession = {
           found: true,

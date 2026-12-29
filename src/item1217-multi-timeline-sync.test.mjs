@@ -1,5 +1,5 @@
 // Item #1217 DaVinci Multi-Timeline + Pillars 6/6B/7/8 — plugin vendor sync regression suite:
-// 1. Pinned Core SHA `fb62ff2ddb0cbb6cea18469ef7adecbff54566c1`, 11/11 vendor files, 10/10 chunks < 512,000 B (< 500 KiB), 0 B protected diff
+// 1. Pinned Core SHA `da7e393bd4eba9d83b74c12489630d4b54b1ff07`, 11/11 vendor files, 10/10 chunks < 512,000 B (< 500 KiB), 0 B protected diff
 // 2. Synced vendor JS/CSS includes `timeline-tab-bar`, `TimelineSequence`, `reconcileOrphanedWorkingTurns`,
 //    `project-switcher-popover`, and `github-version-history` markers
 // 3. Multi-timeline pure helpers + `WorkbenchStore` multi-timeline atomic undo/redo + `reconcileOrphanedWorkingTurns`
@@ -35,7 +35,7 @@ const { VENDOR_PROVENANCE, WorkbenchStore } = workbenchUiBundle
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(__dirname, '..')
 const VENDOR_DIR = path.join(REPO_ROOT, 'src', 'editor', 'vendor')
-const PINNED_CORE_SHA = 'fb62ff2ddb0cbb6cea18469ef7adecbff54566c1'
+const PINNED_CORE_SHA = 'da7e393bd4eba9d83b74c12489630d4b54b1ff07'
 const STRICT_500_KIB = 500 * 1024 // 512,000 B
 
 function extractModuleBlock(dts, moduleSpecifier) {
@@ -45,7 +45,7 @@ function extractModuleBlock(dts, moduleSpecifier) {
   return match[1]
 }
 
-test('Item #1217 (1): provenance pins fb62ff2ddb0cbb6cea18469ef7adecbff54566c1, 11/11 vendor files, 10/10 chunks < 512,000 B, and 0 B protected diff', () => {
+test('Item #1217 (1): provenance pins da7e393bd4eba9d83b74c12489630d4b54b1ff07, 11/11 vendor files, 10/10 chunks < 512,000 B, and 0 B protected diff', () => {
   const provenancePath = path.join(VENDOR_DIR, 'provenance.json')
   const provenance = JSON.parse(fs.readFileSync(provenancePath, 'utf8'))
 

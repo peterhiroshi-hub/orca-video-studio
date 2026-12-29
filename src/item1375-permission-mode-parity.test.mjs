@@ -25,7 +25,7 @@ import {
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(__dirname, '..')
 const VENDOR_DIR = path.join(REPO_ROOT, 'src', 'editor', 'vendor')
-const PINNED_CORE_SHA = 'fb62ff2ddb0cbb6cea18469ef7adecbff54566c1'
+const PINNED_CORE_SHA = 'da7e393bd4eba9d83b74c12489630d4b54b1ff07'
 const STRICT_512K_BYTES = 512_000
 
 const EXPECTED_FIVE_MODES = [
@@ -39,7 +39,7 @@ const EXPECTED_FIVE_MODES = [
 const EXPECTED_SYNCED_SHA256 = {
   'src/wave3-bridge-core.mjs': '56352ea024ec05a54233f9a226d6b9bd06a02623e5d1a5ca71ef9d31797bad0c',
   'src/dual-carrier-runtime.mjs': '60606491b4a91b41deba13aa09cbb70956dcc56ca063ffc87e3f7b2ad936175c',
-  'src/mcp-server.mjs': '4a2d1d5d053a3c80b16893adf542bee2c9b3b5758b2686909a7dd2535680b5d3',
+  'src/mcp-server.mjs': '56828c0231b597d94039b9323e6b0c06fa850d33cd034b524b78c079c3100506',
   'src/aesthetic-mcp-core.mjs': 'b8aab4e5d1e0b4fcd5501ee62e1e2335ed8fc0fef5533aa0a16c1771b5729a25',
   'skills/ovs-cinematic-taste/SKILL.md': 'c3f1ef58f9acd6e132fa9b0bc2bb2841412e8fb5326298ee35e3e68dd8d06ec2',
   'skills/ovs-studio-operator/references/media-library.md':
@@ -183,7 +183,7 @@ test('Item #1375 (3): unknown/prototype/non-string permissionMode values remain 
   }
 })
 
-test('Item #1375 (4): 6/6 Core SHA-256 parity, 11/11 vendor chunks < 512,000 B pinned to fb62ff2d, and 0 ghost exports / 0 duplicates', () => {
+test('Item #1375 (4): 6/6 Core SHA-256 parity, 11/11 vendor chunks < 512,000 B pinned to da7e393b, and 0 ghost exports / 0 duplicates', () => {
   for (const [relPath, expectedSha] of Object.entries(EXPECTED_SYNCED_SHA256)) {
     assert.equal(sha256File(path.join(REPO_ROOT, relPath)), expectedSha, `SHA-256 mismatch for ${relPath}`)
   }

@@ -4277,6 +4277,20 @@ async function handleToolCall(name, args) {
         })
       }
       const safeHf = redactSensitiveValue(scrubProviderValue(hfResult))
+      if (safeHf && typeof safeHf === 'object') {
+        const w6TokenRe = /^ovsw6hf\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/
+        if (typeof hfResult?.costEstimateToken === 'string' && w6TokenRe.test(hfResult.costEstimateToken)) {
+          safeHf.costEstimateToken = hfResult.costEstimateToken
+        }
+        if (
+          safeHf.quote &&
+          typeof safeHf.quote === 'object' &&
+          typeof hfResult?.quote?.costEstimateToken === 'string' &&
+          w6TokenRe.test(hfResult.quote.costEstimateToken)
+        ) {
+          safeHf.quote.costEstimateToken = hfResult.quote.costEstimateToken
+        }
+      }
       return { ok: true, isToolError: safeHf?.ok === false, result: safeHf }
     }
     const schemaErr = validateUniversalProviderArgs(name, args)

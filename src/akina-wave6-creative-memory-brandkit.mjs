@@ -26,6 +26,7 @@ import {
   isFiniteNumber,
   isNonEmptyString,
   isPlainObjectStrict,
+  lstatOrNull,
   rationalToSeconds,
   readFileNoFollowStrict,
   readJsonStrictNoFollow,
@@ -257,9 +258,9 @@ function sha256Hex(data) {
 function writeFileAtomicFsyncStrict(targetPath, data, encoding = 'utf8') {
   const dir = path.dirname(targetPath)
   fs.mkdirSync(dir, { recursive: true })
-  if (fs.existsSync(targetPath)) {
-    const st = fs.lstatSync(targetPath)
-    if (st.isSymbolicLink() || !st.isFile() || st.nlink !== 1) {
+  const existingSt = lstatOrNull(targetPath)
+  if (existingSt) {
+    if (existingSt.isSymbolicLink() || !existingSt.isFile() || existingSt.nlink !== 1) {
       throw Object.assign(new Error(`Refusing atomic overwrite on unsafe target: ${targetPath}`), {
         code: 'SANDBOX_VIOLATION',
         statusCode: 403
@@ -362,25 +363,35 @@ function resolveCreativeMemoryRoot() {
   if (isBroadSystemRoot(baseStateDir) || isBroadSystemRoot(memoryRoot)) {
     return { ok: false, error: fail(403, 'SANDBOX_VIOLATION', '共享创意记忆根目录指向受保护系统目录，已拦截。') }
   }
-  // Verify no symlink along existing path prefix from nearest existing parent down
-  const baseParent = path.dirname(baseStateDir)
+  // Verify no symlink along existing path prefix from nearest existing parent down (using lstatOrNull for dangling symlinks)
   let probe = memoryRoot
   const segments = []
-  while (!fs.existsSync(probe)) {
-    const next = path.dirname(probe)
-    if (next === probe) break
-    segments.unshift(path.basename(probe))
-    probe = next
+  try {
+    while (!lstatOrNull(probe)) {
+      const next = path.dirname(probe)
+      if (next === probe) break
+      segments.unshift(path.basename(probe))
+      probe = next
+    }
+  } catch (err) {
+    return { ok: false, error: fail(403, 'SANDBOX_VIOLATION', `共享创意记忆路径检查失败：${err?.message || err}`) }
   }
-  // Check existing chain inside baseParent if baseParent exists
+  const probeStat = lstatOrNull(probe)
+  if (probeStat && probeStat.isSymbolicLink()) {
+    return { ok: false, error: fail(403, 'SANDBOX_VIOLATION', `共享创意记忆目录包含符号链接：${probe}`) }
+  }
+  if (probeStat && segments.length > 0 && !probeStat.isDirectory()) {
+    return { ok: false, error: fail(403, 'SANDBOX_VIOLATION', `共享创意记忆父节点不是目录：${probe}`) }
+  }
+  // Check existing chain
   const canonicalBase = canonicalizeOrNull(probe)
   if (!canonicalBase) {
     return { ok: false, error: fail(403, 'SANDBOX_VIOLATION', '无法解析共享创意记忆父目录。') }
   }
   // Also explicitly verify baseStateDir and memoryRoot themselves are not symlinks if they exist
   for (const checkPath of [baseStateDir, memoryRoot]) {
-    if (fs.existsSync(checkPath)) {
-      const st = fs.lstatSync(checkPath)
+    const st = lstatOrNull(checkPath)
+    if (st) {
       if (st.isSymbolicLink() || !st.isDirectory()) {
         return { ok: false, error: fail(403, 'SANDBOX_VIOLATION', `共享创意记忆目录包含符号链接或非目录节点：${checkPath}`) }
       }
@@ -395,16 +406,16 @@ function resolveCreativeMemoryEntityPath(rootInfo, bucket, safeId, ensureWrite) 
   const targetFile = path.join(bucketDir, `${safeId}.json`)
   // Check symlinks on existing memoryRoot / bucketDir / targetFile BEFORE any mkdir
   for (const checkPath of [rootInfo.memoryRoot, bucketDir]) {
-    if (fs.existsSync(checkPath)) {
-      const st = fs.lstatSync(checkPath)
+    const st = lstatOrNull(checkPath)
+    if (st) {
       if (st.isSymbolicLink() || !st.isDirectory()) {
         return fail(403, 'SANDBOX_VIOLATION', `拒绝符号链接或非目录共享记忆节点：${checkPath}`)
       }
     }
   }
-  if (fs.existsSync(targetFile)) {
-    const st = fs.lstatSync(targetFile)
-    if (st.isSymbolicLink() || !st.isFile() || st.nlink !== 1) {
+  const targetSt = lstatOrNull(targetFile)
+  if (targetSt) {
+    if (targetSt.isSymbolicLink() || !targetSt.isFile() || targetSt.nlink !== 1) {
       return fail(403, 'SANDBOX_VIOLATION', `拒绝符号链接或硬链接共享记忆文件：${targetFile}`)
     }
   }
@@ -911,8 +922,8 @@ function readCreativeMemoryEntities(rootInfo, filterEntityType) {
   for (const entityType of typesToScan) {
     const bucket = ENTITY_BUCKET_MAP[entityType]
     const bucketDir = path.join(rootInfo.memoryRoot, bucket)
-    if (!fs.existsSync(bucketDir)) continue
-    const dirStat = fs.lstatSync(bucketDir)
+    const dirStat = lstatOrNull(bucketDir)
+    if (!dirStat) continue
     if (dirStat.isSymbolicLink() || !dirStat.isDirectory()) {
       return { ok: false, error: fail(403, 'SANDBOX_VIOLATION', `拒绝符号链接目录：${bucketDir}`) }
     }
@@ -943,7 +954,7 @@ function readSingleCreativeMemoryEntity(rootInfo, entityType, id) {
     const bucket = ENTITY_BUCKET_MAP[et]
     const pathRes = resolveCreativeMemoryEntityPath(rootInfo, bucket, idCheck.id, false)
     if (!pathRes.ok) return pathRes
-    if (!fs.existsSync(pathRes.filePath)) continue
+    if (!lstatOrNull(pathRes.filePath)) continue
     try {
       const record = readJsonStrictNoFollow(pathRes.filePath)
       return { ok: true, entityType: et, id: idCheck.id, record, filePath: pathRes.filePath }
@@ -1267,6 +1278,95 @@ export async function manageSharedCreativeMemory(args = {}, context = {}) {
 // Pillar 2: Strict SVG Sanitizer, 3 Akina Logo Candidates & BrandKit DAG
 // ---------------------------------------------------------------------------
 
+const NAMED_XML_ENTITIES = Object.freeze({
+  colon: ':',
+  tab: '\t',
+  newline: '\n',
+  nbsp: '\u00a0',
+  sol: '/',
+  bsol: '\\',
+  lpar: '(',
+  rpar: ')',
+  lt: '<',
+  gt: '>',
+  quot: '"',
+  apos: "'",
+  amp: '&'
+})
+
+function decodeXmlEntitiesBounded(input) {
+  let cur = input
+  for (let pass = 0; pass < 4; pass += 1) {
+    const next = cur
+      .replace(/&#x([0-9a-f]+);?/gi, (m, hex) => {
+        const cp = Number.parseInt(hex, 16)
+        if (!Number.isFinite(cp) || cp < 0 || cp > 0x10ffff) return m
+        return String.fromCodePoint(cp)
+      })
+      .replace(/&#(\d+);?/g, (m, dec) => {
+        const cp = Number.parseInt(dec, 10)
+        if (!Number.isFinite(cp) || cp < 0 || cp > 0x10ffff) return m
+        return String.fromCodePoint(cp)
+      })
+      .replace(/&([a-z]+);/gi, (m, name) => {
+        const key = name.toLowerCase()
+        return Object.prototype.hasOwnProperty.call(NAMED_XML_ENTITIES, key)
+          ? NAMED_XML_ENTITIES[key]
+          : m
+      })
+    if (next === cur) break
+    cur = next
+  }
+  return cur
+}
+
+function checkSvgVariantSafety(variant) {
+  if (variant.includes('\0')) {
+    return fail(400, 'UNSAFE_SVG', 'SVG 包含 NUL 空字节，已拦截。')
+  }
+  // Strip ONLY exact standard SVG/XLink namespace declarations before checking for external URLs
+  const stripped = variant
+    .replace(/\bxmlns\s*=\s*["']http:\/\/www\.w3\.org\/2000\/svg["']/gi, '')
+    .replace(/\bxmlns:xlink\s*=\s*["']http:\/\/www\.w3\.org\/1999\/xlink["']/gi, '')
+  const schemeCollapsed = stripped.replace(/[\u0000-\u0020\u007f]+/g, '')
+
+  if (/<!\s*(?:DOCTYPE|ENTITY)\b/i.test(stripped) || /<\?xml-stylesheet\b/i.test(stripped)) {
+    return fail(400, 'UNSAFE_SVG', 'SVG 禁止包含 DOCTYPE/ENTITY 或外部样式处理指令。')
+  }
+  if (
+    /<\s*\/?\s*(?:script|foreignObject|iframe|object|embed|applet|frame|frameset|meta|link|base|animate|animateTransform|animateMotion|animateColor|set|discard|handler|listener)\b/i.test(
+      stripped
+    )
+  ) {
+    return fail(400, 'UNSAFE_SVG', 'SVG 包含被禁用的危险标签（script/foreignObject/iframe/animate/set 等）。')
+  }
+  if (
+    /\battributeName\s*=\s*(?:["']\s*(?:on[a-z0-9_-]*|href|xlink:href|src|style|data|action|formaction)\s*["']|(?:on[a-z0-9_-]*|href|xlink:href|src|style|data|action|formaction)\b)/i.test(
+      stripped
+    )
+  ) {
+    return fail(400, 'UNSAFE_SVG', 'SVG 禁止动画修改危险属性（attributeName）。')
+  }
+  if (/\bon[a-z0-9_-]+\s*=/i.test(stripped)) {
+    return fail(400, 'UNSAFE_SVG', 'SVG 禁止包含内联事件处理器（on*=）。')
+  }
+  if (/@import\b|expression\s*\(/i.test(stripped)) {
+    return fail(400, 'UNSAFE_SVG', 'SVG 禁止包含 CSS @import 或 expression()。')
+  }
+  for (const cand of [stripped, schemeCollapsed]) {
+    if (/\b(?:javascript|vbscript|data)\s*:/i.test(cand)) {
+      return fail(400, 'UNSAFE_SVG', 'SVG 禁止包含脚本或 data URI。')
+    }
+    if (/\b(?:https?|file|ftp)\s*:/i.test(cand)) {
+      return fail(400, 'UNSAFE_SVG', 'SVG 禁止引用外部 http(s)/file/ftp URL。')
+    }
+    if (/(?:href|xlink:href|src|to|from|values|data|action|formaction)\s*=\s*["']\s*\/\/|url\(\s*["']?\s*\/\//i.test(cand)) {
+      return fail(400, 'UNSAFE_SVG', 'SVG 禁止使用协议相对外部路径 (//...)。')
+    }
+  }
+  return null
+}
+
 export function sanitizeSvgStrict(rawSvg) {
   if (typeof rawSvg !== 'string' || !rawSvg.trim()) {
     return fail(400, 'UNSAFE_SVG', 'SVG 内容不能为空。')
@@ -1281,31 +1381,13 @@ export function sanitizeSvgStrict(rawSvg) {
   if (!/<svg\b/i.test(trimmed) || !/<\/svg\s*>/i.test(trimmed)) {
     return fail(400, 'UNSAFE_SVG', '缺少有效 <svg>...</svg> 根元素。')
   }
-  if (/<!\s*(?:DOCTYPE|ENTITY)\b/i.test(trimmed) || /<\?xml-stylesheet\b/i.test(trimmed)) {
-    return fail(400, 'UNSAFE_SVG', 'SVG 禁止包含 DOCTYPE/ENTITY 或外部样式处理指令。')
-  }
-  if (/<\s*\/?\s*(?:script|foreignObject|iframe|object|embed|applet|frame|frameset|meta|link|base)\b/i.test(trimmed)) {
-    return fail(400, 'UNSAFE_SVG', 'SVG 包含被禁用的危险标签（script/foreignObject/iframe/object/embed 等）。')
-  }
-  if (/\bon[a-z0-9_-]+\s*=/i.test(trimmed)) {
-    return fail(400, 'UNSAFE_SVG', 'SVG 禁止包含内联事件处理器（on*=）。')
-  }
-  if (/javascript\s*:|vbscript\s*:|data\s*:\s*(?:text\/html|image\/svg\+xml|application\/)/i.test(trimmed)) {
-    return fail(400, 'UNSAFE_SVG', 'SVG 禁止包含脚本或 HTML data URI。')
-  }
-  if (/@import\b|expression\s*\(/i.test(trimmed)) {
-    return fail(400, 'UNSAFE_SVG', 'SVG 禁止包含 CSS @import 或 expression()。')
-  }
-  // Strip ONLY standard SVG/XLink namespace declarations before checking for external URLs
-  const strippedXmlns = trimmed
-    .replace(/\bxmlns\s*=\s*["']http:\/\/www\.w3\.org\/2000\/svg["']/gi, '')
-    .replace(/\bxmlns:xlink\s*=\s*["']http:\/\/www\.w3\.org\/1999\/xlink["']/gi, '')
-  if (/(?:https?|file|ftp)\s*:/i.test(strippedXmlns)) {
-    return fail(400, 'UNSAFE_SVG', 'SVG 禁止引用外部 http(s)/file/ftp URL。')
-  }
-  if (/(?:href|xlink:href|src)\s*=\s*["']\s*\/\/|url\(\s*["']?\s*\/\//i.test(strippedXmlns)) {
-    return fail(400, 'UNSAFE_SVG', 'SVG 禁止使用协议相对外部路径 (//...)。')
-  }
+  const rawErr = checkSvgVariantSafety(trimmed)
+  if (rawErr) return rawErr
+
+  const decoded = decodeXmlEntitiesBounded(trimmed)
+  const decodedErr = checkSvgVariantSafety(decoded)
+  if (decodedErr) return decodedErr
+
   return { ok: true, svg: trimmed }
 }
 
@@ -1612,18 +1694,23 @@ export async function manageBrandkit(args = {}, context = {}) {
 
   const loadExistingBrandkitState = () => {
     const check = resolveAuthorizedExistingFile(stateFilePath, roots, 'brandkitStatePath')
-    if (!check.ok) return null
+    if (!check.ok) {
+      if (check.code === 'SANDBOX_VIOLATION') return { ok: false, error: check }
+      return { ok: true, state: null }
+    }
     try {
-      return readJsonStrictNoFollow(check.filePath)
+      return { ok: true, state: readJsonStrictNoFollow(check.filePath) }
     } catch {
-      return null
+      return { ok: true, state: null }
     }
   }
 
   const action = args.action
 
   if (action === 'get_status') {
-    const existing = loadExistingBrandkitState()
+    const existingRes = loadExistingBrandkitState()
+    if (!existingRes.ok) return existingRes.error
+    const existing = existingRes.state
     if (!existing) {
       return {
         ok: true,
@@ -1650,7 +1737,9 @@ export async function manageBrandkit(args = {}, context = {}) {
   }
 
   if (action === 'generate_svg_logo_candidates') {
-    const existing = loadExistingBrandkitState()
+    const existingRes = loadExistingBrandkitState()
+    if (!existingRes.ok) return existingRes.error
+    const existing = existingRes.state
     const brandkitId = isNonEmptyString(args.brandkitId, 64)
       ? args.brandkitId.trim()
       : (existing?.brandkitId || 'akina_identity')
@@ -1724,7 +1813,9 @@ export async function manageBrandkit(args = {}, context = {}) {
   }
 
   if (action === 'init_or_update') {
-    let existing = loadExistingBrandkitState()
+    const existingRes = loadExistingBrandkitState()
+    if (!existingRes.ok) return existingRes.error
+    let existing = existingRes.state
     const mode = args.mode ?? existing?.mode ?? 'create-identity'
 
     if (mode === 'apply-existing' && !existing && isNonEmptyString(args.brandkitId, 64)) {
@@ -1925,7 +2016,9 @@ export async function manageBrandkit(args = {}, context = {}) {
   }
 
   if (action === 'approve_slot') {
-    const existing = loadExistingBrandkitState()
+    const existingRes = loadExistingBrandkitState()
+    if (!existingRes.ok) return existingRes.error
+    const existing = existingRes.state
     if (!existing) {
       return fail(404, 'BRANDKIT_NOT_INITIALIZED', '请先初始化 BrandKit（init_or_update）再审批槽位。')
     }
@@ -1967,7 +2060,9 @@ export async function manageBrandkit(args = {}, context = {}) {
   }
 
   if (action === 'export_brand_assets') {
-    const existing = loadExistingBrandkitState()
+    const existingRes = loadExistingBrandkitState()
+    if (!existingRes.ok) return existingRes.error
+    const existing = existingRes.state
     if (!existing) {
       return fail(404, 'BRANDKIT_NOT_INITIALIZED', '请先初始化 BrandKit 再导出品牌资产清单。')
     }
@@ -2057,7 +2152,8 @@ async function detectDrawtextSupport(ffmpeg, roots) {
   ]
   for (const cand of fontCandidates) {
     try {
-      if (fs.existsSync(cand) && fs.lstatSync(cand).isFile()) {
+      const st = lstatOrNull(cand)
+      if (st && st.isFile() && !/[':\\\u0000-\u001f\u007f]/.test(cand)) {
         return cand
       }
     } catch {
@@ -2067,12 +2163,14 @@ async function detectDrawtextSupport(ffmpeg, roots) {
   // Check project fonts dir
   for (const r of roots) {
     const projFonts = path.join(r, 'assets', 'fonts')
-    if (!fs.existsSync(projFonts)) continue
+    const dirSt = lstatOrNull(projFonts)
+    if (!dirSt || dirSt.isSymbolicLink() || !dirSt.isDirectory()) continue
     try {
       for (const f of fs.readdirSync(projFonts)) {
         if (/\.(?:ttf|otf)$/i.test(f)) {
           const full = path.join(projFonts, f)
-          if (fs.lstatSync(full).isFile()) return full
+          const st = lstatOrNull(full)
+          if (st && st.isFile() && !/[':\\\u0000-\u001f\u007f]/.test(full)) return full
         }
       }
     } catch {
@@ -2082,12 +2180,9 @@ async function detectDrawtextSupport(ffmpeg, roots) {
   return null
 }
 
-function escapeDrawtext(value) {
-  return String(value)
-    .replaceAll('\\', '\\\\')
-    .replaceAll(':', '\\:')
-    .replaceAll("'", "\\'")
-    .replaceAll('%', '\\%')
+function sanitizeDrawtextFileContent(value) {
+  return String(value ?? '')
+    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '')
     .replace(/[\r\n]+/g, ' ')
 }
 
@@ -2237,58 +2332,74 @@ export async function generateCoverVariants(args = {}, context = {}) {
       const titleFontSize = Math.max(36, Math.round(dims.width * (ratio === '9:16' ? 0.055 : 0.045)))
 
       if (ffmpeg) {
-        const filters = [
-          `scale=${dims.width}:${dims.height}:force_original_aspect_ratio=increase`,
-          `crop=${dims.width}:${dims.height}`,
-          `eq=contrast=${eqContrast}:saturation=${eqSat}:brightness=${eqBrightness}`,
-          // Constant-coordinate safe-zone accent bar & subtle frame border (zero `t` expression!)
-          `drawbox=x=${safeX}:y=${safeY + safeH - barH}:w=${Math.round(safeW * 0.42)}:h=${barH}:color=${ffmpegAccent}@0.92:t=fill`,
-          `drawbox=x=${safeX}:y=${safeY}:w=${safeW}:h=4:color=${ffmpegAccent}@0.38:t=fill`
-        ]
-        if (drawtextFont) {
-          const safeTitle = escapeDrawtext(titleText.slice(0, 48))
-          filters.push(
-            `drawtext=fontfile='${escapeDrawtext(drawtextFont)}':text='${safeTitle}':x=${safeX}:y=${safeY + Math.round(safeH * 0.68)}:fontsize=${titleFontSize}:fontcolor=0xF8FAFC:shadowcolor=0x000000@0.65:shadowx=2:shadowy=2`
-          )
-          if (subtitleText) {
-            const safeSub = escapeDrawtext(subtitleText.slice(0, 64))
-            filters.push(
-              `drawtext=fontfile='${escapeDrawtext(drawtextFont)}':text='${safeSub}':x=${safeX}:y=${safeY + Math.round(safeH * 0.68) + Math.round(titleFontSize * 1.35)}:fontsize=${Math.max(24, Math.round(titleFontSize * 0.52))}:fontcolor=0xCBD5E1:shadowcolor=0x000000@0.55:shadowx=1:shadowy=1`
-            )
-          }
-        }
-
-        const ffArgs = sourceMode === 'real_keyframe'
-          ? [
-              '-y',
-              '-v', 'error',
-              '-ss', String(Number((baseTs + vIdx * 0.18).toFixed(3))),
-              '-i', sourceVideoPath,
-              '-frames:v', '1',
-              '-vf', filters.join(','),
-              outRes.targetPath
-            ]
-          : [
-              '-y',
-              '-v', 'error',
-              '-f', 'lavfi',
-              '-i', `color=c=0x0A0D14:s=${dims.width}x${dims.height}:d=1:r=1`,
-              '-frames:v', '1',
-              '-vf', filters.join(','),
-              outRes.targetPath
-            ]
-
+        let drawtextTmpDir = null
         try {
-          await execFileAsync(ffmpeg.binary, ffArgs, buildExecOptions(ffmpeg.binary, ffmpeg.dirs, 30_000))
-        } catch (err) {
-          // If timestamp seek landed past EOF in a short clip, retry at ss=0
-          if (sourceMode === 'real_keyframe') {
-            const retryArgs = [
-              '-y', '-v', 'error', '-ss', '0', '-i', sourceVideoPath, '-frames:v', '1', '-vf', filters.join(','), outRes.targetPath
-            ]
-            await execFileAsync(ffmpeg.binary, retryArgs, buildExecOptions(ffmpeg.binary, ffmpeg.dirs, 30_000))
-          } else {
-            return fail(500, 'COVER_RENDER_FAILED', `封面渲染失败：${err?.stderr || err?.message}`)
+          const filters = [
+            `scale=${dims.width}:${dims.height}:force_original_aspect_ratio=increase`,
+            `crop=${dims.width}:${dims.height}`,
+            `eq=contrast=${eqContrast}:saturation=${eqSat}:brightness=${eqBrightness}`,
+            // Constant-coordinate safe-zone accent bar & subtle frame border (zero `t` expression!)
+            `drawbox=x=${safeX}:y=${safeY + safeH - barH}:w=${Math.round(safeW * 0.42)}:h=${barH}:color=${ffmpegAccent}@0.92:t=fill`,
+            `drawbox=x=${safeX}:y=${safeY}:w=${safeW}:h=4:color=${ffmpegAccent}@0.38:t=fill`
+          ]
+          if (drawtextFont) {
+            const osTmp = os.tmpdir()
+            const baseTmpDir = /[':\\\r\n\0]/.test(osTmp) ? '/tmp' : osTmp
+            drawtextTmpDir = fs.mkdtempSync(path.join(baseTmpDir, 'ovs-drawtext-'), { mode: 0o700 })
+            fs.chmodSync(drawtextTmpDir, 0o700)
+
+            const safeTitleContent = sanitizeDrawtextFileContent(titleText).slice(0, 48)
+            const titleFilePath = path.join(drawtextTmpDir, `title-${randomBytes(8).toString('hex')}.txt`)
+            fs.writeFileSync(titleFilePath, safeTitleContent, { encoding: 'utf8', mode: 0o600 })
+            filters.push(
+              `drawtext=fontfile='${drawtextFont}':textfile='${titleFilePath}':expansion=none:x=${safeX}:y=${safeY + Math.round(safeH * 0.68)}:fontsize=${titleFontSize}:fontcolor=0xF8FAFC:shadowcolor=0x000000@0.65:shadowx=2:shadowy=2`
+            )
+            if (subtitleText) {
+              const safeSubContent = sanitizeDrawtextFileContent(subtitleText).slice(0, 64)
+              const subFilePath = path.join(drawtextTmpDir, `sub-${randomBytes(8).toString('hex')}.txt`)
+              fs.writeFileSync(subFilePath, safeSubContent, { encoding: 'utf8', mode: 0o600 })
+              filters.push(
+                `drawtext=fontfile='${drawtextFont}':textfile='${subFilePath}':expansion=none:x=${safeX}:y=${safeY + Math.round(safeH * 0.68) + Math.round(titleFontSize * 1.35)}:fontsize=${Math.max(24, Math.round(titleFontSize * 0.52))}:fontcolor=0xCBD5E1:shadowcolor=0x000000@0.55:shadowx=1:shadowy=1`
+              )
+            }
+          }
+
+          const ffArgs = sourceMode === 'real_keyframe'
+            ? [
+                '-y',
+                '-v', 'error',
+                '-ss', String(Number((baseTs + vIdx * 0.18).toFixed(3))),
+                '-i', sourceVideoPath,
+                '-frames:v', '1',
+                '-vf', filters.join(','),
+                outRes.targetPath
+              ]
+            : [
+                '-y',
+                '-v', 'error',
+                '-f', 'lavfi',
+                '-i', `color=c=0x0A0D14:s=${dims.width}x${dims.height}:d=1:r=1`,
+                '-frames:v', '1',
+                '-vf', filters.join(','),
+                outRes.targetPath
+              ]
+
+          try {
+            await execFileAsync(ffmpeg.binary, ffArgs, buildExecOptions(ffmpeg.binary, ffmpeg.dirs, 30_000))
+          } catch (err) {
+            // If timestamp seek landed past EOF in a short clip, retry at ss=0
+            if (sourceMode === 'real_keyframe') {
+              const retryArgs = [
+                '-y', '-v', 'error', '-ss', '0', '-i', sourceVideoPath, '-frames:v', '1', '-vf', filters.join(','), outRes.targetPath
+              ]
+              await execFileAsync(ffmpeg.binary, retryArgs, buildExecOptions(ffmpeg.binary, ffmpeg.dirs, 30_000))
+            } else {
+              return fail(500, 'COVER_RENDER_FAILED', `封面渲染失败：${err?.stderr || err?.message}`)
+            }
+          }
+        } finally {
+          if (drawtextTmpDir) {
+            fs.rmSync(drawtextTmpDir, { recursive: true, force: true })
           }
         }
       } else {

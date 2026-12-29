@@ -12,7 +12,7 @@
 // - Full SSRF matrix (localhost, 127.0.0.1, 169.254.169.254, RFC1918, CGNAT, ::1, ::ffff:*, http://, file://, :8443,
 //   user:pass@, DNS rebind, redirect-to-private -> ALL 403 SSRF_BLOCKED even with offlineHtmlFixture);
 // - Optional higgsfield adapter (8 models, 424 PROVIDER_REQUIRED unconfigured, allowlist enforced, 0B diff on universal-providers-mcp-core.mjs);
-// - 12/12 shared Core SHA-256 parity (fb62ff2d), 78/78 Core skills, 11/11 vendor < 512,000 B, worker/editor isolation.
+// - 12/12 shared Core SHA-256 parity (da7e393b), 78/78 Core skills, 11/11 vendor < 512,000 B, worker/editor isolation.
 
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
@@ -23,6 +23,7 @@ import path from 'node:path'
 import readline from 'node:readline'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { resolveAuthorizedOutputPath } from './akina-wave4-local-intel.mjs'
 import {
   getHiggsfieldProviderStatus,
   handleWave6ToolCall,
@@ -44,14 +45,14 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(__dirname, '..')
 const SERVER_PATH = path.join(REPO_ROOT, 'src', 'mcp-server.mjs')
 const VENDOR_DIR = path.join(REPO_ROOT, 'src', 'editor', 'vendor')
-const CORE_ROOT = '/Users/mahao/orca/workspaces/video-studio-core/item-1411-wave6-core'
-const PINNED_CORE_SHA = 'fb62ff2ddb0cbb6cea18469ef7adecbff54566c1'
+const CORE_ROOT = '/Users/mahao/orca/workspaces/video-studio-core/item-1411-w6-r2-core'
+const PINNED_CORE_SHA = 'da7e393bd4eba9d83b74c12489630d4b54b1ff07'
 
 const EXPECTED_SHARED_12_SHA256 = {
-  'src/akina-wave6-creative-memory-brandkit.mjs': '6722a2b9d3abfcc86ab8ecf8db08ab293a9d60ae59dffeb4ebedfa03a1e1e623',
+  'src/akina-wave6-creative-memory-brandkit.mjs': '74f5f933b8720da5c14656435b861d8b4f51786903d9af389044c7dda935fece',
   'src/akina-wave5-editing-workflows.mjs': '3bcb3003d72dd8d78f137e2eb5eddce3fd0fc2f285f166937a085e918d0c8a89',
-  'src/akina-wave4-local-intel.mjs': '227ec5b01b23016d02e3081773b08c084890238869b69b45eb2f11962c3a22aa',
-  'src/mcp-server.mjs': '4a2d1d5d053a3c80b16893adf542bee2c9b3b5758b2686909a7dd2535680b5d3',
+  'src/akina-wave4-local-intel.mjs': 'dd29c04c8fa7d4ee98a52b5b34b6b1679475a79b8406deef6a140022304e1507',
+  'src/mcp-server.mjs': '56828c0231b597d94039b9323e6b0c06fa850d33cd034b524b78c079c3100506',
   'src/wave3-bridge-core.mjs': '56352ea024ec05a54233f9a226d6b9bd06a02623e5d1a5ca71ef9d31797bad0c',
   'src/dual-carrier-runtime.mjs': '60606491b4a91b41deba13aa09cbb70956dcc56ca063ffc87e3f7b2ad936175c',
   'src/aesthetic-mcp-core.mjs': 'b8aab4e5d1e0b4fcd5501ee62e1e2335ed8fc0fef5533aa0a16c1771b5729a25',
@@ -736,7 +737,7 @@ test('Item #1411 Wave 6 (6): Live Stdio MCP (61 tools incl. 4 Wave 6), 12/12 Cor
     assert.equal(src.includes('akina-wave6-creative-memory-brandkit'), false, `${editorFile} must not reference akina-wave6`)
   }
 
-  // Verify 11/11 vendor files pinned to fb62ff2d & < 512,000 B & W3C SVG NS preserved
+  // Verify 11/11 vendor files pinned to da7e393b & < 512,000 B & W3C SVG NS preserved
   const provenance = JSON.parse(fs.readFileSync(path.join(VENDOR_DIR, 'provenance.json'), 'utf8'))
   assert.equal(provenance.sourceCommit, PINNED_CORE_SHA)
   assert.equal(provenance.pinnedCommit, PINNED_CORE_SHA)
@@ -751,4 +752,172 @@ test('Item #1411 Wave 6 (6): Live Stdio MCP (61 tools incl. 4 Wave 6), 12/12 Cor
   }
   const reactVendor = fs.readFileSync(path.join(VENDOR_DIR, 'react-vendor.js'), 'utf8')
   assert.equal(reactVendor.includes('ovs-offline://www.w3.org/2000/svg'), false)
+})
+
+test('Item #1411 Wave 6 R2 (1411-W6-R1-P0-01): FFmpeg drawtext injection vectors & punctuation succeed with exact dimensions and un-negated output', async (t) => {
+  const homeDir = makeTempDir(t, 'ovs-w6-r2-dt-home-')
+  const stateDir = makeTempDir(t, 'ovs-w6-r2-dt-state-')
+  withIsolatedEnv(t, homeDir, stateDir)
+  const projDir = makeTempDir(t, 'ovs-w6-r2-dt-proj-')
+  const projPath = writeProject(projDir, 'Drawtext Injection Test')
+
+  const vectors = [
+    "A',negate,drawtext=text='B",
+    "A',scale=64:64,drawtext=text='B",
+    "A',movie=/nonexistent/secret.png,drawtext=text='B",
+    "A'B\"C:D;E"
+  ]
+
+  for (const vec of vectors) {
+    const res = await handleWave6ToolCall(
+      'ovs_generate_cover_variants',
+      {
+        projectPath: projPath,
+        variantCount: 1,
+        aspectRatios: ['16:9'],
+        resolution: '1080p',
+        titleText: vec,
+        subtitleText: vec
+      },
+      { projectPath: projPath, allowedRoots: [projDir] }
+    )
+    assert.equal(res.isToolError, false, `Expected drawtext vector to succeed: ${vec}`)
+    assert.equal(res.result.variants.length, 1)
+    const outFile = res.result.variants[0].filePath
+    assert.deepEqual(readPngIhdr(outFile), { width: 1920, height: 1080 })
+
+    // Verify top-left corner pixel remains dark brand slate (un-negated: negate would flip ~0x0A0D14 to ~0xF5F2EB)
+    const rawRgb = execFileSync('ffmpeg', [
+      '-v',
+      'error',
+      '-i',
+      outFile,
+      '-vf',
+      'crop=1:1:0:0',
+      '-frames:v',
+      '1',
+      '-f',
+      'rawvideo',
+      '-pix_fmt',
+      'rgb24',
+      '-'
+    ])
+    assert.equal(rawRgb.length, 3)
+    const rgbSum = rawRgb[0] + rawRgb[1] + rawRgb[2]
+    assert.ok(rgbSum < 120, `Expected un-negated dark slate pixel for vector "${vec}", got RGB(${rawRgb[0]},${rawRgb[1]},${rawRgb[2]})`)
+  }
+})
+
+test('Item #1411 Wave 6 R2 (1411-W6-R1-P0-02): All 5 SVG bypass vectors return 400 UNSAFE_SVG', async (t) => {
+  const homeDir = makeTempDir(t, 'ovs-w6-r2-svg-home-')
+  const stateDir = makeTempDir(t, 'ovs-w6-r2-svg-state-')
+  withIsolatedEnv(t, homeDir, stateDir)
+  const projDir = makeTempDir(t, 'ovs-w6-r2-svg-proj-')
+  const projPath = writeProject(projDir, 'SVG Bypass Test')
+
+  const bypassVectors = [
+    '<svg xmlns="http://www.w3.org/2000/svg"><a href="javascript&#58;alert(1)"><rect width="10" height="10"/></a></svg>',
+    '<svg xmlns="http://www.w3.org/2000/svg"><a href="&#x6a;avascript:alert(1)"><rect width="10" height="10"/></a></svg>',
+    '<svg xmlns="http://www.w3.org/2000/svg"><animate attributeName="href" to="javascript:alert(1)"/><rect width="10" height="10"/></svg>',
+    '<svg xmlns="http://www.w3.org/2000/svg"><set attributeName="onbegin" to="alert(1)"/><rect width="10" height="10"/></svg>',
+    '<svg xmlns="http://www.w3.org/2000/svg"><image href="http&#58;//evil.example/x"/></svg>'
+  ]
+
+  for (const badSvg of bypassVectors) {
+    const check = sanitizeSvgStrict(badSvg)
+    assert.equal(check.ok, false, `sanitizeSvgStrict must reject: ${badSvg}`)
+    assert.equal(check.statusCode, 400)
+    assert.equal(check.code, 'UNSAFE_SVG')
+
+    const toolReject = await handleWave6ToolCall(
+      'ovs_manage_brandkit',
+      { action: 'init_or_update', projectPath: projPath, logoSvg: badSvg },
+      { projectPath: projPath, allowedRoots: [projDir] }
+    )
+    assert.equal(toolReject.isToolError, true, `ovs_manage_brandkit must reject: ${badSvg}`)
+    assert.equal(toolReject.result.statusCode, 400)
+    assert.equal(toolReject.result.code, 'UNSAFE_SVG')
+  }
+})
+
+test('Item #1411 Wave 6 R2 (1411-W6-R1-P1-01): Live Stdio MCP dryRunQuoteOnly returns unredacted ovsw6hf costEstimateToken', async (t) => {
+  const homeDir = makeTempDir(t, 'ovs-w6-r2-hf-home-')
+  const stateDir = makeTempDir(t, 'ovs-w6-r2-hf-state-')
+  const projDir = makeTempDir(t, 'ovs-w6-r2-hf-proj-')
+  const synthKey = ['hf', 'w6', 'quote', 'only', 'test'].join('_')
+
+  const client = startMcpClient({
+    HOME: homeDir,
+    OVS_STATE_DIR: stateDir,
+    OVS_WORKSPACE_ROOT: projDir,
+    HIGGSFIELD_API_KEY: synthKey
+  })
+  t.after(() => client.close())
+
+  const init = await client.request('initialize', {
+    protocolVersion: '2024-11-05',
+    capabilities: {},
+    clientInfo: { name: 'item1411-w6-r2-hf-quote-test', version: '1.0.0' }
+  })
+  assert.equal(init.error, undefined)
+
+  const quoteRes = await client.callTool('ovs_invoke_provider_model', {
+    providerId: 'higgsfield',
+    modelId: 'seedance_2_5',
+    dryRunQuoteOnly: true
+  })
+  assert.equal(quoteRes.isError, false)
+  assert.equal(quoteRes.rawText.includes('[REDACTED]'), false)
+  assert.equal(quoteRes.structured.ok, true)
+  assert.equal(quoteRes.structured.dryRunQuoteOnly, true)
+  assert.match(quoteRes.structured.costEstimateToken ?? '', /^ovsw6hf\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/)
+  assert.notEqual(quoteRes.structured.costEstimateToken, '[REDACTED]')
+})
+
+test('Item #1411 Wave 6 R2 (1411-W6-R1-P1-02): Dangling symlink pointing outside project root returns structured 403 SANDBOX_VIOLATION', async (t) => {
+  const homeDir = makeTempDir(t, 'ovs-w6-r2-sym-home-')
+  const stateDir = makeTempDir(t, 'ovs-w6-r2-sym-state-')
+  withIsolatedEnv(t, homeDir, stateDir)
+
+  const projDir = makeTempDir(t, 'ovs-w6-r2-sym-proj-')
+  const outsideDir = makeTempDir(t, 'ovs-w6-r2-sym-out-')
+  const projPath = writeProject(projDir, 'Dangling Symlink Test')
+
+  // Create assets/brandkit as a dangling symlink pointing outside project root
+  const assetsDir = path.join(projDir, 'assets')
+  fs.mkdirSync(assetsDir, { recursive: true })
+  const danglingBrandkitDir = path.join(assetsDir, 'brandkit')
+  fs.symlinkSync(path.join(outsideDir, 'nonexistent-outside-brandkit'), danglingBrandkitDir)
+
+  const outRes = resolveAuthorizedOutputPath(path.join(danglingBrandkitDir, 'logo_mark.svg'), [projDir], 'brandkitOut')
+  assert.equal(outRes.ok, false)
+  assert.equal(outRes.statusCode, 403)
+  assert.equal(outRes.code, 'SANDBOX_VIOLATION')
+
+  const brandkitRes = await handleWave6ToolCall(
+    'ovs_manage_brandkit',
+    { action: 'init_or_update', projectPath: projPath, brandkitId: 'dangling_trap' },
+    { projectPath: projPath, allowedRoots: [projDir] }
+  )
+  assert.equal(brandkitRes.isToolError, true)
+  assert.equal(brandkitRes.result.statusCode, 403)
+  assert.equal(brandkitRes.result.code, 'SANDBOX_VIOLATION')
+
+  // Also test dangling symlink on assets/covers and creative-memory root
+  const danglingCoversDir = path.join(assetsDir, 'covers')
+  fs.symlinkSync(path.join(outsideDir, 'nonexistent-outside-covers'), danglingCoversDir)
+  const coverRes = await handleWave6ToolCall(
+    'ovs_generate_cover_variants',
+    { projectPath: projPath, variantCount: 1, aspectRatios: ['16:9'], resolution: '1080p', titleText: 'Dangling Test' },
+    { projectPath: projPath, allowedRoots: [projDir] }
+  )
+  assert.equal(coverRes.isToolError, true)
+  assert.equal(coverRes.result.statusCode, 403)
+  assert.equal(coverRes.result.code, 'SANDBOX_VIOLATION')
+
+  fs.symlinkSync(path.join(outsideDir, 'nonexistent-creative-memory'), path.join(stateDir, 'creative-memory'))
+  const memRes = await handleWave6ToolCall('ovs_manage_shared_creative_memory', { action: 'list' })
+  assert.equal(memRes.isToolError, true)
+  assert.equal(memRes.result.statusCode, 403)
+  assert.equal(memRes.result.code, 'SANDBOX_VIOLATION')
 })

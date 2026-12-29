@@ -1,4 +1,4 @@
-/* Bundled offline from IcestoneTech/video-studio-core@fb62ff2ddb0cbb6cea18469ef7adecbff54566c1 (@ovs/workbench-ui) */
+/* Bundled offline from IcestoneTech/video-studio-core@da7e393bd4eba9d83b74c12489630d4b54b1ff07 (@ovs/workbench-ui) */
 import { AestheticEvaluationReportSchema as Zt, ah as Vt, SIM_RETRIEVAL_TOP_K as Ht, ai as Kt, aj as Gt, ak as Wt, a1 as gt, al as it, a9 as Ot, MATH_EXPLAINER_TEMPLATES as vt, am as qt, x as Yt, getMathExplainerTemplate as ft, an as Xt, ao as Qt, getProjectTimelines as Jt, getActiveTimelineId as ea, y as ta, B as ot, ap as aa, aq as xt, ar as sa, as as rt, at as Dt, au as na, av as ia, aw as oa, af as ra, ag as la, a5 as da, ax as ca, ay as ua, az as ma, aA as pa, aB as et, containsPlaintextApiCredential as tt, DEFAULT_BUILTIN_OVS_SKILLS as jt, hasRedLinesHeading as at, hasUnclosedCodeFence as yt, _ as ha } from "./core-schema.js";
 import { g as ba, G as lt, u as xa, c as ga, f as va, b as fa, a as ja, S as ya, N as Na } from "./workbench-components.js";
 import { r as n, j as e } from "./react-vendor.js";
