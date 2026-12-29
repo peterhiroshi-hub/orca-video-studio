@@ -173,7 +173,16 @@ test('OVS-7 Round 1 + Round 2 (P1-1 & P2-2): MCP tools/list safe-integer bounds,
       'ovs_get_provider_model_schema',
       'ovs_invoke_provider_model',
       'ovs_manage_timelines',
-      'ovs_git_version_control'
+      'ovs_git_version_control',
+      'ovs_analyze_audio_waveform',
+      'ovs_transcribe_word_timestamps',
+      'ovs_cut_dead_air',
+      'ovs_decompose_image_layers',
+      'ovs_track_object_mask',
+      'ovs_outline_motion_scene',
+      'ovs_patch_motion_element',
+      'ovs_verify_motion_determinism',
+      'ovs_doctor'
     ])
 
     const toolsWithRevision = [

@@ -81,6 +81,7 @@ jobs:
           node --check src/live-bridge.mjs
           node --check src/github-sync.mjs
           node --check src/mcp-server.mjs
+          node --check src/akina-wave4-local-intel.mjs
           node --check src/aesthetic-mcp-core.mjs
           node --check src/universal-providers-mcp-core.mjs
           node --check src/mcp-server.test.mjs
@@ -118,6 +119,7 @@ jobs:
           node --check src/item1260-live-mcp-events.test.mjs
           node --check src/item1261-universal-aesthetic-dna.test.mjs
           node --check src/item1375-permission-mode-parity.test.mjs
+          node --check src/item1411-wave4-local-intel.test.mjs
           node --check src/external-code-video.mjs
           node --check src/rendered-clip-project.mjs
           node --check src/adapters/generic-mcp-node-storage.mjs
@@ -176,7 +178,7 @@ jobs:
           command -v ffprobe
           mkdir -p "$RUNNER_TEMP/ovs951-home" "$RUNNER_TEMP/ovs951-tmp"
           HOME="$RUNNER_TEMP/ovs951-home" TMPDIR="$RUNNER_TEMP/ovs951-tmp" \
-            node --test src/item951-external-code-video.test.mjs src/item1079-aesthetic-mcp-and-skills.test.mjs src/item1093-slice-b-universal-providers.test.mjs src/item1127-billing-digest-anti-ai-mg.test.mjs src/item1130-asset-storage-and-injection.test.mjs src/item1139-fal-queue-and-allowlist.test.mjs src/item1141-budget-multitrack-parity.test.mjs src/item1163-auto-track-parity.test.mjs src/item1261-universal-aesthetic-dna.test.mjs
+            node --test src/item951-external-code-video.test.mjs src/item1079-aesthetic-mcp-and-skills.test.mjs src/item1093-slice-b-universal-providers.test.mjs src/item1127-billing-digest-anti-ai-mg.test.mjs src/item1130-asset-storage-and-injection.test.mjs src/item1139-fal-queue-and-allowlist.test.mjs src/item1141-budget-multitrack-parity.test.mjs src/item1163-auto-track-parity.test.mjs src/item1261-universal-aesthetic-dna.test.mjs src/item1411-wave4-local-intel.test.mjs
 
       - name: Verify orca-plugin.json manifest & plugin size budgets
         if: steps.changes.outputs.docs_only != 'true'
@@ -293,7 +295,7 @@ jobs:
               throw new Error("Missing src/editor/vendor/provenance.json");
             }
             const prov = JSON.parse(fs.readFileSync(provPath, "utf8"));
-            const EXPECTED_CORE_SHA = "b952048416af84e5efb43d6ac97244f073782bbc";
+            const EXPECTED_CORE_SHA = "bcb1bf71d199db5c292b030e26349fa0662d05ca";
             if (prov.pinnedCommit !== EXPECTED_CORE_SHA || prov.sourceCommit !== EXPECTED_CORE_SHA) {
               throw new Error(`Unexpected vendor commit: pinned=${prov.pinnedCommit} source=${prov.sourceCommit}`);
             }

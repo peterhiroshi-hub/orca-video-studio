@@ -1,4 +1,4 @@
-/* Bundled offline from IcestoneTech/video-studio-core@b952048416af84e5efb43d6ac97244f073782bbc (@ovs/workbench-ui) */
+/* Bundled offline from IcestoneTech/video-studio-core@bcb1bf71d199db5c292b030e26349fa0662d05ca (@ovs/workbench-ui) */
 :root {
   color-scheme: dark;
   --bg-app: #0c0e13;
@@ -6906,6 +6906,55 @@ body,
   color: #fef3c7;
   background: rgba(245, 158, 11, 0.22);
   border-color: rgba(251, 191, 36, 0.55);
+}
+
+.aio-layer-mask-pill {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 8;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #f4f2ee;
+  background: rgba(20, 20, 22, 0.72);
+  border: 1px solid rgba(244, 242, 238, 0.35);
+  cursor: pointer;
+}
+
+.aio-layer-mask-pill-active {
+  background: rgba(217, 119, 6, 0.86);
+  border-color: rgba(251, 191, 36, 0.85);
+}
+
+.aio-layer-mask-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  border: 1.5px dashed rgba(251, 191, 36, 0.72);
+  background: repeating-linear-gradient(
+    -45deg,
+    rgba(217, 119, 6, 0.06),
+    rgba(217, 119, 6, 0.06) 8px,
+    transparent 8px,
+    transparent 16px
+  );
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-start;
+  padding: 8px;
+}
+
+.aio-layer-mask-badge {
+  font-size: 11px;
+  font-weight: 600;
+  color: #fef3c7;
+  background: rgba(20, 20, 22, 0.78);
+  border: 1px solid rgba(251, 191, 36, 0.55);
+  border-radius: 6px;
+  padding: 2px 8px;
 }
 
 .aio-preview-canvas[data-storyboard] ~ .aio-preview-transition-pill {

@@ -17,7 +17,7 @@ Never hardcode unverified model schemas or bypass pricing/budget checks:
 ## 3. Budget Guard Tiers (`budgetSnapshot` & `fitsRemainingBudget`)
 - **`$0` Local-Only (`localOnlyMode === true` or `fitsRemainingBudget === false`)**:
   - Do NOT invoke paid external models.
-  - Use `$0.00` local engines: `ovs_apply_motion_graphic`, `ovs_apply_ae_template`, `ovs_list_3d_motion` / `ovs_apply_3d_motion`, `ovs_list_programmatic_motion` / `ovs_apply_programmatic_motion`, `ovs_probe_manim_connector` / `ovs_list_math_explainer_templates` / `ovs_apply_math_explainer`, `ovs_list_transitions` / `ovs_apply_transition`, `ovs_probe_external_video_engines` / `ovs_import_rendered_clip`, or local ComfyUI.
+  - Use `$0.00` local engines: `ovs_doctor` (preflight), `ovs_analyze_audio_waveform` / `ovs_transcribe_word_timestamps` / `ovs_cut_dead_air` (`1.0x` dead-air cut), `ovs_decompose_image_layers` / `ovs_track_object_mask`, `ovs_outline_motion_scene` / `ovs_patch_motion_element` / `ovs_verify_motion_determinism`, `ovs_apply_motion_graphic`, `ovs_apply_ae_template`, `ovs_list_3d_motion` / `ovs_apply_3d_motion`, `ovs_list_programmatic_motion` / `ovs_apply_programmatic_motion`, `ovs_probe_manim_connector` / `ovs_list_math_explainer_templates` / `ovs_apply_math_explainer`, `ovs_list_transitions` / `ovs_apply_transition`, `ovs_probe_external_video_engines` / `ovs_import_rendered_clip`, or local ComfyUI.
 - **Tight Budget (`fitsRemainingBudget === true`, low remaining balance)**:
   - Choose lightweight models from `ovs_search_provider_models` for still keyframes (`image`) and keep titles/HUDs on `$0.00` local layers.
 - **Standard / High Budget**:

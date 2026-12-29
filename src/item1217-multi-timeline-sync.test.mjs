@@ -1,9 +1,9 @@
 // Item #1217 DaVinci Multi-Timeline + Pillars 6/6B/7/8 — plugin vendor sync regression suite:
-// 1. Pinned Core SHA `b952048416af84e5efb43d6ac97244f073782bbc`, 11/11 vendor files, 10/10 chunks < 512,000 B (< 500 KiB), 0 B protected diff
+// 1. Pinned Core SHA `bcb1bf71d199db5c292b030e26349fa0662d05ca`, 11/11 vendor files, 10/10 chunks < 512,000 B (< 500 KiB), 0 B protected diff
 // 2. Synced vendor JS/CSS includes `timeline-tab-bar`, `TimelineSequence`, `reconcileOrphanedWorkingTurns`,
 //    `project-switcher-popover`, and `github-version-history` markers
 // 3. Multi-timeline pure helpers + `WorkbenchStore` multi-timeline atomic undo/redo + `reconcileOrphanedWorkingTurns`
-// 4. `41` MCP tools (incl. `ovs_manage_timelines` & `ovs_git_version_control`), zero ghost exports, and zero duplicate declarations in `src/editor/vendor-types.d.ts`
+// 4. `50` MCP tools (incl. `ovs_manage_timelines`, `ovs_git_version_control`, & Wave 4 tools), zero ghost exports, and zero duplicate declarations in `src/editor/vendor-types.d.ts`
 
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
@@ -35,7 +35,7 @@ const { VENDOR_PROVENANCE, WorkbenchStore } = workbenchUiBundle
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(__dirname, '..')
 const VENDOR_DIR = path.join(REPO_ROOT, 'src', 'editor', 'vendor')
-const PINNED_CORE_SHA = 'b952048416af84e5efb43d6ac97244f073782bbc'
+const PINNED_CORE_SHA = 'bcb1bf71d199db5c292b030e26349fa0662d05ca'
 const STRICT_500_KIB = 500 * 1024 // 512,000 B
 
 function extractModuleBlock(dts, moduleSpecifier) {
@@ -45,7 +45,7 @@ function extractModuleBlock(dts, moduleSpecifier) {
   return match[1]
 }
 
-test('Item #1217 (1): provenance pins b952048416af84e5efb43d6ac97244f073782bbc, 11/11 vendor files, 10/10 chunks < 512,000 B, and 0 B protected diff', () => {
+test('Item #1217 (1): provenance pins bcb1bf71d199db5c292b030e26349fa0662d05ca, 11/11 vendor files, 10/10 chunks < 512,000 B, and 0 B protected diff', () => {
   const provenancePath = path.join(VENDOR_DIR, 'provenance.json')
   const provenance = JSON.parse(fs.readFileSync(provenancePath, 'utf8'))
 
@@ -218,8 +218,8 @@ test('Item #1217 (3): multi-timeline helpers, WorkbenchStore atomic undo/redo, a
   }
 })
 
-test('Item #1217 (4): 41 MCP tools and vendor-types.d.ts has zero ghost exports and zero duplicates', () => {
-  assert.equal(TOOLS.length, 41, `Expected exact 41 MCP tools, got ${TOOLS.length}`)
+test('Item #1217 (4): 50 MCP tools and vendor-types.d.ts has zero ghost exports and zero duplicates', () => {
+  assert.equal(TOOLS.length, 50, `Expected exact 50 MCP tools, got ${TOOLS.length}`)
 
   const dts = fs.readFileSync(path.join(REPO_ROOT, 'src', 'editor', 'vendor-types.d.ts'), 'utf8')
   assert.equal(dts.includes('cancelWorkingTurn'), false, 'cancelWorkingTurn does not exist in Core and must not be in vendor-types.d.ts')

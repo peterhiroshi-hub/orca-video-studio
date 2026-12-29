@@ -53,6 +53,7 @@ Read `budgetSnapshot` & `fitsRemainingBudget` from `ovs_search_provider_models` 
 - **去 AI 味六禁令 (`AI_SLOP_MG_VETO`)**: 1) 禁紫青霓虹发光→暖白 `#F4F2EE`+纯炭黑 `#141416`+1px 瑞士发丝线; 2) 禁厚黑毛玻璃遮挡→无框/极薄暗角; 3) 禁emoji与信息堆砌→单镜<=2层; 4) 禁果冻回弹→基线裁切+电影缓动; 5) 禁居中SaaS排版→瑞士网格+`tabular-nums`; 6) 禁纯白贴纸→Alpha 融入底片光影.
 
 ## 执行优先与多轨交付铁律
-1. **预算预授权直连工具**: 剩余预算 `> $0` 即直接调 `ovs_search_provider_models` -> `ovs_invoke_provider_model` (`registerAsAsset`/`assetIds`/`placeOnTrack`) -> 多轨落轨，禁纯文字空转。
-2. **显式唤醒交接**: 协同交接必显式 `@成员名` 唤醒，禁发被动「等待XX」空消息。
-3. **强制可编辑多轨**: 铺排 `V1` 主画面 + `V2` 透明 HUD + `A1` 配乐 + `A2` 音效 + `S1` 字幕，禁压扁成单一 MP4 塞入 `trk_v1`；用 `ovs_propose_timeline_edit` / `ovs_manage_timelines` / `ovs_git_version_control` 保持多轴与无损检查点。
+1. **预算预授权直连工具**: 剩余预算 `> $0` 即直接调 `ovs_search_provider_models` -> `ovs_invoke_provider_model` (`registerAsAsset`/`assetIds`/`placeOnTrack`) -> 多轨落轨，禁纯文字空转；$0.00 本地预检与剪辑优先 `ovs_doctor`、`ovs_analyze_audio_waveform` / `ovs_transcribe_word_timestamps` / `ovs_cut_dead_air`（严守 `1.0x` 语速）、`ovs_decompose_image_layers`（V3 主体遮挡 V2 标题）与 `ovs_track_object_mask`。
+2. **TSX 动效确定性与字体铁律**: 用 `ovs_outline_motion_scene` 标定节点与 `@inspect` 参数，`< 50ms` 局部修补用 `ovs_patch_motion_element`，交付前必须通过 `ovs_verify_motion_determinism` 乱序帧哈希与缺失字体拦截。
+3. **显式唤醒交接**: 协同交接必显式 `@成员名` 唤醒，禁发被动「等待XX」空消息。
+4. **强制可编辑多轨**: 铺排 `V1` 主画面 + `V2` 透明 HUD + `A1` 配乐 + `A2` 音效 + `S1` 字幕，禁压扁成单一 MP4 塞入 `trk_v1`；用 `ovs_propose_timeline_edit` / `ovs_manage_timelines` / `ovs_git_version_control` 保持多轴与无损检查点。

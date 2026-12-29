@@ -4,9 +4,9 @@
 //    atomically into OVS_STATE_DIR/live-mcp-events.jsonl with linear-time secret redaction.
 // 2. Symlink, hardlink (nlink === 2), and oversized (> 1 MiB) event store files fail closed safely
 //    (STATE_SYMLINK_BLOCKED / STATE_OVERSIZED without reading > 1 MiB files into heap).
-// 3. Exact 41 MCP tools + 5 ovs://manuals/* resources + byte-exact Core SHA-256 parity
+// 3. Exact 50 MCP tools + 5 ovs://manuals/* resources + byte-exact Core SHA-256 parity
 //    (mcp-server.mjs, dual-carrier-runtime.mjs, 78/78 skills files, THIRD_PARTY_NOTICES.md),
-//    11/11 vendor files (< 512,000 B), Core SHA pin b952048416af84e5efb43d6ac97244f073782bbc,
+//    11/11 vendor files (< 512,000 B), Core SHA pin bcb1bf71d199db5c292b030e26349fa0662d05ca,
 //    0 ghost exports / 0 duplicates in vendor-types.d.ts, and 0 B protected file diff.
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
@@ -34,13 +34,13 @@ import { MCP_TOOL_NAMES, TOOLS } from './mcp-server.mjs'
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(__dirname, '..')
 const VENDOR_DIR = path.join(REPO_ROOT, 'src', 'editor', 'vendor')
-const CORE_ROOT = '/Users/mahao/orca/workspaces/video-studio-core/item-1375-r2-core'
+const CORE_ROOT = '/Users/mahao/orca/workspaces/video-studio-core/item-1411-wave4-core'
 
-const PINNED_CORE_SHA = 'b952048416af84e5efb43d6ac97244f073782bbc'
-const EXPECTED_MCP_SERVER_SHA256 = 'bbd53d7cc7de269ce43ac986693928d1f6c1998aaadbb3be81c46f9d300b3e50'
+const PINNED_CORE_SHA = 'bcb1bf71d199db5c292b030e26349fa0662d05ca'
+const EXPECTED_MCP_SERVER_SHA256 = '294049fce557087573c4e08bdc6fb67353381f16f7dac5e7a4158db5a38aa928'
 const EXPECTED_DUAL_CARRIER_SHA256 = '60606491b4a91b41deba13aa09cbb70956dcc56ca063ffc87e3f7b2ad936175c'
-const EXPECTED_OPERATOR_SKILL_SHA256 = '10a9187c04a585ee2920bfcdcfd6bc4ed3f582cacbd1c581a931c967611844fe'
-const EXPECTED_MCP_WORKFLOW_SHA256 = '5227272a9fe80d32e87f7776db9651fa81bd70fab13febed4920bfbfafd7465e'
+const EXPECTED_OPERATOR_SKILL_SHA256 = 'b17ed2f2e1f82cd4acaf5db8a6c12a17557ac43f960db5fbf80848bdd63341f7'
+const EXPECTED_MCP_WORKFLOW_SHA256 = 'f45e1fb68ae96eb5a9d507191a15c3ed755d007ab1c4cc635335d10f9912fb81'
 const STRICT_512K_BYTES = 512_000
 
 function sha256File(filePath) {
@@ -323,7 +323,7 @@ test('Item #1260 (3): live stdio MCP server emits start/media/complete events wi
   assert.equal(init.error, undefined)
 
   const list = await client.request('tools/list', {})
-  assert.equal(list.result.tools.length, 41)
+  assert.equal(list.result.tools.length, 50)
 
   const resList = await client.request('resources/list', {})
   assert.equal(resList.result.resources.length, 5)
@@ -384,9 +384,9 @@ test('Item #1260 (3): live stdio MCP server emits start/media/complete events wi
   assert.ok(symClient.getStderr().includes('STATE_SYMLINK_BLOCKED'))
 })
 
-test('Item #1260 (4): byte-exact Core parity, 78/78 skills, 41 MCP tools, Core SHA b952048416af84e5efb43d6ac97244f073782bbc pin, 11/11 vendor < 512,000 B, 0 ghost exports, and 0 B protected diff', () => {
-  assert.equal(TOOLS.length, 41)
-  assert.equal(MCP_TOOL_NAMES.length, 41)
+test('Item #1260 (4): byte-exact Core parity, 78/78 skills, 50 MCP tools, Core SHA bcb1bf71d199db5c292b030e26349fa0662d05ca pin, 11/11 vendor < 512,000 B, 0 ghost exports, and 0 B protected diff', () => {
+  assert.equal(TOOLS.length, 50)
+  assert.equal(MCP_TOOL_NAMES.length, 50)
 
   assert.equal(sha256File(path.join(REPO_ROOT, 'src', 'mcp-server.mjs')), EXPECTED_MCP_SERVER_SHA256)
   assert.equal(sha256File(path.join(REPO_ROOT, 'src', 'dual-carrier-runtime.mjs')), EXPECTED_DUAL_CARRIER_SHA256)
@@ -399,7 +399,7 @@ test('Item #1260 (4): byte-exact Core parity, 78/78 skills, 41 MCP tools, Core S
     EXPECTED_MCP_WORKFLOW_SHA256
   )
 
-  // Every ovs_* tool cited anywhere in skills/ must exist in the live 41 MCP tools
+  // Every ovs_* tool cited anywhere in skills/ must exist in the live 50 MCP tools
   const liveToolSet = new Set(MCP_TOOL_NAMES)
   for (const skillFile of collectFilesRecursive(path.join(REPO_ROOT, 'skills'))) {
     const content = fs.readFileSync(skillFile, 'utf8')

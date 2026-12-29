@@ -1679,6 +1679,48 @@ declare module "*/vendor/workbench-ui.js" {
       input: ResolveOrcaBotItemNeedsYouInput
     ) => Promise<ResolveOrcaBotItemNeedsYouResult>
     onLiveMcpEvent?: (listener: (event: LiveMcpIntermediateEvent) => void) => () => void
+    // Item #1411 Akina 2.0 Wave 4 Local Intel IPC hooks ($0.00 local)
+    cutDeadAir?: (input: {
+      readonly projectPath?: string | null
+      readonly timelineId?: string
+      readonly clipId?: string
+      readonly silenceDb?: number
+      readonly minSilenceDurationSec?: number
+      readonly padBeforeSec?: number
+      readonly padAfterSec?: number
+      readonly attachWordCaptions?: boolean
+    }) => Promise<{
+      readonly ok: boolean
+      readonly code?: string
+      readonly messageZh?: string
+      readonly summaryZh?: string
+      readonly removedDeadAirSec?: number
+      readonly resultingClipIds?: readonly string[]
+      readonly playbackRate?: number
+      readonly updatedProject?: CoreProjectDocument
+    }>
+    patchMotionElement?: (input: {
+      readonly projectPath?: string | null
+      readonly sourceFilePath?: string
+      readonly clipId?: string
+      readonly targetId: string
+      readonly operation: 'set-text' | 'set-prop' | 'retime' | 'insert' | 'move' | 'remove' | 'set-const'
+      readonly payload: Readonly<Record<string, unknown>>
+    }) => Promise<{
+      readonly ok: boolean
+      readonly code?: string
+      readonly messageZh?: string
+      readonly elapsedMs?: number
+      readonly targetId?: string
+    }>
+    runWave4Doctor?: (input?: {
+      readonly projectPath?: string | null
+    }) => Promise<{
+      readonly ok: boolean
+      readonly elapsedMs?: number
+      readonly summaryZh?: string
+      readonly checks?: Readonly<Record<string, unknown>>
+    }>
     listProjectResources?: (input?: { readonly projectId?: string }) => Promise<ListProjectResourcesResult>
     revealProjectResource?: (filePath: string) => Promise<RevealProjectResourceResult>
   }
@@ -1987,6 +2029,12 @@ declare module "*/vendor/workbench-ui.js" {
       selectedSummary: string,
       resolvedAtIso: string
     ): void
+    updateClipInspectParam(
+      clipId: string,
+      paramName: string,
+      nextValue: string | number | boolean
+    ): boolean
+    applyWave4Project(nextProject: CoreProjectDocument, label?: string): void
     dispose?(): void
   }
 

@@ -39,7 +39,8 @@ Pass `placeOnTrack` on `ovs_invoke_provider_model`:
 - `title`: optional clip label
 - `replaceTrack`: set `true` only when intentionally replacing an entire track's content
 
-### Local Renders & Manual Timeline Placement
+### Local Renders, Layer/Mask Assets & Manual Timeline Placement
 1. Verify workspace-local external engine outputs (HyperFrames / Remotion / Blender / Manim) with `ovs_probe_external_video_engines` and import via `ovs_import_rendered_clip` (`filePath`, `engineId`, `expectedRevision`, `targetTrack: "T1" | "V1"`).
-2. Promote approved candidate takes via `ovs_promote_take` (host-locked `applyMode: "propose_only"` when human confirmation is required).
-3. Perform frame-exact placement, trims, splits, beat snapping, or subtitles with `ovs_propose_timeline_edit` (`insert_clip`, `move_clip`, `split_clip`, `trim_clip`, `snap_to_beats`, `upsert_subtitle_cue`) using the latest `expectedRevision` from `ovs_timeline_inspect`.
+2. Decompose stills into `2..9` RGBA layers under `assets/layers/` via `ovs_decompose_image_layers` and track video masks under `assets/masks/` via `ovs_track_object_mask` (auto-registered in `assetReferences` for depth-occluded `V1`/`V2`/`V3` compositing).
+3. Promote approved candidate takes via `ovs_promote_take` (host-locked `applyMode: "propose_only"` when human confirmation is required).
+4. Perform frame-exact placement, trims, splits, beat snapping, `1.0x` dead-air removal (`ovs_cut_dead_air` + `ovs_analyze_audio_waveform` + `ovs_transcribe_word_timestamps`), or subtitles with `ovs_propose_timeline_edit` (`insert_clip`, `move_clip`, `split_clip`, `trim_clip`, `snap_to_beats`, `upsert_subtitle_cue`) using the latest `expectedRevision` from `ovs_timeline_inspect`.

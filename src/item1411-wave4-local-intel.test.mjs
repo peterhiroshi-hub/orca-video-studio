@@ -1,0 +1,931 @@
+// Item #1411 Project Akina 2.0 Wave 4 Local Intel (+9 MCP Tools -> 50) & Parity Suite:
+// Verifies all 9 Wave 4 tools via BOTH direct `src/akina-wave4-local-intel.mjs` AND live stdio `src/mcp-server.mjs`:
+// - Pillar 1: ovs_analyze_audio_waveform, ovs_cut_dead_air (1.0x playbackRate, >=90% dead air removed, S1 captions),
+//             ovs_transcribe_word_timestamps (monotonic .words.json sidecar, overlap rejection, mock mlx_whisper, honest ENGINE_UNAVAILABLE)
+// - Pillar 2: ovs_decompose_image_layers (2..9 RGBA PNGs, <2/>9 400 INVALID_SCHEMA), ovs_track_object_mask (.mask.json + selector bounds)
+// - Pillar 3 & Gate 6: ovs_outline_motion_scene, ovs_patch_motion_element (<50ms surgical patch + syntax rollback),
+//                      ovs_verify_motion_determinism (Math.random() & mutable counter 100% catch, FONT_MISSING vs allowFontFallback)
+// - Pillar 4 & Security: ovs_doctor (<3s, $0.00), symlink/hardlink/FIFO/traversal/proto-pollution/workspace-local binary rejection
+// - Parity & Isolation: 50 live tools, 0 unregistered ovs_* in manuals/skills, akina-wave4-local-intel.mjs NOT in worker.ts or src/editor/**
+
+import assert from 'node:assert/strict'
+import { execFileSync, spawn } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import readline from 'node:readline'
+import test from 'node:test'
+import { fileURLToPath } from 'node:url'
+import {
+  decodePngRgba,
+  encodeRgbaPng,
+  findTrustedExecutable,
+  handleWave4ToolCall,
+  WAVE4_TOOL_NAMES,
+  WAVE4_TOOLS
+} from './akina-wave4-local-intel.mjs'
+import * as coreSchemaBundle from './editor/vendor/core-schema.js'
+import * as workbenchUiBundle from './editor/vendor/workbench-ui.js'
+import { MCP_TOOL_NAMES, TOOLS } from './mcp-server.mjs'
+
+const { createBlankStudioProject, createRationalTime, createTimeRange } = coreSchemaBundle
+const { VENDOR_PROVENANCE } = workbenchUiBundle
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url))
+const REPO_ROOT = path.resolve(__dirname, '..')
+const SERVER_PATH = path.join(REPO_ROOT, 'src', 'mcp-server.mjs')
+const VENDOR_DIR = path.join(REPO_ROOT, 'src', 'editor', 'vendor')
+const CORE_ROOT = '/Users/mahao/orca/workspaces/video-studio-core/item-1411-wave4-core'
+const PINNED_CORE_SHA = 'bcb1bf71d199db5c292b030e26349fa0662d05ca'
+
+const EXPECTED_SHARED_9_SHA256 = {
+  'src/akina-wave4-local-intel.mjs': 'd844e52650d4f4580751cfa48ab4f89dbad6cc143e917f0aa48c898836c06240',
+  'src/mcp-server.mjs': '294049fce557087573c4e08bdc6fb67353381f16f7dac5e7a4158db5a38aa928',
+  'src/wave3-bridge-core.mjs': '56352ea024ec05a54233f9a226d6b9bd06a02623e5d1a5ca71ef9d31797bad0c',
+  'src/dual-carrier-runtime.mjs': '60606491b4a91b41deba13aa09cbb70956dcc56ca063ffc87e3f7b2ad936175c',
+  'src/aesthetic-mcp-core.mjs': 'b8aab4e5d1e0b4fcd5501ee62e1e2335ed8fc0fef5533aa0a16c1771b5729a25',
+  'skills/ovs-cinematic-taste/SKILL.md': 'c3f1ef58f9acd6e132fa9b0bc2bb2841412e8fb5326298ee35e3e68dd8d06ec2',
+  'skills/ovs-studio-operator/SKILL.md': 'b17ed2f2e1f82cd4acaf5db8a6c12a17557ac43f960db5fbf80848bdd63341f7',
+  'skills/ovs-studio-operator/references/mcp-workflow.md':
+    'f45e1fb68ae96eb5a9d507191a15c3ed755d007ab1c4cc635335d10f9912fb81',
+  'skills/ovs-studio-operator/references/media-library.md':
+    '33d0e3a9f522e68d16dd031eba3e8291f7c22c586f729a512ac260ae68d31bf6'
+}
+
+const SHARED_CORE_PATH_MAP = {
+  'src/akina-wave4-local-intel.mjs': 'apps/desktop/resources/mcp/akina-wave4-local-intel.mjs',
+  'src/mcp-server.mjs': 'apps/desktop/resources/mcp/mcp-server.mjs',
+  'src/wave3-bridge-core.mjs': 'apps/desktop/resources/mcp/wave3-bridge-core.mjs',
+  'src/dual-carrier-runtime.mjs': 'apps/desktop/resources/mcp/dual-carrier-runtime.mjs',
+  'src/aesthetic-mcp-core.mjs': 'apps/desktop/resources/mcp/aesthetic-mcp-core.mjs',
+  'skills/ovs-cinematic-taste/SKILL.md': 'skills/ovs-cinematic-taste/SKILL.md',
+  'skills/ovs-studio-operator/SKILL.md': 'skills/ovs-studio-operator/SKILL.md',
+  'skills/ovs-studio-operator/references/mcp-workflow.md': 'skills/ovs-studio-operator/references/mcp-workflow.md',
+  'skills/ovs-studio-operator/references/media-library.md': 'skills/ovs-studio-operator/references/media-library.md'
+}
+
+function sha256File(filePath) {
+  return createHash('sha256').update(fs.readFileSync(filePath)).digest('hex')
+}
+
+function makeTempDir(t, prefix) {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), prefix)))
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
+  return dir
+}
+
+function collectFilesRecursive(dir) {
+  const out = []
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name)
+    if (entry.isDirectory()) out.push(...collectFilesRecursive(full))
+    else if (entry.isFile()) out.push(full)
+  }
+  return out.sort()
+}
+
+function createSilenceGappedWav(outPath) {
+  // 1.5s 440Hz tone + 2.0s silence + 1.5s 520Hz tone = 5.0s total
+  execFileSync('ffmpeg', [
+    '-y',
+    '-v',
+    'error',
+    '-f',
+    'lavfi',
+    '-i',
+    'sine=frequency=440:sample_rate=48000:duration=1.5',
+    '-f',
+    'lavfi',
+    '-i',
+    'anullsrc=r=48000:cl=mono:d=2.0',
+    '-f',
+    'lavfi',
+    '-i',
+    'sine=frequency=520:sample_rate=48000:duration=1.5',
+    '-filter_complex',
+    '[0:a][1:a][2:a]concat=n=3:v=0:a=1',
+    '-c:a',
+    'pcm_s16le',
+    outPath
+  ])
+}
+
+function createMovingBoxMp4(outPath) {
+  execFileSync('ffmpeg', [
+    '-y',
+    '-v',
+    'error',
+    '-f',
+    'lavfi',
+    '-i',
+    'color=c=0x141416:s=160x90:r=24:d=1.2',
+    '-vf',
+    "drawbox=x='20+t*40':y=20:w=40:h=40:color=0xd97706:t=fill",
+    '-c:v',
+    'libx264',
+    '-pix_fmt',
+    'yuv420p',
+    outPath
+  ])
+}
+
+function writeProjectFile(projectDir, extra = {}) {
+  const proj = createBlankStudioProject({ name: 'Wave 4 Plugin Test Project', fps: 24 })
+  const merged = { ...proj, ...extra }
+  const projPath = path.join(projectDir, 'project.ovs.json')
+  fs.writeFileSync(projPath, `${JSON.stringify(merged, null, 2)}\n`, 'utf8')
+  return projPath
+}
+
+function startMcpClient(envOverrides = {}) {
+  const child = spawn(process.execPath, [SERVER_PATH], {
+    cwd: REPO_ROOT,
+    env: {
+      ...process.env,
+      OVS_ENABLE_LIVE_BRIDGE: '0',
+      ...envOverrides
+    },
+    stdio: ['pipe', 'pipe', 'pipe']
+  })
+  const pending = new Map()
+  let nextId = 1
+  let stderrText = ''
+  const rl = readline.createInterface({ input: child.stdout, crlfDelay: Infinity })
+  rl.on('line', (line) => {
+    const trimmed = line.trim()
+    if (!trimmed) return
+    const msg = JSON.parse(trimmed)
+    const entry = pending.get(msg.id)
+    if (entry) {
+      pending.delete(msg.id)
+      entry.resolve(msg)
+    }
+  })
+  child.stderr.on('data', (chunk) => {
+    stderrText += String(chunk)
+  })
+  child.on('exit', (code, signal) => {
+    for (const entry of pending.values()) {
+      entry.reject(new Error(`MCP server exited unexpectedly (code=${code}, signal=${signal}): ${stderrText}`))
+    }
+    pending.clear()
+  })
+
+  return {
+    request(method, params = {}) {
+      const id = nextId++
+      const payload = { jsonrpc: '2.0', id, method, params }
+      return new Promise((resolve, reject) => {
+        pending.set(id, { resolve, reject })
+        child.stdin.write(`${JSON.stringify(payload)}\n`)
+      })
+    },
+    async callTool(name, args = {}) {
+      const res = await this.request('tools/call', { name, arguments: args })
+      assert.equal(res.error, undefined, `Unexpected JSON-RPC error for ${name}: ${JSON.stringify(res.error)}`)
+      const text = res.result?.content?.[0]?.text ?? '{}'
+      return {
+        isError: Boolean(res.result?.isError),
+        structured: res.result?.structuredContent ?? JSON.parse(text),
+        raw: res.result
+      }
+    },
+    close() {
+      rl.close()
+      if (!child.killed) child.kill('SIGTERM')
+    }
+  }
+}
+
+test('Item #1411 Pillar 1: ovs_analyze_audio_waveform & ovs_cut_dead_air remove >=90% dead air at 1.0x playbackRate + S1 captions', async (t) => {
+  const dir = makeTempDir(t, 'ovs-1411-p1-')
+  const wavPath = path.join(dir, 'speech-with-gap.wav')
+  createSilenceGappedWav(wavPath)
+
+  const analysisRes = await handleWave4ToolCall(
+    'ovs_analyze_audio_waveform',
+    { mediaPath: wavPath, silenceDb: -38, minSilenceDurationSec: 0.35, bucketCount: 60 },
+    { workspaceRoot: dir }
+  )
+  assert.equal(analysisRes.isToolError, false)
+  const analysis = analysisRes.result
+  assert.equal(analysis.ok, true)
+  assert.ok(analysis.durationSec > 4.8)
+  assert.equal(analysis.envelopeBuckets.length, 60)
+  assert.ok(analysis.silentIntervals.length >= 1)
+  assert.ok(analysis.silentIntervals.some((s) => s.durationSec >= 1.5))
+  assert.ok(analysis.speechIntervals.length >= 2)
+  assert.ok(analysis.cutPointSuggestionsSec.length >= 2)
+
+  // Bounds schema rejection
+  const badBucket = await handleWave4ToolCall(
+    'ovs_analyze_audio_waveform',
+    { mediaPath: wavPath, bucketCount: 10 },
+    { workspaceRoot: dir }
+  )
+  assert.equal(badBucket.isToolError, true)
+  assert.equal(badBucket.result.code, 'INVALID_SCHEMA')
+
+  // Mount clip into .ovs.json & run ovs_cut_dead_air
+  const baseProj = createBlankStudioProject({ name: 'Dead Air Cut Test', fps: 24 })
+  const audioClip = {
+    id: 'clip_voice_1',
+    name: 'Voiceover',
+    timelineStart: createRationalTime(0, 24),
+    sourceRange: createTimeRange(createRationalTime(0, 24), createRationalTime(120, 24)),
+    mediaRef: { uri: wavPath, kind: 'audio', mimeType: 'audio/wav' },
+    takes: [],
+    markers: [],
+    subtitleCues: [],
+    beatMarkers: [],
+    enabled: true
+  }
+  const nextTracks = baseProj.tracks.map((tr) => (tr.kind === 'audio' ? { ...tr, clips: [audioClip] } : tr))
+  const projPath = writeProjectFile(dir, {
+    tracks: nextTracks,
+    timelines: [
+      {
+        id: 'tl_main',
+        name: '主时间轴',
+        settings: baseProj.settings,
+        tracks: nextTracks,
+        playhead: baseProj.playhead,
+        selectedClipId: 'clip_voice_1',
+        createdAt: baseProj.createdAt,
+        updatedAt: baseProj.updatedAt
+      }
+    ],
+    activeTimelineId: 'tl_main',
+    selectedClipId: 'clip_voice_1'
+  })
+
+  const events = []
+  const cutRes = await handleWave4ToolCall(
+    'ovs_cut_dead_air',
+    {
+      projectPath: projPath,
+      clipId: 'clip_voice_1',
+      attachWordCaptions: true,
+      words: [
+        { word: 'Hello', startSec: 0.1, endSec: 0.6 },
+        { word: 'Akina', startSec: 0.65, endSec: 1.2 },
+        { word: 'Studio', startSec: 3.7, endSec: 4.5 }
+      ]
+    },
+    {
+      workspaceRoot: dir,
+      projectPath: projPath,
+      emitEvent: (ev) => events.push(ev)
+    }
+  )
+
+  assert.equal(cutRes.isToolError, false)
+  assert.equal(cutRes.result.ok, true)
+  assert.equal(cutRes.result.playbackRate, 1.0)
+  assert.ok(cutRes.result.removalRatio >= 0.9, `Expected >=0.9 removalRatio, got ${cutRes.result.removalRatio}`)
+  assert.ok(cutRes.result.resultingClipIds.length >= 2)
+  assert.ok(cutRes.result.attachedCaptionCount >= 2)
+  assert.ok(events.length >= 2)
+
+  const saved = JSON.parse(fs.readFileSync(projPath, 'utf8'))
+  const audioTrack = saved.tracks.find((tr) => tr.kind === 'audio')
+  assert.ok(audioTrack.clips.length >= 2)
+  for (const c of audioTrack.clips) {
+    assert.equal(c.metadata?.playbackRate, 1.0)
+  }
+  assert.ok(audioTrack.clips[1].timelineStart.value < 48)
+  assert.equal(saved.timelines[0].tracks.find((tr) => tr.kind === 'audio').clips.length, audioTrack.clips.length)
+  const subTrack = saved.tracks.find((tr) => tr.kind === 'subtitle')
+  assert.ok(subTrack.clips.length >= 1)
+  assert.ok(subTrack.clips[0].subtitleCues.length >= 2)
+})
+
+test('Item #1411 Pillar 1: ovs_transcribe_word_timestamps validates monotonic .words.json sidecar, rejects overlaps/hardlinks, supports mock mlx_whisper, and returns ENGINE_UNAVAILABLE when absent', async (t) => {
+  const dir = makeTempDir(t, 'ovs-1411-transcribe-')
+  const wavPath = path.join(dir, 'clip.wav')
+  createSilenceGappedWav(wavPath)
+
+  // 1. Honest ENGINE_UNAVAILABLE when no whisper/sidecar exists
+  const origPath = process.env.PATH
+  process.env.PATH = '/usr/bin:/bin'
+  try {
+    const unavail = await handleWave4ToolCall(
+      'ovs_transcribe_word_timestamps',
+      { mediaPath: wavPath },
+      { workspaceRoot: dir }
+    )
+    assert.equal(unavail.isToolError, true)
+    assert.equal(unavail.result.code, 'ENGINE_UNAVAILABLE')
+    assert.ok(Array.isArray(unavail.result.installHints))
+    assert.equal(unavail.result.words, undefined)
+  } finally {
+    process.env.PATH = origPath
+  }
+
+  // 2. Monotonic .words.json sidecar
+  const sidecarPath = `${wavPath}.words.json`
+  fs.writeFileSync(
+    sidecarPath,
+    JSON.stringify({
+      language: 'en',
+      words: [
+        { word: 'Akina', startSec: 0.1, endSec: 0.5, confidence: 0.99 },
+        { word: 'Wave', startSec: 0.5, endSec: 0.9, confidence: 0.97 },
+        { word: 'Four', startSec: 1.0, endSec: 1.4, confidence: 0.98 }
+      ]
+    }),
+    'utf8'
+  )
+  const okRes = await handleWave4ToolCall(
+    'ovs_transcribe_word_timestamps',
+    { mediaPath: wavPath },
+    { workspaceRoot: dir }
+  )
+  assert.equal(okRes.isToolError, false)
+  assert.equal(okRes.result.engineUsed, 'words_json_sidecar')
+  assert.equal(okRes.result.words.length, 3)
+
+  // 3. Non-monotonic overlapping sidecar rejected
+  fs.writeFileSync(
+    sidecarPath,
+    JSON.stringify({
+      words: [
+        { word: 'One', startSec: 0.5, endSec: 1.2 },
+        { word: 'Two', startSec: 1.0, endSec: 1.5 }
+      ]
+    }),
+    'utf8'
+  )
+  const overlapRes = await handleWave4ToolCall(
+    'ovs_transcribe_word_timestamps',
+    { mediaPath: wavPath },
+    { workspaceRoot: dir }
+  )
+  assert.equal(overlapRes.isToolError, true)
+  assert.equal(overlapRes.result.code, 'INVALID_TRANSCRIPT_TIMESTAMPS')
+
+  // 4. Hardlink sidecar rejected
+  const hardWav = path.join(dir, 'hard.wav')
+  fs.copyFileSync(wavPath, hardWav)
+  fs.linkSync(sidecarPath, `${hardWav}.words.json`)
+  const hardRes = await handleWave4ToolCall(
+    'ovs_transcribe_word_timestamps',
+    { mediaPath: hardWav },
+    { workspaceRoot: dir }
+  )
+  assert.equal(hardRes.isToolError, true)
+  assert.equal(hardRes.result.code, 'SANDBOX_VIOLATION')
+
+  // 5. Mock mlx_whisper Tier 1 in non-workspace trusted bin dir
+  const binDir = makeTempDir(t, 'ovs-1411-safe-bin-')
+  const voiceWav = path.join(dir, 'voice.wav')
+  fs.copyFileSync(wavPath, voiceWav)
+  const mockMlx = path.join(binDir, 'mlx_whisper')
+  fs.writeFileSync(
+    mockMlx,
+    `#!${process.execPath}
+const fs = require("node:fs");
+const path = require("node:path");
+const args = process.argv.slice(2);
+const outDir = args[args.indexOf("--output-dir") + 1];
+const stem = path.basename(args[0], path.extname(args[0]));
+fs.writeFileSync(path.join(outDir, stem + ".json"), JSON.stringify({
+  language: "en",
+  segments: [{ words: [{ word: "Mock", start: 0.1, end: 0.4 }, { word: "Tier1", start: 0.5, end: 0.9 }] }]
+}));
+`,
+    { mode: 0o755 }
+  )
+  process.env.PATH = `${binDir}:${origPath ?? ''}`
+  try {
+    const tier1Res = await handleWave4ToolCall(
+      'ovs_transcribe_word_timestamps',
+      { mediaPath: voiceWav },
+      { workspaceRoot: dir }
+    )
+    assert.equal(tier1Res.isToolError, false)
+    assert.equal(tier1Res.result.engineUsed, 'mlx_whisper')
+    assert.deepEqual(
+      tier1Res.result.words.map((w) => w.word),
+      ['Mock', 'Tier1']
+    )
+  } finally {
+    process.env.PATH = origPath
+  }
+})
+
+test('Item #1411 Pillar 2: ovs_decompose_image_layers (2..9 RGBA PNGs + <2/>9 400 INVALID_SCHEMA) & ovs_track_object_mask (.mask.json + selector bounds)', async (t) => {
+  const dir = makeTempDir(t, 'ovs-1411-p2-')
+  const projPath = writeProjectFile(dir)
+
+  const width = 32
+  const height = 24
+  const rgba = Buffer.alloc(width * height * 4)
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const i = (y * width + x) * 4
+      const isHero = x >= 10 && x < 22 && y >= 6 && y < 18
+      rgba[i] = isHero ? 240 : 20
+      rgba[i + 1] = isHero ? 120 : 24
+      rgba[i + 2] = isHero ? 20 : 30
+      rgba[i + 3] = 255
+    }
+  }
+  const imagePath = path.join(dir, 'hero-frame.png')
+  fs.writeFileSync(imagePath, encodeRgbaPng(width, height, rgba))
+
+  for (const badCount of [1, 10, 3.5, '3']) {
+    const badRes = await handleWave4ToolCall(
+      'ovs_decompose_image_layers',
+      { imagePath, projectPath: projPath, layerCount: badCount },
+      { workspaceRoot: dir, projectPath: projPath }
+    )
+    assert.equal(badRes.isToolError, true)
+    assert.equal(badRes.result.code, 'INVALID_SCHEMA')
+  }
+
+  const decompRes = await handleWave4ToolCall(
+    'ovs_decompose_image_layers',
+    { imagePath, projectPath: projPath, layerCount: 4 },
+    { workspaceRoot: dir, projectPath: projPath }
+  )
+  assert.equal(decompRes.isToolError, false)
+  const layers = decompRes.result.layers
+  assert.equal(layers.length, 4)
+  assert.equal(layers[0].role, 'background-cleanplate')
+  assert.equal(layers[3].role, 'foreground-subject')
+  for (const layer of layers) {
+    const bytes = fs.readFileSync(layer.path)
+    assert.deepEqual(bytes.subarray(0, 4), Buffer.from([0x89, 0x50, 0x4e, 0x47]))
+    const dec = decodePngRgba(bytes)
+    assert.notEqual(dec, null)
+    assert.equal(dec.width, width)
+    assert.equal(dec.height, height)
+  }
+
+  const videoPath = path.join(dir, 'moving-box.mp4')
+  createMovingBoxMp4(videoPath)
+
+  const badMask = await handleWave4ToolCall(
+    'ovs_track_object_mask',
+    { mediaPath: videoPath, projectPath: projPath, box: { x0: 60, y0: 20, x1: 20, y1: 60 } },
+    { workspaceRoot: dir, projectPath: projPath }
+  )
+  assert.equal(badMask.isToolError, true)
+  assert.equal(badMask.result.code, 'INVALID_SCHEMA')
+
+  const maskRes = await handleWave4ToolCall(
+    'ovs_track_object_mask',
+    { mediaPath: videoPath, projectPath: projPath, box: { x0: 18, y0: 18, x1: 64, y1: 64 } },
+    { workspaceRoot: dir, projectPath: projPath }
+  )
+  assert.equal(maskRes.isToolError, false)
+  assert.equal(fs.existsSync(String(maskRes.result.maskAssetPath)), true)
+  assert.ok(fs.statSync(String(maskRes.result.maskAssetPath)).size > 0)
+  const maskMeta = JSON.parse(fs.readFileSync(String(maskRes.result.maskJsonPath), 'utf8'))
+  assert.ok(maskMeta.frameCount > 10)
+  assert.equal(maskMeta.bboxPerFrame.length, maskMeta.frameCount)
+
+  const savedProj = JSON.parse(fs.readFileSync(projPath, 'utf8'))
+  assert.ok(savedProj.assetReferences.length >= 5)
+})
+
+test('Item #1411 Pillar 3 & Gate 6: outline/stamp, <50ms surgical patch + syntax rollback, Math.random()/counter determinism catch, and FONT_MISSING vs allowFontFallback', async (t) => {
+  const dir = makeTempDir(t, 'ovs-1411-p3-')
+  const projPath = writeProjectFile(dir)
+  const tsxPath = path.join(dir, 'HeroTitle.tsx')
+  const cleanSource = `// @inspect { min: 16, max: 120, step: 2, label: "Headline Size" }
+export const TITLE_SIZE = 48;
+// @inspect
+export const ACCENT = "#D97706";
+
+export function Scene({ timeSec }: { timeSec: number }) {
+  const opacity = Math.min(1, timeSec * 2);
+  return (
+    <div style={{ fontFamily: "Helvetica", opacity }}>
+      <h1 id="hero-title" startSec={0} endSec={2}>Hello Akina</h1>
+      <p startSec={0.5} endSec={2.5}>Subtitle line</p>
+    </div>
+  );
+}
+`
+  fs.writeFileSync(tsxPath, cleanSource, 'utf8')
+
+  const outlineRes = await handleWave4ToolCall(
+    'ovs_outline_motion_scene',
+    { sourceFilePath: tsxPath, projectPath: projPath, stampMissingIds: true },
+    { workspaceRoot: dir, projectPath: projPath }
+  )
+  assert.equal(outlineRes.isToolError, false)
+  assert.ok(outlineRes.result.stampedCount >= 2)
+  assert.deepEqual(
+    outlineRes.result.inspectParams.map((p) => p.name),
+    ['TITLE_SIZE', 'ACCENT']
+  )
+  assert.ok(outlineRes.result.fonts.includes('Helvetica'))
+
+  const patchText = await handleWave4ToolCall(
+    'ovs_patch_motion_element',
+    {
+      sourceFilePath: tsxPath,
+      projectPath: projPath,
+      targetId: 'hero-title',
+      operation: 'set-text',
+      payload: { text: 'Akina Wave 4' }
+    },
+    { workspaceRoot: dir, projectPath: projPath }
+  )
+  assert.equal(patchText.isToolError, false)
+  assert.ok(patchText.result.elapsedMs < 50, `Expected <50ms patch, got ${patchText.result.elapsedMs}ms`)
+  assert.ok(fs.readFileSync(tsxPath, 'utf8').includes('Akina Wave 4'))
+
+  const beforeInvalid = fs.readFileSync(tsxPath)
+  const badInsert = await handleWave4ToolCall(
+    'ovs_patch_motion_element',
+    {
+      sourceFilePath: tsxPath,
+      projectPath: projPath,
+      targetId: 'hero-title',
+      operation: 'insert',
+      payload: { position: 'after', jsx: '<div id="broken"><span>unclosed</div>' }
+    },
+    { workspaceRoot: dir, projectPath: projPath }
+  )
+  assert.equal(badInsert.isToolError, true)
+  assert.equal(badInsert.result.code, 'SYNTAX_VALIDATION_FAILED')
+  assert.equal(badInsert.result.rolledBack, true)
+  assert.equal(Buffer.compare(fs.readFileSync(tsxPath), beforeInvalid), 0)
+
+  // Clean determinism + project font check
+  const fontsDir = path.join(dir, 'assets', 'fonts')
+  fs.mkdirSync(fontsDir, { recursive: true })
+  fs.writeFileSync(path.join(fontsDir, 'AkinaEditorialSans.ttf'), Buffer.from('TTF_PLACEHOLDER'))
+  const detTsx = path.join(dir, 'CleanDet.tsx')
+  fs.writeFileSync(
+    detTsx,
+    `export function Scene({ timeSec }: { timeSec: number }) {
+  return <div id="root" style={{ fontFamily: "AkinaEditorialSans" }}>{Math.round(timeSec * 100)}</div>;
+}
+`,
+    'utf8'
+  )
+  const detRes = await handleWave4ToolCall(
+    'ovs_verify_motion_determinism',
+    { sourceFilePath: detTsx, projectPath: projPath },
+    { workspaceRoot: dir, projectPath: projPath }
+  )
+  assert.equal(detRes.isToolError, false)
+  assert.equal(detRes.result.deterministic, true)
+  assert.equal(detRes.result.fontCheckPassed, true)
+
+  // Gate 6 Mutation A: Math.random()
+  const randomTsx = path.join(dir, 'MutRandom.tsx')
+  fs.writeFileSync(
+    randomTsx,
+    `export function Scene({ timeSec }: { timeSec: number }) {
+  return <div id="root" style={{ fontFamily: "AkinaEditorialSans" }}>{Math.random() + timeSec}</div>;
+}
+`,
+    'utf8'
+  )
+  const randRes = await handleWave4ToolCall(
+    'ovs_verify_motion_determinism',
+    { sourceFilePath: randomTsx, projectPath: projPath },
+    { workspaceRoot: dir, projectPath: projPath }
+  )
+  assert.equal(randRes.isToolError, true)
+  assert.equal(randRes.result.deterministic, false)
+
+  // Gate 6 Mutation B: mutable cross-frame counter
+  const counterTsx = path.join(dir, 'MutCounter.tsx')
+  fs.writeFileSync(
+    counterTsx,
+    `let frameCounter = 0;
+export function Scene({ timeSec }: { timeSec: number }) {
+  frameCounter += 1;
+  return <div id="root" style={{ fontFamily: "AkinaEditorialSans" }}>{frameCounter + timeSec}</div>;
+}
+`,
+    'utf8'
+  )
+  const cntRes = await handleWave4ToolCall(
+    'ovs_verify_motion_determinism',
+    { sourceFilePath: counterTsx, projectPath: projPath },
+    { workspaceRoot: dir, projectPath: projPath }
+  )
+  assert.equal(cntRes.isToolError, true)
+  assert.equal(cntRes.result.deterministic, false)
+  assert.ok(cntRes.result.divergentTimestampsSec.length > 0)
+
+  // Strict FONT_MISSING fail-closed vs allowFontFallback: true
+  const missingFontTsx = path.join(dir, 'MissingFont.tsx')
+  fs.writeFileSync(
+    missingFontTsx,
+    `export function Scene({ timeSec }: { timeSec: number }) {
+  return <div id="root" style={{ fontFamily: "NonExistentAkinaFont999" }}>{timeSec}</div>;
+}
+`,
+    'utf8'
+  )
+  const fontFail = await handleWave4ToolCall(
+    'ovs_verify_motion_determinism',
+    { sourceFilePath: missingFontTsx, projectPath: projPath, allowFontFallback: false },
+    { workspaceRoot: dir, projectPath: projPath }
+  )
+  assert.equal(fontFail.isToolError, true)
+  assert.equal(fontFail.result.code, 'FONT_MISSING')
+  assert.equal(fontFail.result.fontCheckPassed, false)
+  assert.ok(fontFail.result.missingFonts.includes('NonExistentAkinaFont999'))
+
+  const fontAllowed = await handleWave4ToolCall(
+    'ovs_verify_motion_determinism',
+    { sourceFilePath: missingFontTsx, projectPath: projPath, allowFontFallback: true },
+    { workspaceRoot: dir, projectPath: projPath }
+  )
+  assert.equal(fontAllowed.isToolError, false)
+  assert.equal(fontAllowed.result.deterministic, true)
+  assert.equal(fontAllowed.result.fontCheckPassed, false)
+})
+
+test('Item #1411 Pillar 4 & Security: ovs_doctor <3s/$0.00, rejects symlinks/hardlinks/FIFO/traversal/proto-pollution/workspace-local bins', async (t) => {
+  const dir = makeTempDir(t, 'ovs-1411-sec-')
+  const projPath = writeProjectFile(dir)
+
+  const docRes = await handleWave4ToolCall(
+    'ovs_doctor',
+    { projectPath: projPath },
+    { workspaceRoot: dir, projectPath: projPath }
+  )
+  assert.equal(docRes.isToolError, false)
+  assert.ok(docRes.result.elapsedMs < 3000)
+  assert.equal(docRes.result.estimatedCostUsd, 0)
+
+  const travRes = await handleWave4ToolCall(
+    'ovs_analyze_audio_waveform',
+    { mediaPath: '../etc/passwd' },
+    { workspaceRoot: dir }
+  )
+  assert.equal(travRes.isToolError, true)
+  assert.equal(travRes.result.code, 'SANDBOX_VIOLATION')
+
+  const etcRes = await handleWave4ToolCall(
+    'ovs_analyze_audio_waveform',
+    { mediaPath: '/etc/passwd' },
+    { workspaceRoot: dir }
+  )
+  assert.equal(etcRes.isToolError, true)
+  assert.equal(etcRes.result.code, 'SANDBOX_VIOLATION')
+
+  const realPng = path.join(dir, 'real.png')
+  fs.writeFileSync(realPng, encodeRgbaPng(4, 4, Buffer.alloc(64, 255)))
+  const symPng = path.join(dir, 'sym.png')
+  fs.symlinkSync(realPng, symPng)
+  const symRes = await handleWave4ToolCall(
+    'ovs_decompose_image_layers',
+    { imagePath: symPng, layerCount: 2 },
+    { workspaceRoot: dir }
+  )
+  assert.equal(symRes.isToolError, true)
+  assert.equal(symRes.result.code, 'SANDBOX_VIOLATION')
+
+  const hardPng = path.join(dir, 'hard.png')
+  fs.linkSync(realPng, hardPng)
+  const hardRes = await handleWave4ToolCall(
+    'ovs_decompose_image_layers',
+    { imagePath: hardPng, layerCount: 2 },
+    { workspaceRoot: dir }
+  )
+  assert.equal(hardRes.isToolError, true)
+  assert.equal(hardRes.result.code, 'SANDBOX_VIOLATION')
+
+  if (process.platform !== 'win32') {
+    const fifoPath = path.join(dir, 'pipe.wav')
+    execFileSync('mkfifo', [fifoPath])
+    const fifoRes = await handleWave4ToolCall(
+      'ovs_analyze_audio_waveform',
+      { mediaPath: fifoPath },
+      { workspaceRoot: dir }
+    )
+    assert.equal(fifoRes.isToolError, true)
+    assert.equal(fifoRes.result.code, 'SANDBOX_VIOLATION')
+  }
+
+  const protoObj = JSON.parse('{"mediaPath":"real.png","__proto__":{"polluted":true}}')
+  const protoRes = await handleWave4ToolCall(
+    'ovs_analyze_audio_waveform',
+    protoObj,
+    { workspaceRoot: dir }
+  )
+  assert.equal(protoRes.isToolError, true)
+  assert.equal(protoRes.result.code, 'INVALID_SCHEMA')
+
+  // Workspace-local fake binary must be ignored
+  const wsBinDir = path.join(dir, 'bin')
+  fs.mkdirSync(wsBinDir, { recursive: true })
+  fs.writeFileSync(path.join(wsBinDir, 'akina_fake_ws_tool'), '#!/bin/sh\necho pwned\n', { mode: 0o755 })
+  const origPath = process.env.PATH
+  process.env.PATH = `${wsBinDir}:${origPath ?? ''}`
+  try {
+    assert.equal(findTrustedExecutable('akina_fake_ws_tool', [dir]), null)
+  } finally {
+    process.env.PATH = origPath
+  }
+})
+
+test('Item #1411 Live Stdio MCP: tools/list returns exact 50 tools, ovs://manuals/* has 0 unregistered tools, and all 9 Wave 4 tools execute via stdio', async (t) => {
+  const dir = makeTempDir(t, 'ovs-1411-stdio-')
+  const stateDir = makeTempDir(t, 'ovs-1411-state-')
+
+  const wavPath = path.join(dir, 'speech.wav')
+  createSilenceGappedWav(wavPath)
+  fs.writeFileSync(
+    `${wavPath}.words.json`,
+    JSON.stringify({
+      language: 'en',
+      words: [
+        { word: 'One', startSec: 0.1, endSec: 0.6 },
+        { word: 'Two', startSec: 3.7, endSec: 4.4 }
+      ]
+    }),
+    'utf8'
+  )
+
+  const pngPath = path.join(dir, 'still.png')
+  fs.writeFileSync(pngPath, encodeRgbaPng(16, 16, Buffer.alloc(16 * 16 * 4, 180)))
+  const mp4Path = path.join(dir, 'box.mp4')
+  createMovingBoxMp4(mp4Path)
+
+  const tsxPath = path.join(dir, 'Motion.tsx')
+  fs.writeFileSync(
+    tsxPath,
+    `export const SPEED = 1;
+export function Scene({ timeSec }: { timeSec: number }) {
+  return <div id="root"><h1 id="title" startSec={0} endSec={2}>Title</h1></div>;
+}
+`,
+    'utf8'
+  )
+
+  const baseProj = createBlankStudioProject({ name: 'Stdio Wave 4', fps: 24 })
+  const nextTracks = baseProj.tracks.map((tr) =>
+    tr.kind === 'audio'
+      ? {
+          ...tr,
+          clips: [
+            {
+              id: 'clip_a1',
+              name: 'Speech',
+              timelineStart: createRationalTime(0, 24),
+              sourceRange: createTimeRange(createRationalTime(0, 24), createRationalTime(120, 24)),
+              mediaRef: { uri: wavPath, kind: 'audio', mimeType: 'audio/wav' },
+              takes: [],
+              markers: [],
+              subtitleCues: [],
+              beatMarkers: [],
+              enabled: true
+            }
+          ]
+        }
+      : tr
+  )
+  const projPath = writeProjectFile(dir, { tracks: nextTracks })
+
+  const client = startMcpClient({
+    HOME: stateDir,
+    OVS_STATE_DIR: stateDir,
+    OVS_WORKSPACE_ROOT: dir
+  })
+  t.after(() => client.close())
+
+  const init = await client.request('initialize', {
+    protocolVersion: '2024-11-05',
+    capabilities: {},
+    clientInfo: { name: 'item1411-stdio-test', version: '1.0.0' }
+  })
+  assert.equal(init.error, undefined)
+
+  const list = await client.request('tools/list', {})
+  assert.equal(list.error, undefined)
+  assert.equal(list.result.tools.length, 50)
+  assert.equal(WAVE4_TOOLS.length, 9)
+  const toolSet = new Set(list.result.tools.map((tool) => tool.name))
+  for (const name of WAVE4_TOOL_NAMES) {
+    assert.ok(toolSet.has(name), `Missing Wave 4 tool ${name} in live stdio tools/list`)
+  }
+
+  // Verify 0 unregistered ovs_* tool names across all ovs://manuals/* resources
+  const resList = await client.request('resources/list', {})
+  assert.equal(resList.result.resources.length, 5)
+  for (const res of resList.result.resources) {
+    const readRes = await client.request('resources/read', { uri: res.uri })
+    assert.equal(readRes.error, undefined)
+    const md = readRes.result.contents[0].text
+    const refs = md.match(/\bovs_[a-z0-9_]+\b/g) ?? []
+    for (const ref of new Set(refs)) {
+      assert.ok(toolSet.has(ref), `Unregistered tool "${ref}" in ${res.uri}`)
+    }
+  }
+
+  // Execute all 9 Wave 4 tools via live stdio
+  const doctor = await client.callTool('ovs_doctor', { projectPath: projPath })
+  assert.equal(doctor.isError, false)
+  assert.equal(doctor.structured.ok, true)
+  assert.ok(doctor.structured.elapsedMs < 3000)
+
+  const wave = await client.callTool('ovs_analyze_audio_waveform', { mediaPath: wavPath })
+  assert.equal(wave.isError, false)
+  assert.equal(wave.structured.ok, true)
+
+  const trans = await client.callTool('ovs_transcribe_word_timestamps', { mediaPath: wavPath })
+  assert.equal(trans.isError, false)
+  assert.equal(trans.structured.words.length, 2)
+
+  const cut = await client.callTool('ovs_cut_dead_air', {
+    projectPath: projPath,
+    clipId: 'clip_a1',
+    attachWordCaptions: true,
+    words: trans.structured.words
+  })
+  assert.equal(cut.isError, false)
+  assert.equal(cut.structured.playbackRate, 1.0)
+  assert.ok(cut.structured.removalRatio >= 0.9)
+
+  const layers = await client.callTool('ovs_decompose_image_layers', {
+    imagePath: pngPath,
+    projectPath: projPath,
+    layerCount: 2
+  })
+  assert.equal(layers.isError, false)
+  assert.equal(layers.structured.layers.length, 2)
+
+  const mask = await client.callTool('ovs_track_object_mask', {
+    mediaPath: mp4Path,
+    projectPath: projPath,
+    box: { x0: 18, y0: 18, x1: 64, y1: 64 }
+  })
+  assert.equal(mask.isError, false)
+  assert.ok(fs.existsSync(mask.structured.maskJsonPath))
+
+  const outline = await client.callTool('ovs_outline_motion_scene', {
+    sourceFilePath: tsxPath,
+    projectPath: projPath
+  })
+  assert.equal(outline.isError, false)
+  assert.ok(outline.structured.elements.some((el) => el.id === 'title'))
+
+  const patched = await client.callTool('ovs_patch_motion_element', {
+    sourceFilePath: tsxPath,
+    projectPath: projPath,
+    targetId: 'title',
+    operation: 'set-text',
+    payload: { text: 'Updated Via Stdio' }
+  })
+  assert.equal(patched.isError, false)
+  assert.ok(fs.readFileSync(tsxPath, 'utf8').includes('Updated Via Stdio'))
+
+  const det = await client.callTool('ovs_verify_motion_determinism', {
+    sourceFilePath: tsxPath,
+    projectPath: projPath
+  })
+  assert.equal(det.isError, false)
+  assert.equal(det.structured.deterministic, true)
+})
+
+test('Item #1411 Parity & Boundary: 9/9 Core SHA-256, 11/11 vendor < 512,000 B pinned to bcb1bf71, and akina-wave4-local-intel isolated from worker/editor', () => {
+  assert.equal(TOOLS.length, 50)
+  assert.equal(MCP_TOOL_NAMES.length, 50)
+
+  for (const [relPath, expectedSha] of Object.entries(EXPECTED_SHARED_9_SHA256)) {
+    const pluginPath = path.join(REPO_ROOT, relPath)
+    assert.equal(sha256File(pluginPath), expectedSha, `SHA-256 mismatch for ${relPath}`)
+    if (fs.existsSync(CORE_ROOT)) {
+      const corePath = path.join(CORE_ROOT, SHARED_CORE_PATH_MAP[relPath])
+      assert.equal(Buffer.compare(fs.readFileSync(pluginPath), fs.readFileSync(corePath)), 0, `Core byte mismatch: ${relPath}`)
+    }
+  }
+
+  // Ensure akina-wave4-local-intel.mjs is NEVER imported in src/worker.ts or src/editor/**
+  const workerSrc = fs.readFileSync(path.join(REPO_ROOT, 'src', 'worker.ts'), 'utf8')
+  assert.equal(workerSrc.includes('akina-wave4-local-intel'), false, 'src/worker.ts must not import akina-wave4-local-intel')
+  for (const editorFile of collectFilesRecursive(path.join(REPO_ROOT, 'src', 'editor'))) {
+    const src = fs.readFileSync(editorFile, 'utf8')
+    assert.equal(src.includes('akina-wave4-local-intel'), false, `${editorFile} must not reference akina-wave4-local-intel`)
+  }
+
+  // Verify 11/11 vendor files pinned to bcb1bf71 & W3C SVG NS preserved
+  const provenance = JSON.parse(fs.readFileSync(path.join(VENDOR_DIR, 'provenance.json'), 'utf8'))
+  assert.equal(provenance.sourceCommit, PINNED_CORE_SHA)
+  assert.equal(provenance.pinnedCommit, PINNED_CORE_SHA)
+  assert.equal(VENDOR_PROVENANCE.coreCommit, PINNED_CORE_SHA)
+  assert.equal(provenance.files.length, 10)
+  assert.equal(fs.readdirSync(VENDOR_DIR).length, 11)
+  for (const { file, bytes, sha256 } of provenance.files) {
+    const buf = fs.readFileSync(path.join(VENDOR_DIR, file))
+    assert.equal(buf.length, bytes)
+    assert.ok(buf.length < 512_000, `${file} (${buf.length} B) must be < 512,000 B`)
+    assert.equal(createHash('sha256').update(buf).digest('hex'), sha256)
+  }
+  const reactVendor = fs.readFileSync(path.join(VENDOR_DIR, 'react-vendor.js'), 'utf8')
+  assert.equal(reactVendor.includes('ovs-offline://www.w3.org/2000/svg'), false)
+})
