@@ -1,4 +1,4 @@
-/* Bundled offline from IcestoneTech/video-studio-core@bcb1bf71d199db5c292b030e26349fa0662d05ca (@ovs/workbench-ui) */
+/* Bundled offline from IcestoneTech/video-studio-core@ed967c764e8e4a45d6723b9d19cd4bd5d0ba6ec4 (@ovs/workbench-ui) */
 var g;
 (function(s) {
   s.assertEqual = (a) => {
