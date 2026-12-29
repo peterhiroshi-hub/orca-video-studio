@@ -27,6 +27,9 @@ export const STUDIO_BOT_ROLES = [
 
 export const EXECUTION_PERMISSION_MODES = [
   'ask_before_generating',
+  'generate_without_asking',
+  'auto_execute',
+  'plan_only',
   'auto_within_budget'
 ]
 
