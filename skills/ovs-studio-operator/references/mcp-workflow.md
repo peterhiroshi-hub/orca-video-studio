@@ -9,7 +9,12 @@ Follow this end-to-end MCP workflow to discover models dynamically, respect budg
 
 ## 2. 3-Primitive Open Model Selection Workflow
 Never hardcode unverified model schemas or bypass pricing/budget checks:
-1. **Discover (`$0.00` read-only)**: Call `ovs_search_provider_models` (`providerId: "fal" | "comfyui"`, `q`, `modality`, `limit`, `durationSeconds`). Inspect `budgetSnapshot` and `fitsRemainingBudget` in the result.
+- **Discover (`$0.00` read-only)**: Call `ovs_search_provider_models` (`providerId: "fal" | "comfyui" | "higgsfield"`, `q`, `modality`, `limit`, `durationSeconds`; `higgsfield` is an optional disabled-by-default adapter exposing 8 models and returning `424 PROVIDER_REQUIRED` when unconfigured). Inspect `budgetSnapshot` and `fitsRemainingBudget` in the result.
+- **Wave 6 Creative Memory, BrandKit DAG, 4K Covers & SSRF URL Import**:
+  - Cross-project Soul/SKU/BrandKit persistence (`OVS_STATE_DIR/creative-memory`): `ovs_manage_shared_creative_memory` (`list`, `get`, `upsert_soul_character`, `upsert_product_sku`, `delete`, `inherit_into_project`).
+  - Dependency-DAG SVG BrandKit (`assets/brandkit/state.json` + 3 Akina geometric SVG logo candidates + strict SVG sanitizer): `ovs_manage_brandkit` (`get_status`, `init_or_update`, `approve_slot`, `generate_svg_logo_candidates`, `export_brand_assets`).
+  - Real-keyframe `1080p` / `4k` PNG covers (`16:9`, `9:16`, `1:1`, `4:5`) + safe-zone check: `ovs_generate_cover_variants`.
+  - SSRF-hardened HTTPS product URL importer (`403 SSRF_BLOCKED` on private/loopback/IMDS/CIDR/IPv6-mapped/non-443/credentialed URLs, `8s`/`2MiB` cap) + optional `#1217` campaign timelines: `ovs_import_product_url`.
 2. **Inspect Schema (`$0.00` read-only, 15m LRU cached)**: Before calling any unfamiliar `modelId`, ALWAYS call `ovs_get_provider_model_schema` (`providerId`, `modelId`, `durationSeconds`) to read exact required fields, enums, `localFileFields`, real-time pricing, `budgetSnapshot`, and `fitsRemainingBudget`.
 3. **Invoke (`$0.00` preflight + guarded execution)**: Call `ovs_invoke_provider_model` (`providerId`, `modelId`, `input`, optional `dryRunQuoteOnly`, `assetIds`, `registerAsAsset`, `placeOnTrack`).
    - Also available when routing curated shot classes or multi-model candidate takes: `ovs_select_shot_model` and `ovs_propose_generation` (strictly `applyMode: "propose_only"`).

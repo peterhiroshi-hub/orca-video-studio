@@ -36,21 +36,21 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(__dirname, '..')
 const SERVER_PATH = path.join(REPO_ROOT, 'src', 'mcp-server.mjs')
 const VENDOR_DIR = path.join(REPO_ROOT, 'src', 'editor', 'vendor')
-const CORE_ROOT = '/Users/mahao/orca/workspaces/video-studio-core/item-1411-w5-r2-core'
-const PINNED_CORE_SHA = '1bc5d357aff69518606470132b952d1045f2b574'
+const CORE_ROOT = '/Users/mahao/orca/workspaces/video-studio-core/item-1411-wave6-core'
+const PINNED_CORE_SHA = 'fb62ff2ddb0cbb6cea18469ef7adecbff54566c1'
 
 const EXPECTED_SHARED_9_SHA256 = {
   'src/akina-wave4-local-intel.mjs': '227ec5b01b23016d02e3081773b08c084890238869b69b45eb2f11962c3a22aa',
-  'src/mcp-server.mjs': '1d564b93dc9453a9fb227d2015718be1bddc398745d30d07a2db14cb22f95966',
+  'src/mcp-server.mjs': '4a2d1d5d053a3c80b16893adf542bee2c9b3b5758b2686909a7dd2535680b5d3',
   'src/wave3-bridge-core.mjs': '56352ea024ec05a54233f9a226d6b9bd06a02623e5d1a5ca71ef9d31797bad0c',
   'src/dual-carrier-runtime.mjs': '60606491b4a91b41deba13aa09cbb70956dcc56ca063ffc87e3f7b2ad936175c',
   'src/aesthetic-mcp-core.mjs': 'b8aab4e5d1e0b4fcd5501ee62e1e2335ed8fc0fef5533aa0a16c1771b5729a25',
   'skills/ovs-cinematic-taste/SKILL.md': 'c3f1ef58f9acd6e132fa9b0bc2bb2841412e8fb5326298ee35e3e68dd8d06ec2',
-  'skills/ovs-studio-operator/SKILL.md': 'e40c110dd4f48e55c9e43f22deaa48ac7c3f9b7ee544d93b58b2e6c327cf7f57',
+  'skills/ovs-studio-operator/SKILL.md': 'ed9ca407e84c7e9b50cf7e93b7571ee8010d018877fa820388155e36e0587171',
   'skills/ovs-studio-operator/references/mcp-workflow.md':
-    '7c7a432abe88514e82a68b6216d7b6a60842ca07a0db46535acef74e05a27825',
+    '989108703565a6502cdcdabce7a891d3693d9a3bd4b229eabb440d6f0b908891',
   'skills/ovs-studio-operator/references/media-library.md':
-    '195a67c99c0308da055d8925f8d9cd39c0e87af2634751d6b7b2569828251d16'
+    '151e2741daa84e81d62ab5ca43b8064dbe90a91dd91a06c367edc65294ac6a0d'
 }
 
 const SHARED_CORE_PATH_MAP = {
@@ -728,7 +728,7 @@ test('Item #1411 Pillar 4 & Security: ovs_doctor <3s/$0.00, rejects symlinks/har
   }
 })
 
-test('Item #1411 Live Stdio MCP: tools/list returns exact 57 tools, ovs://manuals/* has 0 unregistered tools, and all 9 Wave 4 tools execute via stdio', async (t) => {
+test('Item #1411 Live Stdio MCP: tools/list returns exact 61 tools, ovs://manuals/* has 0 unregistered tools, and all 9 Wave 4 tools execute via stdio', async (t) => {
   const dir = makeTempDir(t, 'ovs-1411-stdio-')
   const stateDir = makeTempDir(t, 'ovs-1411-state-')
 
@@ -802,7 +802,7 @@ export function Scene({ timeSec }: { timeSec: number }) {
 
   const list = await client.request('tools/list', {})
   assert.equal(list.error, undefined)
-  assert.equal(list.result.tools.length, 57)
+  assert.equal(list.result.tools.length, 61)
   assert.equal(WAVE4_TOOLS.length, 9)
   const toolSet = new Set(list.result.tools.map((tool) => tool.name))
   for (const name of WAVE4_TOOL_NAMES) {
@@ -887,9 +887,9 @@ export function Scene({ timeSec }: { timeSec: number }) {
   assert.equal(det.structured.deterministic, true)
 })
 
-test('Item #1411 Parity & Boundary: 9/9 Core SHA-256, 11/11 vendor < 512,000 B pinned to 1bc5d357, and akina-wave4-local-intel isolated from worker/editor', () => {
-  assert.equal(TOOLS.length, 57)
-  assert.equal(MCP_TOOL_NAMES.length, 57)
+test('Item #1411 Parity & Boundary: 9/9 Core SHA-256, 11/11 vendor < 512,000 B pinned to fb62ff2d, and akina-wave4-local-intel isolated from worker/editor', () => {
+  assert.equal(TOOLS.length, 61)
+  assert.equal(MCP_TOOL_NAMES.length, 61)
 
   for (const [relPath, expectedSha] of Object.entries(EXPECTED_SHARED_9_SHA256)) {
     const pluginPath = path.join(REPO_ROOT, relPath)
@@ -908,7 +908,7 @@ test('Item #1411 Parity & Boundary: 9/9 Core SHA-256, 11/11 vendor < 512,000 B p
     assert.equal(src.includes('akina-wave4-local-intel'), false, `${editorFile} must not reference akina-wave4-local-intel`)
   }
 
-  // Verify 11/11 vendor files pinned to 1bc5d357 & W3C SVG NS preserved
+  // Verify 11/11 vendor files pinned to fb62ff2d & W3C SVG NS preserved
   const provenance = JSON.parse(fs.readFileSync(path.join(VENDOR_DIR, 'provenance.json'), 'utf8'))
   assert.equal(provenance.sourceCommit, PINNED_CORE_SHA)
   assert.equal(provenance.pinnedCommit, PINNED_CORE_SHA)
@@ -1046,7 +1046,7 @@ test('Item #1411 R2 P0-01 & P0-02: live stdio blocks all 5 VM RCE/proto-pollutio
   // Server must stay alive and respond cleanly to follow-up tools/list & ovs_doctor
   const listAfter = await client.request('tools/list', {})
   assert.equal(listAfter.error, undefined)
-  assert.equal(listAfter.result.tools.length, 57)
+  assert.equal(listAfter.result.tools.length, 61)
   const doctorAfter = await client.callTool('ovs_doctor', {})
   assert.equal(doctorAfter.isError, false)
   assert.equal(doctorAfter.structured.ok, true)

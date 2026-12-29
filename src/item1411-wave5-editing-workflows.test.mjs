@@ -8,7 +8,7 @@
 //   ovs_score_timeline_sfx (duckingDb bounds [-24, -3], <= 1/fps onset cues, non-silent WAVs);
 // - #1217 multi-timeline isolation + outside-root args.projectPath 403 + symlink/hardlink (nlink !== 1) rejection;
 // - Live stdio src/mcp-server.mjs tools/list = exact 57 tools, 0 unregistered ovs_* in ovs://manuals/* & skills/;
-// - 11/11 shared Core SHA-256 parity (1bc5d357), 78/78 skills, 11/11 vendor < 512,000 B, akina-wave5 isolated from worker/editor.
+// - 11/11 shared Core SHA-256 parity (fb62ff2d), 78/78 skills, 11/11 vendor < 512,000 B, akina-wave5 isolated from worker/editor.
 
 import assert from 'node:assert/strict'
 import { execFileSync, spawn, spawnSync } from 'node:child_process'
@@ -36,24 +36,24 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(__dirname, '..')
 const SERVER_PATH = path.join(REPO_ROOT, 'src', 'mcp-server.mjs')
 const VENDOR_DIR = path.join(REPO_ROOT, 'src', 'editor', 'vendor')
-const CORE_ROOT = '/Users/mahao/orca/workspaces/video-studio-core/item-1411-w5-r2-core'
-const PINNED_CORE_SHA = '1bc5d357aff69518606470132b952d1045f2b574'
+const CORE_ROOT = '/Users/mahao/orca/workspaces/video-studio-core/item-1411-wave6-core'
+const PINNED_CORE_SHA = 'fb62ff2ddb0cbb6cea18469ef7adecbff54566c1'
 
 const EXPECTED_SHARED_11_SHA256 = {
   'src/akina-wave5-editing-workflows.mjs': '3bcb3003d72dd8d78f137e2eb5eddce3fd0fc2f285f166937a085e918d0c8a89',
   'src/akina-wave4-local-intel.mjs': '227ec5b01b23016d02e3081773b08c084890238869b69b45eb2f11962c3a22aa',
-  'src/mcp-server.mjs': '1d564b93dc9453a9fb227d2015718be1bddc398745d30d07a2db14cb22f95966',
+  'src/mcp-server.mjs': '4a2d1d5d053a3c80b16893adf542bee2c9b3b5758b2686909a7dd2535680b5d3',
   'src/wave3-bridge-core.mjs': '56352ea024ec05a54233f9a226d6b9bd06a02623e5d1a5ca71ef9d31797bad0c',
   'src/dual-carrier-runtime.mjs': '60606491b4a91b41deba13aa09cbb70956dcc56ca063ffc87e3f7b2ad936175c',
   'src/aesthetic-mcp-core.mjs': 'b8aab4e5d1e0b4fcd5501ee62e1e2335ed8fc0fef5533aa0a16c1771b5729a25',
   'skills/ovs-cinematic-taste/SKILL.md': 'c3f1ef58f9acd6e132fa9b0bc2bb2841412e8fb5326298ee35e3e68dd8d06ec2',
-  'skills/ovs-studio-operator/SKILL.md': 'e40c110dd4f48e55c9e43f22deaa48ac7c3f9b7ee544d93b58b2e6c327cf7f57',
+  'skills/ovs-studio-operator/SKILL.md': 'ed9ca407e84c7e9b50cf7e93b7571ee8010d018877fa820388155e36e0587171',
   'skills/ovs-studio-operator/references/mcp-workflow.md':
-    '7c7a432abe88514e82a68b6216d7b6a60842ca07a0db46535acef74e05a27825',
+    '989108703565a6502cdcdabce7a891d3693d9a3bd4b229eabb440d6f0b908891',
   'skills/ovs-studio-operator/references/multi-timeline.md':
-    '1c978ab0b1c35b252d81ed2c95550af099447368b27bc2cda4a3c6ccfcc6b234',
+    '84032e6b1994902b0336fcad7da6934f6072a1fb5c15918103f358fb7dc64dcf',
   'skills/ovs-studio-operator/references/media-library.md':
-    '195a67c99c0308da055d8925f8d9cd39c0e87af2634751d6b7b2569828251d16'
+    '151e2741daa84e81d62ab5ca43b8064dbe90a91dd91a06c367edc65294ac6a0d'
 }
 
 const SHARED_CORE_PATH_MAP = {
@@ -877,7 +877,7 @@ test('Item #1411 Wave 5 Pillar 4: ovs_score_timeline_sfx validates duckingDb [-2
   assert.equal(afterProj.timelines[1].tracks.some((tr) => tr.name === 'A_SFX'), false)
 })
 
-test('Item #1411 Wave 5 Security, Live Stdio MCP (57 tools) & Parity (11/11 Core, 78/78 skills, 11/11 vendor, worker/editor isolation)', async (t) => {
+test('Item #1411 Wave 5 Security, Live Stdio MCP (61 tools) & Parity (11/11 Core, 78/78 skills, 11/11 vendor, worker/editor isolation)', async (t) => {
   const dir = makeTempDir(t, 'ovs-1411-w5-sec-')
   const outsideDir = makeTempDir(t, 'ovs-1411-w5-out-')
   const stateDir = makeTempDir(t, 'ovs-1411-w5-mcp-state-')
@@ -971,10 +971,10 @@ test('Item #1411 Wave 5 Security, Live Stdio MCP (57 tools) & Parity (11/11 Core
 
   const listRes = await client.request('tools/list', {})
   assert.equal(listRes.error, undefined)
-  assert.equal(listRes.result.tools.length, 57)
+  assert.equal(listRes.result.tools.length, 61)
   assert.equal(WAVE5_TOOLS.length, 7)
-  assert.equal(TOOLS.length, 57)
-  assert.equal(MCP_TOOL_NAMES.length, 57)
+  assert.equal(TOOLS.length, 61)
+  assert.equal(MCP_TOOL_NAMES.length, 61)
   const toolSet = new Set(listRes.result.tools.map((tool) => tool.name))
   for (const name of WAVE5_TOOL_NAMES) {
     assert.ok(toolSet.has(name), `Missing Wave 5 tool ${name} in live stdio tools/list`)
@@ -1039,7 +1039,7 @@ test('Item #1411 Wave 5 Security, Live Stdio MCP (57 tools) & Parity (11/11 Core
     assert.equal(src.includes('akina-wave5-editing-workflows'), false, `${editorFile} must not reference akina-wave5`)
   }
 
-  // 6. Verify 11/11 vendor files pinned to 1bc5d357 & < 512,000 B & W3C SVG NS preserved
+  // 6. Verify 11/11 vendor files pinned to fb62ff2d & < 512,000 B & W3C SVG NS preserved
   const provenance = JSON.parse(fs.readFileSync(path.join(VENDOR_DIR, 'provenance.json'), 'utf8'))
   assert.equal(provenance.sourceCommit, PINNED_CORE_SHA)
   assert.equal(provenance.pinnedCommit, PINNED_CORE_SHA)

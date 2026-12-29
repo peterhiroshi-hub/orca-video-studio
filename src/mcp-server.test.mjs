@@ -189,7 +189,11 @@ test('OVS-7 Round 1 + Round 2 (P1-1 & P2-2): MCP tools/list safe-integer bounds,
       'ovs_estimate_workflow_cost',
       'ovs_run_workflow',
       'ovs_reframe_timeline',
-      'ovs_score_timeline_sfx'
+      'ovs_score_timeline_sfx',
+      'ovs_manage_shared_creative_memory',
+      'ovs_manage_brandkit',
+      'ovs_generate_cover_variants',
+      'ovs_import_product_url'
     ])
 
     const toolsWithRevision = [

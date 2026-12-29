@@ -2,7 +2,7 @@
 // 1. Exact per_second billing multiplier parity (`estimateInvocationCostUsd`, `fitsRemainingBudget`, `402`, `actualCostUsd`)
 // 2. Clear 1093SBP-R2-PLG-P2-01: Malformed truncated-quote RFC 7616 `Authorization: Digest` tail redaction (< 5 ms 50 KB O(n))
 // 3. Anti-AI-Slop MG Rules in MCP tool descriptions, verbatim `SKILL.md` sync, and `fullResInspectionFrames`
-// 4. Core SHA `1bc5d357aff69518606470132b952d1045f2b574` pin, 10/10 chunks < 500 KiB, and 0 B protected diff
+// 4. Core SHA `fb62ff2ddb0cbb6cea18469ef7adecbff54566c1` pin, 10/10 chunks < 500 KiB, and 0 B protected diff
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -26,7 +26,7 @@ import {
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(__dirname, '..')
 const VENDOR_DIR = path.join(REPO_ROOT, 'src', 'editor', 'vendor')
-const PINNED_CORE_SHA = '1bc5d357aff69518606470132b952d1045f2b574'
+const PINNED_CORE_SHA = 'fb62ff2ddb0cbb6cea18469ef7adecbff54566c1'
 const CHUNK_LIMIT_500_KIB = 500 * 1024
 
 function makeSyntheticFalKey() {
@@ -531,7 +531,7 @@ test('Item #1127 (3): Anti-AI-Slop MG Rules in MCP descriptions, SKILL.md parity
   })
   const listRes = await client.request('tools/list', {})
   const tools = listRes.result.tools
-  assert.equal(new Set(tools.map((x) => x.name)).size, 57)
+  assert.equal(new Set(tools.map((x) => x.name)).size, 61)
 
   for (const mgToolName of [
     'ovs_apply_motion_graphic',
@@ -605,7 +605,7 @@ test('Item #1127 (3): Anti-AI-Slop MG Rules in MCP descriptions, SKILL.md parity
   assert.equal(mcpSheetRes.structuredContent.fullResInspectionFrames.length, 3)
 })
 
-test('Item #1127 (4): provenance pins 1bc5d357aff69518606470132b952d1045f2b574, 10/10 chunks < 500 KiB, and 0 B protected diff', () => {
+test('Item #1127 (4): provenance pins fb62ff2ddb0cbb6cea18469ef7adecbff54566c1, 10/10 chunks < 500 KiB, and 0 B protected diff', () => {
   const provenance = JSON.parse(fs.readFileSync(path.join(VENDOR_DIR, 'provenance.json'), 'utf8'))
   assert.equal(provenance.sourceCommit, PINNED_CORE_SHA)
   assert.equal(provenance.pinnedCommit, PINNED_CORE_SHA)

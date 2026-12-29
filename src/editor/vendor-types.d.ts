@@ -1779,6 +1779,47 @@ declare module "*/vendor/workbench-ui.js" {
       readonly maxOnsetErrorSec?: number
       readonly updatedProject?: CoreProjectDocument
     }>
+    // Item #1411 Akina 2.0 Wave 6 Shared Creative Memory, BrandKit DAG, 4K Covers & SSRF URL Import hooks
+    manageCreativeMemory?: (input: {
+      readonly action: 'list' | 'get' | 'upsert_soul_character' | 'upsert_product_sku' | 'delete' | 'inherit_into_project'
+      readonly entityType?: 'soul_character' | 'product_sku' | 'brandkit'
+      readonly id?: string
+      readonly payload?: Readonly<Record<string, unknown>>
+      readonly projectPath?: string | null
+      readonly timelineId?: string
+    }) => Promise<Readonly<Record<string, unknown>> & { readonly ok: boolean; readonly updatedProject?: CoreProjectDocument }>
+    manageBrandkit?: (input: {
+      readonly action: 'get_status' | 'init_or_update' | 'approve_slot' | 'generate_svg_logo_candidates' | 'export_brand_assets'
+      readonly projectPath?: string | null
+      readonly mode?: 'apply-existing' | 'extend-partial' | 'create-identity'
+      readonly brandkitId?: string
+      readonly paletteHex?: readonly string[]
+      readonly typography?: Readonly<Record<string, unknown>>
+      readonly logoSvg?: string
+      readonly slotName?: string
+      readonly persistToSharedMemory?: boolean
+    }) => Promise<Readonly<Record<string, unknown>> & { readonly ok: boolean; readonly updatedProject?: CoreProjectDocument }>
+    generateCoverVariants?: (input: {
+      readonly projectPath?: string | null
+      readonly timelineId?: string
+      readonly variantCount?: number
+      readonly aspectRatios?: readonly ('16:9' | '9:16' | '1:1' | '4:5')[]
+      readonly resolution?: '1080p' | '4k'
+      readonly titleText: string
+      readonly subtitleText?: string
+      readonly timestampSec?: number
+      readonly brandkitId?: string
+      readonly characterIds?: readonly string[]
+      readonly safeZoneCheck?: boolean
+    }) => Promise<Readonly<Record<string, unknown>> & { readonly ok: boolean; readonly updatedProject?: CoreProjectDocument }>
+    importProductUrl?: (input: {
+      readonly url: string
+      readonly offlineHtmlFixture?: string
+      readonly projectPath?: string | null
+      readonly persistSku?: boolean
+      readonly createTimelines?: boolean
+      readonly timelineModes?: readonly ('tv_spot' | 'product_showcase' | 'ugc_review' | 'explainer')[]
+    }) => Promise<Readonly<Record<string, unknown>> & { readonly ok: boolean; readonly updatedProject?: CoreProjectDocument }>
     listProjectResources?: (input?: { readonly projectId?: string }) => Promise<ListProjectResourcesResult>
     revealProjectResource?: (filePath: string) => Promise<RevealProjectResourceResult>
   }
