@@ -10,7 +10,7 @@
 // 3. ProjectVisualBibleSchema, WorkbenchStore.updateVisualBible, formatOvsChatContext, buildOvsContextHeader.
 // 4. Byte-exact Core parity for all 5 synced files, 78/78 Core skills + THIRD_PARTY_NOTICES.md,
 //    zero unregistered `ovs_*` tools across skills/, 11/11 vendor files (< 512,000 B),
-//    Core SHA ed967c764e8e4a45d6723b9d19cd4bd5d0ba6ec4 pin, 0 ghost exports / 0 duplicates,
+//    Core SHA f65b9dec42f999480e09a92f2fb6b837aa040023 pin, 0 ghost exports / 0 duplicates,
 //    and 0 B diff on all protected baseline files.
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
@@ -37,13 +37,13 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(__dirname, '..')
 const SERVER_PATH = path.join(REPO_ROOT, 'src', 'mcp-server.mjs')
 const VENDOR_DIR = path.join(REPO_ROOT, 'src', 'editor', 'vendor')
-const CORE_ROOT = '/Users/mahao/orca/workspaces/video-studio-core/item-1411-wave4-core'
+const CORE_ROOT = '/Users/mahao/orca/workspaces/video-studio-core/item-1411-r2-core'
 
-const PINNED_CORE_SHA = 'ed967c764e8e4a45d6723b9d19cd4bd5d0ba6ec4'
+const PINNED_CORE_SHA = 'f65b9dec42f999480e09a92f2fb6b837aa040023'
 const STRICT_512K_BYTES = 512_000
 
 const EXPECTED_SYNCED_SHA256 = {
-  'src/mcp-server.mjs': '294049fce557087573c4e08bdc6fb67353381f16f7dac5e7a4158db5a38aa928',
+  'src/mcp-server.mjs': 'fa39431470412e2dc19e0c330459dc8d42ff9905920ec860edff836c066aa3a3',
   'src/dual-carrier-runtime.mjs': '60606491b4a91b41deba13aa09cbb70956dcc56ca063ffc87e3f7b2ad936175c',
   'src/aesthetic-mcp-core.mjs': 'b8aab4e5d1e0b4fcd5501ee62e1e2335ed8fc0fef5533aa0a16c1771b5729a25',
   'skills/ovs-cinematic-taste/SKILL.md': 'c3f1ef58f9acd6e132fa9b0bc2bb2841412e8fb5326298ee35e3e68dd8d06ec2',

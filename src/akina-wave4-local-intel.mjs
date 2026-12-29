@@ -3,7 +3,7 @@
 // Designed to be byte-identically mirrored between `video-studio-core` and `orca-video-studio` Plugin.
 // NEVER import this module into any browser or renderer package.
 
-import { execFile } from 'node:child_process'
+import { execFile, execFileSync } from 'node:child_process'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -29,6 +29,8 @@ export const WAVE4_TOOL_NAMES = Object.freeze([
 const RESERVED_PROTO_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
 const CONTROL_CHAR_RE = /[\u0000-\u001f\u007f]/
 const URI_SCHEME_RE = /^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//
+const WHISPER_LANG_RE = /^[a-zA-Z]{2,12}(?:-[a-zA-Z0-9]{2,8})*$/
+const WHISPER_MODEL_RE = /^[a-zA-Z0-9][a-zA-Z0-9._:/@-]{0,255}$/
 const GENERIC_CSS_FONTS = new Set([
   'sans-serif',
   'serif',
@@ -614,16 +616,19 @@ export function safePathDirs(workspaceRoots = []) {
     .map((r) => canonicalizeOrNull(path.resolve(r)) ?? path.resolve(r))
 
   const envPathEntries = (process.env.PATH ?? '').split(path.delimiter)
-  const extraTrusted = [...DEFAULT_TRUSTED_BIN_DIRS]
+  const trustedPrefix = [...DEFAULT_TRUSTED_BIN_DIRS]
   if (typeof process.env.CONDA_PREFIX === 'string' && process.env.CONDA_PREFIX.trim()) {
-    extraTrusted.push(path.join(process.env.CONDA_PREFIX.trim(), 'bin'))
+    trustedPrefix.push(path.join(process.env.CONDA_PREFIX.trim(), 'bin'))
   }
   if (typeof process.env.VIRTUAL_ENV === 'string' && process.env.VIRTUAL_ENV.trim()) {
-    extraTrusted.push(path.join(process.env.VIRTUAL_ENV.trim(), 'bin'))
+    trustedPrefix.push(path.join(process.env.VIRTUAL_ENV.trim(), 'bin'))
   }
 
+  const blockedTmpBases = ['/tmp', '/private/tmp', '/var/tmp', '/private/var/tmp']
+    .map((p) => canonicalizeOrNull(p) ?? path.resolve(p))
+
   const dirs = new Set()
-  for (const rawEntry of [...envPathEntries, ...extraTrusted]) {
+  for (const rawEntry of [...trustedPrefix, ...envPathEntries]) {
     if (!rawEntry || !path.isAbsolute(rawEntry)) continue
     if (rawEntry.split(/[\\/]/).some((seg) => seg === '.' || seg === '..')) continue
     try {
@@ -633,6 +638,10 @@ export function safePathDirs(workspaceRoots = []) {
       // Reject world-writable directories
       if ((st.mode & 0o002) !== 0) continue
       if (canonical.includes(path.delimiter)) continue
+      const insideTmp = blockedTmpBases.some(
+        (base) => canonical === base || strictlyInside(base, canonical)
+      )
+      if (insideTmp) continue
       const insideWorkspace = canonicalRoots.some(
         (root) => canonical === root || strictlyInside(root, canonical)
       )
@@ -693,39 +702,76 @@ function buildExecOptions(binary, dirs, timeoutMs = 15_000, maxBuffer = 16 * 102
   }
 }
 
-function resolveAuthorizedContextRoots(args, context = {}) {
+function resolveAuthorizedContextRoots(_args, context = {}) {
   const candidates = []
-  if (Array.isArray(context.allowedRoots)) {
+  if (Array.isArray(context.allowedRoots) && context.allowedRoots.length > 0) {
     candidates.push(...context.allowedRoots)
-  }
-  if (typeof context.projectPath === 'string' && context.projectPath.trim()) {
-    candidates.push(path.dirname(path.resolve(context.projectPath.trim())))
-  }
-  if (typeof args?.projectPath === 'string' && args.projectPath.trim()) {
-    const lex = validateLexicalPathInput(args.projectPath, 'projectPath')
-    if (lex.ok && path.isAbsolute(lex.trimmed)) {
-      candidates.push(path.dirname(path.resolve(lex.trimmed)))
+  } else {
+    if (typeof context.workspaceRoot === 'string' && context.workspaceRoot.trim()) {
+      candidates.push(path.resolve(context.workspaceRoot.trim()))
     }
-  }
-  if (typeof context.workspaceRoot === 'string' && context.workspaceRoot.trim()) {
-    candidates.push(path.resolve(context.workspaceRoot.trim()))
-  }
-  if (typeof process.env.OVS_WORKSPACE_ROOT === 'string' && process.env.OVS_WORKSPACE_ROOT.trim()) {
-    candidates.push(path.resolve(process.env.OVS_WORKSPACE_ROOT.trim()))
-  }
-  const cwd = process.cwd()
-  if (cwd && !isBroadSystemRoot(cwd)) {
-    candidates.push(cwd)
+    if (
+      typeof context.projectPath === 'string' &&
+      context.projectPath.trim() &&
+      fs.existsSync(context.projectPath.trim())
+    ) {
+      candidates.push(path.dirname(path.resolve(context.projectPath.trim())))
+    }
+    if (typeof process.env.OVS_WORKSPACE_ROOT === 'string' && process.env.OVS_WORKSPACE_ROOT.trim()) {
+      candidates.push(path.resolve(process.env.OVS_WORKSPACE_ROOT.trim()))
+    }
+    if (candidates.length === 0) {
+      const cwd = process.cwd()
+      if (cwd && !isBroadSystemRoot(cwd)) {
+        candidates.push(cwd)
+      }
+    }
   }
   const unique = []
   const seen = new Set()
   for (const cand of candidates) {
+    if (typeof cand !== 'string' || !cand.trim()) continue
     const can = canonicalizeOrNull(path.resolve(cand)) ?? path.resolve(cand)
     if (isBroadSystemRoot(can) || seen.has(can)) continue
     seen.add(can)
     unique.push(can)
   }
   return unique
+}
+
+function resolveOptionalProjectContext(args, context = {}) {
+  const hasExplicitArg = typeof args?.projectPath === 'string' && args.projectPath.trim().length > 0
+  if (hasExplicitArg) {
+    const projectRes = resolveProjectFileForTool(args, context)
+    if (!projectRes.ok) return projectRes
+    try {
+      const project = readJsonStrictNoFollow(projectRes.filePath)
+      return { ok: true, projectRes, project }
+    } catch (err) {
+      return fail(err?.statusCode || 400, 'INVALID_PROJECT', err?.message || '工程读取失败')
+    }
+  }
+  const hasSessionCtx = typeof context?.projectPath === 'string' && context.projectPath.trim().length > 0
+  if (hasSessionCtx) {
+    const ctxPath = context.projectPath.trim()
+    if (!fs.existsSync(ctxPath)) {
+      return { ok: true, projectRes: null, project: null }
+    }
+    const projectRes = resolveProjectFileForTool({ ...args, projectPath: undefined }, context)
+    if (!projectRes.ok) {
+      if (projectRes.code === 'FILE_NOT_FOUND') {
+        return { ok: true, projectRes: null, project: null }
+      }
+      return projectRes
+    }
+    try {
+      const project = readJsonStrictNoFollow(projectRes.filePath)
+      return { ok: true, projectRes, project }
+    } catch (err) {
+      return fail(err?.statusCode || 400, 'INVALID_PROJECT', err?.message || '工程读取失败')
+    }
+  }
+  return { ok: true, projectRes: null, project: null }
 }
 
 function resolveProjectFileForTool(args, context = {}) {
@@ -754,16 +800,17 @@ function readJsonStrictNoFollow(canonicalPath) {
   return parsed
 }
 
-function syncProjectTracksToActiveTimeline(project, nextTracks, nextSelectedClipId) {
+function syncProjectTracksToTimeline(project, targetTimelineId, nextTracks, nextSelectedClipId) {
   const nowIso = new Date().toISOString()
   const nextRevision = (Number.isSafeInteger(project.revision) ? project.revision : 0) + 1
   const timelines = Array.isArray(project.timelines) && project.timelines.length > 0
     ? project.timelines
     : null
   const activeId = project.activeTimelineId ?? timelines?.[0]?.id
+  const effectiveTargetId = targetTimelineId || activeId
   const updatedTimelines = timelines
     ? timelines.map((tl) =>
-        tl.id === activeId
+        tl.id === effectiveTargetId
           ? {
               ...tl,
               tracks: nextTracks,
@@ -773,13 +820,18 @@ function syncProjectTracksToActiveTimeline(project, nextTracks, nextSelectedClip
           : tl
       )
     : undefined
+  const shouldSyncRoot = !timelines || effectiveTargetId === activeId
 
   return {
     ...project,
     revision: nextRevision,
     updatedAt: nowIso,
-    tracks: nextTracks,
-    ...(nextSelectedClipId !== undefined ? { selectedClipId: nextSelectedClipId } : {}),
+    ...(shouldSyncRoot
+      ? {
+          tracks: nextTracks,
+          ...(nextSelectedClipId !== undefined ? { selectedClipId: nextSelectedClipId } : {})
+        }
+      : {}),
     ...(updatedTimelines ? { timelines: updatedTimelines } : {})
   }
 }
@@ -887,6 +939,10 @@ function secondsToRational(sec, fps) {
 
 export async function analyzeAudioWaveform(args, context = {}) {
   const roots = resolveAuthorizedContextRoots(args, context)
+  if (typeof args?.projectPath === 'string' && args.projectPath.trim()) {
+    const projCheck = resolveAuthorizedExistingFile(args.projectPath, roots, 'projectPath')
+    if (!projCheck.ok) return projCheck
+  }
   const mediaRes = resolveAuthorizedExistingFile(args.mediaPath, roots, 'mediaPath')
   if (!mediaRes.ok) return mediaRes
 
@@ -1184,11 +1240,21 @@ function extractWordsFromWhisperPayload(payload) {
 
 export async function transcribeWordTimestamps(args, context = {}) {
   const roots = resolveAuthorizedContextRoots(args, context)
+  if (typeof args?.projectPath === 'string' && args.projectPath.trim()) {
+    const projCheck = resolveAuthorizedExistingFile(args.projectPath, roots, 'projectPath')
+    if (!projCheck.ok) return projCheck
+  }
   const mediaRes = resolveAuthorizedExistingFile(args.mediaPath, roots, 'mediaPath')
   if (!mediaRes.ok) return mediaRes
 
   const language = typeof args.language === 'string' && args.language.trim() ? args.language.trim() : undefined
   const model = typeof args.model === 'string' && args.model.trim() ? args.model.trim() : undefined
+  if (language !== undefined && !WHISPER_LANG_RE.test(language)) {
+    return invalidSchema('language 格式非法，仅允许 BCP-47 语言标签字母/数字/连字符。')
+  }
+  if (model !== undefined && !WHISPER_MODEL_RE.test(model)) {
+    return invalidSchema('model 格式非法，禁止以 "-" 开头或包含非法字符。')
+  }
 
   // Pre-check sidecar candidates so symlinks/hardlinks are ALWAYS caught cleanly
   const dirName = path.dirname(mediaRes.filePath)
@@ -1487,8 +1553,12 @@ export async function cutDeadAir(args, context = {}) {
       if (!checked.ok) return checked
       validatedWords = checked.words
     } else {
+      const uri = clip.mediaRef?.uri
+      if (!isNonEmptyString(uri)) {
+        return fail(422, 'INVALID_MEDIA', '目标片段缺少本地媒体文件路径。')
+      }
       const tr = await transcribeWordTimestamps(
-        { mediaPath: clip.mediaRef.uri, projectPath: projRes.filePath },
+        { mediaPath: uri, projectPath: projRes.filePath },
         context
       )
       if (!tr.ok) return tr
@@ -1616,8 +1686,9 @@ export async function cutDeadAir(args, context = {}) {
     }
   }
 
-  const nextProject = syncProjectTracksToActiveTimeline(
+  const nextProject = syncProjectTracksToTimeline(
     project,
+    timelineId,
     nextTracks,
     replacementClips[0]?.id ?? null
   )
@@ -1693,17 +1764,10 @@ export async function decomposeImageLayers(args, context = {}) {
   const imageRes = resolveAuthorizedExistingFile(args.imagePath, roots, 'imagePath')
   if (!imageRes.ok) return imageRes
 
-  let projectRes = null
-  let project = null
-  if (args.projectPath || context.projectPath) {
-    projectRes = resolveProjectFileForTool(args, context)
-    if (!projectRes.ok) return projectRes
-    try {
-      project = readJsonStrictNoFollow(projectRes.filePath)
-    } catch (err) {
-      return fail(err?.statusCode || 400, 'INVALID_PROJECT', err?.message || '工程读取失败')
-    }
-  }
+  const optProj = resolveOptionalProjectContext(args, context)
+  if (!optProj.ok) return optProj
+  const { projectRes } = optProj
+  let { project } = optProj
 
   const projectRoot = projectRes ? path.dirname(projectRes.filePath) : imageRes.rootDir
   const layerCount = args.layerCount ?? 3
@@ -1945,17 +2009,10 @@ export async function trackObjectMask(args, context = {}) {
   const mediaRes = resolveAuthorizedExistingFile(args.mediaPath, roots, 'mediaPath')
   if (!mediaRes.ok) return mediaRes
 
-  let projectRes = null
-  let project = null
-  if (args.projectPath || context.projectPath) {
-    projectRes = resolveProjectFileForTool(args, context)
-    if (!projectRes.ok) return projectRes
-    try {
-      project = readJsonStrictNoFollow(projectRes.filePath)
-    } catch (err) {
-      return fail(err?.statusCode || 400, 'INVALID_PROJECT', err?.message || '工程读取失败')
-    }
-  }
+  const optProj = resolveOptionalProjectContext(args, context)
+  if (!optProj.ok) return optProj
+  const { projectRes } = optProj
+  let { project } = optProj
 
   const ffprobe = findTrustedExecutable('ffprobe', roots)
   const ffmpeg = findTrustedExecutable('ffmpeg', roots)
@@ -1987,6 +2044,24 @@ export async function trackObjectMask(args, context = {}) {
     durationSec = Number(vStream.duration ?? report?.format?.duration ?? 2)
   } catch (err) {
     return fail(422, 'INVALID_MEDIA', `视频探测失败：${err?.message || 'ffprobe error'}`)
+  }
+
+  if (args.box) {
+    if (
+      args.box.x0 < 0 ||
+      args.box.y0 < 0 ||
+      args.box.x1 > width ||
+      args.box.y1 > height
+    ) {
+      return invalidSchema(`box 坐标必须位于视频帧 [0, ${width}] x [0, ${height}] 范围内。`)
+    }
+  }
+  if (Array.isArray(args.points)) {
+    for (const pt of args.points) {
+      if (pt.x < 0 || pt.y < 0 || pt.x > width || pt.y > height) {
+        return invalidSchema(`points 坐标必须位于视频帧 [0, ${width}] x [0, ${height}] 范围内。`)
+      }
+    }
   }
 
   const startTimeSec = Math.max(0, args.startTimeSec ?? 0)
@@ -2113,11 +2188,11 @@ export async function trackObjectMask(args, context = {}) {
         }
         targetColor = [sr / Math.max(1, cnt), sg / Math.max(1, cnt), sb / Math.max(1, cnt)]
       } else {
-        // Compute color-weighted centroid in local search window
-        const wx0 = Math.max(0, x0 - 6)
-        const wy0 = Math.max(0, y0 - 4)
-        const wx1 = Math.min(trackW, x1 + 6)
-        const wy1 = Math.min(trackH, y1 + 4)
+        // Compute color-weighted centroid in widened local search window
+        const wx0 = Math.max(0, x0 - 16)
+        const wy0 = Math.max(0, y0 - 10)
+        const wx1 = Math.min(trackW, x1 + 16)
+        const wy1 = Math.min(trackH, y1 + 10)
         let wSum = 0
         let cxSum = 0
         let cySum = 0
@@ -2128,7 +2203,8 @@ export async function trackObjectMask(args, context = {}) {
               Math.abs(frameBuf[p] - targetColor[0]) +
               Math.abs(frameBuf[p + 1] - targetColor[1]) +
               Math.abs(frameBuf[p + 2] - targetColor[2])
-            const weight = Math.max(0, 1 - dist / 180)
+            const linearWeight = Math.max(0, 1 - dist / 180)
+            const weight = linearWeight * linearWeight
             wSum += weight
             cxSum += px * weight
             cySum += py * weight
@@ -2174,36 +2250,66 @@ export async function trackObjectMask(args, context = {}) {
     }
   }
 
-  // Render playable binary mask video via FFmpeg (write temp then atomic rename)
+  // Render playable dynamic per-frame binary mask video via FFmpeg (Ubuntu FFmpeg 6.x + macOS compatible)
   if (!sam2Succeeded) {
+    const tokenHex = randomBytes(4).toString('hex')
     const tmpMaskMp4 = path.join(
       path.dirname(maskVideoPath),
-      `.${path.basename(maskVideoPath)}.${process.pid}.${randomBytes(4).toString('hex')}.tmp.mp4`
+      `.${path.basename(maskVideoPath)}.${process.pid}.${tokenHex}.tmp.mp4`
     )
-    const meanBox = bboxPerFrame[0] ?? seedBox
+    const tmpRawGray = path.join(
+      path.dirname(maskVideoPath),
+      `.${path.basename(maskVideoPath)}.${process.pid}.${tokenHex}.tmp.gray`
+    )
+    const totalPixelsAllFrames = width * height * bboxPerFrame.length
+    const useNativeScale = totalPixelsAllFrames <= 32 * 1024 * 1024
+    const renderW = useNativeScale ? width : Math.max(16, Math.min(width, 480) & ~1)
+    const renderH = useNativeScale ? height : Math.max(16, Math.round(height * (renderW / Math.max(1, width))) & ~1)
+    const rxScale = renderW / Math.max(1, width)
+    const ryScale = renderH / Math.max(1, height)
+
+    let fd
     try {
-      await execFileAsync(
-        ffmpeg.binary,
-        [
-          '-y',
-          '-v',
-          'error',
-          '-f',
-          'lavfi',
-          '-i',
-          `color=c=black:s=${width}x${height}:r=${fps}:d=${Math.max(0.1, spanSec)}`,
-          '-vf',
-          `drawbox=x=${meanBox.x}:y=${meanBox.y}:w=${meanBox.width}:h=${meanBox.height}:color=white@1.0:t=fill`,
-          '-c:v',
-          'libx264',
-          '-pix_fmt',
-          'yuv420p',
-          '-movflags',
-          '+faststart',
-          tmpMaskMp4
-        ],
-        buildExecOptions(ffmpeg.binary, ffmpeg.dirs, 20_000)
-      )
+      fd = fs.openSync(tmpRawGray, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL, 0o600)
+      const framePlane = Buffer.alloc(renderW * renderH)
+      for (const boxFrame of bboxPerFrame) {
+        framePlane.fill(0)
+        const bx0 = Math.max(0, Math.min(renderW - 1, Math.round(boxFrame.x * rxScale)))
+        const by0 = Math.max(0, Math.min(renderH - 1, Math.round(boxFrame.y * ryScale)))
+        const bx1 = Math.max(bx0 + 1, Math.min(renderW, Math.round((boxFrame.x + boxFrame.width) * rxScale)))
+        const by1 = Math.max(by0 + 1, Math.min(renderH, Math.round((boxFrame.y + boxFrame.height) * ryScale)))
+        for (let py = by0; py < by1; py += 1) {
+          framePlane.fill(255, py * renderW + bx0, py * renderW + bx1)
+        }
+        fs.writeSync(fd, framePlane)
+      }
+      fs.closeSync(fd)
+      fd = undefined
+
+      const ffArgs = [
+        '-y',
+        '-v',
+        'error',
+        '-f',
+        'rawvideo',
+        '-pix_fmt',
+        'gray',
+        '-s',
+        `${renderW}x${renderH}`,
+        '-r',
+        String(fps),
+        '-i',
+        tmpRawGray,
+        ...(renderW !== width || renderH !== height ? ['-vf', `scale=${width}:${height}:flags=neighbor`] : []),
+        '-c:v',
+        'libx264',
+        '-pix_fmt',
+        'yuv420p',
+        '-movflags',
+        '+faststart',
+        tmpMaskMp4
+      ]
+      await execFileAsync(ffmpeg.binary, ffArgs, buildExecOptions(ffmpeg.binary, ffmpeg.dirs, 20_000))
       fs.renameSync(tmpMaskMp4, maskVideoPath)
     } catch (err) {
       try {
@@ -2212,6 +2318,19 @@ export async function trackObjectMask(args, context = {}) {
         // Ignore cleanup errors
       }
       return fail(500, 'MASK_RENDER_FAILED', `遮罩视频生成失败：${err?.message || 'ffmpeg error'}`)
+    } finally {
+      if (fd !== undefined) {
+        try {
+          fs.closeSync(fd)
+        } catch {
+          // Ignore close errors
+        }
+      }
+      try {
+        fs.unlinkSync(tmpRawGray)
+      } catch {
+        // Ignore cleanup errors
+      }
     }
   }
 
@@ -2642,7 +2761,12 @@ function buildElementTreeFromTokens(source, tokens) {
   for (const el of allElements) {
     if (!el.selfClosing && el.closeStart !== null && el.closeStart >= el.openEnd) {
       const inner = source.slice(el.openEnd, el.closeStart)
-      const stripped = inner.replace(/<[^>]+>/g, ' ').replace(/\{[^}]*\}/g, ' ').replace(/\s+/g, ' ').trim()
+      const stripped = splitJsxTextParts(inner.replace(/<[^>]+>/g, ' '))
+        .filter((p) => p.kind === 'text')
+        .map((p) => p.value)
+        .join(' ')
+        .replace(/\s+/g, ' ')
+        .trim()
       el.text = stripped
       el.innerRaw = inner
     } else {
@@ -2682,24 +2806,17 @@ function resolveMotionSourceFile(args, context = {}) {
     ? args.sourceFilePath.trim()
     : null
 
-  let projectRes = null
-  let project = null
-  if (args?.projectPath || context.projectPath) {
-    projectRes = resolveProjectFileForTool(args, context)
-    if (!projectRes.ok) return projectRes
-    try {
-      project = readJsonStrictNoFollow(projectRes.filePath)
-    } catch (err) {
-      return fail(err?.statusCode || 400, 'INVALID_PROJECT', err?.message || '工程读取失败')
-    }
-    if (!explicitSource && args?.clipId) {
-      const located = findClipInProject(project, args.timelineId, args.clipId)
-      if (!located.ok) return located.error
-      explicitSource =
-        located.clip?.metadata?.motionSourceFilePath ??
-        located.clip?.metadata?.sourceFilePath ??
-        null
-    }
+  const optProj = resolveOptionalProjectContext(args, context)
+  if (!optProj.ok) return optProj
+  const { projectRes, project } = optProj
+
+  if (project && !explicitSource && args?.clipId) {
+    const located = findClipInProject(project, args.timelineId, args.clipId)
+    if (!located.ok) return located.error
+    explicitSource =
+      located.clip?.metadata?.motionSourceFilePath ??
+      located.clip?.metadata?.sourceFilePath ??
+      null
   }
 
   if (!explicitSource) {
@@ -2708,6 +2825,69 @@ function resolveMotionSourceFile(args, context = {}) {
   const sourceRes = resolveAuthorizedExistingFile(explicitSource, roots, 'sourceFilePath')
   if (!sourceRes.ok) return sourceRes
   return { ok: true, sourceRes, projectRes, project }
+}
+
+function readMotionSourceStrict(filePath) {
+  try {
+    return { ok: true, source: readFileNoFollowStrict(filePath, 8 * 1024 * 1024).toString('utf8') }
+  } catch (err) {
+    return fail(
+      err?.statusCode || 400,
+      err?.code || 'INVALID_SOURCE',
+      err?.code === 'PAYLOAD_TOO_LARGE'
+        ? '动效源码文件体积超出 8 MiB 安全上限。'
+        : `动效源码读取失败：${err?.message || 'error'}`
+    )
+  }
+}
+
+function escapeJsxTextChild(text) {
+  return text.replace(/[<>{}]/g, (ch) => `{"${ch}"}`)
+}
+
+function splitJsxTextParts(raw) {
+  const parts = []
+  let i = 0
+  let textStart = 0
+  const len = raw.length
+  while (i < len) {
+    if (raw[i] === '{') {
+      if (i > textStart) {
+        parts.push({ kind: 'text', value: raw.slice(textStart, i) })
+      }
+      const exprStart = i + 1
+      let depth = 1
+      let quote = null
+      i += 1
+      while (i < len && depth > 0) {
+        const c = raw[i]
+        if (quote) {
+          if (c === '\\') {
+            i += 2
+            continue
+          }
+          if (c === quote) quote = null
+        } else if (c === '"' || c === "'" || c === '`') {
+          quote = c
+        } else if (c === '{') {
+          depth += 1
+        } else if (c === '}') {
+          depth -= 1
+          if (depth === 0) break
+        }
+        i += 1
+      }
+      parts.push({ kind: 'expr', value: raw.slice(exprStart, i) })
+      if (raw[i] === '}') i += 1
+      textStart = i
+      continue
+    }
+    i += 1
+  }
+  if (textStart < len) {
+    parts.push({ kind: 'text', value: raw.slice(textStart) })
+  }
+  return parts
 }
 
 function buildOutlineFromSource(source) {
@@ -2746,7 +2926,9 @@ export async function outlineMotionScene(args, context = {}) {
   if (!resolved.ok) return resolved
   const { sourceRes } = resolved
 
-  let source = readFileNoFollowStrict(sourceRes.filePath, 8 * 1024 * 1024).toString('utf8')
+  const sourceRead = readMotionSourceStrict(sourceRes.filePath)
+  if (!sourceRead.ok) return sourceRead
+  let source = sourceRead.source
   const stampMissingIds = Boolean(args.stampMissingIds)
   let stampedCount = 0
 
@@ -2914,7 +3096,9 @@ export async function patchMotionElement(args, context = {}) {
   if (!resolved.ok) return resolved
   const { sourceRes, projectRes, project } = resolved
 
-  const origSource = readFileNoFollowStrict(sourceRes.filePath, 8 * 1024 * 1024).toString('utf8')
+  const sourceRead = readMotionSourceStrict(sourceRes.filePath)
+  if (!sourceRead.ok) return sourceRead
+  const origSource = sourceRead.source
   const { targetId, operation, payload } = args
   let nextSource = origSource
   let newElementId
@@ -2974,7 +3158,8 @@ export async function patchMotionElement(args, context = {}) {
       if (targetEl.selfClosing) {
         return invalidSchema(`自闭合元素 "${targetId}" 不支持 set-text。`)
       }
-      nextSource = `${origSource.slice(0, targetEl.openEnd)}${payload.text}${origSource.slice(targetEl.closeStart)}`
+      const escapedText = escapeJsxTextChild(payload.text)
+      nextSource = `${origSource.slice(0, targetEl.openEnd)}${escapedText}${origSource.slice(targetEl.closeStart)}`
     } else if (operation === 'set-prop') {
       const propName = payload.propName ?? payload.name
       if (!isNonEmptyString(propName, 128) || !/^[A-Za-z_:][A-Za-z0-9_.:-]*$/.test(propName)) {
@@ -3175,6 +3360,7 @@ function stripTypeScriptAnnotationsForVm(source) {
     .replace(/^\s*(?:export\s+)?interface\s+[A-Za-z_$][A-Za-z0-9_$]*(?:\s*<[^>]*>)?\s*\{[\s\S]*?\n\s*\}\s*;?/gm, '')
     .replace(/^\s*(?:export\s+)?type\s+[A-Za-z_$][A-Za-z0-9_$]*(?:\s*<[^>]*>)?\s*=\s*[^;\n]+;?/gm, '')
     .replace(/\bas\s+const\b/g, '')
+    .replace(/\bas\s+(?:any|unknown|never|object|string|number|boolean|symbol|bigint)\b/g, '')
     .replace(/\bas\s+[A-Z][A-Za-z0-9_$.<>[\]]*/g, '')
 
   // Strip variable declaration type annotations: `const x: number = 1`
@@ -3235,20 +3421,30 @@ function transpileBasicTsxForVm(source) {
           const child = allElements[cIdx]
           const between = code.slice(cursor, child.openStart)
           if (between.trim()) {
-            const exprMatch = between.match(/^\{([\s\S]*)\}$/)
-            childrenExprs.push(exprMatch ? exprMatch[1] : JSON.stringify(between.trim()))
+            for (const part of splitJsxTextParts(between)) {
+              const trimmedPart = part.value.trim()
+              if (!trimmedPart) continue
+              if (part.kind === 'expr') {
+                if (trimmedPart.startsWith('/*') && trimmedPart.endsWith('*/')) continue
+                childrenExprs.push(part.value)
+              } else {
+                childrenExprs.push(JSON.stringify(trimmedPart))
+              }
+            }
           }
           childrenExprs.push(renderJsxNode(cIdx))
           cursor = child.closeEnd ?? child.openEnd
         }
         const tail = code.slice(cursor, el.closeStart)
         if (tail.trim()) {
-          for (const part of tail.split(/(\{[^}]+\})/g)) {
-            if (!part.trim()) continue
-            if (part.startsWith('{') && part.endsWith('}')) {
-              childrenExprs.push(part.slice(1, -1))
+          for (const part of splitJsxTextParts(tail)) {
+            const trimmedPart = part.value.trim()
+            if (!trimmedPart) continue
+            if (part.kind === 'expr') {
+              if (trimmedPart.startsWith('/*') && trimmedPart.endsWith('*/')) continue
+              childrenExprs.push(part.value)
             } else {
-              childrenExprs.push(JSON.stringify(part.trim()))
+              childrenExprs.push(JSON.stringify(trimmedPart))
             }
           }
         }
@@ -3270,6 +3466,43 @@ function transpileBasicTsxForVm(source) {
   return code
 }
 
+const JS_RESERVED_IDENTIFIERS = new Set([
+  'default', 'function', 'const', 'let', 'var', 'return', 'if', 'else', 'for', 'while',
+  'switch', 'case', 'break', 'continue', 'try', 'catch', 'finally', 'throw', 'new', 'class',
+  'import', 'export', 'from', 'typeof', 'void', 'delete', 'in', 'instanceof', 'this', 'super',
+  'async', 'await', 'yield', '__proto__', 'constructor', 'prototype'
+])
+
+function extractMotionEntrypointCandidates(source) {
+  const cleaned = stripCommentsAndStringsForScan(source)
+  const exportedPascal = []
+  const exportedOther = []
+  const localPascal = []
+  const seen = new Set()
+  const addCandidate = (name, bucket) => {
+    if (!name || seen.has(name) || JS_RESERVED_IDENTIFIERS.has(name)) return
+    if (!/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(name)) return
+    seen.add(name)
+    bucket.push(name)
+  }
+
+  for (const m of cleaned.matchAll(/\bexport\s+(?:async\s+)?function\s+([A-Za-z_$][A-Za-z0-9_$]*)\b/g)) {
+    const name = m[1]
+    addCandidate(name, /^[A-Z]/.test(name) ? exportedPascal : exportedOther)
+  }
+  for (const m of cleaned.matchAll(/\bexport\s+(?:const|let|var)\s+([A-Za-z_$][A-Za-z0-9_$]*)\b/g)) {
+    const name = m[1]
+    addCandidate(name, /^[A-Z]/.test(name) ? exportedPascal : exportedOther)
+  }
+  for (const m of cleaned.matchAll(/(?:^|\n)\s*(?:async\s+)?function\s+([A-Z][A-Za-z0-9_$]*)\b/g)) {
+    addCandidate(m[1], localPascal)
+  }
+  for (const m of cleaned.matchAll(/(?:^|\n)\s*(?:const|let|var)\s+([A-Z][A-Za-z0-9_$]*)\s*(?::[^=]+)?=\s*(?:async\s+)?(?:\(|function\b)/g)) {
+    addCandidate(m[1], localPascal)
+  }
+  return [...exportedPascal, ...exportedOther, ...localPascal]
+}
+
 function scanImpureMotionConstructs(source) {
   const reasons = []
   const cleaned = stripCommentsAndStringsForScan(source)
@@ -3279,7 +3512,14 @@ function scanImpureMotionConstructs(source) {
     [/\bnew\s+Date\b/, 'new Date() call detected'],
     [/\bperformance\s*\.\s*now\s*\(/, 'performance.now() call detected'],
     [/\bcrypto\s*\.\s*random(?:UUID|Bytes|Int)\b/, 'crypto.random* call detected'],
-    [/\bcrypto\s*\.\s*getRandomValues\b/, 'crypto.getRandomValues() call detected']
+    [/\bcrypto\s*\.\s*getRandomValues\b/, 'crypto.getRandomValues() call detected'],
+    [/\bimport\s*\(/, 'Dynamic import() call detected'],
+    [/\beval\s*\(/, 'eval() call detected'],
+    [/\bnew\s+Function\b/, 'new Function() call detected'],
+    [/\bconstructor\s*\.\s*constructor\b/, 'constructor.constructor escape detected'],
+    [/\b(?:Object|Array|Function|String|Number|Boolean)\s*\.\s*prototype\b/, 'Prototype mutation construct detected'],
+    [/\b__proto__\b/, '__proto__ access detected'],
+    [/\bObject\s*\.\s*setPrototypeOf\b/, 'Object.setPrototypeOf() call detected']
   ]
   for (const [re, msg] of impurityPatterns) {
     if (re.test(cleaned)) reasons.push(msg)
@@ -3314,47 +3554,106 @@ function scanImpureMotionConstructs(source) {
   return [...new Set(reasons)]
 }
 
-function evaluateSceneInIsolatedVm(transpiledCode, sampleTimesSec, fps) {
-  const sandbox = {
-    Math,
-    Number,
-    String,
-    Boolean,
-    Array,
-    Object,
-    JSON,
-    Date,
-    __jsx: (tag, props, ...children) => {
-      if (typeof tag === 'function') {
-        return tag({ ...(props ?? {}), children })
-      }
-      return { tag, props: props ?? {}, children }
-    }
-  }
-  const ctx = vm.createContext(sandbox, {
-    codeGeneration: { strings: false, wasm: false }
-  })
-  const runnerCode = `
-    ${transpiledCode}
-    const __targetFn =
-      typeof renderFrame === 'function' ? renderFrame :
-      typeof render === 'function' ? render :
-      typeof Scene === 'function' ? Scene :
-      typeof globalThis.__ovsDefaultExport === 'function' ? globalThis.__ovsDefaultExport :
-      null;
-    const __evalAt = (t, frame) => {
-      if (!__targetFn) return { static: true };
-      return __targetFn({ timeSec: t, time: t, frame, fps: ${Number(fps)} }, t, frame);
-    };
-  `
-  const script = new vm.Script(runnerCode, { filename: 'ovs-determinism-sandbox.js' })
-  script.runInContext(ctx, { timeout: 250 })
+const VM_ISOLATED_EVALUATOR_SCRIPT = `'use strict';
+const fs = require('node:fs');
+const vm = require('node:vm');
+let emitted = false;
+function emitAndExit(obj) {
+  if (emitted) return;
+  emitted = true;
+  process.stdout.write(JSON.stringify(obj));
+  process.exit(0);
+}
+process.on('unhandledRejection', (err) => {
+  emitAndExit({ ok: false, error: err && err.message ? String(err.message) : 'Unhandled rejection in motion sandbox' });
+});
+process.on('uncaughtException', (err) => {
+  emitAndExit({ ok: false, error: err && err.message ? String(err.message) : 'Uncaught exception in motion sandbox' });
+});
+try {
+  const payload = JSON.parse(fs.readFileSync(0, 'utf8'));
+  const transpiledCode = String(payload.transpiledCode || '');
+  const sampleTimesSec = Array.isArray(payload.sampleTimesSec) ? payload.sampleTimesSec : [];
+  const fps = Number(payload.fps) || 24;
+  const candidateNames = Array.isArray(payload.exportCandidates) ? payload.exportCandidates : [];
+  const denyImport = () => { throw new Error('Dynamic import disallowed'); };
+  const ctx = vm.createContext(Object.create(null), {
+    codeGeneration: { strings: false, wasm: false },
+    microtaskMode: 'afterEvaluate'
+  });
+  new vm.Script(
+    'const __ovsProtoKeysBefore = Object.getOwnPropertyNames(Object.prototype);\\n' +
+    'const __jsx = (tag, props, ...children) => { if (typeof tag === "function") { return tag({ ...(props ?? {}), children }); } return { tag, props: props ?? {}, children }; };',
+    { filename: 'ovs-vm-prelude.js', importModuleDynamically: denyImport }
+  ).runInContext(ctx, { timeout: 100 });
+  const candidateLookup = candidateNames
+    .filter((n) => typeof n === 'string' && /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(n))
+    .map((n) => '(typeof ' + n + ' === "function" ? ' + n + ' : null)')
+    .join(' ?? ');
+  const runnerSource = transpiledCode + '\\n' +
+    'const __ovsTargetFn = (typeof renderFrame === "function" ? renderFrame : null) ?? ' +
+    '(typeof render === "function" ? render : null) ?? ' +
+    '(typeof Scene === "function" ? Scene : null) ?? ' +
+    '(typeof globalThis.__ovsDefaultExport === "function" ? globalThis.__ovsDefaultExport : null) ?? ' +
+    (candidateLookup || 'null') + ';\\n' +
+    'const __ovsRunSamples = (inputJson) => {\\n' +
+    '  if (typeof __ovsTargetFn !== "function") { throw new Error("NO_RENDER_ENTRYPOINT: motion scene exports no callable render entrypoint"); }\\n' +
+    '  const req = JSON.parse(inputJson);\\n' +
+    '  const out = Object.create(null);\\n' +
+    '  for (let i = 0; i < req.times.length; i += 1) {\\n' +
+    '    const t = req.times[i];\\n' +
+    '    const frame = Math.round(t * req.fps);\\n' +
+    '    const res = __ovsTargetFn({ timeSec: t, time: t, frame, fps: req.fps }, t, frame);\\n' +
+    '    if (res && (typeof res === "object" || typeof res === "function") && typeof res.then === "function") {\\n' +
+    '      if (typeof res.catch === "function") res.catch(() => {});\\n' +
+    '      throw new Error("Async/thenable return value is disallowed in deterministic motion render");\\n' +
+    '    }\\n' +
+    '    out[String(t)] = JSON.stringify(res ?? null);\\n' +
+    '  }\\n' +
+    '  const afterKeys = Object.getOwnPropertyNames(Object.prototype);\\n' +
+    '  if (afterKeys.length !== __ovsProtoKeysBefore.length || afterKeys.some((k, idx) => k !== __ovsProtoKeysBefore[idx])) {\\n' +
+    '    throw new Error("Prototype pollution detected on Object.prototype");\\n' +
+    '  }\\n' +
+    '  return JSON.stringify(out);\\n' +
+    '};\\n';
+  new vm.Script(runnerSource, { filename: 'ovs-determinism-sandbox.js', importModuleDynamically: denyImport }).runInContext(ctx, { timeout: 250 });
+  const inputJson = JSON.stringify({ times: sampleTimesSec.map(Number), fps });
+  const rawOutputsJson = vm.runInContext('__ovsRunSamples(' + JSON.stringify(inputJson) + ')', ctx, { timeout: 250 });
+  emitAndExit({ ok: true, outputs: JSON.parse(String(rawOutputsJson)) });
+} catch (err) {
+  emitAndExit({ ok: false, error: err && err.message ? String(err.message) : 'Isolated VM evaluation failed' });
+}
+`;
 
+function evaluateSceneInIsolatedVm(transpiledCode, sampleTimesSec, fps, exportCandidates = []) {
+  const payloadJson = JSON.stringify({
+    transpiledCode,
+    sampleTimesSec: sampleTimesSec.map(Number),
+    fps: Number(fps),
+    exportCandidates
+  })
+  const stdout = execFileSync(
+    process.execPath,
+    ['--disallow-code-generation-from-strings', '-e', VM_ISOLATED_EVALUATOR_SCRIPT],
+    {
+      env: process.versions.electron ? { ELECTRON_RUN_AS_NODE: '1' } : {},
+      cwd: path.parse(process.execPath).root,
+      timeout: 2000,
+      killSignal: 'SIGKILL',
+      maxBuffer: 256 * 1024,
+      input: payloadJson,
+      encoding: 'utf8',
+      shell: false
+    }
+  )
+  const parsed = JSON.parse(String(stdout || '{}'))
+  if (!parsed || parsed.ok !== true || !parsed.outputs || typeof parsed.outputs !== 'object') {
+    throw new Error(parsed?.error || 'Isolated VM evaluation failed')
+  }
   const hashes = {}
   for (const t of sampleTimesSec) {
-    const frame = Math.round(t * fps)
-    const val = vm.runInContext(`JSON.stringify(__evalAt(${Number(t)}, ${frame}))`, ctx, { timeout: 100 })
-    hashes[String(t)] = createHash('sha256').update(String(val ?? 'null')).digest('hex')
+    const k = String(t)
+    hashes[k] = createHash('sha256').update(String(parsed.outputs[k] ?? 'null')).digest('hex')
   }
   return hashes
 }
@@ -3412,24 +3711,28 @@ export async function verifyMotionDeterminism(args, context = {}) {
   if (!resolved.ok) return resolved
   const { sourceRes, projectRes } = resolved
 
-  const source = readFileNoFollowStrict(sourceRes.filePath, 8 * 1024 * 1024).toString('utf8')
+  const sourceRead = readMotionSourceStrict(sourceRes.filePath)
+  if (!sourceRead.ok) return sourceRead
+  const source = sourceRead.source
   const sampleTimesSec = Array.isArray(args.sampleTimesSec) && args.sampleTimesSec.length > 0
     ? args.sampleTimesSec
     : [0, 0.5, 1.0, 2.0]
   const fps = args.fps ?? 24
   const allowFontFallback = Boolean(args.allowFontFallback)
 
-  // (a) AST impurity scan + isolated VM sequential vs shuffled/reverse comparison
+  // (a) AST impurity scan + ephemeral subprocess isolated VM sequential vs shuffled comparison
   const nondeterministicReasons = scanImpureMotionConstructs(source)
+  const exportCandidates = extractMotionEntrypointCandidates(source)
   const transpiled = transpileBasicTsxForVm(source)
   let sequentialHashes = {}
   let shuffledHashes = {}
   const divergentTimestampsSec = []
+  let noEntrypoint = false
 
   try {
-    sequentialHashes = evaluateSceneInIsolatedVm(transpiled, sampleTimesSec, fps)
+    sequentialHashes = evaluateSceneInIsolatedVm(transpiled, sampleTimesSec, fps, exportCandidates)
     const reversedOrder = [...sampleTimesSec].reverse()
-    shuffledHashes = evaluateSceneInIsolatedVm(transpiled, reversedOrder, fps)
+    shuffledHashes = evaluateSceneInIsolatedVm(transpiled, reversedOrder, fps, exportCandidates)
     for (const t of sampleTimesSec) {
       const k = String(t)
       if (sequentialHashes[k] !== shuffledHashes[k]) {
@@ -3438,7 +3741,9 @@ export async function verifyMotionDeterminism(args, context = {}) {
       }
     }
   } catch (err) {
-    nondeterministicReasons.push(`Isolated VM evaluation failed: ${err?.message || 'runtime error'}`)
+    const msg = err?.message || 'runtime error'
+    if (/NO_RENDER_ENTRYPOINT/.test(msg)) noEntrypoint = true
+    nondeterministicReasons.push(`Isolated VM evaluation failed: ${msg}`)
   }
 
   const deterministic = nondeterministicReasons.length === 0 && divergentTimestampsSec.length === 0
@@ -3466,16 +3771,21 @@ export async function verifyMotionDeterminism(args, context = {}) {
   const fontCheckPassed = missingFonts.length === 0
 
   if (!deterministic) {
-    return fail(422, 'NONDETERMINISTIC_MOTION', `动效场景未通过乱序帧确定性校验：${nondeterministicReasons.join('；')}`, {
-      deterministic: false,
-      divergentTimestampsSec,
-      nondeterministicReasons: [...new Set(nondeterministicReasons)],
-      sequentialHashes,
-      shuffledHashes,
-      fontCheckPassed,
-      missingFonts,
-      referencedFonts
-    })
+    return fail(
+      422,
+      noEntrypoint ? 'NO_RENDER_ENTRYPOINT' : 'NONDETERMINISTIC_MOTION',
+      `动效场景未通过乱序帧确定性校验：${nondeterministicReasons.join('；')}`,
+      {
+        deterministic: false,
+        divergentTimestampsSec,
+        nondeterministicReasons: [...new Set(nondeterministicReasons)],
+        sequentialHashes,
+        shuffledHashes,
+        fontCheckPassed,
+        missingFonts,
+        referencedFonts
+      }
+    )
   }
 
   if (!fontCheckPassed && !allowFontFallback) {
@@ -3772,10 +4082,10 @@ export const WAVE4_TOOLS = [
           type: 'object',
           required: ['x0', 'y0', 'x1', 'y1'],
           properties: {
-            x0: { type: 'number' },
-            y0: { type: 'number' },
-            x1: { type: 'number' },
-            y1: { type: 'number' }
+            x0: { type: 'number', minimum: 0 },
+            y0: { type: 'number', minimum: 0 },
+            x1: { type: 'number', minimum: 0 },
+            y1: { type: 'number', minimum: 0 }
           }
         },
         textPrompt: { type: 'string' },
@@ -3901,8 +4211,12 @@ export function validateWave4ToolArgs(toolName, args) {
     }
     case 'ovs_transcribe_word_timestamps': {
       if (!isNonEmptyString(args.mediaPath)) return invalidSchema('mediaPath 必须为非空字符串。')
-      if (args.language !== undefined && !isNonEmptyString(args.language, 64)) return invalidSchema('language 必须为非空字符串。')
-      if (args.model !== undefined && !isNonEmptyString(args.model, 256)) return invalidSchema('model 必须为非空字符串。')
+      if (args.language !== undefined && (!isNonEmptyString(args.language, 64) || !WHISPER_LANG_RE.test(args.language.trim()))) {
+        return invalidSchema('language 格式非法，仅允许 BCP-47 语言标签字母/数字/连字符。')
+      }
+      if (args.model !== undefined && (!isNonEmptyString(args.model, 256) || !WHISPER_MODEL_RE.test(args.model.trim()))) {
+        return invalidSchema('model 格式非法，禁止以 "-" 开头或包含非法字符。')
+      }
       return null
     }
     case 'ovs_cut_dead_air': {
@@ -3966,10 +4280,12 @@ export function validateWave4ToolArgs(toolName, args) {
           !isFiniteNumber(args.box.y0) ||
           !isFiniteNumber(args.box.x1) ||
           !isFiniteNumber(args.box.y1) ||
+          args.box.x0 < 0 ||
+          args.box.y0 < 0 ||
           args.box.x1 <= args.box.x0 ||
           args.box.y1 <= args.box.y0
         ) {
-          return invalidSchema('box 必须为包含 x1 > x0 且 y1 > y0 的有限数值对象。')
+          return invalidSchema('box 必须为包含 0 <= x0 < x1 且 0 <= y0 < y1 的有限数值对象。')
         }
         hasValidSelector = true
       }

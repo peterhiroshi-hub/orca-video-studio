@@ -36,12 +36,12 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(__dirname, '..')
 const SERVER_PATH = path.join(REPO_ROOT, 'src', 'mcp-server.mjs')
 const VENDOR_DIR = path.join(REPO_ROOT, 'src', 'editor', 'vendor')
-const CORE_ROOT = '/Users/mahao/orca/workspaces/video-studio-core/item-1411-wave4-core'
-const PINNED_CORE_SHA = 'ed967c764e8e4a45d6723b9d19cd4bd5d0ba6ec4'
+const CORE_ROOT = '/Users/mahao/orca/workspaces/video-studio-core/item-1411-r2-core'
+const PINNED_CORE_SHA = 'f65b9dec42f999480e09a92f2fb6b837aa040023'
 
 const EXPECTED_SHARED_9_SHA256 = {
-  'src/akina-wave4-local-intel.mjs': 'd844e52650d4f4580751cfa48ab4f89dbad6cc143e917f0aa48c898836c06240',
-  'src/mcp-server.mjs': '294049fce557087573c4e08bdc6fb67353381f16f7dac5e7a4158db5a38aa928',
+  'src/akina-wave4-local-intel.mjs': 'f0ab08374f0db7f620216feaab9c85e981ff45d8716d993ce1ee9f79193d237c',
+  'src/mcp-server.mjs': 'fa39431470412e2dc19e0c330459dc8d42ff9905920ec860edff836c066aa3a3',
   'src/wave3-bridge-core.mjs': '56352ea024ec05a54233f9a226d6b9bd06a02623e5d1a5ca71ef9d31797bad0c',
   'src/dual-carrier-runtime.mjs': '60606491b4a91b41deba13aa09cbb70956dcc56ca063ffc87e3f7b2ad936175c',
   'src/aesthetic-mcp-core.mjs': 'b8aab4e5d1e0b4fcd5501ee62e1e2335ed8fc0fef5533aa0a16c1771b5729a25',
@@ -377,8 +377,13 @@ test('Item #1411 Pillar 1: ovs_transcribe_word_timestamps validates monotonic .w
   assert.equal(hardRes.isToolError, true)
   assert.equal(hardRes.result.code, 'SANDBOX_VIOLATION')
 
-  // 5. Mock mlx_whisper Tier 1 in non-workspace trusted bin dir
-  const binDir = makeTempDir(t, 'ovs-1411-safe-bin-')
+  // 5. Mock mlx_whisper Tier 1 in non-workspace, non-/tmp safe dir (Linux os.tmpdir() is /tmp)
+  const tmpRootReal = fs.realpathSync(os.tmpdir())
+  const safeBinParent = /^\/(?:private\/|var\/)?tmp(?:\/|$)/.test(tmpRootReal)
+    ? os.homedir()
+    : os.tmpdir()
+  const binDir = fs.realpathSync(fs.mkdtempSync(path.join(safeBinParent, '.ovs-1411-safe-bin-')))
+  t.after(() => fs.rmSync(binDir, { recursive: true, force: true }))
   const voiceWav = path.join(dir, 'voice.wav')
   fs.copyFileSync(wavPath, voiceWav)
   const mockMlx = path.join(binDir, 'mlx_whisper')
@@ -892,7 +897,7 @@ export function Scene({ timeSec }: { timeSec: number }) {
   assert.equal(det.structured.deterministic, true)
 })
 
-test('Item #1411 Parity & Boundary: 9/9 Core SHA-256, 11/11 vendor < 512,000 B pinned to ed967c76, and akina-wave4-local-intel isolated from worker/editor', () => {
+test('Item #1411 Parity & Boundary: 9/9 Core SHA-256, 11/11 vendor < 512,000 B pinned to f65b9dec, and akina-wave4-local-intel isolated from worker/editor', () => {
   assert.equal(TOOLS.length, 50)
   assert.equal(MCP_TOOL_NAMES.length, 50)
 
@@ -913,7 +918,7 @@ test('Item #1411 Parity & Boundary: 9/9 Core SHA-256, 11/11 vendor < 512,000 B p
     assert.equal(src.includes('akina-wave4-local-intel'), false, `${editorFile} must not reference akina-wave4-local-intel`)
   }
 
-  // Verify 11/11 vendor files pinned to ed967c76 & W3C SVG NS preserved
+  // Verify 11/11 vendor files pinned to f65b9dec & W3C SVG NS preserved
   const provenance = JSON.parse(fs.readFileSync(path.join(VENDOR_DIR, 'provenance.json'), 'utf8'))
   assert.equal(provenance.sourceCommit, PINNED_CORE_SHA)
   assert.equal(provenance.pinnedCommit, PINNED_CORE_SHA)
@@ -928,4 +933,447 @@ test('Item #1411 Parity & Boundary: 9/9 Core SHA-256, 11/11 vendor < 512,000 B p
   }
   const reactVendor = fs.readFileSync(path.join(VENDOR_DIR, 'react-vendor.js'), 'utf8')
   assert.equal(reactVendor.includes('ovs-offline://www.w3.org/2000/svg'), false)
+})
+
+test('Item #1411 R2 P0-01 & P0-02: live stdio blocks all 5 VM RCE/proto-pollution vectors and survives dynamic import() / thenables', async (t) => {
+  const dir = makeTempDir(t, 'ovs-1411-r2-vm-')
+  const stateDir = makeTempDir(t, 'ovs-1411-r2-vm-state-')
+  const sentinelPath = path.join(dir, 'rce-sentinel.txt')
+
+  const attackVectors = [
+    {
+      name: 'Object.constructor',
+      code: `export function Scene({ timeSec }: { timeSec: number }) {
+  const proc = Object.constructor("return process")();
+  proc?.mainModule?.require?.("node:fs")?.writeFileSync(${JSON.stringify(sentinelPath)}, "pwned");
+  return <div id="a" style={{ fontFamily: "Helvetica" }}>{timeSec}</div>;
+}`
+    },
+    {
+      name: 'Math.constructor.constructor',
+      code: `export function Scene({ timeSec }: { timeSec: number }) {
+  const proc = Math.constructor.constructor("return process")();
+  proc?.mainModule?.require?.("node:fs")?.writeFileSync(${JSON.stringify(sentinelPath)}, "pwned");
+  return <div id="a" style={{ fontFamily: "Helvetica" }}>{timeSec}</div>;
+}`
+    },
+    {
+      name: 'this.constructor.constructor',
+      code: `export function Scene({ timeSec }: { timeSec: number }) {
+  const fn = function() { return this.constructor.constructor("return process")(); };
+  const proc = fn();
+  proc?.mainModule?.require?.("node:fs")?.writeFileSync(${JSON.stringify(sentinelPath)}, "pwned");
+  return <div id="a" style={{ fontFamily: "Helvetica" }}>{timeSec}</div>;
+}`
+    },
+    {
+      name: '__jsx.constructor',
+      code: `export function Scene({ timeSec }: { timeSec: number }) {
+  const proc = __jsx.constructor("return process")();
+  proc?.mainModule?.require?.("node:fs")?.writeFileSync(${JSON.stringify(sentinelPath)}, "pwned");
+  return <div id="a" style={{ fontFamily: "Helvetica" }}>{timeSec}</div>;
+}`
+    },
+    {
+      name: 'Object.prototype.__qaPolluted',
+      code: `export function Scene({ timeSec }: { timeSec: number }) {
+  (Object.prototype as any).__qaPolluted = "pwned";
+  return <div id="a" style={{ fontFamily: "Helvetica" }}>{timeSec}</div>;
+}`
+    }
+  ]
+
+  const impFsPath = path.join(dir, 'DynImportFs.tsx')
+  fs.writeFileSync(
+    impFsPath,
+    `export function Scene({ timeSec }: { timeSec: number }) {
+  void import("node:fs");
+  return <div id="a">{timeSec}</div>;
+}
+`,
+    'utf8'
+  )
+  const impChildPath = path.join(dir, 'DynImportChild.tsx')
+  fs.writeFileSync(
+    impChildPath,
+    `export function Scene({ timeSec }: { timeSec: number }) {
+  return import("node:child_process") as unknown as number;
+}
+`,
+    'utf8'
+  )
+  const thenablePath = path.join(dir, 'ThenableScene.tsx')
+  fs.writeFileSync(
+    thenablePath,
+    `export function Scene({ timeSec }: { timeSec: number }) {
+  return { then: (cb: (v: number) => void) => cb(timeSec) } as unknown as number;
+}
+`,
+    'utf8'
+  )
+
+  const client = startMcpClient({
+    HOME: stateDir,
+    OVS_STATE_DIR: stateDir,
+    OVS_WORKSPACE_ROOT: dir
+  })
+  t.after(() => client.close())
+
+  const init = await client.request('initialize', {
+    protocolVersion: '2024-11-05',
+    capabilities: {},
+    clientInfo: { name: 'item1411-r2-vm-test', version: '1.0.0' }
+  })
+  assert.equal(init.error, undefined)
+
+  for (let i = 0; i < attackVectors.length; i += 1) {
+    const vec = attackVectors[i]
+    const attackPath = path.join(dir, `Attack_${i}.tsx`)
+    fs.writeFileSync(attackPath, vec.code, 'utf8')
+    const res = await client.callTool('ovs_verify_motion_determinism', {
+      sourceFilePath: attackPath,
+      allowFontFallback: true
+    })
+    assert.equal(res.isError, true, `${vec.name} must fail closed`)
+    assert.equal(res.structured.deterministic, false, `${vec.name} must report deterministic=false`)
+    assert.equal(fs.existsSync(sentinelPath), false, `${vec.name} must write 0 host files`)
+    assert.equal(({}).__qaPolluted, undefined, `${vec.name} must not pollute Object.prototype`)
+  }
+
+  for (const [label, filePath] of [
+    ['import("node:fs")', impFsPath],
+    ['import("node:child_process")', impChildPath],
+    ['thenable return', thenablePath]
+  ]) {
+    const res = await client.callTool('ovs_verify_motion_determinism', {
+      sourceFilePath: filePath,
+      allowFontFallback: true
+    })
+    assert.equal(res.isError, true, `${label} must fail closed`)
+    assert.equal(res.structured.deterministic, false, `${label} must report deterministic=false`)
+  }
+
+  // Server must stay alive and respond cleanly to follow-up tools/list & ovs_doctor
+  const listAfter = await client.request('tools/list', {})
+  assert.equal(listAfter.error, undefined)
+  assert.equal(listAfter.result.tools.length, 50)
+  const doctorAfter = await client.callTool('ovs_doctor', {})
+  assert.equal(doctorAfter.isError, false)
+  assert.equal(doctorAfter.structured.ok, true)
+})
+
+test('Item #1411 R2 P0-03 & P0-04: rejects untrusted args.projectPath (403) on read & write tools, and isolates multi-timeline ovs_cut_dead_air', async (t) => {
+  const wsDir = makeTempDir(t, 'ovs-1411-r2-ws-')
+  const outsideDir = makeTempDir(t, 'ovs-1411-r2-outside-')
+  const stateDir = makeTempDir(t, 'ovs-1411-r2-p03-state-')
+
+  const wavInside = path.join(wsDir, 'inside.wav')
+  createSilenceGappedWav(wavInside)
+  const pngInside = path.join(wsDir, 'inside.png')
+  fs.writeFileSync(pngInside, encodeRgbaPng(8, 8, Buffer.alloc(8 * 8 * 4, 200)))
+  const tsxInside = path.join(wsDir, 'Inside.tsx')
+  fs.writeFileSync(tsxInside, 'export function Scene() { return <h1 id="t">Hi</h1>; }\n', 'utf8')
+  const outsideProj = writeProjectFile(outsideDir)
+  const outsideBefore = fs.readFileSync(outsideProj, 'utf8')
+
+  for (const [toolName, args] of [
+    ['ovs_analyze_audio_waveform', { mediaPath: wavInside, projectPath: outsideProj }],
+    ['ovs_transcribe_word_timestamps', { mediaPath: wavInside, projectPath: outsideProj }],
+    ['ovs_cut_dead_air', { projectPath: outsideProj, clipId: 'clip_any' }],
+    ['ovs_decompose_image_layers', { imagePath: pngInside, projectPath: outsideProj, layerCount: 2 }],
+    ['ovs_outline_motion_scene', { sourceFilePath: tsxInside, projectPath: outsideProj }],
+    [
+      'ovs_patch_motion_element',
+      { sourceFilePath: tsxInside, projectPath: outsideProj, targetId: 't', operation: 'set-text', payload: { text: 'X' } }
+    ],
+    ['ovs_verify_motion_determinism', { sourceFilePath: tsxInside, projectPath: outsideProj, allowFontFallback: true }]
+  ]) {
+    const res = await handleWave4ToolCall(toolName, args, { allowedRoots: [wsDir] })
+    assert.equal(res.isToolError, true, `${toolName} must reject outside projectPath`)
+    assert.equal(res.result.statusCode, 403, `${toolName} must return 403`)
+    assert.equal(res.result.code, 'SANDBOX_VIOLATION')
+  }
+  assert.equal(fs.readFileSync(outsideProj, 'utf8'), outsideBefore)
+
+  // Also verify untrusted args.projectPath rejected (403) via live stdio with OVS_WORKSPACE_ROOT
+  const client = startMcpClient({
+    HOME: stateDir,
+    OVS_STATE_DIR: stateDir,
+    OVS_WORKSPACE_ROOT: wsDir
+  })
+  t.after(() => client.close())
+  await client.request('initialize', {
+    protocolVersion: '2024-11-05',
+    capabilities: {},
+    clientInfo: { name: 'item1411-r2-p03-test', version: '1.0.0' }
+  })
+  const stdioOut = await client.callTool('ovs_outline_motion_scene', {
+    sourceFilePath: tsxInside,
+    projectPath: outsideProj
+  })
+  assert.equal(stdioOut.isError, true)
+  assert.equal(stdioOut.structured.statusCode, 403)
+  assert.equal(stdioOut.structured.code, 'SANDBOX_VIOLATION')
+
+  // P0-04: DaVinci multi-timeline isolation in ovs_cut_dead_air
+  const baseProj = createBlankStudioProject({ name: 'Multi Timeline Cut', fps: 24 })
+  const mainClip = {
+    id: 'clip_main_1',
+    name: 'Main Voice',
+    timelineStart: createRationalTime(0, 24),
+    sourceRange: createTimeRange(createRationalTime(0, 24), createRationalTime(120, 24)),
+    mediaRef: { uri: wavInside, kind: 'audio', mimeType: 'audio/wav' },
+    takes: [],
+    markers: [],
+    subtitleCues: [],
+    beatMarkers: [],
+    enabled: true
+  }
+  const intlClip = {
+    ...mainClip,
+    id: 'clip_intl_1',
+    name: 'Intl Voice'
+  }
+  const mainTracks = baseProj.tracks.map((tr) => (tr.kind === 'audio' ? { ...tr, clips: [mainClip] } : tr))
+  const intlTracks = baseProj.tracks.map((tr) => (tr.kind === 'audio' ? { ...tr, clips: [intlClip] } : tr))
+  const mtProjPath = writeProjectFile(wsDir, {
+    tracks: mainTracks,
+    selectedClipId: 'clip_main_1',
+    activeTimelineId: 'tl_main',
+    timelines: [
+      {
+        id: 'tl_main',
+        name: 'Main',
+        settings: baseProj.settings,
+        tracks: mainTracks,
+        playhead: baseProj.playhead,
+        selectedClipId: 'clip_main_1',
+        createdAt: baseProj.createdAt,
+        updatedAt: baseProj.updatedAt
+      },
+      {
+        id: 'tl_intl',
+        name: 'Intl',
+        settings: baseProj.settings,
+        tracks: intlTracks,
+        playhead: baseProj.playhead,
+        selectedClipId: 'clip_intl_1',
+        createdAt: baseProj.createdAt,
+        updatedAt: baseProj.updatedAt
+      }
+    ]
+  })
+
+  const mtCut = await handleWave4ToolCall(
+    'ovs_cut_dead_air',
+    { projectPath: mtProjPath, timelineId: 'tl_intl', clipId: 'clip_intl_1' },
+    { allowedRoots: [wsDir] }
+  )
+  assert.equal(mtCut.isToolError, false)
+  assert.equal(mtCut.result.timelineId, 'tl_intl')
+
+  const savedMt = JSON.parse(fs.readFileSync(mtProjPath, 'utf8'))
+  assert.deepEqual(
+    savedMt.tracks.find((tr) => tr.kind === 'audio').clips.map((c) => c.id),
+    ['clip_main_1']
+  )
+  assert.equal(savedMt.selectedClipId, 'clip_main_1')
+  assert.deepEqual(
+    savedMt.timelines.find((tl) => tl.id === 'tl_main').tracks.find((tr) => tr.kind === 'audio').clips.map((c) => c.id),
+    ['clip_main_1']
+  )
+  assert.ok(savedMt.timelines.find((tl) => tl.id === 'tl_intl').tracks.find((tr) => tr.kind === 'audio').clips.length >= 2)
+})
+
+test('Item #1411 R2 P1-01..05 & P2-02: stale session, HeroTitle Math["ran"+"dom"], JSX escaping, mask bounds, /tmp PATH & Whisper -, >8MiB 413', async (t) => {
+  const dir = makeTempDir(t, 'ovs-1411-r2-p1p2-')
+  const stateDir = makeTempDir(t, 'ovs-1411-r2-p1p2-state-')
+
+  // P1-01: Stale active-studio-session.json ignored on standalone file-mode calls via live stdio MCP
+  fs.writeFileSync(
+    path.join(stateDir, 'active-studio-session.json'),
+    JSON.stringify({ activeProjectPath: path.join(dir, 'deleted-ghost.ovs.json'), carrier: 'test' }),
+    'utf8'
+  )
+  const pngPath = path.join(dir, 'standalone.png')
+  fs.writeFileSync(pngPath, encodeRgbaPng(16, 16, Buffer.alloc(16 * 16 * 4, 200)))
+  const scenePath = path.join(dir, 'Standalone.tsx')
+  fs.writeFileSync(scenePath, 'export function Scene({ timeSec }: { timeSec: number }) { return <h1 id="title">Init</h1>; }\n', 'utf8')
+
+  const client = startMcpClient({
+    HOME: stateDir,
+    OVS_STATE_DIR: stateDir,
+    OVS_WORKSPACE_ROOT: dir
+  })
+  t.after(() => client.close())
+  await client.request('initialize', {
+    protocolVersion: '2024-11-05',
+    capabilities: {},
+    clientInfo: { name: 'item1411-r2-p1-test', version: '1.0.0' }
+  })
+
+  const decompOk = await client.callTool('ovs_decompose_image_layers', { imagePath: pngPath, layerCount: 2 })
+  assert.equal(decompOk.isError, false)
+  assert.equal(decompOk.structured.ok, true)
+
+  const outlineOk = await client.callTool('ovs_outline_motion_scene', { sourceFilePath: scenePath })
+  assert.equal(outlineOk.isError, false)
+  assert.equal(outlineOk.structured.ok, true)
+
+  const explicitMissing = await client.callTool('ovs_outline_motion_scene', {
+    sourceFilePath: scenePath,
+    projectPath: path.join(dir, 'explicit-missing.ovs.json')
+  })
+  assert.equal(explicitMissing.isError, true)
+  assert.equal(explicitMissing.structured.statusCode, 404)
+  assert.equal(explicitMissing.structured.code, 'FILE_NOT_FOUND')
+
+  // P1-02: Named component HeroTitle with obfuscated Math["ran"+"dom"]() & NO_RENDER_ENTRYPOINT
+  const heroTsx = path.join(dir, 'HeroTitle.tsx')
+  fs.writeFileSync(
+    heroTsx,
+    `export function HeroTitle({ timeSec }: { timeSec: number }) {
+  return <div id="hero">{Math["ran" + "dom"]() + timeSec}</div>;
+}
+`,
+    'utf8'
+  )
+  const heroRes = await handleWave4ToolCall(
+    'ovs_verify_motion_determinism',
+    { sourceFilePath: heroTsx, allowFontFallback: true },
+    { allowedRoots: [dir] }
+  )
+  assert.equal(heroRes.isToolError, true)
+  assert.equal(heroRes.result.deterministic, false)
+
+  const noEntryTsx = path.join(dir, 'NoEntry.tsx')
+  fs.writeFileSync(noEntryTsx, 'export const TITLE_SIZE = 48;\nexport const ACCENT = "#D97706";\n', 'utf8')
+  const noEntryRes = await handleWave4ToolCall(
+    'ovs_verify_motion_determinism',
+    { sourceFilePath: noEntryTsx, allowFontFallback: true },
+    { allowedRoots: [dir] }
+  )
+  assert.equal(noEntryRes.isToolError, true)
+  assert.equal(noEntryRes.result.deterministic, false)
+  assert.equal(noEntryRes.result.code, 'NO_RENDER_ENTRYPOINT')
+
+  // P1-03: JSX set-text escaping
+  const special1 = 'Price < $100 & > $50 {test}'
+  const patchSpecial = await handleWave4ToolCall(
+    'ovs_patch_motion_element',
+    { sourceFilePath: scenePath, targetId: 'title', operation: 'set-text', payload: { text: special1 } },
+    { allowedRoots: [dir] }
+  )
+  assert.equal(patchSpecial.isToolError, false)
+  const detSpecial = await handleWave4ToolCall(
+    'ovs_verify_motion_determinism',
+    { sourceFilePath: scenePath, allowFontFallback: true },
+    { allowedRoots: [dir] }
+  )
+  assert.equal(detSpecial.isToolError, false)
+  assert.equal(detSpecial.result.deterministic, true)
+
+  const exprText = '{1 + 1}'
+  const patchExpr = await handleWave4ToolCall(
+    'ovs_patch_motion_element',
+    { sourceFilePath: scenePath, targetId: 'title', operation: 'set-text', payload: { text: exprText } },
+    { allowedRoots: [dir] }
+  )
+  assert.equal(patchExpr.isToolError, false)
+  assert.equal(fs.readFileSync(scenePath, 'utf8').includes('>{' + '1 + 1}<'), false)
+  const detExpr = await handleWave4ToolCall(
+    'ovs_verify_motion_determinism',
+    { sourceFilePath: scenePath, allowFontFallback: true },
+    { allowedRoots: [dir] }
+  )
+  assert.equal(detExpr.isToolError, false)
+  assert.equal(detExpr.result.deterministic, true)
+
+  // P1-04: Negative / out-of-bounds box & points rejection + dynamic tracking
+  const video320 = path.join(dir, 'box-320x180.mp4')
+  execFileSync('ffmpeg', [
+    '-y',
+    '-v',
+    'error',
+    '-f',
+    'lavfi',
+    '-i',
+    'color=c=0x141416:s=320x180:r=24:d=1.2',
+    '-f',
+    'lavfi',
+    '-i',
+    'color=c=0xd97706:s=48x48:r=24:d=1.2',
+    '-filter_complex',
+    "[0:v][1:v]overlay=x='24+t*120':y=60:shortest=1",
+    '-c:v',
+    'libx264',
+    '-pix_fmt',
+    'yuv420p',
+    video320
+  ])
+  for (const badSelector of [
+    { box: { x0: -50, y0: 10, x1: 50, y1: 50 } },
+    { box: { x0: 5000, y0: 10, x1: 5050, y1: 50 } },
+    { points: [{ x: 5000, y: 10 }] }
+  ]) {
+    const badMask = await handleWave4ToolCall(
+      'ovs_track_object_mask',
+      { mediaPath: video320, ...badSelector },
+      { allowedRoots: [dir] }
+    )
+    assert.equal(badMask.isToolError, true)
+    assert.equal(badMask.result.code, 'INVALID_SCHEMA')
+  }
+
+  const dynMask = await handleWave4ToolCall(
+    'ovs_track_object_mask',
+    { mediaPath: video320, box: { x0: 20, y0: 56, x1: 76, y1: 112 } },
+    { allowedRoots: [dir] }
+  )
+  assert.equal(dynMask.isToolError, false)
+  assert.ok(dynMask.result.bboxPerFrame[dynMask.result.bboxPerFrame.length - 1].x > dynMask.result.bboxPerFrame[0].x + 40)
+
+  // P1-05: /tmp rejected in safePathDirs & Whisper leading '-' / shell chars rejected
+  if (fs.existsSync('/tmp')) {
+    const tmpFakeDir = fs.realpathSync(fs.mkdtempSync(path.join('/tmp', 'ovs-r2-tmpbin-')))
+    t.after(() => fs.rmSync(tmpFakeDir, { recursive: true, force: true }))
+    fs.writeFileSync(path.join(tmpFakeDir, 'akina_tmp_bin'), '#!/bin/sh\necho no\n', { mode: 0o755 })
+    const origPath = process.env.PATH
+    process.env.PATH = `${tmpFakeDir}:${origPath ?? ''}`
+    try {
+      assert.equal(findTrustedExecutable('akina_tmp_bin', [dir]), null)
+    } finally {
+      process.env.PATH = origPath
+    }
+  }
+  const wavPath = path.join(dir, 'voice.wav')
+  createSilenceGappedWav(wavPath)
+  for (const badArgs of [
+    { mediaPath: wavPath, language: '--eval' },
+    { mediaPath: wavPath, language: 'en;rm' },
+    { mediaPath: wavPath, model: '-rf' },
+    { mediaPath: wavPath, model: '../evil' }
+  ]) {
+    const badRes = await handleWave4ToolCall('ovs_transcribe_word_timestamps', badArgs, { allowedRoots: [dir] })
+    assert.equal(badRes.isToolError, true)
+    assert.equal(badRes.result.code, 'INVALID_SCHEMA')
+  }
+
+  // P2-02: Oversized TSX (> 8 MiB) returns 413 PAYLOAD_TOO_LARGE
+  const hugeTsx = path.join(dir, 'Huge.tsx')
+  fs.writeFileSync(
+    hugeTsx,
+    `export function Scene() { return <div id="h">${'A'.repeat(8 * 1024 * 1024 + 64)}</div>; }\n`,
+    'utf8'
+  )
+  for (const [tool, args] of [
+    ['ovs_outline_motion_scene', { sourceFilePath: hugeTsx }],
+    ['ovs_patch_motion_element', { sourceFilePath: hugeTsx, targetId: 'h', operation: 'set-text', payload: { text: 'x' } }],
+    ['ovs_verify_motion_determinism', { sourceFilePath: hugeTsx, allowFontFallback: true }]
+  ]) {
+    const hugeRes = await handleWave4ToolCall(tool, args, { allowedRoots: [dir] })
+    assert.equal(hugeRes.isToolError, true)
+    assert.equal(hugeRes.result.statusCode, 413)
+    assert.equal(hugeRes.result.code, 'PAYLOAD_TOO_LARGE')
+  }
 })

@@ -1,4 +1,4 @@
-/* Bundled offline from IcestoneTech/video-studio-core@ed967c764e8e4a45d6723b9d19cd4bd5d0ba6ec4 (@ovs/workbench-ui) */
+/* Bundled offline from IcestoneTech/video-studio-core@f65b9dec42f999480e09a92f2fb6b837aa040023 (@ovs/workbench-ui) */
 :root {
   color-scheme: dark;
   --bg-app: #0c0e13;
@@ -6911,7 +6911,8 @@ body,
 .aio-layer-mask-pill {
   position: absolute;
   top: 8px;
-  right: 8px;
+  left: 8px;
+  right: auto;
   z-index: 8;
   padding: 2px 9px;
   border-radius: 999px;
@@ -6921,6 +6922,10 @@ body,
   background: rgba(20, 20, 22, 0.72);
   border: 1px solid rgba(244, 242, 238, 0.35);
   cursor: pointer;
+}
+
+.aio-viewport-frame:has(.aio-layer-mask-pill) .aio-preview-transition-pill {
+  top: 34px;
 }
 
 .aio-layer-mask-pill-active {

@@ -4164,7 +4164,13 @@ async function handleToolCall(name, args) {
     try {
       const pointer = readActiveStudioSessionPointer()
       if (typeof pointer?.activeProjectPath === 'string' && pointer.activeProjectPath.trim()) {
-        activeProjPath = pointer.activeProjectPath.trim()
+        const cand = pointer.activeProjectPath.trim()
+        if (fs.existsSync(cand)) {
+          const st = fs.lstatSync(cand)
+          if (!st.isSymbolicLink() && st.isFile() && st.nlink === 1) {
+            activeProjPath = cand
+          }
+        }
       }
     } catch {
       // Let Wave 4 tool use explicit projectPath or return structured error

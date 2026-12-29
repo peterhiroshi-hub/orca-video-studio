@@ -1,5 +1,5 @@
 // Item #1165 P0 plugin vendor sync regression suite:
-// 1. Pinned Core SHA `ed967c764e8e4a45d6723b9d19cd4bd5d0ba6ec4` & 10/10 vendor chunks < 500 KiB (< 512,000 B)
+// 1. Pinned Core SHA `f65b9dec42f999480e09a92f2fb6b837aa040023` & 10/10 vendor chunks < 500 KiB (< 512,000 B)
 // 2. Synced `ovs-engines.js` FFmpeg planner places `asetpts=PTS-STARTPTS` before `atrim`, emits `-profile:a aac_low`,
 //    applies `volumeDb` / `alimiter`, and converges `mp4 + pcm_s16le` to AAC-LC
 // 3. Synced `workbench-components.js` / `workbench-modals.js` include `preview-mute-toggle`,
@@ -19,7 +19,7 @@ import { VENDOR_PROVENANCE } from './editor/vendor/workbench-ui.js'
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(__dirname, '..')
 const VENDOR_DIR = path.join(REPO_ROOT, 'src', 'editor', 'vendor')
-const PINNED_CORE_SHA = 'ed967c764e8e4a45d6723b9d19cd4bd5d0ba6ec4'
+const PINNED_CORE_SHA = 'f65b9dec42f999480e09a92f2fb6b837aa040023'
 const STRICT_500_KIB = 500 * 1024 // 512,000 B
 
 function findPlanFfmpegRender() {
@@ -33,7 +33,7 @@ function findPlanFfmpegRender() {
   return fn
 }
 
-test('Item #1165 (1): provenance pins ed967c764e8e4a45d6723b9d19cd4bd5d0ba6ec4 and all 10 vendor chunks are < 500 KiB', () => {
+test('Item #1165 (1): provenance pins f65b9dec42f999480e09a92f2fb6b837aa040023 and all 10 vendor chunks are < 500 KiB', () => {
   const provenancePath = path.join(VENDOR_DIR, 'provenance.json')
   const provenance = JSON.parse(fs.readFileSync(provenancePath, 'utf8'))
 
