@@ -10,7 +10,7 @@
 // 3. ProjectVisualBibleSchema, WorkbenchStore.updateVisualBible, formatOvsChatContext, buildOvsContextHeader.
 // 4. Byte-exact Core parity for all 5 synced files, 78/78 Core skills + THIRD_PARTY_NOTICES.md,
 //    zero unregistered `ovs_*` tools across skills/, 11/11 vendor files (< 512,000 B),
-//    Core SHA 06dab47fff340f0eb1731254b7192cc86a84eaf1 pin, 0 ghost exports / 0 duplicates,
+//    Core SHA 05c44cdc15fa2df7a07e8c8513712ed9c85c3050 pin, 0 ghost exports / 0 duplicates,
 //    and 0 B diff on all protected baseline files.
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
@@ -37,18 +37,18 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(__dirname, '..')
 const SERVER_PATH = path.join(REPO_ROOT, 'src', 'mcp-server.mjs')
 const VENDOR_DIR = path.join(REPO_ROOT, 'src', 'editor', 'vendor')
-const CORE_ROOT = '/Users/mahao/orca/workspaces/video-studio-core/item-1411-r4-core-seal'
+const CORE_ROOT = '/Users/mahao/orca/workspaces/video-studio-core/item-1411-wave5-core'
 
-const PINNED_CORE_SHA = '06dab47fff340f0eb1731254b7192cc86a84eaf1'
+const PINNED_CORE_SHA = '05c44cdc15fa2df7a07e8c8513712ed9c85c3050'
 const STRICT_512K_BYTES = 512_000
 
 const EXPECTED_SYNCED_SHA256 = {
-  'src/mcp-server.mjs': 'fa39431470412e2dc19e0c330459dc8d42ff9905920ec860edff836c066aa3a3',
+  'src/mcp-server.mjs': '18ac5d602222360277a9a5db505b62db88fcfa20a1e5f89f0b54385100179742',
   'src/dual-carrier-runtime.mjs': '60606491b4a91b41deba13aa09cbb70956dcc56ca063ffc87e3f7b2ad936175c',
   'src/aesthetic-mcp-core.mjs': 'b8aab4e5d1e0b4fcd5501ee62e1e2335ed8fc0fef5533aa0a16c1771b5729a25',
   'skills/ovs-cinematic-taste/SKILL.md': 'c3f1ef58f9acd6e132fa9b0bc2bb2841412e8fb5326298ee35e3e68dd8d06ec2',
   'skills/ovs-studio-operator/references/media-library.md':
-    '33d0e3a9f522e68d16dd031eba3e8291f7c22c586f729a512ac260ae68d31bf6'
+    '195a67c99c0308da055d8925f8d9cd39c0e87af2634751d6b7b2569828251d16'
 }
 
 function sha256File(filePath) {
@@ -219,7 +219,7 @@ test('Item #1261 (1): live stdio MCP initialize injects Aesthetic DNA instructio
 
   const list = await client.request('tools/list', {})
   assert.equal(list.error, undefined)
-  assert.equal(list.result.tools.length, 50)
+  assert.equal(list.result.tools.length, 57)
   assert.deepEqual(
     list.result.tools.map((tool) => tool.name),
     MCP_TOOL_NAMES
@@ -374,8 +374,8 @@ test('Item #1261 (2): evaluateAestheticRubric & evaluatePurityHardGate enforce h
 })
 
 test('Item #1261 (3): skills/ovs-cinematic-taste & media-library parity, 78/78 Core skills, zero unregistered ovs_* tools, 11/11 vendor < 512,000 B, 0 ghost exports & 0 B protected diff', () => {
-  assert.equal(TOOLS.length, 50)
-  assert.equal(MCP_TOOL_NAMES.length, 50)
+  assert.equal(TOOLS.length, 57)
+  assert.equal(MCP_TOOL_NAMES.length, 57)
 
   for (const [relPath, expectedSha] of Object.entries(EXPECTED_SYNCED_SHA256)) {
     assert.equal(sha256File(path.join(REPO_ROOT, relPath)), expectedSha, `SHA-256 mismatch for ${relPath}`)

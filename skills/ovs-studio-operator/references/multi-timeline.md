@@ -15,7 +15,7 @@ All calls operate atomically on the active or specified `.ovs.json` project:
 1. Keep the primary edit on a clearly named timeline (e.g. `CN 主线 16:9`).
 2. Call `ovs_manage_timelines` with `action: "duplicate"`, `name: "INTL 16:9"`, `switchTo: true` to branch an international cut sharing all registered `assets/` and `assetReferences`.
 3. On `INTL 16:9`, swap localized voiceover (`A2`), localized subtitles (`S1`), and localized title overlays (`V2`) while leaving `CN 主线 16:9` intact.
-4. For vertical social cutdowns, use `action: "create"` or `action: "duplicate"` with `width: 1080, height: 1920, fps: 24`.
+4. For vertical social cutdowns, use `action: "create"` or `action: "duplicate"` with `width: 1080, height: 1920, fps: 24`, or call `ovs_reframe_timeline` (`targetAspectRatios: ["9:16", "1:1"]`, `trackingMode: "subject_center"`) to derive non-destructive sibling timelines with safe subtitle/HUD reflow while leaving the source timeline untouched.
 
 ## 3. Mandatory `activeTimelineId` Verification Before Editing
 Top-level `tracks` and `settings` in `.ovs.json` project the currently active timeline. Therefore:

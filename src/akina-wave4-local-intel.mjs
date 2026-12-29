@@ -3605,7 +3605,19 @@ try {
   });
   const vmPrelude =
     'const __jsx = (tag, props, ...children) => { if (typeof tag === "function") { return tag({ ...(props ?? {}), children }); } return { tag, props: props ?? {}, children }; };\\n' +
+    'const __origJsonStringify = JSON.stringify;\\n' +
+    'const __origJsonParse = JSON.parse;\\n' +
     '(() => {\\n' +
+    '  Object.defineProperty(JSON, "stringify", {\\n' +
+    '    configurable: false,\\n' +
+    '    writable: false,\\n' +
+    '    value: __origJsonStringify\\n' +
+    '  });\\n' +
+    '  Object.defineProperty(JSON, "parse", {\\n' +
+    '    configurable: false,\\n' +
+    '    writable: false,\\n' +
+    '    value: __origJsonParse\\n' +
+    '  });\\n' +
     '  Object.defineProperty(Math, "random", {\\n' +
     '    configurable: false,\\n' +
     '    writable: false,\\n' +
@@ -3797,7 +3809,7 @@ try {
     'const __ovsRunSamples = (inputJson) => {\\n' +
     '  __ovsAssertPrototypesUnchanged();\\n' +
     '  if (__ovsTargetFns.length === 0) { throw new Error("NO_RENDER_ENTRYPOINT: motion scene exports no callable render entrypoint"); }\\n' +
-    '  const req = JSON.parse(inputJson);\\n' +
+    '  const req = __origJsonParse(inputJson);\\n' +
     '  const out = Object.create(null);\\n' +
     '  for (let i = 0; i < req.times.length; i += 1) {\\n' +
     '    const t = req.times[i];\\n' +
@@ -3809,12 +3821,12 @@ try {
     '        if (typeof res.catch === "function") res.catch(() => {});\\n' +
     '        throw new Error("Async/thenable return value is disallowed in deterministic motion render");\\n' +
     '      }\\n' +
-    '      sampleResults.push(JSON.stringify(res ?? null));\\n' +
+    '      sampleResults.push(__origJsonStringify(res ?? null));\\n' +
     '    }\\n' +
-    '    out[String(t)] = sampleResults.length === 1 ? sampleResults[0] : JSON.stringify(sampleResults);\\n' +
+    '    out[String(t)] = sampleResults.length === 1 ? sampleResults[0] : __origJsonStringify(sampleResults);\\n' +
     '  }\\n' +
     '  __ovsAssertPrototypesUnchanged();\\n' +
-    '  return JSON.stringify(out);\\n' +
+    '  return __origJsonStringify(out);\\n' +
     '};\\n';
   new vm.Script(runnerSource, { filename: 'ovs-determinism-sandbox.js', importModuleDynamically: denyImport }).runInContext(ctx, { timeout: 250 });
   const inputJson = JSON.stringify({ times: sampleTimesSec.map(Number), fps });
@@ -4622,4 +4634,23 @@ export async function handleWave4ToolCall(toolName, args, context = {}) {
     isToolError: result?.ok === false,
     result
   }
+}
+
+export {
+  buildExecOptions,
+  canonicalizeOrNull,
+  fail,
+  findClipInProject,
+  findReservedKeyRecursive,
+  invalidSchema,
+  isFiniteNumber,
+  isNonEmptyString,
+  rationalToSeconds,
+  readJsonStrictNoFollow,
+  resolveAuthorizedContextRoots,
+  resolveOptionalProjectContext,
+  resolveProjectFileForTool,
+  secondsToRational,
+  syncProjectTracksToTimeline,
+  upsertAssetReferenceOnProject
 }

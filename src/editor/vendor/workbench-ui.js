@@ -1,21 +1,21 @@
-/* Bundled offline from IcestoneTech/video-studio-core@06dab47fff340f0eb1731254b7192cc86a84eaf1 (@ovs/workbench-ui) */
-import { r as b, j as ve, c as Ul, R as _i } from "./react-vendor.js";
-import { getActiveTimelineId as kt, aC as po, D as Pn, syncActiveTimelineSnapshot as Ze, createTimelineInProject as ea, getProjectTimelines as xs, duplicateTimelineInProject as ta, switchTimelineInProject as sa, renameTimelineInProject as oa, deleteTimelineInProject as na, createTimeRange as Ge, ClipSchema as ps, S as Fl, B as It, aD as Hl, M as ia, createRationalTime as re, aE as aa, aF as ra, v as yt, aG as bt, o as ca, t as Gl, aH as Kl, createBlankStudioProject as zl, ProjectDocumentSchema as as, AssetReferenceSchema as nn, l as Vl, aI as Zl, aJ as Wl, importTimelinesIntoProject as ql, aK as Ql, MathExplainerSceneSchema as Jl, e as Xl, d as Yl, aL as ed, _ as Qe, ad as td, aM as sd, aN as od, aO as nd, aP as id, a as ad, aQ as rd, aR as cd, aS as ld, aT as dd, a5 as Bi, aA as ud, a9 as pd, aU as hd, af as bn, aV as md, aW as fd, a4 as gd, aX as vd, aY as Ai, aZ as yd, a_ as an, a$ as bd, b0 as Id, b1 as kd, b2 as Cd, b3 as Sd, a7 as wt, parseOvsActionsFromReply as no, orcaHistoryFingerprint as io, b4 as vt, b5 as rn, extractFallbackLocalMediaActionsFromReply as cn, b6 as Pd, b7 as In, routeRoomMessage as Td, aa as Md, b8 as ho, b9 as Rd, a6 as wi, an as xd, a8 as _d, ba as Bd, bb as Ad, bc as wd, bd as Ed, be as jd, bf as Ei, ag as Nd, bg as ao, extractRawMentionHandles as Od, O as Dd } from "./core-schema.js";
-import { bh as wp, bi as Ep, bj as jp, BUILTIN_DIRECTOR_SKILL_IDS as Np, bk as Op, bl as Dp, BuiltinDirectorSkillIdSchema as $p, X as Lp, bm as Up, bn as Fp, at as Hp, bo as Gp, DIRECTOR_SKILLS_CATALOG as Kp, DIRECTOR_SKILLS_UPSTREAM_SOURCE as zp, DirectorSkillCatalogEntrySchema as Vp, DirectorSkillUpstreamSourceSchema as Zp, bp as Wp, MATH_EXPLAINER_TEMPLATES as qp, MATH_EXPLAINER_TEMPLATE_IDS as Qp, x as Jp, bq as Xp, br as Yp, bs as eh, bt as th, aB as sh, bu as oh, bv as nh, c as ih, bw as ah, ProjectVisualBibleSchema as rh, bx as ch, by as lh, bz as dh, bA as uh, bB as ph, bC as hh, TimelineSequenceSchema as mh, bD as fh, ao as gh, bE as vh, bF as yh, createInitialProject as bh, bG as Ih, getDirectorSkillById as kh, getDirectorSkillsForRole as Ch, E as Sh, isBuiltinDirectorSkillId as Ph, bH as Th, matchExplicitDirectorSkillIdInText as Mh, bI as Rh, as as xh, ai as _h } from "./core-schema.js";
-import { I as $d, W as la, D as ro, d as ji, e as Ld, f as Ud, P as Fd, O as Hd, g as Gd, G as Kd, S as zd, h as Vd, R as Zd, E as Wd, i as qd, j as Qd, T as Jd, k as Xd, l as us, m as Yd } from "./workbench-modals.js";
-import { A as Ah } from "./workbench-modals.js";
-import { D as eu, q as tu, s as su, v as ou, t as nu, u as iu, w as au, x as ru, y as cu, A as lu, B as du, z as uu, E as pu, F as hu, G as da, H as ws, I as kn, J as ua, K as mo, j as mu, k as pa, m as ha, l as ma, T as ls, L as fa, O as fu, Q as Ni, R as Oi, S as gu, U as fo, V as Di, X as $i, Y as Li, Z as Ui, _ as vu, $ as yu, a0 as bu, a1 as Iu, a2 as ku, a3 as Cu, a4 as Su, a5 as ln, a6 as Pu, a7 as Tu, a8 as Mu, a9 as Ru, n as xu } from "./ovs-engines.js";
-import { o as Eh, aa as jh, M as Nh, P as Oh, ab as Dh, ac as $h, ad as Lh } from "./ovs-engines.js";
-import { r as _u, p as Bu, b as Cn, g as Au, B as wu, d as rs, e as dn, h as Bs, i as Eu, j as ju, k as Nu, l as cs, m as Ou, n as Du, A as $u, o as Lu, q as un, P as Uu, F as Fu, s as Hu, M as Gu, t as Ku, v as Fi } from "./workbench-components.js";
-import { w as Fh, V as Hh, x as Gh, y as Kh } from "./workbench-components.js";
-const Hi = "ovs.webgpu-compositor", Gi = "ovs.export-interop", Ki = eu.id, Tn = {
-  serializeProjectToOtio: au,
-  validateOtioDocument: iu,
-  exportProjectToFcpxml: nu,
-  validateFcpxmlDocument: ou,
-  createDefaultLocalRenderSpec: su,
-  planFfmpegRender: tu
-}, zu = [
+/* Bundled offline from IcestoneTech/video-studio-core@05c44cdc15fa2df7a07e8c8513712ed9c85c3050 (@ovs/workbench-ui) */
+import { r as b, j as fe, c as ed, R as Di } from "./react-vendor.js";
+import { getActiveTimelineId as Ct, aC as ho, D as xn, syncActiveTimelineSnapshot as Ze, createTimelineInProject as ca, getProjectTimelines as _s, duplicateTimelineInProject as la, switchTimelineInProject as da, renameTimelineInProject as ua, deleteTimelineInProject as pa, createTimeRange as Ge, ClipSchema as ps, S as td, B as kt, aD as sd, M as ha, createRationalTime as re, aE as ma, aF as fa, v as bt, aG as It, o as ga, t as od, aH as nd, createBlankStudioProject as id, ProjectDocumentSchema as as, AssetReferenceSchema as ln, l as ad, aI as rd, aJ as cd, importTimelinesIntoProject as ld, aK as dd, MathExplainerSceneSchema as ud, e as pd, d as hd, aL as md, _ as Qe, ad as fd, aM as gd, aN as vd, aO as yd, aP as bd, a as Id, aQ as kd, aR as Cd, aS as Sd, aT as Pd, a5 as $i, aA as Td, a9 as Md, aU as Rd, af as Sn, aV as xd, aW as _d, a4 as Bd, aX as Ad, aY as Li, aZ as wd, a_ as dn, a$ as Ed, b0 as jd, b1 as Nd, b2 as Od, b3 as Dd, a7 as wt, parseOvsActionsFromReply as io, orcaHistoryFingerprint as ao, b4 as yt, b5 as un, extractFallbackLocalMediaActionsFromReply as pn, b6 as $d, b7 as Pn, routeRoomMessage as Ld, aa as Ud, b8 as mo, b9 as Fd, a6 as Ui, an as Hd, a8 as Gd, ba as Kd, bb as zd, bc as Vd, bd as Zd, be as Wd, bf as Fi, ag as qd, bg as ro, extractRawMentionHandles as Qd, O as Jd } from "./core-schema.js";
+import { bh as Zp, bi as Wp, bj as qp, BUILTIN_DIRECTOR_SKILL_IDS as Qp, bk as Jp, bl as Xp, BuiltinDirectorSkillIdSchema as Yp, X as eh, bm as th, bn as sh, at as oh, bo as nh, DIRECTOR_SKILLS_CATALOG as ih, DIRECTOR_SKILLS_UPSTREAM_SOURCE as ah, DirectorSkillCatalogEntrySchema as rh, DirectorSkillUpstreamSourceSchema as ch, bp as lh, MATH_EXPLAINER_TEMPLATES as dh, MATH_EXPLAINER_TEMPLATE_IDS as uh, x as ph, bq as hh, br as mh, bs as fh, bt as gh, aB as vh, bu as yh, bv as bh, c as Ih, bw as kh, ProjectVisualBibleSchema as Ch, bx as Sh, by as Ph, bz as Th, bA as Mh, bB as Rh, bC as xh, TimelineSequenceSchema as _h, bD as Bh, ao as Ah, bE as wh, bF as Eh, createInitialProject as jh, bG as Nh, getDirectorSkillById as Oh, getDirectorSkillsForRole as Dh, E as $h, isBuiltinDirectorSkillId as Lh, bH as Uh, matchExplicitDirectorSkillIdInText as Fh, bI as Hh, as as Gh, ai as Kh } from "./core-schema.js";
+import { I as Xd, W as va, D as co, d as Hi, e as Yd, f as eu, P as tu, O as su, g as ou, G as nu, S as iu, h as au, R as ru, E as cu, i as lu, j as du, k as uu, T as pu, l as hu, m as us, n as mu } from "./workbench-modals.js";
+import { A as Vh } from "./workbench-modals.js";
+import { D as fu, q as gu, s as vu, v as yu, t as bu, u as Iu, w as ku, x as Cu, y as Su, A as Pu, B as Tu, z as Mu, E as Ru, F as xu, G as ya, H as Es, I as Tn, J as ba, K as fo, j as _u, k as Ia, m as ka, l as Ca, T as ls, L as Sa, O as Bu, Q as Gi, R as Ki, S as Au, U as go, V as zi, X as Vi, Y as Zi, Z as Wi, _ as wu, $ as Eu, a0 as ju, a1 as Nu, a2 as Ou, a3 as Du, a4 as $u, a5 as hn, a6 as Lu, a7 as Uu, a8 as Fu, a9 as Hu, n as Gu } from "./ovs-engines.js";
+import { o as Wh, aa as qh, M as Qh, P as Jh, ab as Xh, ac as Yh, ad as em } from "./ovs-engines.js";
+import { r as Ku, p as zu, b as Mn, g as Vu, B as Zu, d as rs, e as mn, h as As, i as Wu, j as qu, k as Qu, l as cs, m as Ju, n as Xu, A as Yu, o as ep, q as fn, P as tp, F as sp, s as op, M as np, t as ip, v as qi } from "./workbench-components.js";
+import { w as sm, V as om, x as nm, y as im } from "./workbench-components.js";
+const Qi = "ovs.webgpu-compositor", Ji = "ovs.export-interop", Xi = fu.id, _n = {
+  serializeProjectToOtio: ku,
+  validateOtioDocument: Iu,
+  exportProjectToFcpxml: bu,
+  validateFcpxmlDocument: yu,
+  createDefaultLocalRenderSpec: vu,
+  planFfmpegRender: gu
+}, ap = [
   "ai:character-consistency",
   "ai:product-sku-consistency",
   "ai:style-palette-lock",
@@ -26,16 +26,16 @@ const Hi = "ovs.webgpu-compositor", Gi = "ovs.export-interop", Ki = eu.id, Tn = 
   "subtitle:alignment",
   "av:frame-locked-mux"
 ];
-function zi(y) {
+function Yi(y) {
   const e = y.list(), s = e.filter(
     (u) => u.kind === "mcp-external" || u.tier === "external_enhanced"
   ), o = e.filter(
     (u) => u.tier === "builtin_baseline" && !u.isMock
-  ), i = zu.filter(
+  ), i = ap.filter(
     (u) => e.some(
       (m) => !m.isMock && m.capabilities.includes(u)
     )
-  ), n = s.length, r = n > 0 ? "external_enhanced" : "builtin_ready", d = n > 0 ? `Engine: External Enhanced (${n} MCP${n === 1 ? "" : "s"})` : "Engine: Built-in Ready (0 External MCPs)", c = n > 0 ? `${n} headless external MCP enhancement${n === 1 ? "" : "s"} connected with built-in fallback active.` : hu;
+  ), n = s.length, r = n > 0 ? "external_enhanced" : "builtin_ready", d = n > 0 ? `Engine: External Enhanced (${n} MCP${n === 1 ? "" : "s"})` : "Engine: Built-in Ready (0 External MCPs)", c = n > 0 ? `${n} headless external MCP enhancement${n === 1 ? "" : "s"} connected with built-in fallback active.` : xu;
   return {
     mode: r,
     externalMcpCount: n,
@@ -45,10 +45,10 @@ function zi(y) {
     coveredCapabilities: i
   };
 }
-function Vu() {
+function rp() {
   return {
     manifest: {
-      id: Hi,
+      id: Qi,
       version: "0.1.0",
       displayName: "OVS WebGPU Compositor",
       description: "Phase 1 WGSL color grading & 3D LUT compositor with truthful Canvas2D fallback.",
@@ -64,9 +64,9 @@ function Vu() {
       isMock: !1
     },
     async healthCheck() {
-      const y = Date.now(), e = await Bu(), s = Math.max(0, Date.now() - y);
+      const y = Date.now(), e = await zu(), s = Math.max(0, Date.now() - y);
       return {
-        connectorId: Hi,
+        connectorId: Qi,
         status: e.supported && e.backend === "webgpu" ? "ready" : "degraded",
         latencyMs: s,
         checkedAt: (/* @__PURE__ */ new Date()).toISOString(),
@@ -81,14 +81,14 @@ function Vu() {
       };
     },
     async invoke(y) {
-      return _u(y);
+      return Ku(y);
     }
   };
 }
-function Zu(y = Tn) {
+function cp(y = _n) {
   return {
     manifest: {
-      id: Gi,
+      id: Ji,
       version: "0.1.0",
       displayName: "OVS Export & Conform Interop",
       description: "Phase 1 OTIO 0.16 JSON, DaVinci Resolve FCPXML v1.10, and FFmpeg VideoToolbox argv[] planner.",
@@ -110,7 +110,7 @@ function Zu(y = Tn) {
     },
     async healthCheck() {
       return {
-        connectorId: Gi,
+        connectorId: Ji,
         status: "ready",
         latencyMs: 0,
         checkedAt: (/* @__PURE__ */ new Date()).toISOString(),
@@ -123,29 +123,29 @@ function Zu(y = Tn) {
       };
     },
     async invoke(e) {
-      return Cn(e.project, e.format, {
+      return Mn(e.project, e.format, {
         ...e.options,
         provider: y
       });
     }
   };
 }
-function Wu(y = {}, e = {}) {
-  const s = e.exportProvider ?? Tn, o = new ru(y);
-  return o.register(Vu()), o.register(Zu(s)), cu(o, e.aiProviders), o.register(new lu(e.aeBridge)), o.register(new du()), o.register(new uu()), o.register(pu()), o;
+function lp(y = {}, e = {}) {
+  const s = e.exportProvider ?? _n, o = new Cu(y);
+  return o.register(rp()), o.register(cp(s)), Su(o, e.aiProviders), o.register(new Pu(e.aeBridge)), o.register(new Tu()), o.register(new Mu()), o.register(Ru()), o;
 }
-function qu(y, e) {
+function dp(y, e) {
   if (e.manifest.kind !== "ai-provider")
-    throw new da(
+    throw new ya(
       "INVALID_MANIFEST",
       `OVS-4 AI provider slot requires connector kind "ai-provider" (received "${e.manifest.kind}")`,
       { connectorId: e.manifest.id, retryable: !1 }
     );
   return y.register(e);
 }
-function Qu(y, e) {
+function up(y, e) {
   if (e.manifest.kind !== "dcc-bridge")
-    throw new da(
+    throw new ya(
       "INVALID_MANIFEST",
       `OVS-10 DCC bridge slot requires connector kind "dcc-bridge" (received "${e.manifest.kind}")`,
       { connectorId: e.manifest.id, retryable: !1 }
@@ -158,7 +158,7 @@ function ds(y, e) {
 function lt(y) {
   return y?.pendingActions?.some((e) => e.type !== "propose_ai_generation") === !0;
 }
-async function Vi(y, e, s) {
+async function ea(y, e, s) {
   const o = [], i = [], n = [], r = /* @__PURE__ */ new Set();
   for (const d of y) {
     if (d.type !== "import_local_media") {
@@ -183,7 +183,7 @@ async function Vi(y, e, s) {
   }
   return { ready: o, pending: i, warnings: n };
 }
-class Ju {
+class pp {
   projects = /* @__PURE__ */ new Map();
   remember(e) {
     const s = e.collaborationRoom;
@@ -200,7 +200,7 @@ class Ju {
     return this.projects.get(e)?.get(s);
   }
 }
-async function Xu(y, e) {
+async function hp(y, e) {
   const s = [], o = [];
   for (const i of y) {
     if (i.type === "propose_ai_generation") continue;
@@ -214,16 +214,16 @@ async function Xu(y, e) {
   }
   return { edits: s, warnings: o };
 }
-function Ms(y, e, s) {
+function Rs(y, e, s) {
   if (e.locked) throw new Error("轨道已锁定。");
   return { ...y, tracks: y.tracks.map((o) => o.id === e.id ? { ...e, clips: s } : o) };
 }
-function Zi(y, e, s) {
-  return ra.parse({ id: s, presetId: y === "cross_dissolve" ? "fade" : y, durationSec: e });
+function ta(y, e, s) {
+  return fa.parse({ id: s, presetId: y === "cross_dissolve" ? "fade" : y, durationSec: e });
 }
-function ga(y, e) {
-  const s = (c) => Pn(c, e), o = (c, u) => {
-    const m = Math.round((It(c) + It(u)) * e);
+function Pa(y, e) {
+  const s = (c) => xn(c, e), o = (c, u) => {
+    const m = Math.round((kt(c) + kt(u)) * e);
     return re(Math.max(u.value > 0 ? 1 : 0, m - s(c).value), e);
   }, i = (c) => ({
     startTime: s(c.startTime),
@@ -260,16 +260,16 @@ function ga(y, e) {
     }))
   });
 }
-function Wi(y) {
+function sa(y) {
   return y.replace(/\/+/g, "/").replace(/\/(?:\.\/)+/g, "/");
 }
-function va(y) {
+function Ta(y) {
   const e = y.trim().toLowerCase();
   if (/^(?:trk_v(?:[1-9]\d*|_[a-z0-9_-]+)|v[1-9]\d*)$/.test(e)) return "video";
   if (/^(?:trk_a(?:[1-9]\d*|_[a-z0-9_-]+)|a[1-9]\d*)$/.test(e)) return "audio";
   if (/^(?:trk_s(?:[1-9]\d*|_[a-z0-9_-]+)|s[1-9]\d*)$/.test(e)) return "subtitle";
 }
-function Yu(y, e) {
+function mp(y, e) {
   const s = (e ?? "").trim().toLowerCase();
   if (y === "video") {
     if (s === "trk_v1" || s === "v1") return "V1 主画面";
@@ -290,7 +290,7 @@ function Yu(y, e) {
   }
   return e ?? y;
 }
-function ya(y, e, s, o = !1) {
+function Ma(y, e, s, o = !1) {
   const i = s ? y.tracks.find((n) => n.id === s) : y.tracks.find((n) => n.kind === e);
   if (s) {
     if (i) {
@@ -298,7 +298,7 @@ function ya(y, e, s, o = !1) {
         throw new Error(`目标轨道类型不符：${s} 为 ${i.kind} 轨，不能导入 ${e} 素材。`);
       return i;
     }
-    const n = va(s);
+    const n = Ta(s);
     if (n !== void 0) {
       if (n !== e)
         throw new Error(`目标轨道类型不符：${s} 为 ${n} 轨，不能导入 ${e} 素材。`);
@@ -309,18 +309,18 @@ function ya(y, e, s, o = !1) {
   }
   return i;
 }
-function ep(y, e) {
+function fp(y, e) {
   try {
-    if (ya(y, e.mediaKind === "audio" ? "audio" : "video", e.targetTrack)?.locked) return "目标轨道已锁定。";
+    if (Ma(y, e.mediaKind === "audio" ? "audio" : "video", e.targetTrack)?.locked) return "目标轨道已锁定。";
   } catch (s) {
     return s.message;
   }
 }
-function tp(y, { action: e, media: s }, o) {
-  const i = y.settings.fps, n = (v) => re(v, i), r = (v) => Math.round(It(v) * i), d = (v, R, A = 0) => v ?? (R === void 0 ? A : Math.round(R * i)), c = (v, R, A = !1) => {
-    const S = ya(y, v, R, A);
+function gp(y, { action: e, media: s }, o) {
+  const i = y.settings.fps, n = (v) => re(v, i), r = (v) => Math.round(kt(v) * i), d = (v, R, A = 0) => v ?? (R === void 0 ? A : Math.round(R * i)), c = (v, R, A = !1) => {
+    const S = Ma(y, v, R, A);
     if (S) return { track: S, project: y };
-    const B = R ?? (v === "subtitle" ? "trk_s1" : v === "audio" ? "trk_a1" : v === "video" ? "trk_v1" : `${o}_track`), j = aa.parse({ kind: v, id: B, name: Yu(v, B) });
+    const B = R ?? (v === "subtitle" ? "trk_s1" : v === "audio" ? "trk_a1" : v === "video" ? "trk_v1" : `${o}_track`), j = ma.parse({ kind: v, id: B, name: mp(v, B) });
     return { track: j, project: { ...y, tracks: [...y.tracks, j] } };
   };
   if (e.type === "create_timeline") {
@@ -332,7 +332,7 @@ function tp(y, { action: e, media: s }, o) {
       "21:9": [2560, 1080]
     }, R = e.aspectRatio ? v[e.aspectRatio] : void 0, A = e.width ?? R?.[0], S = e.height ?? R?.[1];
     return {
-      project: ea(y, {
+      project: ca(y, {
         name: e.name,
         settings: {
           ...A !== void 0 ? { width: A } : {},
@@ -344,7 +344,7 @@ function tp(y, { action: e, media: s }, o) {
     };
   }
   if (e.type === "duplicate_timeline" || e.type === "switch_timeline" || e.type === "rename_timeline" || e.type === "delete_timeline") {
-    const v = xs(y), R = (A) => {
+    const v = _s(y), R = (A) => {
       if (e.timelineId) return e.timelineId;
       if ("name" in e && e.name && e.type !== "rename_timeline") {
         const S = v.filter((B) => B.name === e.name);
@@ -355,16 +355,16 @@ function tp(y, { action: e, media: s }, o) {
       }
       if (A)
         throw new Error(`操作 ${e.type} 需要指定 timelineId 或时间轴名称。`);
-      return kt(y);
+      return Ct(y);
     };
-    return e.type === "duplicate_timeline" ? { project: ta(y, R(!1), { name: e.newName, switchTo: e.switchTo }) } : e.type === "switch_timeline" ? { project: sa(y, R(!0)) } : e.type === "rename_timeline" ? { project: oa(y, e.timelineId ?? kt(y), e.name) } : { project: na(y, R(!0)) };
+    return e.type === "duplicate_timeline" ? { project: la(y, R(!1), { name: e.newName, switchTo: e.switchTo }) } : e.type === "switch_timeline" ? { project: da(y, R(!0)) } : e.type === "rename_timeline" ? { project: ua(y, e.timelineId ?? Ct(y), e.name) } : { project: pa(y, R(!0)) };
   }
   if (e.type === "set_project_meta") {
-    const { title: v, width: R = y.settings.width, height: A = y.settings.height, fps: S = i } = e, B = S === i ? y : ga(y, S);
+    const { title: v, width: R = y.settings.width, height: A = y.settings.height, fps: S = i } = e, B = S === i ? y : Pa(y, S);
     return { project: Ze({ ...B, name: v ?? y.name, settings: { ...B.settings, width: R, height: A, fps: S } }) };
   }
   if (e.type === "add_shot_clip" || e.type === "import_local_media" && s) {
-    const v = e.type === "add_shot_clip" ? e : void 0, R = v?.trackId ?? (e.type === "import_local_media" ? e.targetTrack : void 0), A = v?.trackKind ?? (R && v ? y.tracks.find((l) => l.id === R)?.kind ?? va(R) : void 0) ?? (s?.kind === "audio" ? "audio" : "video"), S = c(A, R, !!v?.trackKind);
+    const v = e.type === "add_shot_clip" ? e : void 0, R = v?.trackId ?? (e.type === "import_local_media" ? e.targetTrack : void 0), A = v?.trackKind ?? (R && v ? y.tracks.find((l) => l.id === R)?.kind ?? Ta(R) : void 0) ?? (s?.kind === "audio" ? "audio" : "video"), S = c(A, R, !!v?.trackKind);
     if (S.track.locked) throw new Error("轨道已锁定。");
     const B = s ? Math.floor(s.durationSeconds * i + 1e-6) : d(v?.durationFrames, v?.durationSec, 3 * i), j = Ge(n(0), n(Math.max(1, Math.round(B))));
     if (e.type === "import_local_media" && s) {
@@ -376,19 +376,19 @@ function tp(y, { action: e, media: s }, o) {
         metadata: { width: s.width, height: s.height, fps: s.fps, codec: s.codec, hasAudio: s.hasAudio }
       };
       if (e.replaceTrack) {
-        const Q = ps.parse({
+        const X = ps.parse({
           id: o,
           name: e.title ?? s.name ?? "素材",
           timelineStart: n(d(e.startFrame, e.startSec, 0)),
           sourceRange: j,
           nodeGraphId: y.nodeGraphs[0]?.id,
           mediaRef: l
-        }), N = Ms(S.project, S.track, []);
-        return { project: ws(N, S.track.id, Q), primary: Q };
+        }), N = Rs(S.project, S.track, []);
+        return { project: Es(N, S.track.id, X), primary: X };
       }
       if (e.startFrame === void 0 && e.startSec === void 0) {
-        const Q = Wi(s.filePath), N = S.track.clips.find(
-          (F) => Wi(F.mediaRef.uri) === Q
+        const X = sa(s.filePath), N = S.track.clips.find(
+          (F) => sa(F.mediaRef.uri) === X
         );
         if (N) {
           const F = {
@@ -398,7 +398,7 @@ function tp(y, { action: e, media: s }, o) {
             mediaRef: { ...N.mediaRef, ...l }
           };
           return {
-            project: Ms(
+            project: Rs(
               S.project,
               S.track,
               S.track.clips.map((G) => G.id === N.id ? F : G)
@@ -409,7 +409,7 @@ function tp(y, { action: e, media: s }, o) {
         }
       }
     }
-    const H = S.track.clips.reduce((l, Q) => Math.max(l, r(Q.timelineStart) + r(Q.sourceRange.duration)), 0), U = ps.parse({
+    const H = S.track.clips.reduce((l, X) => Math.max(l, r(X.timelineStart) + r(X.sourceRange.duration)), 0), U = ps.parse({
       id: o,
       name: e.title ?? v?.label ?? s?.name ?? "分镜",
       timelineStart: n(d(e.startFrame, e.startSec, H)),
@@ -423,9 +423,9 @@ function tp(y, { action: e, media: s }, o) {
         metadata: { width: s.width, height: s.height, fps: s.fps, codec: s.codec, hasAudio: s.hasAudio }
       } : { uri: `ovs://storyboard/${o}`, kind: "missing" },
       metadata: v ? { storyboard: !0, label: v.label, notes: v.notes, prompt: v.prompt, colorTag: v.colorTag } : void 0,
-      transitionIn: v?.transitionIn ? Zi(v.transitionIn, Math.min(0.5, B / i), `${o}_in`) : void 0
+      transitionIn: v?.transitionIn ? ta(v.transitionIn, Math.min(0.5, B / i), `${o}_in`) : void 0
     });
-    return { project: ws(S.project, S.track.id, U), primary: U };
+    return { project: Es(S.project, S.track.id, U), primary: U };
   }
   if (e.type === "upsert_subtitle") {
     const v = c("subtitle");
@@ -435,44 +435,44 @@ function tp(y, { action: e, media: s }, o) {
     if (!e.subtitleId) {
       const F = e.text.trim(), G = j - B;
       for (const de of v.track.clips) {
-        const fe = de.subtitleCues.find(
+        const ge = de.subtitleCues.find(
           (ke) => ke.text.trim() === F && r(ke.range.startTime) === B && r(ke.range.duration) === G
         );
-        if (fe) {
-          A = de, S = fe, R = fe.id;
+        if (ge) {
+          A = de, S = ge, R = ge.id;
           break;
         }
       }
     }
-    const H = Fl.parse({ id: R, text: e.text, range: Ge(n(B), n(j - B)), style: e.style ?? S?.style }), U = A ?? v.track.clips.find((F) => F.metadata?.chatSubtitleCarrier === !0) ?? v.track.clips.find((F) => F.mediaRef.uri.startsWith("ovs://subtitles/")), l = U ?? ps.parse({
+    const H = td.parse({ id: R, text: e.text, range: Ge(n(B), n(j - B)), style: e.style ?? S?.style }), U = A ?? v.track.clips.find((F) => F.metadata?.chatSubtitleCarrier === !0) ?? v.track.clips.find((F) => F.mediaRef.uri.startsWith("ovs://subtitles/")), l = U ?? ps.parse({
       id: o,
       name: "字幕",
       timelineStart: n(0),
       sourceRange: Ge(n(0), n(j)),
       mediaRef: { kind: "missing", uri: `ovs://subtitles/${o}` },
       metadata: { chatSubtitleCarrier: !0 }
-    }), Q = l.subtitleCues.some((F) => F.id === R) ? l.subtitleCues.map((F) => F.id === R ? H : F) : [...l.subtitleCues, H], N = {
+    }), X = l.subtitleCues.some((F) => F.id === R) ? l.subtitleCues.map((F) => F.id === R ? H : F) : [...l.subtitleCues, H], N = {
       ...l,
-      subtitleCues: Q,
+      subtitleCues: X,
       sourceRange: { ...l.sourceRange, duration: n(Math.max(j, r(l.sourceRange.duration))) }
     };
-    return { project: Ms(v.project, v.track, U ? v.track.clips.map((F) => F.id === l.id ? N : F) : [...v.track.clips, N]), primary: { ...N, timelineStart: n(B) } };
+    return { project: Rs(v.project, v.track, U ? v.track.clips.map((F) => F.id === l.id ? N : F) : [...v.track.clips, N]), primary: { ...N, timelineStart: n(B) } };
   }
   if (e.type === "update_color_grade") {
     const v = y.nodeGraphs.find((D) => D.nodes.some((E) => E.kind === "color_grade"));
     if (!v) throw new Error("未找到调色节点。");
-    const R = Au(y.luts), A = e.lutPreset === "warm" ? "lut_preset_film_matte" : e.lutPreset, S = A && R.find((D) => D.id === A || D.title === A), B = e.lutPreset === "warm" ? 35 : e.lutPreset === "cool" ? -35 : void 0, j = (D) => typeof D == "number" && Number.isFinite(D) ? D : void 0, H = (D, E, J) => Math.max(E, Math.min(J, D)), U = j(e.exposure), l = j(e.contrast), Q = j(e.saturation), N = j(e.temperature), F = j(e.warmth), G = U !== void 0 || l !== void 0 || Q !== void 0 || N !== void 0 || F !== void 0, de = !!(e.lutPreset && !S && B === void 0);
+    const R = Vu(y.luts), A = e.lutPreset === "warm" ? "lut_preset_film_matte" : e.lutPreset, S = A && R.find((D) => D.id === A || D.title === A), B = e.lutPreset === "warm" ? 35 : e.lutPreset === "cool" ? -35 : void 0, j = (D) => typeof D == "number" && Number.isFinite(D) ? D : void 0, H = (D, E, Y) => Math.max(E, Math.min(Y, D)), U = j(e.exposure), l = j(e.contrast), X = j(e.saturation), N = j(e.temperature), F = j(e.warmth), G = U !== void 0 || l !== void 0 || X !== void 0 || N !== void 0 || F !== void 0, de = !!(e.lutPreset && !S && B === void 0);
     if (de && !G) {
       const D = R.map((E) => E.id).join(", ");
       throw new Error(`未找到调色预设「${e.lutPreset}」，可用预设：${D}。`);
     }
-    let fe = N;
-    fe === void 0 && F !== void 0 && (fe = Math.abs(F) <= 1 ? F * 100 : F);
-    const ke = fe === void 0 ? B : H(fe, -100, 100), ae = v.nodes.map((D) => {
+    let ge = N;
+    ge === void 0 && F !== void 0 && (ge = Math.abs(F) <= 1 ? F * 100 : F);
+    const ke = ge === void 0 ? B : H(ge, -100, 100), ae = v.nodes.map((D) => {
       if (D.kind === "lut_3d" && S) return { ...D, params: { ...D.params, lutId: S.id } };
       if (D.kind !== "color_grade") return D;
-      const E = U !== void 0 ? H(U, -6, 6) : D.params.exposure, J = l !== void 0 ? H(l, 0, 3) : D.params.contrast, Ee = Q !== void 0 ? H(Q, 0, 3) : D.params.saturation, je = ke ?? D.params.temperature;
-      return { ...D, params: { ...D.params, exposure: E, contrast: J, saturation: Ee, temperature: je } };
+      const E = U !== void 0 ? H(U, -6, 6) : D.params.exposure, Y = l !== void 0 ? H(l, 0, 3) : D.params.contrast, Ee = X !== void 0 ? H(X, 0, 3) : D.params.saturation, je = ke ?? D.params.temperature;
+      return { ...D, params: { ...D.params, exposure: E, contrast: Y, saturation: Ee, temperature: je } };
     }), we = S && ae.some((D) => D.kind === "lut_3d") && !y.luts.some((D) => D.id === S.id), Re = de ? `调色预设「${e.lutPreset}」未匹配，已保留并应用其余有效数值调色参数。` : void 0;
     return {
       project: {
@@ -487,44 +487,44 @@ function tp(y, { action: e, media: s }, o) {
   const u = "trackId" in e ? e.trackId : void 0, m = "clipIndex" in e ? e.clipIndex : void 0, h = e.clipId ?? (m === void 0 ? y.selectedClipId : void 0), I = y.tracks.find((v) => u ? v.id === u : h ? v.clips.some((R) => R.id === h) : v.kind === "video"), x = h ? I?.clips.find((v) => v.id === h) : I?.clips[m ?? -1];
   if (!I || !x) throw new Error("未找到目标片段。");
   if (I.locked) throw new Error("轨道已锁定。");
-  if (e.type === "delete_clip") return { project: Ms(y, I, I.clips.filter((v) => v.id !== x.id)) };
+  if (e.type === "delete_clip") return { project: Rs(y, I, I.clips.filter((v) => v.id !== x.id)) };
   if (e.type === "split_clip") {
-    const v = n(d(e.atFrame, e.atSec, r(y.playhead))), R = kn(y, x.id, v), A = R.tracks.find((S) => S.id === I.id)?.clips.find((S) => r(S.timelineStart) === v.value);
+    const v = n(d(e.atFrame, e.atSec, r(y.playhead))), R = Tn(y, x.id, v), A = R.tracks.find((S) => S.id === I.id)?.clips.find((S) => r(S.timelineStart) === v.value);
     return { project: R, primary: A };
   }
   if (e.type === "move_clip") {
     const v = n(d(e.startFrame, e.startSec, r(x.timelineStart)));
-    return { project: ua(y, x.id, e.targetTrackId ?? I.id, v), primary: { ...x, timelineStart: v } };
+    return { project: ba(y, x.id, e.targetTrackId ?? I.id, v), primary: { ...x, timelineStart: v } };
   }
   if (e.type === "trim_clip") {
     const v = r(x.sourceRange.startTime), R = e.inFrame ?? v, A = v + r(x.sourceRange.duration), S = e.outFrame ?? d(e.durationFrames, e.durationSec, A - R) + R;
     if (S <= R) throw new Error("修剪后的片段必须大于零帧。");
     let B = y;
-    return S > A && (B = mo(B, x.id, "out", n(S - A))), R !== v && (B = mo(B, x.id, "in", n(R - v))), S < A && (B = mo(B, x.id, "out", n(S - A))), { project: B, primary: B.tracks.find((j) => j.id === I.id)?.clips.find((j) => j.id === x.id) };
+    return S > A && (B = fo(B, x.id, "out", n(S - A))), R !== v && (B = fo(B, x.id, "in", n(R - v))), S < A && (B = fo(B, x.id, "out", n(S - A))), { project: B, primary: B.tracks.find((j) => j.id === I.id)?.clips.find((j) => j.id === x.id) };
   }
   let k;
   if (e.type === "set_transition") {
-    const v = Math.min(30, It(x.sourceRange.duration), d(e.durationFrames, e.durationSec, Math.round(i / 2)) / i);
-    k = { ...x, [e.boundary === "out" ? "transitionOut" : "transitionIn"]: Zi(e.transitionType ?? e.typeName ?? "fade", v, o) };
+    const v = Math.min(30, kt(x.sourceRange.duration), d(e.durationFrames, e.durationSec, Math.round(i / 2)) / i);
+    k = { ...x, [e.boundary === "out" ? "transitionOut" : "transitionIn"]: ta(e.transitionType ?? e.typeName ?? "fade", v, o) };
   } else if (e.type === "apply_motion_3d") {
-    const v = Hl.parse(e.preset), R = ia.parse({ ...mu(v).defaultScene, ...e.params, presetId: v });
+    const v = sd.parse(e.preset), R = ha.parse({ ..._u(v).defaultScene, ...e.params, presetId: v });
     k = { ...x, motion3D: R, postprocessing: R.postprocessing };
   } else {
-    const v = pa.parse(e.preset), R = ha.parse({ ...ma(v).defaultParams, ...e.params });
+    const v = Ia.parse(e.preset), R = ka.parse({ ...Ca(v).defaultParams, ...e.params });
     k = { ...x, metadata: { ...x.metadata, commercialMotion: { templateId: v, params: R, engine: "animejs-v4", updatedAt: (/* @__PURE__ */ new Date()).toISOString() } } };
   }
-  return { project: Ms(y, I, I.clips.map((v) => v.id === x.id ? k : v)), primary: k };
+  return { project: Rs(y, I, I.clips.map((v) => v.id === x.id ? k : v)), primary: k };
 }
-function pn(y, e, s) {
+function gn(y, e, s) {
   let o = y, i;
   const n = [], r = [];
   let d = 0;
   e.forEach((x, k) => {
     try {
-      const v = kt(o), R = tp(o, x, `chat_${po(s).slice(0, 14)}_${k}`);
+      const v = Ct(o), R = gp(o, x, `chat_${ho(s).slice(0, 14)}_${k}`);
       if (R.warning && n.push(R.warning), R.project === o) return;
-      const A = kt(R.project);
-      o = R.project, A !== v ? i = R.primary : i ??= R.primary, i && i.timelineStart.rate !== o.settings.fps && (i = { ...i, timelineStart: Pn(i.timelineStart, o.settings.fps) }), r.push(x.action.type);
+      const A = Ct(R.project);
+      o = R.project, A !== v ? i = R.primary : i ??= R.primary, i && i.timelineStart.rate !== o.settings.fps && (i = { ...i, timelineStart: xn(i.timelineStart, o.settings.fps) }), r.push(x.action.type);
     } catch (v) {
       d += 1, n.push(`${x.action.type}：${v instanceof Error ? v.message.split(`
 `)[0] : "未能应用。"}`);
@@ -538,63 +538,63 @@ function pn(y, e, s) {
   ].filter(Boolean).join(" / ");
   return { project: o, appliedCount: r.length, skippedCount: d, warnings: n, summaryZh: `已同步时间轴：${I || `${r.length} 项编辑`}` };
 }
-const As = (y) => y !== null && typeof y == "object" && !Array.isArray(y), _s = (y, e) => y === e || JSON.stringify(y) === JSON.stringify(e), hn = (y) => As(y) && Object.keys(y).length === 2 && typeof y.value == "number" && typeof y.rate == "number";
-function sp(y, e) {
+const ws = (y) => y !== null && typeof y == "object" && !Array.isArray(y), Bs = (y, e) => y === e || JSON.stringify(y) === JSON.stringify(e), vn = (y) => ws(y) && Object.keys(y).length === 2 && typeof y.value == "number" && typeof y.rate == "number";
+function vp(y, e) {
   const s = ({ revision: o, updatedAt: i, ...n }) => n;
-  return !_s(s(y), s(e));
+  return !Bs(s(y), s(e));
 }
-function mn(y) {
+function yn(y) {
   const e = /* @__PURE__ */ new Map();
   for (const s of y) {
-    const o = As(s) ? s.messageId ?? s.id : void 0;
+    const o = ws(s) ? s.messageId ?? s.id : void 0;
     if (typeof o != "string" || e.has(o)) return;
     e.set(o, s);
   }
   return e;
 }
-function Sn(y, e, s, o) {
-  if (_s(e, y) || _s(e, s)) return s;
-  if (_s(s, y)) return e;
-  if (o && hn(y) && hn(e) && hn(s) && (y.rate !== e.rate || y.rate !== s.rate))
-    return _s(Pn(y, s.rate), s) ? e : s;
-  if (As(e) && As(s) && (y === void 0 || As(y))) {
+function Rn(y, e, s, o) {
+  if (Bs(e, y) || Bs(e, s)) return s;
+  if (Bs(s, y)) return e;
+  if (o && vn(y) && vn(e) && vn(s) && (y.rate !== e.rate || y.rate !== s.rate))
+    return Bs(xn(y, s.rate), s) ? e : s;
+  if (ws(e) && ws(s) && (y === void 0 || ws(y))) {
     const i = /* @__PURE__ */ new Set([...Object.keys(s), ...Object.keys(e)]);
-    return Object.fromEntries([...i].map((n) => [n, Sn(y?.[n], e[n], s[n], o)]));
+    return Object.fromEntries([...i].map((n) => [n, Rn(y?.[n], e[n], s[n], o)]));
   }
   if (Array.isArray(e) && Array.isArray(s) && (y === void 0 || Array.isArray(y))) {
-    const i = mn(y ?? []), n = mn(e), r = mn(s);
+    const i = yn(y ?? []), n = yn(e), r = yn(s);
     if (i && n && r)
-      return [.../* @__PURE__ */ new Set([...r.keys(), ...n.keys()])].map((c) => Sn(i.get(c), n.get(c), r.get(c), o)).filter((c) => c !== void 0);
+      return [.../* @__PURE__ */ new Set([...r.keys(), ...n.keys()])].map((c) => Rn(i.get(c), n.get(c), r.get(c), o)).filter((c) => c !== void 0);
   }
   return s;
 }
-function co(y) {
+function lo(y) {
   const e = y?.turnTrace;
   return e?.state === "done" || e?.state === "interrupted" || e?.state === "blocked" && e.completedAtMs !== void 0;
 }
-function ba(y, e, s, o = !1) {
+function Ra(y, e, s, o = !1) {
   const i = e.collaborationRoom, n = s.collaborationRoom, r = y.collaborationRoom ?? (o ? void 0 : i), d = [.../* @__PURE__ */ new Set([...n?.executedActionBatchKeys ?? [], ...i?.executedActionBatchKeys ?? []])];
   if (!r && !d.length && !i?.messages.length) return y;
   const c = new Map(r?.messages.map((m) => [m.messageId, m])), u = new Map(n?.messages.map((m) => [m.messageId, m]));
   for (const m of i?.messages ?? []) {
     const h = u.get(m.messageId), I = m.turnTrace?.actionExecution, x = h?.turnTrace?.actionExecution;
-    I && (!x || !o || x.status === "proposed" && I.status !== "proposed" || x.status === "applied" && I.status === "undone") || !h && (o || m.turnTrace) || co(m) && !co(h) && (!o || !x) ? c.set(m.messageId, m) : h && co(h) && !co(m) && c.set(m.messageId, h);
+    I && (!x || !o || x.status === "proposed" && I.status !== "proposed" || x.status === "applied" && I.status === "undone") || !h && (o || m.turnTrace) || lo(m) && !lo(h) && (!o || !x) ? c.set(m.messageId, m) : h && lo(h) && !lo(m) && c.set(m.messageId, h);
   }
   return {
     ...y,
     collaborationRoom: {
-      ...r ?? bt(),
+      ...r ?? It(),
       messages: [...c.values()],
       ...d.length ? { executedActionBatchKeys: d } : {}
     }
   };
 }
-function op(y, e, s, o) {
+function yp(y, e, s, o) {
   if (!y.timelines?.length) return y;
-  const i = kt(y);
+  const i = Ct(y);
   if (s.activeTimelineId === o.activeTimelineId)
     return Ze(y);
-  const n = kt(e);
+  const n = Ct(e);
   if (!o.timelines?.length && s.timelines?.length && i !== n) {
     const d = y.timelines.map(
       (u) => u.id === n ? { ...u, settings: o.settings, tracks: o.tracks, playhead: o.playhead, selectedClipId: o.selectedClipId ?? null } : u
@@ -611,44 +611,44 @@ function op(y, e, s, o) {
     selectedClipId: r.selectedClipId ?? null
   };
 }
-function Ia(y, e) {
-  const s = Ze(ba(e, y, e, !0));
-  return yt(s).valid ? s : e;
+function xa(y, e) {
+  const s = Ze(Ra(e, y, e, !0));
+  return bt(s).valid ? s : e;
 }
-function np(y, e, s) {
+function bp(y, e, s) {
   const o = y.settings.fps !== e.settings.fps || y.settings.fps !== s.settings.fps;
   try {
-    const i = ba(Sn(y, e, s, o), e, s), n = op(i, y, e, s), r = o ? ga(n, n.settings.fps) : n;
-    if (yt(r).valid) return r;
+    const i = Ra(Rn(y, e, s, o), e, s), n = yp(i, y, e, s), r = o ? Pa(n, n.settings.fps) : n;
+    if (bt(r).valid) return r;
   } catch {
   }
-  return Ia(e, s);
+  return xa(e, s);
 }
-function Mn(y, e, s, o) {
+function Bn(y, e, s, o) {
   const i = y.tracks.find((r) => r.id === s && r.kind === e) ?? y.tracks.find((r) => r.kind === e);
   if (i) return { project: y, track: i };
-  const n = aa.parse({ id: y.tracks.some((r) => r.id === s) ? `${s}_${y.revision}` : s, name: o, kind: e });
+  const n = ma.parse({ id: y.tracks.some((r) => r.id === s) ? `${s}_${y.revision}` : s, name: o, kind: e });
   return { project: { ...y, tracks: [...y.tracks, n] }, track: n };
 }
-function Rn(y, e) {
+function An(y, e) {
   return y.clips.reduce((s, o) => {
-    const i = Gl(Ge(o.timelineStart, o.sourceRange.duration));
-    return ca(i, s) > 0 ? i : s;
+    const i = od(Ge(o.timelineStart, o.sourceRange.duration));
+    return ga(i, s) > 0 ? i : s;
   }, re(0, e));
 }
-function ka(y, e) {
+function _a(y, e) {
   return re(Math.max(1, Math.floor(y * e + 1e-6)), e);
 }
-function ip(y, e) {
+function Ip(y, e) {
   let s = y;
   const o = y.settings.fps;
   let i;
   for (const [n, r] of e.entries()) {
-    const d = r.kind === "audio", c = Mn(s, d ? "audio" : "video", d ? "trk_a1" : "trk_v1", d ? "A1 音频" : "V1 主轨"), u = `clip_import_${y.revision}_${n}`, m = ka(r.durationSeconds, o), h = Ge(re(0, o), m);
-    s = ws(c.project, c.track.id, ps.parse({
+    const d = r.kind === "audio", c = Bn(s, d ? "audio" : "video", d ? "trk_a1" : "trk_v1", d ? "A1 音频" : "V1 主轨"), u = `clip_import_${y.revision}_${n}`, m = _a(r.durationSeconds, o), h = Ge(re(0, o), m);
+    s = Es(c.project, c.track.id, ps.parse({
       id: u,
       name: r.name,
-      timelineStart: Rn(c.track, o),
+      timelineStart: An(c.track, o),
       sourceRange: h,
       nodeGraphId: d ? void 0 : y.nodeGraphs[0]?.id,
       mediaRef: {
@@ -662,40 +662,40 @@ function ip(y, e) {
   }
   return i ? { ...s, selectedClipId: i } : s;
 }
-function Ca(y, e, s) {
+function Ba(y, e, s) {
   const o = y.mediaRef.metadata?.duration;
-  return ka(y.mediaRef.kind === "image" ? 5 : typeof o == "number" && Number.isFinite(o) && o > 0 ? o : e, s);
+  return _a(y.mediaRef.kind === "image" ? 5 : typeof o == "number" && Number.isFinite(o) && o > 0 ? o : e, s);
 }
-function ap(y, e, s) {
-  const o = y.settings.fps, i = Mn(y, "take-candidates", "trk_takes", "T1 候选"), n = e[0];
+function kp(y, e, s) {
+  const o = y.settings.fps, i = Bn(y, "take-candidates", "trk_takes", "T1 候选"), n = e[0];
   if (!n) return y;
   const r = `clip_${n.id}`;
   if (i.track.clips.some((c) => c.id === r)) return y;
   const d = y.tracks.find((c) => c.kind === "video")?.clips.find((c) => c.id === n.clipId);
-  return ws(i.project, i.track.id, ps.parse({
+  return Es(i.project, i.track.id, ps.parse({
     id: r,
     name: "AI 生成候选",
-    timelineStart: d?.timelineStart ?? Rn(i.track, o),
-    sourceRange: Ge(re(0, o), Ca(n, s, o)),
+    timelineStart: d?.timelineStart ?? An(i.track, o),
+    sourceRange: Ge(re(0, o), Ba(n, s, o)),
     mediaRef: n.mediaRef,
     takes: e.map((c) => ({ ...c, clipId: r })),
     metadata: { generationTargetClipId: d?.id }
   }));
 }
-function rp(y, e) {
+function Cp(y, e) {
   const s = y.tracks.find((k) => k.kind === "take-candidates"), o = s?.clips.find((k) => k.takes.some((v) => v.id === e)), i = o?.takes.find((k) => k.id === e);
   if (!o || !i || !s) return y;
-  const { track: n, project: r } = Mn(y, "video", "trk_v1", "V1 主轨");
+  const { track: n, project: r } = Bn(y, "video", "trk_v1", "V1 主轨");
   if (n.locked || s.locked)
     throw new ls("TRACK_LOCKED", "请先解锁主轨和候选轨。");
-  const d = y.settings.fps, c = n.clips.find((k) => k.id === o.metadata?.generationTargetClipId), u = Ca(i, o.sourceRange.duration.value / d, d), m = Ge(
+  const d = y.settings.fps, c = n.clips.find((k) => k.id === o.metadata?.generationTargetClipId), u = Ba(i, o.sourceRange.duration.value / d, d), m = Ge(
     re(0, d),
-    c && ca(c.sourceRange.duration, u) < 0 ? c.sourceRange.duration : u
+    c && ga(c.sourceRange.duration, u) < 0 ? c.sourceRange.duration : u
   ), h = {
     ...c ?? o,
     id: c?.id ?? `main_${i.id}`,
     name: c?.name ?? i.label,
-    timelineStart: c?.timelineStart ?? Rn(n, d),
+    timelineStart: c?.timelineStart ?? An(n, d),
     sourceRange: m,
     nodeGraphId: c?.nodeGraphId ?? y.nodeGraphs[0]?.id,
     takes: [...c?.takes ?? [], { ...i, clipId: c?.id ?? `main_${i.id}` }]
@@ -704,10 +704,10 @@ function rp(y, e) {
     selectedClipId: h.id,
     tracks: r.tracks.map((k) => k.id === n.id ? { ...k, clips: c ? k.clips.map((v) => v.id === h.id ? h : v) : [...k.clips, h] } : k.id !== s.id ? k : { ...k, clips: k.clips.flatMap((v) => v.id !== o.id ? [v] : I.length ? [{ ...v, takes: I, mediaRef: I[0].mediaRef }] : []) })
   };
-  return fa(x, h.id, e);
+  return Sa(x, h.id, e);
 }
-const cp = "ovs.ae.v1";
-function lp(y) {
+const Sp = "ovs.ae.v1";
+function Pp(y) {
   return {
     status: y.status,
     platform: y.platform,
@@ -718,8 +718,8 @@ function lp(y) {
     diagnostics: {}
   };
 }
-function dp(y, e) {
-  const s = la.find(
+function Tp(y, e) {
+  const s = va.find(
     (o) => o.id === y
   );
   return s ? {
@@ -742,7 +742,7 @@ function dp(y, e) {
     durationSec: 5
   } : null;
 }
-function up(y, e) {
+function Mp(y, e) {
   const s = {};
   for (const o of y.connectors) {
     if (o.kind !== "ai-provider") continue;
@@ -751,8 +751,8 @@ function up(y, e) {
   }
   return s;
 }
-function pp(y) {
-  const e = y.audioMixSpec ?? fo(-14), s = y.voiceProfiles?.[0] ?? null;
+function Rp(y) {
+  const e = y.audioMixSpec ?? go(-14), s = y.voiceProfiles?.[0] ?? null;
   return {
     targetLufs: e.targetLufs <= -15 ? -16 : -14,
     truePeakLimitDbtp: e.truePeakDbtp,
@@ -764,7 +764,7 @@ function pp(y) {
     status: e.truePeakDbtp <= -1 ? "ready" : "needs_config"
   };
 }
-function hp(y) {
+function xp(y) {
   const e = y.settings.fps, s = y.settings.sampleRate === 44100 ? 44100 : 48e3, o = Number((1e3 / e).toFixed(2)), i = y.avSyncAnchors ?? [], n = i.filter((c) => c.kind === "beat_cut"), r = y.tracks.filter((c) => c.kind === "subtitle").flatMap((c) => c.clips.flatMap((u) => u.subtitleCues)), d = i.reduce((c, u) => {
     const m = u.provenance?.measuredDriftMs ?? 0;
     return m > c ? m : c;
@@ -779,7 +779,7 @@ function hp(y) {
     alignedCueCount: r.length
   };
 }
-function mp(y) {
+function _p(y) {
   const e = [];
   for (const s of y.tracks)
     if (s.kind === "video")
@@ -796,11 +796,11 @@ function mp(y) {
           });
   return e;
 }
-const zt = 2500, qi = 3e4, fp = "bot-group-member-";
-function Qi(y) {
-  return y.toLowerCase().startsWith(fp);
+const zt = 2500, oa = 3e4, Bp = "bot-group-member-";
+function na(y) {
+  return y.toLowerCase().startsWith(Bp);
 }
-function lo(y) {
+function uo(y) {
   if (!y?.length) return;
   const e = (s) => {
     if (Array.isArray(s)) return s.map(e);
@@ -818,7 +818,7 @@ function At(y) {
 function rt(y) {
   return !At(y) && y.messageId.startsWith("msg_orca_") && !y.messageId.startsWith("msg_orca_history_");
 }
-function fn(y) {
+function bn(y) {
   if (y.senderType !== "bot" || !y.content.trim()) return !1;
   const e = y.turnTrace?.state;
   return e === void 0 || e === "done" || e === "blocked" || e === "interrupted";
@@ -826,13 +826,13 @@ function fn(y) {
 function Bt(y) {
   return y.orcaChatId ?? y.turnTrace?.orcaChatId;
 }
-function Rs(y, e, s) {
-  return !y || !e || y === e ? !0 : Qi(y) || Qi(e);
+function xs(y, e, s) {
+  return !y || !e || y === e ? !0 : na(y) || na(e);
 }
 function ct(y) {
   return y.turnTrace?.actionExecution?.batchKey ?? ds(y.turnTrace?.turnId ?? y.messageId, y.messageId);
 }
-function gn(y, e) {
+function In(y, e) {
   const s = y ? { ...y, ...e } : { ...e };
   if (e.playbackUrl === void 0 && "playbackUrl" in e) {
     const { playbackUrl: o, ...i } = s;
@@ -840,13 +840,13 @@ function gn(y, e) {
   }
   return s;
 }
-const gp = /^ovs-media:\/\/local\/[a-f0-9]{48}(?:[?#].*)?$/i;
-function vp(y) {
+const Ap = /^ovs-media:\/\/local\/[a-f0-9]{48}(?:[?#].*)?$/i;
+function wp(y) {
   const e = y.trim();
   return !e.startsWith(("https:"+"//")) && !e.startsWith(("http:"+"//")) && !e.startsWith("ovs-media://");
 }
-function Ji(y) {
-  if (typeof y.playbackUrl == "string" && gp.test(y.playbackUrl) && vp(y.sourceUriOrPath)) {
+function ia(y) {
+  if (typeof y.playbackUrl == "string" && Ap.test(y.playbackUrl) && wp(y.sourceUriOrPath)) {
     const { playbackUrl: e, ...s } = y;
     return {
       changed: !0,
@@ -855,7 +855,7 @@ function Ji(y) {
   }
   return { changed: !1, item: y };
 }
-function yp(y) {
+function Ep(y) {
   let e = !1;
   const s = y.map((o) => {
     const i = o.turnTrace;
@@ -864,7 +864,7 @@ function yp(y) {
     if (i.intermediateMedia?.length) {
       let c = !1;
       const u = i.intermediateMedia.map((m) => {
-        const h = Ji(m);
+        const h = ia(m);
         return h.changed && (c = !0), h.item;
       });
       c && (n = !0, r = u);
@@ -876,7 +876,7 @@ function yp(y) {
         if (!m.mediaItems?.length) return m;
         let h = !1;
         const I = m.mediaItems.map((x) => {
-          const k = Ji(x);
+          const k = ia(x);
           return k.changed && (h = !0), k.item;
         });
         return h ? (c = !0, { ...m, mediaItems: I }) : m;
@@ -894,9 +894,9 @@ function yp(y) {
   });
   return e ? s : null;
 }
-class bp {
+class jp {
   chatBatchesInFlight = /* @__PURE__ */ new Set();
-  chatBatchReceipts = new Ju();
+  chatBatchReceipts = new pp();
   convergedMessageTargets = /* @__PURE__ */ new Map();
   convergedBatchAliases = /* @__PURE__ */ new Map();
   pairedTerminalHistoryIds = /* @__PURE__ */ new Map();
@@ -918,8 +918,8 @@ class bp {
   lastExportPreview = null;
   lastTimelineError = null;
   aiVariantTelemetry = {};
-  aeHostDiagnostics = $d;
-  aeSelectedTemplateId = la[0]?.id ?? "ovs_tpl_kinetic_title";
+  aeHostDiagnostics = Xd;
+  aeSelectedTemplateId = va[0]?.id ?? "ovs_tpl_kinetic_title";
   aeParamValues = {};
   aePluginGuard = null;
   aeLastProvenance = null;
@@ -955,13 +955,13 @@ class bp {
   connectorRegistry;
   exportProvider;
   consistencyEngine;
-  constructor(e = zl(), s = {}) {
+  constructor(e = id(), s = {}) {
     if (!Number.isSafeInteger(e.revision) || e.revision < 0 || e.revision >= Number.MAX_SAFE_INTEGER)
       throw new RangeError(
         `Initial project revision must be a non-negative safe integer < Number.MAX_SAFE_INTEGER, received ${e.revision}`
       );
     this.publishedRevision = e.revision, this.liveProjectBaseline = e, this.chatBatchReceipts.remember(e), this.selectedClipId = e.selectedClipId ?? null, this.playhead = { ...e.playhead }, this.activeStage = s.initialStage ?? "one_click";
-    const o = new Kl(Ze(e), {
+    const o = new nd(Ze(e), {
       maxDepth: 100
     }), i = () => {
       this.cachedBaseDoc = null;
@@ -974,14 +974,14 @@ class bp {
       m ? Ze(m) : void 0
     )), o.patchSnapshots = (u) => {
       i(), r((m) => Ze(u(m)));
-    }, o.undo = () => (i(), d()), o.redo = () => (i(), c()), this.history = o, this.exportProvider = s.exportProvider ?? Tn, this.connectorRegistry = s.connectorRegistry ?? Wu(s.connectorEnv, {
+    }, o.undo = () => (i(), d()), o.redo = () => (i(), c()), this.history = o, this.exportProvider = s.exportProvider ?? _n, this.connectorRegistry = s.connectorRegistry ?? lp(s.connectorEnv, {
       exportProvider: this.exportProvider,
       aiProviders: s.aiProviders,
       aeBridge: s.aeBridge
-    }), this.consistencyEngine = new fu({
+    }), this.consistencyEngine = new Bu({
       registry: this.connectorRegistry,
       autoRegisterBuiltin: !0
-    }), this.choreographer = new wu(() => this.emit(!0));
+    }), this.choreographer = new Zu(() => this.emit(!0));
   }
   cancelChoreography() {
     this.disposed || this.choreographer.cancelChoreography(!0);
@@ -1026,7 +1026,7 @@ class bp {
     }, m = {}, h = (S, B) => {
       const j = i(S);
       if (!j) return;
-      const H = this.discoveredBots.find((l) => l.botId === j), U = ju(
+      const H = this.discoveredBots.find((l) => l.botId === j), U = qu(
         j,
         [B, H?.role, H?.displayName].filter(Boolean).join(" ")
       );
@@ -1164,14 +1164,14 @@ class bp {
   getMemoizedBotProposals(e) {
     if (this.cachedBotProposalsTracks === e.tracks)
       return this.cachedBotProposals;
-    const s = mp(e);
+    const s = _p(e);
     return this.cachedBotProposalsTracks = e.tracks, this.cachedBotProposals = s, s;
   }
   syncSelectionAfterHistoryRestore(e) {
     this.selectedClipId !== null && e.tracks.some((o) => o.clips.some((i) => i.id === this.selectedClipId)) || (this.selectedClipId = e.selectedClipId ?? null), this.playhead.rate !== e.settings.fps && (this.playhead = { ...e.playhead });
   }
   getProgressiveEngineStatus() {
-    return zi(this.connectorRegistry);
+    return Yi(this.connectorRegistry);
   }
   setStage(e) {
     this.activeStage !== e && (this.activeStage = e, this.emit());
@@ -1195,8 +1195,8 @@ class bp {
     const s = this.getAuthoritativeProject();
     if (e.id !== s.id) return;
     const o = as.safeParse(e);
-    if (!o.success || !yt(o.data).valid) return;
-    const i = o.data, n = np(this.liveProjectBaseline, s, i), r = yt(n).valid ? n : Ia(s, i), d = this.adoptedExternalProposalIds.get(i.id), c = d?.size && r.pendingTimelineProposals?.length ? {
+    if (!o.success || !bt(o.data).valid) return;
+    const i = o.data, n = bp(this.liveProjectBaseline, s, i), r = bt(n).valid ? n : xa(s, i), d = this.adoptedExternalProposalIds.get(i.id), c = d?.size && r.pendingTimelineProposals?.length ? {
       ...r,
       pendingTimelineProposals: r.pendingTimelineProposals.filter(
         (h) => !d.has(h.proposalId)
@@ -1245,7 +1245,7 @@ class bp {
     return JSON.stringify(o(e)) !== JSON.stringify(o(s));
   }
   needsLiveProjectSave(e) {
-    return sp(e, this.liveProjectBaseline);
+    return vp(e, this.liveProjectBaseline);
   }
   confirmLiveProjectSave(e, s) {
     this.isCurrentProject(e.id, s) && (this.liveProjectBaseline = e);
@@ -1267,16 +1267,16 @@ class bp {
       canUndo: this.history.canUndo,
       canRedo: this.history.canRedo,
       lastActionLabel: s[s.length - 1] ?? null,
-      invariants: yt(e),
+      invariants: bt(e),
       exportStatusMessage: this.exportStatusMessage,
       lastExportPreview: this.lastExportPreview,
       lastTimelineError: this.lastTimelineError,
       connectorDiagnostics: o,
-      progressiveEngineStatus: zi(
+      progressiveEngineStatus: Yi(
         this.connectorRegistry
       ),
       aiVariantTelemetry: { ...this.aiVariantTelemetry },
-      aiProviderHealth: up(
+      aiProviderHealth: Mp(
         o,
         this.connectorRegistry
       ),
@@ -1289,8 +1289,8 @@ class bp {
       aeRenderProgress: this.aeRenderProgress,
       lastCompiledReferencePack: this.lastCompiledReferencePack,
       lastBeatSnapReport: this.lastBeatSnapReport,
-      audioQc: pp(e),
-      syncQc: hp(e),
+      audioQc: Rp(e),
+      syncQc: xp(e),
       botProposals: this.getMemoizedBotProposals(e),
       activeExecutionPlan: this.activeExecutionPlan,
       lastApprovalToken: this.lastApprovalToken,
@@ -1308,13 +1308,13 @@ class bp {
   // Phase 2 Consistency, Audio, AV-Sync & Brand Replication (OVS-13/14/15/19)
   // ---------------------------------------------------------------------------
   upsertAssetReference(e, s = {}) {
-    const o = nn.parse(e), n = this.getAuthoritativeProject().assetReferences ?? [];
+    const o = ln.parse(e), n = this.getAuthoritativeProject().assetReferences ?? [];
     let r = n.findIndex((u) => u.id === o.id);
     r < 0 && s.matchByContentSha256 && o.contentSha256 && (r = n.findIndex(
       (u) => u.contentSha256 === o.contentSha256 && u.kind === o.kind
     ));
     const d = r < 0 ? [...n, o] : n.map(
-      (u, m) => m !== r ? u : s.replaceExisting ? o : nn.parse({
+      (u, m) => m !== r ? u : s.replaceExisting ? o : ln.parse({
         ...u,
         ...o,
         id: u.id,
@@ -1337,15 +1337,15 @@ class bp {
     }), this.publishedRevision = c, this.lastTimelineError = null, this.emit(), r < 0 ? o : d[r];
   }
   upsertAssetReferenceAndLock(e, s) {
-    const o = nn.parse(e), i = Vl.parse(s), n = this.getAuthoritativeProject(), r = [
+    const o = ln.parse(e), i = ad.parse(s), n = this.getAuthoritativeProject(), r = [
       ...(n.assetReferences ?? []).filter((h) => h.id !== o.id),
       o
     ], d = [
       ...(n.consistencyLocks ?? []).filter((h) => h.id !== i.id),
       i
-    ], c = Ni(r, d, {
+    ], c = Gi(r, d, {
       clipId: n.selectedClipId ?? void 0
-    }), u = c.valid ? Oi(c, { tier: "builtin_baseline" }) : null, m = this.allocateNextRevision();
+    }), u = c.valid ? Ki(c, { tier: "builtin_baseline" }) : null, m = this.allocateNextRevision();
     return this.history.execute({
       label: `Lock asset ${o.name} (${i.scope})`,
       apply: (h) => ({
@@ -1357,7 +1357,7 @@ class bp {
     }), this.publishedRevision = m, this.lastCompiledReferencePack = u, this.lastTimelineError = null, this.emit(), { ok: c.valid, referencePack: u };
   }
   upsertVoiceProfile(e) {
-    const s = gu(e), i = [
+    const s = Au(e), i = [
       ...(this.getAuthoritativeProject().voiceProfiles ?? []).filter((r) => r.id !== s.id),
       s
     ], n = this.allocateNextRevision();
@@ -1371,7 +1371,7 @@ class bp {
     }), this.publishedRevision = n, this.lastTimelineError = null, this.emit(), s;
   }
   updateAudioMixSpec(e = -14, s = {}) {
-    const o = fo(e, s), i = this.allocateNextRevision();
+    const o = go(e, s), i = this.allocateNextRevision();
     this.history.execute({
       label: `Set audio mix target ${o.targetLufs} LUFS`,
       apply: (n) => ({
@@ -1395,16 +1395,16 @@ class bp {
    * brand asset locks, voice profile, recommended LUT, and `-14/-16 LUFS` mix spec.
    */
   loadReferenceVideoBreakdown(e, s) {
-    const o = Zl.parse(e), i = Wl.parse(s), n = this.getAuthoritativeProject(), r = o.fps, d = Math.max(1, Math.round(r)), c = n.nodeGraphs[0]?.id ?? null, u = dn.find(
+    const o = rd.parse(e), i = cd.parse(s), n = this.getAuthoritativeProject(), r = o.fps, d = Math.max(1, Math.round(r)), c = n.nodeGraphs[0]?.id ?? null, u = mn.find(
       (E) => E.id === o.recommendedLutId
     ), m = u && !n.luts.some((E) => E.id === u.id) ? [...n.luts, u] : [...n.luts], h = m.some(
       (E) => E.id === o.recommendedLutId
     ) ? o.recommendedLutId : m[0]?.id ?? null, I = n.nodeGraphs.map((E) => ({
       ...E,
       nodes: E.nodes.map(
-        (J) => J.kind === "lut_3d" ? { ...J, params: { ...J.params, lutId: h } } : J
+        (Y) => Y.kind === "lut_3d" ? { ...Y, params: { ...Y.params, lutId: h } } : Y
       )
-    })), x = ro[0], k = /* @__PURE__ */ new Map();
+    })), x = co[0], k = /* @__PURE__ */ new Map();
     for (const E of [...x.assets, ...n.assetReferences ?? []])
       k.set(E.id, E);
     const v = `asset_${o.id}_palette`;
@@ -1434,9 +1434,9 @@ class bp {
     for (const E of n.consistencyLocks ?? [])
       A.set(E.id, E);
     for (const E of i.targetAssetIds) {
-      const J = `lock_brand_${E}`;
-      A.set(J, {
-        id: J,
+      const Y = `lock_brand_${E}`;
+      A.set(Y, {
+        id: Y,
         assetId: E,
         scope: "project",
         strength: "strict",
@@ -1452,24 +1452,24 @@ class bp {
       weight: 0.85,
       enabled: !0
     });
-    const S = [...A.values()], B = Di({
+    const S = [...A.values()], B = zi({
       id: i.targetVoiceProfileId,
       displayName: `${i.targetBrandName} Voice (Built-in)`,
       locked: !0
     }), j = [
       ...(n.voiceProfiles ?? []).filter((E) => E.id !== B.id),
       B
-    ], H = fo(i.targetLufs, {
+    ], H = go(i.targetLufs, {
       sampleRateHz: 48e3
     });
     let U = 0;
     const l = o.shots.map((E) => {
-      const J = Math.max(1, Math.round(E.durationSec * d)), je = {
+      const Y = Math.max(1, Math.round(E.durationSec * d)), je = {
         id: `clip_rep_${E.shotIndex + 1}`,
         name: `${String(E.shotIndex + 1).padStart(2, "0")} ${i.targetBrandName} — ${E.framing} (${E.cameraMotion})`,
         sourceRange: Ge(
           re(0, r),
-          re(J, r)
+          re(Y, r)
         ),
         timelineStart: re(U, r),
         mediaRef: {
@@ -1492,8 +1492,8 @@ class bp {
           breakdownId: o.id
         }
       };
-      return U += J, je;
-    }), Q = Math.max(
+      return U += Y, je;
+    }), X = Math.max(
       d,
       U > 0 ? U : Math.round(o.durationSec * d)
     ), N = Math.max(
@@ -1501,7 +1501,7 @@ class bp {
       Math.round(60 / o.estimatedBpm * d)
     ), F = [];
     let G = 0;
-    for (let E = 0; E < Q; E += N)
+    for (let E = 0; E < X; E += N)
       F.push({
         id: `beat_rep_${G + 1}`,
         time: re(E, r),
@@ -1511,38 +1511,38 @@ class bp {
         isDownbeat: G % 4 === 0
       }), G += 1;
     let de = 0;
-    const fe = o.shots.map((E) => {
-      const J = Math.max(1, Math.round(E.durationSec * d)), Ee = {
+    const ge = o.shots.map((E) => {
+      const Y = Math.max(1, Math.round(E.durationSec * d)), Ee = {
         id: `cue_rep_${E.shotIndex + 1}`,
         range: Ge(
           re(de, r),
-          re(J, r)
+          re(Y, r)
         ),
         text: E.onScreenText ?? E.voiceoverLine ?? E.visualSummary
       };
-      return de += J, Ee;
+      return de += Y, Ee;
     }), ke = n.tracks.map((E) => {
       if (E.id === "trk_v1" && l.length > 0)
         return { ...E, clips: l };
       if (E.kind === "audio" && E.clips.length > 0) {
-        const J = E.clips[0];
+        const Y = E.clips[0];
         return {
           ...E,
           name: `A1 Brand Bed (${Math.round(o.estimatedBpm)} BPM)`,
           clips: [
             {
-              ...J,
+              ...Y,
               timelineStart: re(0, r),
               sourceRange: Ge(
                 re(0, r),
-                re(Q, r)
+                re(X, r)
               ),
               beatMarkers: F
             }
           ]
         };
       }
-      return E.kind === "subtitle" && fe.length > 0 ? {
+      return E.kind === "subtitle" && ge.length > 0 ? {
         ...E,
         clips: [
           ps.parse({
@@ -1554,15 +1554,15 @@ class bp {
             timelineStart: re(0, r),
             sourceRange: Ge(
               re(0, r),
-              re(Q, r)
+              re(X, r)
             ),
-            subtitleCues: fe
+            subtitleCues: ge
           })
         ]
       } : E;
-    }), ae = Ni(R, S, {
+    }), ae = Gi(R, S, {
       clipId: l[0]?.id
-    }), we = ae.valid ? Oi(ae, { tier: "builtin_baseline" }) : null, Re = this.allocateNextRevision(), D = {
+    }), we = ae.valid ? Ki(ae, { tier: "builtin_baseline" }) : null, Re = this.allocateNextRevision(), D = {
       ...n,
       name: `${i.targetBrandName} — Replication (${o.aspectRatio})`,
       revision: Re,
@@ -1605,7 +1605,7 @@ class bp {
    * detection + beat-snapping + subtitle alignment, and advances to Stage 2.
    */
   async runOneClickRoughCut(e) {
-    const s = this.getAuthoritativeProject(), o = ro.find((D) => D.id === e.assetPackId) ?? ro[0], i = e.targetLufs ?? -14, n = e.voiceLanguage ?? "en-US", r = e.bpm ?? s.referenceBreakdown?.estimatedBpm ?? 120, d = /* @__PURE__ */ new Map();
+    const s = this.getAuthoritativeProject(), o = co.find((D) => D.id === e.assetPackId) ?? co[0], i = e.targetLufs ?? -14, n = e.voiceLanguage ?? "en-US", r = e.bpm ?? s.referenceBreakdown?.estimatedBpm ?? 120, d = /* @__PURE__ */ new Map();
     for (const D of [...o.assets, ...s.assetReferences ?? []])
       d.set(D.id, D);
     const c = /* @__PURE__ */ new Map();
@@ -1621,16 +1621,16 @@ class bp {
         forbidMockForProductionOutput: !0
       },
       checkHealth: !1
-    }), I = Di({
+    }), I = zi({
       id: `voice_builtin_${n.toLowerCase().replace("-", "_")}`,
       language: n,
       locked: !0
     }), x = [
       ...(s.voiceProfiles ?? []).filter((D) => D.id !== I.id),
       I
-    ], k = fo(i, {
+    ], k = go(i, {
       sampleRateHz: 48e3
-    }), v = e.lutId ?? s.luts[0]?.id ?? null, R = v !== null ? dn.find((D) => D.id === v) : void 0, A = R && !s.luts.some((D) => D.id === R.id) ? [...s.luts, R] : [...s.luts], S = v !== null && A.some((D) => D.id === v) ? s.nodeGraphs.map((D) => ({
+    }), v = e.lutId ?? s.luts[0]?.id ?? null, R = v !== null ? mn.find((D) => D.id === v) : void 0, A = R && !s.luts.some((D) => D.id === R.id) ? [...s.luts, R] : [...s.luts], S = v !== null && A.some((D) => D.id === v) ? s.nodeGraphs.map((D) => ({
       ...D,
       nodes: D.nodes.map(
         (E) => E.kind === "lut_3d" ? { ...E, params: { ...E.params, lutId: v } } : E
@@ -1638,7 +1638,7 @@ class bp {
     })) : s.nodeGraphs, B = s.settings.fps, j = Math.max(
       4,
       s.referenceBreakdown?.durationSec ?? 15
-    ), H = ji(j, r, 48e3), U = $i({
+    ), H = Hi(j, r, 48e3), U = Vi({
       samples: H,
       sampleRateHz: 48e3,
       fps: B
@@ -1656,7 +1656,7 @@ class bp {
           ...D.clips.slice(1)
         ]
       };
-    }), Q = e.creativeBrief.trim() || s.name;
+    }), X = e.creativeBrief.trim() || s.name;
     let N = {
       ...s,
       luts: A,
@@ -1676,26 +1676,26 @@ class bp {
     };
     const F = N.tracks.find((D) => D.kind === "video");
     let G = 0;
-    F && !F.locked && F.clips.length > 0 && (G = Li(N, {
+    F && !F.locked && F.clips.length > 0 && (G = Zi(N, {
       trackId: F.id,
       maxSnapDistanceFrames: Math.max(6, Math.round(B))
-    }).cuts.length, N = Ui(N, {
+    }).cuts.length, N = Wi(N, {
       trackId: F.id,
       maxSnapDistanceFrames: Math.max(6, Math.round(B)),
       tier: h.tier
     }));
-    const de = N.tracks.find((D) => D.kind === "subtitle"), fe = N.tracks.find((D) => D.kind === "audio");
-    if (de && !de.locked && de.clips[0] && fe?.clips[0]) {
-      const D = Q.split(/[.!?。\n]+/).map((J) => J.trim()).filter((J) => J.length > 0), E = vu({
-        scriptLines: D.length > 0 ? D : [Q],
+    const de = N.tracks.find((D) => D.kind === "subtitle"), ge = N.tracks.find((D) => D.kind === "audio");
+    if (de && !de.locked && de.clips[0] && ge?.clips[0]) {
+      const D = X.split(/[.!?。\n]+/).map((Y) => Y.trim()).filter((Y) => Y.length > 0), E = wu({
+        scriptLines: D.length > 0 ? D : [X],
         audioDurationSec: j,
         fps: B,
         videoTrackId: F?.id ?? "trk_v1",
         videoClipId: F?.clips[0]?.id ?? "clip_hook",
-        audioTrackId: fe.id,
-        audioClipId: fe.clips[0].id
+        audioTrackId: ge.id,
+        audioClipId: ge.clips[0].id
       });
-      E.ok && (N = yu(N, {
+      E.ok && (N = Eu(N, {
         trackId: de.id,
         clipId: de.clips[0].id,
         alignment: E
@@ -1717,7 +1717,7 @@ class bp {
       tier: h.tier
     };
     this.lastBeatSnapReport = we, this.activeStage = "rough_cut", this.lastTimelineError = null, this.emit();
-    const Re = yt(ae);
+    const Re = bt(ae);
     return {
       ok: !0,
       tier: h.tier,
@@ -1750,7 +1750,7 @@ class bp {
     const m = !!d?.clips.some((j) => j.beatMarkers.length > 0);
     let h = s, I = u, x = i, k = 0;
     if (!m || e.redetect) {
-      const j = Math.max(4, s.referenceBreakdown?.durationSec ?? 15), H = ji(j, i, 48e3), U = $i({
+      const j = Math.max(4, s.referenceBreakdown?.durationSec ?? 15), H = Hi(j, i, 48e3), U = Vi({
         samples: H,
         sampleRateHz: 48e3,
         fps: o
@@ -1760,11 +1760,11 @@ class bp {
         tracks: h.tracks.map((l) => {
           if (l.kind !== "audio" || l.locked || l.clips.length === 0)
             return l;
-          const Q = l.clips[0];
+          const X = l.clips[0];
           return {
             ...l,
             clips: [
-              { ...Q, beatMarkers: [...U.markers] },
+              { ...X, beatMarkers: [...U.markers] },
               ...l.clips.slice(1)
             ]
           };
@@ -1773,10 +1773,10 @@ class bp {
     }
     const v = h.tracks.find((j) => j.kind === "video");
     let R = 0;
-    v && !v.locked && v.clips.length > 0 && (R = Li(h, {
+    v && !v.locked && v.clips.length > 0 && (R = Zi(h, {
       trackId: v.id,
       maxSnapDistanceFrames: Math.max(6, Math.round(o))
-    }).cuts.length, h = Ui(h, {
+    }).cuts.length, h = Wi(h, {
       trackId: v.id,
       maxSnapDistanceFrames: Math.max(6, Math.round(o)),
       tier: "builtin_baseline"
@@ -1804,7 +1804,7 @@ class bp {
    * an unadopted `"candidate"` take until human promotion.
    */
   async regenerateSelectedShotWithLocks(e) {
-    const s = this.getAuthoritativeProject(), o = Bs(s);
+    const s = this.getAuthoritativeProject(), o = As(s);
     if (!o)
       return {
         ok: !1,
@@ -1814,7 +1814,7 @@ class bp {
         promptInjected: "",
         error: "No clip selected for locked regeneration."
       };
-    const i = ro[0], n = s.assetReferences && s.assetReferences.length > 0 ? s.assetReferences : [...i.assets], r = s.consistencyLocks && s.consistencyLocks.length > 0 ? s.consistencyLocks : [...i.locks], d = await this.consistencyEngine.compile({
+    const i = co[0], n = s.assetReferences && s.assetReferences.length > 0 ? s.assetReferences : [...i.assets], r = s.consistencyLocks && s.consistencyLocks.length > 0 ? s.consistencyLocks : [...i.locks], d = await this.consistencyEngine.compile({
       assets: n,
       locks: r,
       target: { clipId: o.id },
@@ -1877,21 +1877,21 @@ ${d.pack.promptConstraintBlock}` : c, m = `take_locked_${o.id}_${this.publishedR
     return this.emit(), s;
   }
   registerAiProviderConnector(e) {
-    const s = qu(
+    const s = dp(
       this.connectorRegistry,
       e
     );
     return this.emit(), s;
   }
   registerDccBridgeConnector(e) {
-    const s = Qu(
+    const s = up(
       this.connectorRegistry,
       e
     );
     return this.emit(), s;
   }
   async checkConnectorHealth(e) {
-    const s = await this.connectorRegistry.healthCheckAll(e), o = s.reports[Ki];
+    const s = await this.connectorRegistry.healthCheckAll(e), o = s.reports[Xi];
     if (o) {
       const i = o.diagnostics.hostStatus, n = o.diagnostics.platform, r = o.diagnostics.version, d = o.diagnostics.aerenderPath, c = o.diagnostics.remoteNodeHealthy, u = i === "ready" || i === "not_installed" || i === "binary_not_executable" || i === "unsupported_platform" ? i : this.aeHostDiagnostics.status;
       this.aeHostDiagnostics = {
@@ -1913,7 +1913,7 @@ ${d.pack.promptConstraintBlock}` : c, m = `take_locked_${o.id}_${this.publishedR
   // AI Multi-Model Generation (OVS-4)
   // ---------------------------------------------------------------------------
   async submitAiGenerationBatch(e, s, o = {}) {
-    const i = this.getAuthoritativeProject(), n = o.targetClipId !== void 0 ? o.targetClipId : i.selectedClipId ?? null, r = o.targetTrackId ?? i.tracks.find((I) => I.clips.some((x) => x.id === n))?.id ?? i.tracks.find((I) => I.kind === "video")?.id, c = await new bu({
+    const i = this.getAuthoritativeProject(), n = o.targetClipId !== void 0 ? o.targetClipId : i.selectedClipId ?? null, r = o.targetTrackId ?? i.tracks.find((I) => I.clips.some((x) => x.id === n))?.id ?? i.tracks.find((I) => I.kind === "video")?.id, c = await new ju({
       registry: this.connectorRegistry
     }).dispatchBatch({
       projectId: i.id,
@@ -1938,11 +1938,11 @@ ${d.pack.promptConstraintBlock}` : c, m = `take_locked_${o.id}_${this.publishedR
         durationSeconds: c.batch.durationSeconds,
         fallbackUsed: I.fallbackUsed
       }, I.variant.status === "succeeded" && n) {
-        const k = Iu(I, c.batch, {
+        const k = Nu(I, c.batch, {
           takeId: x
         });
         u.push(
-          ku({
+          Ou({
             take: k,
             targetClipId: n,
             status: "candidate"
@@ -1982,16 +1982,16 @@ ${d.pack.promptConstraintBlock}` : c, m = `take_locked_${o.id}_${this.publishedR
     }, this.emit();
   }
   resolveAeRoute(e, s = {}) {
-    return Cu({
+    return Du({
       template: e,
-      hostDiscovery: lp(this.aeHostDiagnostics),
+      hostDiscovery: Pp(this.aeHostDiagnostics),
       preferredMode: s.preferredMode,
       allowAiVfxFallback: s.allowAiVfxFallback,
       hasNativeFallbackMapping: s.hasNativeFallbackMapping
     });
   }
   async renderAeMotionLayer(e, s, o = {}) {
-    const i = this.getAuthoritativeProject(), n = typeof s == "string" ? dp(s, i) : s;
+    const i = this.getAuthoritativeProject(), n = typeof s == "string" ? Tp(s, i) : s;
     if (!n)
       return {
         ok: !1,
@@ -2000,7 +2000,7 @@ ${d.pack.promptConstraintBlock}` : c, m = `take_locked_${o.id}_${this.publishedR
     this.aeIsRendering = !0, this.aeRenderProgress = 0.25, this.emit();
     try {
       const d = (await this.connectorRegistry.invokeWithPolicy(
-        Ki,
+        Xi,
         {
           operation: "render",
           template: n,
@@ -2077,7 +2077,7 @@ ${d.pack.promptConstraintBlock}` : c, m = `take_locked_${o.id}_${this.publishedR
     }
   }
   commitAeRoundTrip(e) {
-    const s = this.getAuthoritativeProject(), o = Su({
+    const s = this.getAuthoritativeProject(), o = $u({
       ...e,
       project: s
     });
@@ -2094,7 +2094,7 @@ ${d.pack.promptConstraintBlock}` : c, m = `take_locked_${o.id}_${this.publishedR
               ...c,
               metadata: {
                 ...c.metadata ?? {},
-                aeBridgeSchemaVersion: cp
+                aeBridgeSchemaVersion: Sp
               }
             }
           )
@@ -2146,39 +2146,39 @@ ${d.pack.promptConstraintBlock}` : c, m = `take_locked_${o.id}_${this.publishedR
   createTimeline(e) {
     return this.runMultiTimelineMutation(
       `新建时间轴 ${e.name}`,
-      (s) => ea(s, e)
+      (s) => ca(s, e)
     );
   }
-  duplicateTimeline(e = kt(this.getAuthoritativeProject()), s) {
+  duplicateTimeline(e = Ct(this.getAuthoritativeProject()), s) {
     return this.runMultiTimelineMutation(
       "复制时间轴",
-      (o) => ta(o, e, s)
+      (o) => la(o, e, s)
     );
   }
   switchTimeline(e) {
     const s = this.getAuthoritativeProject();
-    return kt(s) === e && s.timelines?.length ? !0 : this.runMultiTimelineMutation(
+    return Ct(s) === e && s.timelines?.length ? !0 : this.runMultiTimelineMutation(
       "切换时间轴",
-      (o) => sa(o, e)
+      (o) => da(o, e)
     );
   }
   renameTimeline(e, s) {
     return this.runMultiTimelineMutation(
       `重命名时间轴 ${s}`,
-      (o) => oa(o, e, s),
+      (o) => ua(o, e, s),
       !1
     );
   }
   deleteTimeline(e) {
     return this.runMultiTimelineMutation(
       "删除时间轴",
-      (s) => na(s, e)
+      (s) => pa(s, e)
     );
   }
   importProjectAsTimeline(e, s) {
     return this.runMultiTimelineMutation(
       `导入工程为时间轴 (${e.name})`,
-      (o) => ql(o, e, s)
+      (o) => ld(o, e, s)
     );
   }
   setProjectAspectRatio(e, s) {
@@ -2233,37 +2233,37 @@ ${d.pack.promptConstraintBlock}` : c, m = `take_locked_${o.id}_${this.publishedR
   toggleTrackMute(e) {
     return this.runTimelineMutation(
       `Toggle mute on ${e}`,
-      (s) => ln(s, e, "muted")
+      (s) => hn(s, e, "muted")
     );
   }
   toggleTrackSolo(e) {
     return this.runTimelineMutation(
       `Toggle solo on ${e}`,
-      (s) => ln(s, e, "solo")
+      (s) => hn(s, e, "solo")
     );
   }
   toggleTrackLock(e) {
     return this.runTimelineMutation(
       `Toggle lock on ${e}`,
-      (s) => ln(s, e, "locked")
+      (s) => hn(s, e, "locked")
     );
   }
   promoteTake(e, s) {
     return this.runTimelineMutation(
       `Promote take ${s} on ${e}`,
-      (o) => fa(o, e, s)
+      (o) => Sa(o, e, s)
     );
   }
   importMediaFiles(e) {
-    return this.runTimelineMutation("导入素材", (s) => ip(s, e));
+    return this.runTimelineMutation("导入素材", (s) => Ip(s, e));
   }
   addFalTakeCandidates(e, s) {
-    return this.runTimelineMutation("添加生成候选", (o) => ap(o, e, s));
+    return this.runTimelineMutation("添加生成候选", (o) => kp(o, e, s));
   }
   adoptFalTake(e) {
-    const s = this.runTimelineMutation("采用到主轨 V1", (o) => rp(o, e));
+    const s = this.runTimelineMutation("采用到主轨 V1", (o) => Cp(o, e));
     if (s) {
-      const o = Bs(this.getAuthoritativeProject());
+      const o = As(this.getAuthoritativeProject());
       o && this.scrubPlayhead(o.timelineStart);
     }
     return s;
@@ -2271,14 +2271,14 @@ ${d.pack.promptConstraintBlock}` : c, m = `take_locked_${o.id}_${this.publishedR
   splitClipAtPlayhead(e) {
     return this.runTimelineMutation(
       `Split clip ${e} at frame ${this.playhead.value}`,
-      (s) => kn(s, e, s.playhead)
+      (s) => Tn(s, e, s.playhead)
     );
   }
   splitClipAtFrame(e, s) {
     const o = this.history.current.settings.fps, i = Math.max(0, Math.round(s));
     return this.runTimelineMutation(
       `Split clip ${e} at frame ${i}`,
-      (n) => kn(n, e, re(i, o))
+      (n) => Tn(n, e, re(i, o))
     );
   }
   addVideoTrack() {
@@ -2434,51 +2434,51 @@ ${d.pack.promptConstraintBlock}` : c, m = `take_locked_${o.id}_${this.publishedR
             mediaDurationFrames: r
           }
         };
-        return ws(c, e, x);
+        return Es(c, e, x);
       }
     );
   }
   moveClip(e, s, o, i) {
     return this.runTimelineMutation(
       `Move clip ${e} to ${s}@${o.value}`,
-      (n) => ua(n, e, s, o, i)
+      (n) => ba(n, e, s, o, i)
     );
   }
   trimClip(e, s, o) {
     return this.runTimelineMutation(
       `Trim ${s} of ${e} by ${o.value}`,
-      (i) => mo(i, e, s, o)
+      (i) => fo(i, e, s, o)
     );
   }
   rippleDeleteClip(e) {
     return this.runTimelineMutation(
       `Ripple delete clip ${e}`,
-      (s) => Pu(s, e)
+      (s) => Lu(s, e)
     );
   }
   closeTrackGaps(e) {
     return this.runTimelineMutation(
       `Close gaps on track ${e}`,
-      (s) => Tu(s, e)
+      (s) => Uu(s, e)
     );
   }
   upsertSubtitleCue(e, s, o) {
     return this.runTimelineMutation(
       `Upsert subtitle cue ${o.id} on ${s}`,
-      (i) => Mu(i, e, s, o)
+      (i) => Fu(i, e, s, o)
     );
   }
   deleteSubtitleCue(e, s, o) {
     return this.runTimelineMutation(
       `Delete subtitle cue ${o} on ${s}`,
-      (i) => Ru(i, e, s, o)
+      (i) => Hu(i, e, s, o)
     );
   }
   // ---------------------------------------------------------------------------
   // Compositor & Color Grade Mutations (OVS-5)
   // ---------------------------------------------------------------------------
   updateColorGrade(e, s, o) {
-    const i = Ql.parse(o), r = this.history.current.nodeGraphs.find((u) => u.id === e), d = r?.nodes.find(
+    const i = dd.parse(o), r = this.history.current.nodeGraphs.find((u) => u.id === e), d = r?.nodes.find(
       (u) => u.id === s && u.kind === "color_grade"
     );
     if (!r || !d || d.kind !== "color_grade")
@@ -2506,7 +2506,7 @@ ${d.pack.promptConstraintBlock}` : c, m = `take_locked_${o.id}_${this.publishedR
    */
   setClipTransition(e, s, o) {
     if (!this.history.current.tracks.flatMap((c) => c.clips).find((c) => c.id === e)) return !1;
-    const r = o ? ra.parse(o) : void 0, d = this.allocateNextRevision();
+    const r = o ? fa.parse(o) : void 0, d = this.allocateNextRevision();
     return this.history.execute({
       label: r ? `Set ${s} transition (${r.presetId}) on ${e}` : `Clear ${s} transition on ${e}`,
       apply: (c) => ({
@@ -2529,7 +2529,7 @@ ${d.pack.promptConstraintBlock}` : c, m = `take_locked_${o.id}_${this.publishedR
    */
   applyCommercialMotionTemplate(e, s, o) {
     if (!this.history.current.tracks.flatMap((m) => m.clips).find((m) => m.id === e)) return !1;
-    const r = pa.parse(s), d = ma(r), c = ha.parse({
+    const r = Ia.parse(s), d = Ca(r), c = ka.parse({
       ...d.defaultParams,
       ...o ?? {}
     }), u = this.allocateNextRevision();
@@ -2585,7 +2585,7 @@ ${d.pack.promptConstraintBlock}` : c, m = `take_locked_${o.id}_${this.publishedR
    */
   applyMotion3DScene(e, s) {
     if (!this.history.current.tracks.flatMap((d) => d.clips).find((d) => d.id === e)) return !1;
-    const n = ia.parse(s), r = this.allocateNextRevision();
+    const n = ha.parse(s), r = this.allocateNextRevision();
     return this.history.execute({
       label: `Apply 3D motion preset (${n.presetId}) on ${e}`,
       apply: (d) => ({
@@ -2629,7 +2629,7 @@ ${d.pack.promptConstraintBlock}` : c, m = `take_locked_${o.id}_${this.publishedR
    */
   applyMathExplainerScene(e, s) {
     if (!this.history.current.tracks.flatMap((d) => d.clips).find((d) => d.id === e)) return !1;
-    const n = Jl.parse(s), r = this.allocateNextRevision();
+    const n = ud.parse(s), r = this.allocateNextRevision();
     return this.history.execute({
       label: `Apply math explainer (${n.templateId}) on ${e}`,
       apply: (d) => ({
@@ -2672,7 +2672,7 @@ ${d.pack.promptConstraintBlock}` : c, m = `take_locked_${o.id}_${this.publishedR
    */
   applyProgrammaticMotionTemplate(e, s, o) {
     if (!this.history.current.tracks.flatMap((m) => m.clips).find((m) => m.id === e)) return !1;
-    const r = Xl.parse(s), d = xu(r), c = Yl.parse({
+    const r = pd.parse(s), d = Gu(r), c = hd.parse({
       ...d.defaultParams,
       ...o ?? {}
     }), u = this.allocateNextRevision();
@@ -2729,7 +2729,7 @@ ${d.pack.promptConstraintBlock}` : c, m = `take_locked_${o.id}_${this.publishedR
     ), r = this.history.current, d = r.nodeGraphs.find((h) => h.id === e), c = d?.nodes.find((h) => h.id === s && h.kind === "lut_3d");
     if (!d || !c || c.kind !== "lut_3d")
       return !1;
-    const u = o !== null && !r.luts.some((h) => h.id === o) ? dn.find((h) => h.id === o) : void 0;
+    const u = o !== null && !r.luts.some((h) => h.id === o) ? mn.find((h) => h.id === o) : void 0;
     if (o !== null && !r.luts.some((h) => h.id === o) && !u)
       return !1;
     const m = this.allocateNextRevision();
@@ -2811,10 +2811,10 @@ ${d.pack.promptConstraintBlock}` : c, m = `take_locked_${o.id}_${this.publishedR
     let n = 0;
     for (const h of e.tracks)
       for (const I of h.clips) {
-        const x = It(I.timelineStart) + It(I.sourceRange.duration);
+        const x = kt(I.timelineStart) + kt(I.sourceRange.duration);
         x > n && (n = x);
       }
-    const r = Math.max(0, It(this.playhead)), d = n > 0 ? Math.max(0, n - 1 / i) : 0, c = Math.max(0, Math.min(r, d)), u = re(Math.round(c * i), i), m = {
+    const r = Math.max(0, kt(this.playhead)), d = n > 0 ? Math.max(0, n - 1 / i) : 0, c = Math.max(0, Math.min(r, d)), u = re(Math.round(c * i), i), m = {
       ...e,
       revision: Math.max(o, e.revision),
       playhead: u
@@ -2852,13 +2852,13 @@ ${d.pack.promptConstraintBlock}` : c, m = `take_locked_${o.id}_${this.publishedR
   // Export & Conform Interop (OVS-6)
   // ---------------------------------------------------------------------------
   buildExportPreview(e, s = {}) {
-    return Cn(this.getAuthoritativeProject(), e, {
+    return Mn(this.getAuthoritativeProject(), e, {
       ...s,
       provider: this.exportProvider
     });
   }
   planExport(e, s = {}) {
-    const o = this.getAuthoritativeProject(), i = this.allocateNextRevision(), n = `exp_${e}_${o.exportManifests.length + 1}`, r = Eu(
+    const o = this.getAuthoritativeProject(), i = this.allocateNextRevision(), n = `exp_${e}_${o.exportManifests.length + 1}`, r = Wu(
       { ...o, revision: i },
       e,
       {
@@ -2866,7 +2866,7 @@ ${d.pack.promptConstraintBlock}` : c, m = `take_locked_${o.id}_${this.publishedR
         id: n,
         provider: this.exportProvider
       }
-    ), d = Cn(
+    ), d = Mn(
       {
         ...o,
         revision: i,
@@ -2909,7 +2909,7 @@ ${d.pack.promptConstraintBlock}` : c, m = `take_locked_${o.id}_${this.publishedR
     }), this.publishedRevision = o, this.lastTimelineError = null, this.emit(), !0;
   }
   proposeBotPatch(e) {
-    const s = this.getAuthoritativeProject(), o = ed(s, e);
+    const s = this.getAuthoritativeProject(), o = md(s, e);
     if (!o.ok)
       return this.lastTimelineError = o.message, this.emit(), o;
     const n = o.proposal.patch, r = (/* @__PURE__ */ new Date()).toISOString(), d = n.authorBotId === "director-bot" || n.authorBotId === "visual-grade-bot" || n.authorBotId === "audio-beat-bot" || n.authorBotId === "edit-export-bot" ? n.authorBotId : "director-bot", c = Qe[d], u = {
@@ -2971,7 +2971,7 @@ ${d.pack.promptConstraintBlock}` : c, m = `take_locked_${o.id}_${this.publishedR
     };
     let r;
     try {
-      r = td(s, n, {
+      r = fd(s, n, {
         timestamp: i
       });
     } catch (k) {
@@ -3071,8 +3071,8 @@ ${d.pack.promptConstraintBlock}` : c, m = `take_locked_${o.id}_${this.publishedR
   }
   setBotPresence(e, s) {
     const o = e.map(
-      (d) => sd.parse(d)
-    ), i = s ? od.parse(s) : void 0, n = this.allocateNextRevision(), r = (/* @__PURE__ */ new Date()).toISOString();
+      (d) => gd.parse(d)
+    ), i = s ? vd.parse(s) : void 0, n = this.allocateNextRevision(), r = (/* @__PURE__ */ new Date()).toISOString();
     this.history.execute({
       label: i ? `Bot 动态：${i.summaryZh}` : "更新多 Bot 在线指针",
       apply: (d) => ({
@@ -3096,7 +3096,7 @@ ${d.pack.promptConstraintBlock}` : c, m = `take_locked_${o.id}_${this.publishedR
       connectedBotNames: [],
       boundProjectPath: null,
       liveSyncPhase: "unbound"
-    }, n = nd.parse({
+    }, n = yd.parse({
       ...i,
       ...e,
       lastSyncAtIso: e.lastSyncAtIso ?? (/* @__PURE__ */ new Date()).toISOString()
@@ -3109,7 +3109,7 @@ ${d.pack.promptConstraintBlock}` : c, m = `take_locked_${o.id}_${this.publishedR
     s ? this.history.execute({ label: `更新 Orca 协同状态 (${n.liveSyncPhase})`, apply: d }) : this.history.patchSnapshots(d), this.publishedRevision = r, this.emit();
   }
   setGitHubBinding(e) {
-    const s = id.parse(e), o = this.allocateNextRevision();
+    const s = bd.parse(e), o = this.allocateNextRevision();
     this.history.execute({
       label: `更新 GitHub 绑定状态 (${s.status})`,
       apply: (i) => ({
@@ -3425,7 +3425,7 @@ ${d.pack.promptConstraintBlock}` : c, m = `take_locked_${o.id}_${this.publishedR
       };
     }
     const d = this.proposeBotPatch({
-      schemaVersion: ad,
+      schemaVersion: Id,
       operation: "ovs_apply_bot_patch",
       actor: "human-workbench",
       applyMode: "propose_only",
@@ -3563,10 +3563,10 @@ ${d.pack.promptConstraintBlock}` : c, m = `take_locked_${o.id}_${this.publishedR
   // Phase 2.3 Timeline Bridge Tools (`ovs_timeline_inspect` / `ovs_propose_timeline_edit`)
   // ---------------------------------------------------------------------------
   inspectTimeline(e) {
-    return rd(this.getAuthoritativeProject(), e);
+    return kd(this.getAuthoritativeProject(), e);
   }
   proposeTimelineEdit(e) {
-    const s = this.getAuthoritativeProject(), o = cd(s, e);
+    const s = this.getAuthoritativeProject(), o = Cd(s, e);
     return o.ok && (this.history.execute({
       label: `收到时间线提案：${o.proposal.actionBubbleZh}`,
       apply: () => ({
@@ -3582,7 +3582,7 @@ ${d.pack.promptConstraintBlock}` : c, m = `take_locked_${o.id}_${this.publishedR
       actor: s.actor ?? "human-workbench",
       needsMeApproved: s.needsMeApproved ?? !1,
       approvedDecisionId: s.approvedDecisionId
-    }, r = ld(o, {
+    }, r = Sd(o, {
       proposalId: e,
       expectedRevision: o.revision,
       actor: n.actor,
@@ -3649,7 +3649,7 @@ ${d.pack.promptConstraintBlock}` : c, m = `take_locked_${o.id}_${this.publishedR
   // (Standard PRD v1.2.1 Modules 4.6 & 4.7)
   // ---------------------------------------------------------------------------
   setExecutionPermissionMode(e, s) {
-    const o = dd.parse(e), i = this.allocateNextRevision(), n = (/* @__PURE__ */ new Date()).toISOString();
+    const o = Pd.parse(e), i = this.allocateNextRevision(), n = (/* @__PURE__ */ new Date()).toISOString();
     if (this.history.execute({
       label: {
         plan_only: "切换为仅计划（提案确认）",
@@ -3763,11 +3763,11 @@ ${d.pack.promptConstraintBlock}` : c, m = `take_locked_${o.id}_${this.publishedR
               const R = this.getAuthoritativeProject(), A = this.findConvergedCollaborationMessage(m.messageId, m.turnTrace?.turnId) ?? R.collaborationRoom?.messages.find((l) => l.messageId === m.messageId) ?? m, S = A.turnTrace?.actionExecution ?? h;
               if (!S.pendingMediaAuthorizations?.some((l) => l.requestId === u.requestId))
                 continue;
-              const B = pn(
+              const B = gn(
                 R,
                 [{ action: { ...I, filePath: k.filePath }, media: v.media }],
                 u.requestId
-              ), j = yt(B.project);
+              ), j = bt(B.project);
               if (!B.appliedCount || !j.valid) {
                 x(
                   B.warnings[0] ?? j.issues[0]?.message ?? "无法插入目标轨道。",
@@ -3805,13 +3805,13 @@ ${d.pack.promptConstraintBlock}` : c, m = `take_locked_${o.id}_${this.publishedR
         revision: s,
         updatedAt: e.createdAtIso,
         costLedger: [...o.costLedger ?? [], e],
-        cycleSpentUsd: Number((Math.max(o.cycleSpentUsd ?? 0, Bi(o.costLedger)) + (e.actualCostUsd ?? e.estimatedCostUsd)).toFixed(6))
+        cycleSpentUsd: Number((Math.max(o.cycleSpentUsd ?? 0, $i(o.costLedger)) + (e.actualCostUsd ?? e.estimatedCostUsd)).toFixed(6))
       })
     }), this.publishedRevision = s, this.emit();
   }
   updateBudgetGuard(e) {
-    const s = this.getAuthoritativeProject(), o = ud.parse({
-      ...s.budgetGuard ?? pd,
+    const s = this.getAuthoritativeProject(), o = Td.parse({
+      ...s.budgetGuard ?? Md,
       ...e,
       autoFallbackToAskOnCap: !0
     }), i = this.allocateNextRevision(), n = (/* @__PURE__ */ new Date()).toISOString();
@@ -3826,8 +3826,8 @@ ${d.pack.promptConstraintBlock}` : c, m = `take_locked_${o.id}_${this.publishedR
     }), this.publishedRevision = i, this.emit(), o;
   }
   updateModelPoolConfig(e) {
-    const s = this.getAuthoritativeProject(), o = hd.parse({
-      ...s.modelPoolConfig ?? bn,
+    const s = this.getAuthoritativeProject(), o = Rd.parse({
+      ...s.modelPoolConfig ?? Sn,
       ...e,
       localMotionGraphicAlwaysOn: !0
     }), i = this.allocateNextRevision(), n = (/* @__PURE__ */ new Date()).toISOString();
@@ -3847,7 +3847,7 @@ ${d.pack.promptConstraintBlock}` : c, m = `take_locked_${o.id}_${this.publishedR
    * the user's checked `fal` model pool.
    */
   previewShotModelRouting(e = !0) {
-    const o = this.getAuthoritativeProject().modelPoolConfig ?? bn;
+    const o = this.getAuthoritativeProject().modelPoolConfig ?? Sn;
     return [
       {
         shotId: "shot_01_title",
@@ -3871,7 +3871,7 @@ ${d.pack.promptConstraintBlock}` : c, m = `take_locked_${o.id}_${this.publishedR
         prompt: "Brand endcard logo lockup CTA screen"
       }
     ].map(
-      (n) => md({
+      (n) => xd({
         ...n,
         modelPool: o,
         hasConfiguredFalKey: e
@@ -3879,8 +3879,8 @@ ${d.pack.promptConstraintBlock}` : c, m = `take_locked_${o.id}_${this.publishedR
     );
   }
   updateAutoApprovePolicy(e) {
-    const s = this.getAuthoritativeProject(), o = fd.parse({
-      ...s.autoApprovePolicy ?? gd,
+    const s = this.getAuthoritativeProject(), o = _d.parse({
+      ...s.autoApprovePolicy ?? Bd,
       ...e
     }), i = this.allocateNextRevision(), n = (/* @__PURE__ */ new Date()).toISOString();
     return this.history.execute({
@@ -3894,7 +3894,7 @@ ${d.pack.promptConstraintBlock}` : c, m = `take_locked_${o.id}_${this.publishedR
     }), this.publishedRevision = i, this.emit(), o;
   }
   planExecution(e) {
-    const s = this.getAuthoritativeProject(), o = vd(s, e);
+    const s = this.getAuthoritativeProject(), o = Ad(s, e);
     if (this.activeExecutionPlan = o.proposal, this.executionRequests = e.steps, o.needsMeCard) {
       const i = o.needsMeCard, n = this.allocateNextRevision(), r = (/* @__PURE__ */ new Date()).toISOString(), d = as.parse({
         ...s,
@@ -3921,7 +3921,7 @@ ${d.pack.promptConstraintBlock}` : c, m = `take_locked_${o.id}_${this.publishedR
     return this.emit(), o;
   }
   approveExecutionPlan(e) {
-    const s = this.getAuthoritativeProject(), o = Ai(s, e), i = (/* @__PURE__ */ new Date()).toISOString();
+    const s = this.getAuthoritativeProject(), o = Li(s, e), i = (/* @__PURE__ */ new Date()).toISOString();
     if (!o.ok) {
       if (o.replannedProposal && (this.activeExecutionPlan = o.replannedProposal), o.needsMeCard) {
         const h = this.allocateNextRevision();
@@ -3968,7 +3968,7 @@ ${d.pack.promptConstraintBlock}` : c, m = `take_locked_${o.id}_${this.publishedR
     }, d = {
       ...o.approvedPlan,
       baseRevision: n
-    }, c = Ai(r, {
+    }, c = Li(r, {
       plan: d,
       action: "approve_plan",
       timestampIso: i
@@ -4001,7 +4001,7 @@ ${d.pack.promptConstraintBlock}` : c, m = `take_locked_${o.id}_${this.publishedR
   }
   async executeActivePlan(e, s) {
     if (!this.activeExecutionPlan) return null;
-    const o = this.activeExecutionPlan, i = this.getAuthoritativeProject(), n = await yd(i, o, {
+    const o = this.activeExecutionPlan, i = this.getAuthoritativeProject(), n = await wd(i, o, {
       approvalToken: this.lastApprovalToken,
       executeStep: e
     });
@@ -4025,7 +4025,7 @@ ${d.pack.promptConstraintBlock}` : c, m = `take_locked_${o.id}_${this.publishedR
         cycleSpentUsd: Number(
           (Math.max(
             h.cycleSpentUsd ?? 0,
-            Bi(h.costLedger)
+            $i(h.costLedger)
           ) + n.totalRunSpentUsd).toFixed(6)
         ),
         stepFingerprintCache: Array.from(c.values()),
@@ -4043,7 +4043,7 @@ ${d.pack.promptConstraintBlock}` : c, m = `take_locked_${o.id}_${this.publishedR
       {
         stepId: "step_clip_01",
         targetClipIds: ["clip_hook"],
-        fingerprintSha256: an({
+        fingerprintSha256: dn({
           normalizedPrompt: "Macro studio dolly reveal of anodized aluminum chassis",
           assetLockIds: ["lock_brand_chassis"],
           seedAnchor: 4201,
@@ -4059,7 +4059,7 @@ ${d.pack.promptConstraintBlock}` : c, m = `take_locked_${o.id}_${this.publishedR
       {
         stepId: "step_clip_02",
         targetClipIds: ["clip_hero"],
-        fingerprintSha256: an({
+        fingerprintSha256: dn({
           normalizedPrompt: "Smooth 180-degree studio orbit, crisp specular highlights",
           assetLockIds: ["lock_brand_chassis"],
           seedAnchor: 8821,
@@ -4075,7 +4075,7 @@ ${d.pack.promptConstraintBlock}` : c, m = `take_locked_${o.id}_${this.publishedR
       {
         stepId: "step_audio_bgm",
         targetClipIds: ["clip_bgm_01"],
-        fingerprintSha256: an({
+        fingerprintSha256: dn({
           normalizedPrompt: "Upbeat commercial 120BPM bed + voice ducking",
           assetLockIds: [],
           seedAnchor: null,
@@ -4220,7 +4220,7 @@ ${d.pack.promptConstraintBlock}` : c, m = `take_locked_${o.id}_${this.publishedR
   triggerMultiBotConflict(e, s = {}) {
     const o = this.getAuthoritativeProject(), i = (o.conflictSessions ?? []).find(
       (h) => h.status === "open" || h.status === "escalated_manual"
-    ), n = i && e.length === 1 ? bd(o, i, e[0], s) : Id(o, e, s), r = this.allocateNextRevision(), d = (/* @__PURE__ */ new Date()).toISOString(), c = {
+    ), n = i && e.length === 1 ? Ed(o, i, e[0], s) : jd(o, e, s), r = this.allocateNextRevision(), d = (/* @__PURE__ */ new Date()).toISOString(), c = {
       ...n.session,
       baseRevision: r,
       sourcePatches: n.session.sourcePatches.map((h) => ({
@@ -4307,7 +4307,7 @@ ${d.pack.promptConstraintBlock}` : c, m = `take_locked_${o.id}_${this.publishedR
     });
   }
   resolveConflict(e) {
-    const s = this.getAuthoritativeProject(), o = kd(s, e);
+    const s = this.getAuthoritativeProject(), o = Nd(s, e);
     if (!o.ok) {
       if (o.needsMeCard) {
         const c = this.allocateNextRevision(), u = (/* @__PURE__ */ new Date()).toISOString();
@@ -4362,7 +4362,7 @@ ${d.pack.promptConstraintBlock}` : c, m = `take_locked_${o.id}_${this.publishedR
     };
   }
   rollbackConflictResolution(e) {
-    const s = this.getAuthoritativeProject(), o = Cd(s, e);
+    const s = this.getAuthoritativeProject(), o = Od(s, e);
     if (!o.ok)
       return o;
     const i = this.allocateNextRevision(), n = {
@@ -4378,7 +4378,7 @@ ${d.pack.promptConstraintBlock}` : c, m = `take_locked_${o.id}_${this.publishedR
     };
   }
   upsertPendingNeedsMeCard(e) {
-    const s = Sd.parse(e), o = this.getAuthoritativeProject(), i = o.pendingNeedsMeCards ?? [], n = i.findIndex((m) => m.decisionId === s.decisionId), r = n >= 0 ? i.map((m, h) => h === n ? s : m) : [...i, s], d = this.allocateNextRevision(), c = (/* @__PURE__ */ new Date()).toISOString(), u = o.id;
+    const s = Dd.parse(e), o = this.getAuthoritativeProject(), i = o.pendingNeedsMeCards ?? [], n = i.findIndex((m) => m.decisionId === s.decisionId), r = n >= 0 ? i.map((m, h) => h === n ? s : m) : [...i, s], d = this.allocateNextRevision(), c = (/* @__PURE__ */ new Date()).toISOString(), u = o.id;
     this.history.patchSnapshots((m) => m.id !== u ? m : {
       ...m,
       revision: d,
@@ -4421,14 +4421,14 @@ ${d.pack.promptConstraintBlock}` : c, m = `take_locked_${o.id}_${this.publishedR
   // ---------------------------------------------------------------------------
   getCollaborationRoom(e = []) {
     const s = this.getAuthoritativeProject();
-    return s.collaborationRoom ? s.collaborationRoom : bt(
+    return s.collaborationRoom ? s.collaborationRoom : It(
       e.length > 0 ? e : wt(s.defaultResponderBotId),
       [],
       s.defaultResponderBotId
     );
   }
   setDefaultResponderBotId(e, s) {
-    const o = this.getAuthoritativeProject(), i = o.collaborationRoom ?? bt(
+    const o = this.getAuthoritativeProject(), i = o.collaborationRoom ?? It(
       wt(o.defaultResponderBotId),
       [],
       o.defaultResponderBotId
@@ -4454,7 +4454,7 @@ ${d.pack.promptConstraintBlock}` : c, m = `take_locked_${o.id}_${this.publishedR
   syncDiscoveredStudioBots(e = []) {
     const s = Array.isArray(e) ? e : [];
     this.discoveredBots = s;
-    const o = this.getAuthoritativeProject(), i = o.collaborationRoom, n = { ...bt(
+    const o = this.getAuthoritativeProject(), i = o.collaborationRoom, n = { ...It(
       s,
       i?.messages,
       i?.defaultResponderBotId ?? o.defaultResponderBotId
@@ -4489,27 +4489,27 @@ ${d.pack.promptConstraintBlock}` : c, m = `take_locked_${o.id}_${this.publishedR
     if (i) return i;
     const n = this.messageActionPayloads.get(e)?.get(s.messageId);
     if (n) return n;
-    const r = lo(s.turnTrace?.actionExecution?.pendingActions);
+    const r = uo(s.turnTrace?.actionExecution?.pendingActions);
     if (r) return r;
     if (s.senderType === "bot")
-      return lo(no(s.content).actions);
+      return uo(io(s.content).actions);
   }
   findMatchingTerminalHistoryForOptimistic(e, s, o, i = !1) {
     if (!rt(o) || o.senderType !== "bot")
       return;
-    const n = o.turnTrace?.startedAtMs ?? (Date.parse(o.createdAtIso) || 0), r = Bt(o), d = o.turnTrace?.turnId, c = this.pairedTerminalHistoryIds.get(e), u = i ? io(
+    const n = o.turnTrace?.startedAtMs ?? (Date.parse(o.createdAtIso) || 0), r = Bt(o), d = o.turnTrace?.turnId, c = this.pairedTerminalHistoryIds.get(e), u = i ? ao(
       o.senderType,
       o.senderId,
-      no(o.content).displayText || o.content
+      io(o.content).displayText || o.content
     ) : void 0, m = s.filter((h) => {
-      if (h.messageId === o.messageId || c?.has(h.messageId) || h.senderType !== "bot" || h.senderId !== o.senderId || At(h) || rt(h) || !fn(h)) return !1;
+      if (h.messageId === o.messageId || c?.has(h.messageId) || h.senderType !== "bot" || h.senderId !== o.senderId || At(h) || rt(h) || !bn(h)) return !1;
       const I = h.turnTrace?.turnId;
       if (!!(I && !I.startsWith("side_") && !I.startsWith("msg_orca_history_"))) {
         if (I !== d) return !1;
-      } else if (!Rs(r, Bt(h)) || i && u && io(
+      } else if (!xs(r, Bt(h)) || i && u && ao(
         h.senderType,
         h.senderId,
-        no(h.content).displayText || h.content
+        io(h.content).displayText || h.content
       ) !== u)
         return !1;
       return (Date.parse(h.createdAtIso) || 0) >= n - zt;
@@ -4520,7 +4520,7 @@ ${d.pack.promptConstraintBlock}` : c, m = `take_locked_${o.id}_${this.publishedR
   appendCollaborationMessages(e, s = [], o = !0) {
     if (e.length === 0)
       return this.getCollaborationRoom(s);
-    const i = e.map((h) => vt.parse(h)), n = this.getCollaborationRoom(s), r = this.getAuthoritativeProject().id, d = [];
+    const i = e.map((h) => yt.parse(h)), n = this.getCollaborationRoom(s), r = this.getAuthoritativeProject().id, d = [];
     for (const h of i) {
       if (rt(h) && h.turnTrace?.state === "working") {
         const I = this.findMatchingTerminalHistoryForOptimistic(
@@ -4558,7 +4558,7 @@ ${d.pack.promptConstraintBlock}` : c, m = `take_locked_${o.id}_${this.publishedR
       })
     }) : this.history.patchSnapshots((h) => {
       if (h.id !== r) return h;
-      const I = h.collaborationRoom ?? bt(s, [], h.defaultResponderBotId);
+      const I = h.collaborationRoom ?? It(s, [], h.defaultResponderBotId);
       return {
         ...h,
         updatedAt: m,
@@ -4639,55 +4639,55 @@ ${d.pack.promptConstraintBlock}` : c, m = `take_locked_${o.id}_${this.publishedR
       if (P.senderType !== "bot" || !P.content.trim()) return !1;
       const L = P.turnTrace?.state;
       if (!(L === void 0 || L === "done" || L === "blocked" || L === "interrupted")) return !1;
-      const Z = Bt(P), X = Date.parse(P.createdAtIso) || 0, Y = P.turnTrace?.turnId, he = !!(Y && !Y.startsWith("side_") && !Y.startsWith("msg_orca_history_"));
-      return i.messages.some((ee) => {
-        if (ee.senderType !== "bot" || ee.senderId !== P.senderId || !rt(ee)) return !1;
-        const ge = Bt(ee), te = ee.turnTrace?.startedAtMs ?? (Date.parse(ee.createdAtIso) || 0);
-        if (ee.turnTrace?.state === "working")
-          return he ? Y === ee.turnTrace?.turnId : Rs(ge, Z) && te <= X + zt;
-        if (ee.turnTrace?.state === "done") {
-          const V = ee.turnTrace.completedAtMs ?? (Date.parse(ee.createdAtIso) || te);
-          return Rs(ge, Z) && te <= X + zt && X <= V + qi;
+      const Z = Bt(P), ee = Date.parse(P.createdAtIso) || 0, te = P.turnTrace?.turnId, he = !!(te && !te.startsWith("side_") && !te.startsWith("msg_orca_history_"));
+      return i.messages.some((se) => {
+        if (se.senderType !== "bot" || se.senderId !== P.senderId || !rt(se)) return !1;
+        const ve = Bt(se), oe = se.turnTrace?.startedAtMs ?? (Date.parse(se.createdAtIso) || 0);
+        if (se.turnTrace?.state === "working")
+          return he ? te === se.turnTrace?.turnId : xs(ve, Z) && oe <= ee + zt;
+        if (se.turnTrace?.state === "done") {
+          const V = se.turnTrace.completedAtMs ?? (Date.parse(se.createdAtIso) || oe);
+          return xs(ve, Z) && oe <= ee + zt && ee <= V + oa;
         }
         return !1;
       });
     }, c = /* @__PURE__ */ new Map(), u = /* @__PURE__ */ new Map();
     for (const P of e) {
       P.turnTrace?.turnId && c.set(P.messageId, P.turnTrace.turnId);
-      const L = P.senderType === "bot" ? "assistant" : P.senderType, K = L === "assistant" ? rn(L, P.content) : null, Z = !!(P.readOnlySideChat || P.turnTrace?.turnId?.startsWith("side_")), X = !r(P) || d(P), Y = !Z && X && K && K.actions.length === 0 && K.warnings.length === 0 ? cn(K.content, {
+      const L = P.senderType === "bot" ? "assistant" : P.senderType, K = L === "assistant" ? un(L, P.content) : null, Z = !!(P.readOnlySideChat || P.turnTrace?.turnId?.startsWith("side_")), ee = !r(P) || d(P), te = !Z && ee && K && K.actions.length === 0 && K.warnings.length === 0 ? pn(K.content, {
         permissionMode: o.permissionMode,
         existingUris: n
-      }) : [], he = P.turnTrace?.actionExecution?.pendingActions?.length ? P.turnTrace.actionExecution.pendingActions : K?.actions.length ? K.actions : Y, ee = lo(he);
-      ee && u.set(P.messageId, ee);
+      }) : [], he = P.turnTrace?.actionExecution?.pendingActions?.length ? P.turnTrace.actionExecution.pendingActions : K?.actions.length ? K.actions : te, se = uo(he);
+      se && u.set(P.messageId, se);
     }
     const m = e.flatMap(({ turnTrace: P, ...L }) => {
-      const K = L.senderType === "bot" ? "assistant" : L.senderType, Z = L.orcaChatId ?? P?.orcaChatId, X = Z ? { orcaChatId: Z } : {}, Y = {
+      const K = L.senderType === "bot" ? "assistant" : L.senderType, Z = L.orcaChatId ?? P?.orcaChatId, ee = Z ? { orcaChatId: Z } : {}, te = {
         ...Z ? { orcaChatId: Z } : {},
         ...P?.orcaChatEnvironment ? { orcaChatEnvironment: P.orcaChatEnvironment } : {}
       };
       if (!!(L.readOnlySideChat || P?.turnId?.startsWith("side_"))) {
-        const V = rn(K, L.content)?.content?.trim();
+        const V = un(K, L.content)?.content?.trim();
         if (!V) return [];
         const ce = P ? {
           turnId: P.turnId,
           state: P.state,
           toolCalls: P.toolCalls,
-          ...Y
+          ...te
         } : void 0;
-        return [vt.parse({
+        return [yt.parse({
           ...L,
-          ...X,
+          ...ee,
           readOnlySideChat: !0,
           content: V,
           ...ce ? { turnTrace: ce } : {}
         })];
       }
       if (K === "assistant" && s?.proposeActions) {
-        const te = rn(K, L.content), V = P?.actionExecution?.pendingActions ?? te?.actions ?? [], ce = P?.actionExecution?.warnings ?? te?.warnings ?? [], Be = { ...L, turnTrace: P }, Xe = !r(Be) || d(Be), Ye = te && Xe && V.length === 0 && ce.length === 0 ? cn(te.content, {
+        const oe = un(K, L.content), V = P?.actionExecution?.pendingActions ?? oe?.actions ?? [], ce = P?.actionExecution?.warnings ?? oe?.warnings ?? [], Be = { ...L, turnTrace: P }, Xe = !r(Be) || d(Be), Ye = oe && Xe && V.length === 0 && ce.length === 0 ? pn(oe.content, {
           permissionMode: o.permissionMode,
           existingUris: n
         }) : [], dt = V.length > 0 ? V : Ye;
-        if (te && (dt.length || ce.length)) {
+        if (oe && (dt.length || ce.length)) {
           const Et = {
             batchKey: ds(L.messageId, L.messageId),
             appliedCount: 0,
@@ -4698,40 +4698,40 @@ ${d.pack.promptConstraintBlock}` : c, m = `take_locked_${o.id}_${this.publishedR
             warnings: ce,
             pendingActions: dt
           };
-          return [vt.parse({
+          return [yt.parse({
             ...L,
-            ...X,
-            roomMessageId: te.roomMessageId ?? L.roomMessageId,
-            content: te.content || "已收到时间轴动作。",
+            ...ee,
+            roomMessageId: oe.roomMessageId ?? L.roomMessageId,
+            content: oe.content || "已收到时间轴动作。",
             turnTrace: {
               turnId: P?.turnId ?? L.messageId,
               state: P?.state ?? "done",
               toolCalls: P?.toolCalls ?? [],
-              ...Y,
+              ...te,
               actionExecution: Et
             }
           })];
         }
       }
-      const ee = Pd(K, L.content);
-      if (!ee) return [];
-      const ge = !!(P && (Z || P.state === "working"));
-      return [vt.parse({
+      const se = $d(K, L.content);
+      if (!se) return [];
+      const ve = !!(P && (Z || P.state === "working"));
+      return [yt.parse({
         ...L,
-        ...X,
         ...ee,
-        ...ge ? { turnTrace: { ...P, ...Y } } : {}
+        ...se,
+        ...ve ? { turnTrace: { ...P, ...te } } : {}
       })];
     });
     if (m.length === 0) return;
     const h = this.getAuthoritativeProject(), I = h.id, x = this.projectLoadEpoch, k = this.getCollaborationRoom(), v = (P) => {
       const L = this.getMessageActionPayload(I, P, u);
-      return io(
+      return ao(
         P.senderType,
         P.senderId,
         L ? JSON.stringify([P.content, L]) : P.content
       );
-    }, R = ({ senderType: P, senderId: L, content: K }) => io(P, L, K), A = ({ senderType: P, senderId: L, roomMessageId: K }) => K && `${P}:${L}:${K.toLowerCase()}`, S = new Map(m.map((P) => [P.messageId, P])), B = new Map(k.messages.map((P) => [P.messageId, P])), j = k.messages.filter((P) => P.turnTrace?.state !== "working"), H = new Set(j.map(A)), U = /* @__PURE__ */ new Map(), l = /* @__PURE__ */ new Map(), Q = /* @__PURE__ */ new Map(), N = /* @__PURE__ */ new Map(), F = (P, L, K) => {
+    }, R = ({ senderType: P, senderId: L, content: K }) => ao(P, L, K), A = ({ senderType: P, senderId: L, roomMessageId: K }) => K && `${P}:${L}:${K.toLowerCase()}`, S = new Map(m.map((P) => [P.messageId, P])), B = new Map(k.messages.map((P) => [P.messageId, P])), j = k.messages.filter((P) => P.turnTrace?.state !== "working"), H = new Set(j.map(A)), U = /* @__PURE__ */ new Map(), l = /* @__PURE__ */ new Map(), X = /* @__PURE__ */ new Map(), N = /* @__PURE__ */ new Map(), F = (P, L, K) => {
       const Z = P.get(L);
       Z ? Z.push(K) : P.set(L, [K]);
     };
@@ -4739,24 +4739,24 @@ ${d.pack.promptConstraintBlock}` : c, m = `take_locked_${o.id}_${this.publishedR
       const L = v(P), K = R(P);
       if (F(U, L, P), F(l, K, P), !P.roomMessageId || P.readOnlySideChat) {
         const Z = !!(P.turnTrace?.actionExecution?.appliedCount && !this.getMessageActionPayload(I, P, u));
-        Z || F(Q, L, P), (P.readOnlySideChat || !Z) && F(N, K, P);
+        Z || F(X, L, P), (P.readOnlySideChat || !Z) && F(N, K, P);
       }
     }
     const G = (P, L) => {
       if (L.senderType !== "bot" || !L.content.trim() || L.senderId !== P.senderId) return !1;
-      const K = Bt(P), Z = Bt(L), X = P.turnTrace?.startedAtMs ?? (Date.parse(P.createdAtIso) || 0), Y = Date.parse(L.createdAtIso) || 0, he = At(L), ee = fn(L);
+      const K = Bt(P), Z = Bt(L), ee = P.turnTrace?.startedAtMs ?? (Date.parse(P.createdAtIso) || 0), te = Date.parse(L.createdAtIso) || 0, he = At(L), se = bn(L);
       if (rt(P)) {
-        if (!ee || he && (!K || Z !== K)) return !1;
-        const te = L.messageId.startsWith("vg_bot_") ? L.messageId.slice(7) : void 0, V = L.turnTrace?.turnId ?? c.get(L.messageId) ?? te;
-        return V && !V.startsWith("side_") && !V.startsWith("msg_orca_history_") ? V === P.turnTrace?.turnId : Rs(K, Z) && X <= Y + zt;
+        if (!se || he && (!K || Z !== K)) return !1;
+        const oe = L.messageId.startsWith("vg_bot_") ? L.messageId.slice(7) : void 0, V = L.turnTrace?.turnId ?? c.get(L.messageId) ?? oe;
+        return V && !V.startsWith("side_") && !V.startsWith("msg_orca_history_") ? V === P.turnTrace?.turnId : xs(K, Z) && ee <= te + zt;
       }
       if (he) {
-        if (!ee && L.turnTrace?.state !== "working") return !1;
-        const te = !!(L.turnTrace?.turnId && L.turnTrace.turnId === P.turnTrace?.turnId);
-        return (K && Z ? K === Z : !K && !Z || te) && X <= Y + zt;
+        if (!se && L.turnTrace?.state !== "working") return !1;
+        const oe = !!(L.turnTrace?.turnId && L.turnTrace.turnId === P.turnTrace?.turnId);
+        return (K && Z ? K === Z : !K && !Z || oe) && ee <= te + zt;
       }
-      return ee ? (!!(K && Z) && K === Z || R(L) === R(P)) && X <= Y + zt : !1;
-    }, de = /* @__PURE__ */ new Set(), fe = /* @__PURE__ */ new Set(), ke = /* @__PURE__ */ new Set(), ae = /* @__PURE__ */ new Set(), we = /* @__PURE__ */ new Set(), Re = [], D = [];
+      return se ? (!!(K && Z) && K === Z || R(L) === R(P)) && ee <= te + zt : !1;
+    }, de = /* @__PURE__ */ new Set(), ge = /* @__PURE__ */ new Set(), ke = /* @__PURE__ */ new Set(), ae = /* @__PURE__ */ new Set(), we = /* @__PURE__ */ new Set(), Re = [], D = [];
     for (const P of m) {
       const L = B.get(P.messageId);
       if (L && L.turnTrace?.state !== "working") {
@@ -4768,18 +4768,18 @@ ${d.pack.promptConstraintBlock}` : c, m = `take_locked_${o.id}_${this.publishedR
         ae.add(P.messageId);
         continue;
       }
-      const Z = Date.parse(P.createdAtIso) || 0, X = v(P), Y = R(P), he = this.getMessageActionPayload(I, P, u), ee = K ? [
-        ...Q.get(X) ?? [],
-        ...he ? [] : N.get(Y) ?? []
+      const Z = Date.parse(P.createdAtIso) || 0, ee = v(P), te = R(P), he = this.getMessageActionPayload(I, P, u), se = K ? [
+        ...X.get(ee) ?? [],
+        ...he ? [] : N.get(te) ?? []
       ] : [
-        ...U.get(X) ?? [],
-        ...P.readOnlySideChat ? l.get(Y) ?? [] : []
+        ...U.get(ee) ?? [],
+        ...P.readOnlySideChat ? l.get(te) ?? [] : []
       ];
-      if (ee.length > 0) {
+      if (se.length > 0) {
         const V = k.messages.find((ce) => {
           if (ce.senderType !== "bot" || ce.turnTrace?.state !== "working" || S.has(ce.messageId) || we.has(ce.messageId) || !rt(ce) && !At(ce) || !G(ce, P)) return !1;
           const Be = ce.turnTrace.startedAtMs ?? (Date.parse(ce.createdAtIso) || 0);
-          return Z < Be ? !1 : ee.every((Xe) => {
+          return Z < Be ? !1 : se.every((Xe) => {
             const Ye = Xe.turnTrace?.completedAtMs ?? (Date.parse(Xe.createdAtIso) || 0);
             return Ye < Be && Z > Ye || this.isTerminalHistoryMessagePaired(I, Xe.messageId);
           });
@@ -4790,27 +4790,27 @@ ${d.pack.promptConstraintBlock}` : c, m = `take_locked_${o.id}_${this.publishedR
         }
         we.add(V.messageId);
       }
-      if (!fn(P) || At(P)) continue;
-      const ge = Bt(P), te = j.find((V) => {
+      if (!bn(P) || At(P)) continue;
+      const ve = Bt(P), oe = j.find((V) => {
         if (V.senderType !== "bot" || V.senderId !== P.senderId || At(V) || V.turnTrace?.state !== "done" || !rt(V) || V.roomMessageId && P.roomMessageId && V.roomMessageId.toLowerCase() !== P.roomMessageId.toLowerCase() || this.getMessageActionPayload(I, V, u) !== he) return !1;
         const Be = Bt(V), Xe = V.turnTrace.startedAtMs ?? (Date.parse(V.createdAtIso) || 0), Ye = V.turnTrace.completedAtMs ?? (Date.parse(V.createdAtIso) || Xe);
-        return R(V) !== Y || !Rs(Be, ge) || Xe > Z + zt || Z > Ye + qi ? !1 : !k.messages.some(($e) => {
+        return R(V) !== te || !xs(Be, ve) || Xe > Z + zt || Z > Ye + oa ? !1 : !k.messages.some(($e) => {
           if ($e.senderType !== "bot" || $e.turnTrace?.state !== "working" || S.has($e.messageId) || !rt($e) && !At($e)) return !1;
           const Et = $e.turnTrace.startedAtMs ?? (Date.parse($e.createdAtIso) || 0);
           return Et > Ye && Z >= Et && G($e, P);
         });
       });
-      if (te) {
+      if (oe) {
         ke.add(P.messageId), ae.add(P.messageId), this.markTerminalHistoryPaired(I, P.messageId);
-        const V = ct(te), ce = ct(P);
+        const V = ct(oe), ce = ct(P);
         D.push({
           fromId: P.messageId,
           fromTurnId: P.turnTrace?.turnId,
-          toId: te.messageId,
-          toTurnId: te.turnTrace?.turnId,
+          toId: oe.messageId,
+          toTurnId: oe.turnTrace?.turnId,
           fromBatchKey: ce,
           toBatchKey: V
-        }), this.isConvergedBatchSettled(h, [V], te) && Re.push(ce);
+        }), this.isConvergedBatchSettled(h, [V], oe) && Re.push(ce);
       }
     }
     const E = /* @__PURE__ */ new Set();
@@ -4818,27 +4818,27 @@ ${d.pack.promptConstraintBlock}` : c, m = `take_locked_${o.id}_${this.publishedR
       if (P.senderType !== "bot" || P.turnTrace?.state !== "working" || S.has(P.messageId)) continue;
       const L = rt(P);
       if (!At(P) && !L) continue;
-      const K = P.turnTrace.startedAtMs ?? (Date.parse(P.createdAtIso) || 0), Z = m.filter((Y) => {
-        if (ae.has(Y.messageId)) return !1;
+      const K = P.turnTrace.startedAtMs ?? (Date.parse(P.createdAtIso) || 0), Z = m.filter((te) => {
+        if (ae.has(te.messageId)) return !1;
         if (L) {
-          const he = Y.turnTrace?.turnId ?? c.get(Y.messageId);
-          if (!!!(he && !he.startsWith("side_") && !he.startsWith("msg_orca_history_")) && E.has(Y.messageId))
+          const he = te.turnTrace?.turnId ?? c.get(te.messageId);
+          if (!!!(he && !he.startsWith("side_") && !he.startsWith("msg_orca_history_")) && E.has(te.messageId))
             return !1;
         }
-        return G(P, Y);
-      }), X = Z.find((Y) => (Date.parse(Y.createdAtIso) || 0) >= K) ?? Z[0];
-      X && (de.add(P.messageId), fe.add(X.messageId), this.markTerminalHistoryPaired(I, X.messageId), L && E.add(X.messageId), D.push({
+        return G(P, te);
+      }), ee = Z.find((te) => (Date.parse(te.createdAtIso) || 0) >= K) ?? Z[0];
+      ee && (de.add(P.messageId), ge.add(ee.messageId), this.markTerminalHistoryPaired(I, ee.messageId), L && E.add(ee.messageId), D.push({
         fromId: P.messageId,
         fromTurnId: P.turnTrace?.turnId,
-        toId: X.messageId,
-        toTurnId: X.turnTrace?.turnId,
+        toId: ee.messageId,
+        toTurnId: ee.turnTrace?.turnId,
         fromBatchKey: ct(P),
-        toBatchKey: ct(X)
+        toBatchKey: ct(ee)
       }));
     }
     this.recordConvergedLinks(I, D);
-    const J = de.size > 0 ? k.messages.filter((P) => !de.has(P.messageId)) : k.messages, Ee = new Map(J.map((P) => [P.messageId, P])), je = new Set(J.map(({ messageId: P }) => P)), _e = new Set(J.map(A)), Je = new Set(J.map(v)), Ke = new Set(J.map(R)), ze = new Set(
-      J.flatMap((P) => {
+    const Y = de.size > 0 ? k.messages.filter((P) => !de.has(P.messageId)) : k.messages, Ee = new Map(Y.map((P) => [P.messageId, P])), je = new Set(Y.map(({ messageId: P }) => P)), _e = new Set(Y.map(A)), Je = new Set(Y.map(v)), Ke = new Set(Y.map(R)), ze = new Set(
+      Y.flatMap((P) => {
         if (P.roomMessageId && !P.readOnlySideChat) return [];
         if (!!(P.turnTrace?.actionExecution?.appliedCount && !this.getMessageActionPayload(I, P, u)) && !P.readOnlySideChat) return [];
         const K = [v(P)];
@@ -4849,8 +4849,8 @@ ${d.pack.promptConstraintBlock}` : c, m = `take_locked_${o.id}_${this.publishedR
       const L = Ee.get(P.messageId);
       if (L)
         return (L.turnTrace?.state !== P.turnTrace?.state || L.content !== P.content || L.orcaChatId !== P.orcaChatId) && Ce.set(P.messageId, P), !1;
-      const K = A(P), Z = v(P), X = R(P), Y = !!this.getMessageActionPayload(I, P, u), he = fe.has(P.messageId);
-      return je.has(P.messageId) || K && _e.has(K) || !he && (K ? ze.has(Z) || !Y && ze.has(X) : Je.has(Z) || P.readOnlySideChat && Ke.has(X)) ? !1 : (je.add(P.messageId), _e.add(K), Je.add(Z), Ke.add(X), (!K || P.readOnlySideChat) && (ze.add(Z), P.readOnlySideChat && ze.add(X)), !0);
+      const K = A(P), Z = v(P), ee = R(P), te = !!this.getMessageActionPayload(I, P, u), he = ge.has(P.messageId);
+      return je.has(P.messageId) || K && _e.has(K) || !he && (K ? ze.has(Z) || !te && ze.has(ee) : Je.has(Z) || P.readOnlySideChat && Ke.has(ee)) ? !1 : (je.add(P.messageId), _e.add(K), Je.add(Z), Ke.add(ee), (!K || P.readOnlySideChat) && (ze.add(Z), P.readOnlySideChat && ze.add(ee)), !0);
     });
     for (const P of [...hs, ...Ce.values()])
       this.recordMessageActionPayload(
@@ -4862,53 +4862,53 @@ ${d.pack.promptConstraintBlock}` : c, m = `take_locked_${o.id}_${this.publishedR
       const P = this.allocateNextRevision(), L = (/* @__PURE__ */ new Date()).toISOString();
       this.history.patchSnapshots((K) => {
         if (K.id !== I) return K;
-        const Z = K.collaborationRoom ?? bt(
+        const Z = K.collaborationRoom ?? It(
           wt(K.defaultResponderBotId),
           [],
           K.defaultResponderBotId
-        ), X = de.size > 0 ? Z.messages.filter((ge) => !de.has(ge.messageId)) : Z.messages, he = [...Ce.size > 0 ? X.map((ge) => Ce.get(ge.messageId) ?? ge) : X, ...hs].map((ge) => ({
-          message: ge,
-          timestamp: Date.parse(ge.createdAtIso) || 0
+        ), ee = de.size > 0 ? Z.messages.filter((ve) => !de.has(ve.messageId)) : Z.messages, he = [...Ce.size > 0 ? ee.map((ve) => Ce.get(ve.messageId) ?? ve) : ee, ...hs].map((ve) => ({
+          message: ve,
+          timestamp: Date.parse(ve.createdAtIso) || 0
         }));
-        he.sort((ge, te) => ge.timestamp - te.timestamp);
-        const ee = Re.length > 0 ? [.../* @__PURE__ */ new Set([...Z.executedActionBatchKeys ?? [], ...Re])] : Z.executedActionBatchKeys;
+        he.sort((ve, oe) => ve.timestamp - oe.timestamp);
+        const se = Re.length > 0 ? [.../* @__PURE__ */ new Set([...Z.executedActionBatchKeys ?? [], ...Re])] : Z.executedActionBatchKeys;
         return {
           ...K,
           revision: P,
           updatedAt: L,
           collaborationRoom: {
             ...Z,
-            ...ee ? { executedActionBatchKeys: ee } : {},
-            messages: he.map(({ message: ge }) => ge)
+            ...se ? { executedActionBatchKeys: se } : {},
+            messages: he.map(({ message: ve }) => ve)
           }
         };
       }), Re.length > 0 && this.chatBatchReceipts.remember(this.getAuthoritativeProject()), this.publishedRevision = P, this.syncChoreographerLiveState(), this.emit();
     }
     if (!s?.prepareMedia && !s?.importMedia) return;
-    const Es = () => this.isCurrentProject(I, x) && (s.isCurrent?.() ?? !0);
+    const js = () => this.isCurrentProject(I, x) && (s.isCurrent?.() ?? !0);
     for (const { messageId: P, turnTrace: L, readOnlySideChat: K } of m) {
-      if (!Es()) break;
+      if (!js()) break;
       if (K || L?.turnId?.startsWith("side_") || !lt(L?.actionExecution)) continue;
-      const X = this.getCollaborationRoom().messages.find((Be) => Be.messageId === P);
-      if (!X) continue;
-      const Y = X.turnTrace?.actionExecution;
-      if (!lt(Y) || this.isConvergedBatchSettled(
+      const ee = this.getCollaborationRoom().messages.find((Be) => Be.messageId === P);
+      if (!ee) continue;
+      const te = ee.turnTrace?.actionExecution;
+      if (!lt(te) || this.isConvergedBatchSettled(
         this.getAuthoritativeProject(),
-        this.collectConvergedBatchKeys(I, Y?.batchKey ?? "", ct(X)),
-        X
+        this.collectConvergedBatchKeys(I, te?.batchKey ?? "", ct(ee)),
+        ee
       )) continue;
-      const he = !!Y?.pendingActions?.some(({ type: Be }) => Be === "import_local_media"), ee = P.startsWith("msg_orca_history_") || !!L?.turnId?.startsWith("msg_orca_history_"), ge = fe.has(P) || !!this.pairedTerminalHistoryIds.get(I)?.has(P), te = ee && !ge;
-      if (te && !he)
+      const he = !!te?.pendingActions?.some(({ type: Be }) => Be === "import_local_media"), se = P.startsWith("msg_orca_history_") || !!L?.turnId?.startsWith("msg_orca_history_"), ve = ge.has(P) || !!this.pairedTerminalHistoryIds.get(I)?.has(P), oe = se && !ve;
+      if (oe && !he)
         continue;
-      const V = te ? Y.pendingActions.filter(({ type: Be }) => Be === "import_local_media") : Y.pendingActions, ce = !te && (he ? !!s.importMedia : !0) && (s.autoIngestReadyMedia ?? !0) && this.getAuthoritativeProject().permissionMode !== "plan_only";
+      const V = oe ? te.pendingActions.filter(({ type: Be }) => Be === "import_local_media") : te.pendingActions, ce = !oe && (he ? !!s.importMedia : !0) && (s.autoIngestReadyMedia ?? !0) && this.getAuthoritativeProject().permissionMode !== "plan_only";
       await this.applyChatActions(
-        X,
-        Y,
+        ee,
+        te,
         V,
         ce ? s.importMedia : void 0,
         s.prepareMedia,
         !ce,
-        Es
+        js
       );
     }
   }
@@ -4933,10 +4933,10 @@ ${d.pack.promptConstraintBlock}` : c, m = `take_locked_${o.id}_${this.publishedR
     }] : []);
     const u = this.collectConvergedBatchKeys(i.id, d, c);
     if (this.isConvergedBatchSettled(i, u, n)) return !0;
-    const { displayText: m, actions: h, warnings: I } = no(e.content), x = h.length === 0 && I.length === 0 ? cn(m, {
+    const { displayText: m, actions: h, warnings: I } = io(e.content), x = h.length === 0 && I.length === 0 ? pn(m, {
       permissionMode: i.permissionMode,
       existingUris: i.tracks.flatMap((U) => U.clips.map((l) => l.mediaRef.uri))
-    }) : h, k = lo(x);
+    }) : h, k = uo(x);
     if (!x.length && !I.length)
       return r || this.updateCollaborationMessageTurnState(e.messageId, "done", {
         content: e.content,
@@ -4987,12 +4987,12 @@ ${d.pack.promptConstraintBlock}` : c, m = `take_locked_${o.id}_${this.publishedR
       title: R,
       ...A !== void 0 ? { replaceTrack: A } : {}
     }, j = async (ae, we) => {
-      const Re = this.getAuthoritativeProject(), D = this.findConvergedCollaborationMessage(e, u.turnTrace?.turnId) ?? Re.collaborationRoom?.messages.find((Ce) => Ce.messageId === e) ?? u, E = D.turnTrace?.actionExecution ?? m, J = we ? await Vi([B], n, E.batchKey) : void 0;
+      const Re = this.getAuthoritativeProject(), D = this.findConvergedCollaborationMessage(e, u.turnTrace?.turnId) ?? Re.collaborationRoom?.messages.find((Ce) => Ce.messageId === e) ?? u, E = D.turnTrace?.actionExecution ?? m, Y = we ? await ea([B], n, E.batchKey) : void 0;
       if (!d()) return { succeeded: !1 };
       const Ee = this.getAuthoritativeProject(), je = this.findConvergedCollaborationMessage(e, u.turnTrace?.turnId) ?? Ee.collaborationRoom?.messages.find((Ce) => Ce.messageId === e) ?? D, _e = je.turnTrace?.actionExecution ?? E;
       if (!_e.pendingMediaAuthorizations?.some((Ce) => Ce.requestId === s))
         return { succeeded: !1 };
-      const Je = J ? (_e.pendingMediaAuthorizations ?? []).filter((Ce) => Ce.requestId !== s).concat(J.pending) : _e.pendingMediaAuthorizations, Ke = [..._e.pendingActions ?? [], ...J?.ready ?? []], ze = Ke.length + (Je?.length ?? 0);
+      const Je = Y ? (_e.pendingMediaAuthorizations ?? []).filter((Ce) => Ce.requestId !== s).concat(Y.pending) : _e.pendingMediaAuthorizations, Ke = [..._e.pendingActions ?? [], ...Y?.ready ?? []], ze = Ke.length + (Je?.length ?? 0);
       return this.commitChatActions(Ee, je, {
         ..._e,
         pendingMediaAuthorizations: Je,
@@ -5000,25 +5000,25 @@ ${d.pack.promptConstraintBlock}` : c, m = `take_locked_${o.id}_${this.publishedR
         proposalCount: ze,
         status: _e.appliedCount > 0 ? "applied" : ze ? "proposed" : "skipped",
         skippedCount: _e.skippedCount + 1,
-        warnings: [.../* @__PURE__ */ new Set([..._e.warnings ?? [], ae, ...J?.warnings ?? []])]
+        warnings: [.../* @__PURE__ */ new Set([..._e.warnings ?? [], ae, ...Y?.warnings ?? []])]
       }), { succeeded: !1 };
-    }, H = ep(c, h);
+    }, H = fp(c, h);
     if (H) return await j(H);
     const U = await r({ requestId: s }).catch(() => ({ ok: !1, error: "无法读取本机素材。", refresh: !1 }));
     if (!d()) return { succeeded: !1 };
     if (!U.ok) return await j(U.error, U.refresh);
-    const l = this.getAuthoritativeProject(), Q = this.findConvergedCollaborationMessage(e, u.turnTrace?.turnId) ?? l.collaborationRoom?.messages.find((ae) => ae.messageId === e) ?? u, N = Q.turnTrace?.actionExecution ?? m;
+    const l = this.getAuthoritativeProject(), X = this.findConvergedCollaborationMessage(e, u.turnTrace?.turnId) ?? l.collaborationRoom?.messages.find((ae) => ae.messageId === e) ?? u, N = X.turnTrace?.actionExecution ?? m;
     if (!N.pendingMediaAuthorizations?.some((ae) => ae.requestId === s))
       return { succeeded: !1 };
-    const F = pn(l, [{ action: B, media: U.media }], s), G = yt(F.project);
+    const F = gn(l, [{ action: B, media: U.media }], s), G = bt(F.project);
     if (!F.appliedCount || !G.valid)
       return await j(F.warnings[0] ?? G.issues[0]?.message ?? "无法插入目标轨道。");
-    const de = (N.pendingMediaAuthorizations ?? []).filter((ae) => ae.requestId !== s), fe = (N.pendingActions?.length ?? 0) + de.length;
+    const de = (N.pendingMediaAuthorizations ?? []).filter((ae) => ae.requestId !== s), ge = (N.pendingActions?.length ?? 0) + de.length;
     let ke;
-    return this.commitChatActions(F.project, Q, {
+    return this.commitChatActions(F.project, X, {
       ...N,
       pendingMediaAuthorizations: de,
-      proposalCount: fe,
+      proposalCount: ge,
       appliedCount: N.appliedCount + F.appliedCount,
       summaryZh: F.summaryZh,
       status: "applied"
@@ -5117,10 +5117,10 @@ ${d.pack.promptConstraintBlock}` : c, m = `take_locked_${o.id}_${this.publishedR
     }
   }
   async applyChatActionsUnlocked(e, s, o, i, n, r = !1, d = () => !0) {
-    const c = this.getAuthoritativeProject(), u = this.projectChatEpoch, { ready: m, pending: h, warnings: I } = await Vi(o, n, s.batchKey);
+    const c = this.getAuthoritativeProject(), u = this.projectChatEpoch, { ready: m, pending: h, warnings: I } = await ea(o, n, s.batchKey);
     if (!d() || !this.isCurrentChatSession(c.id, u)) return !1;
     if (this.resolvePostAwaitChatActionTarget(e, s).settled) return !0;
-    const { edits: k, warnings: v } = r ? { edits: [], warnings: [] } : await Xu(m, i);
+    const { edits: k, warnings: v } = r ? { edits: [], warnings: [] } : await hp(m, i);
     if (!d() || !this.isCurrentChatSession(c.id, u)) return !1;
     const R = this.resolvePostAwaitChatActionTarget(e, s);
     if (R.settled) return !0;
@@ -5153,13 +5153,13 @@ ${d.pack.promptConstraintBlock}` : c, m = `take_locked_${o.id}_${this.publishedR
         ...e.turnTrace,
         actionExecution: S.turnTrace?.actionExecution ?? e.turnTrace.actionExecution
       } : S.turnTrace
-    } : e, U = pn(A, k, j.batchKey), l = r ? m : m.filter((G) => G.type === "propose_ai_generation"), Q = [...j.pendingMediaAuthorizations ?? [], ...h], N = l.length + Q.length, F = j.appliedCount + U.appliedCount;
+    } : e, U = gn(A, k, j.batchKey), l = r ? m : m.filter((G) => G.type === "propose_ai_generation"), X = [...j.pendingMediaAuthorizations ?? [], ...h], N = l.length + X.length, F = j.appliedCount + U.appliedCount;
     return this.commitChatActions(U.project, H, {
       ...j,
       appliedCount: F,
       proposalCount: N,
       pendingActions: l,
-      pendingMediaAuthorizations: Q,
+      pendingMediaAuthorizations: X,
       skippedCount: j.skippedCount + I.length + v.length + U.skippedCount,
       warnings: [...j.warnings ?? [], ...I, ...v, ...U.warnings],
       summaryZh: U.appliedCount ? U.summaryZh : F ? j.summaryZh : N ? "待确认提案" : "未应用时间轴动作",
@@ -5169,7 +5169,7 @@ ${d.pack.promptConstraintBlock}` : c, m = `take_locked_${o.id}_${this.publishedR
   commitChatActions(e, s, o, i) {
     const n = this.getAuthoritativeProject();
     if (o.status === "applied") {
-      const v = yt(e);
+      const v = bt(e);
       v.valid || (o = {
         ...o,
         appliedCount: 0,
@@ -5260,7 +5260,7 @@ ${d.pack.promptConstraintBlock}` : c, m = `take_locked_${o.id}_${this.publishedR
       }
     };
     if (m.content === n.content && JSON.stringify(m.turnTrace) === JSON.stringify(n.turnTrace)) return;
-    const h = vt.parse(m), I = this.allocateNextRevision(), x = (/* @__PURE__ */ new Date()).toISOString(), k = (v) => {
+    const h = yt.parse(m), I = this.allocateNextRevision(), x = (/* @__PURE__ */ new Date()).toISOString(), k = (v) => {
       const R = v.collaborationRoom;
       return v.id !== i.id || !R?.messages.some((A) => A.messageId === e) ? v : {
         ...v,
@@ -5337,12 +5337,12 @@ ${d.pack.promptConstraintBlock}` : c, m = `take_locked_${o.id}_${this.publishedR
     const i = this.getAuthoritativeProject().collaborationRoom?.messages.find((c) => c.messageId === e);
     if (!i?.turnTrace) return;
     const n = i.turnTrace.intermediateMedia ?? [], r = n.some((c) => c.sourceUriOrPath === s.sourceUriOrPath) ? n.map(
-      (c) => c.sourceUriOrPath === s.sourceUriOrPath ? gn(c, s) : c
-    ) : [...n, gn(null, s)], d = i.turnTrace.activitySteps?.map(
+      (c) => c.sourceUriOrPath === s.sourceUriOrPath ? In(c, s) : c
+    ) : [...n, In(null, s)], d = i.turnTrace.activitySteps?.map(
       (c) => c.mediaItems?.length ? {
         ...c,
         mediaItems: c.mediaItems.map(
-          (u) => u.sourceUriOrPath === s.sourceUriOrPath ? gn(u, s) : u
+          (u) => u.sourceUriOrPath === s.sourceUriOrPath ? In(u, s) : u
         )
       } : c
     );
@@ -5374,8 +5374,8 @@ ${d.pack.promptConstraintBlock}` : c, m = `take_locked_${o.id}_${this.publishedR
       )
     ) ?? (e.botId ? [...c].reverse().find((v) => v.senderType === "bot" && v.senderId === e.botId) : void 0) ?? [...c].reverse().find((v) => v.senderType === "bot");
     if (!u) {
-      const v = r.replace(/[^0-9A-Za-z_-]/g, "_").slice(0, 48), R = vt.parse({
-        messageId: `msg_needme_${po(`${r}:${o}`).slice(0, 12)}_${v}`,
+      const v = r.replace(/[^0-9A-Za-z_-]/g, "_").slice(0, 48), R = yt.parse({
+        messageId: `msg_needme_${ho(`${r}:${o}`).slice(0, 12)}_${v}`,
         senderType: "system",
         senderId: e.botId ?? "orca-orchestration",
         senderName: e.botName ?? (e.botId || "Orca 协作审批"),
@@ -5395,7 +5395,7 @@ ${d.pack.promptConstraintBlock}` : c, m = `take_locked_${o.id}_${this.publishedR
       }), A = this.allocateNextRevision(), S = (/* @__PURE__ */ new Date()).toISOString();
       this.history.patchSnapshots((B) => {
         if (B.id !== i.id) return B;
-        const j = B.collaborationRoom ?? bt(
+        const j = B.collaborationRoom ?? It(
           wt(B.defaultResponderBotId),
           [],
           B.defaultResponderBotId
@@ -5439,7 +5439,7 @@ ${d.pack.promptConstraintBlock}` : c, m = `take_locked_${o.id}_${this.publishedR
       ...i.size > 0 ? { idleBotIds: i } : {},
       nowMs: s,
       staleThresholdMs: o
-    }), r = n ?? e.collaborationRoom.messages, c = yp(r) ?? n;
+    }), r = n ?? e.collaborationRoom.messages, c = Ep(r) ?? n;
     return c ? {
       ...e,
       collaborationRoom: {
@@ -5474,7 +5474,7 @@ ${d.pack.promptConstraintBlock}` : c, m = `take_locked_${o.id}_${this.publishedR
           (B) => B.status === "running" ? { ...B, status: "interrupted" } : B
         )
       };
-      return vt.parse({
+      return yt.parse({
         ...c,
         content: v ? "上次会话已结束，当前无运行中任务" : c.content,
         turnTrace: S
@@ -5503,7 +5503,7 @@ ${d.pack.promptConstraintBlock}` : c, m = `take_locked_${o.id}_${this.publishedR
   dispatchCollaborationRoomTurn(e, s = []) {
     const o = s.length > 0 ? s : wt(
       this.getAuthoritativeProject().defaultResponderBotId
-    ), i = In(e.content), n = ho(i), r = n ? bt() : this.getCollaborationRoom(o), d = !n && r.roomMode === "local_builtin_studio", c = Td(r, o, {
+    ), i = Pn(e.content), n = mo(i), r = n ? It() : this.getCollaborationRoom(o), d = !n && r.roomMode === "local_builtin_studio", c = Ld(r, o, {
       content: e.content,
       explicitMentions: d ? [""] : e.explicitMentions,
       attachments: e.attachments
@@ -5515,7 +5515,7 @@ ${d.pack.promptConstraintBlock}` : c, m = `take_locked_${o.id}_${this.publishedR
         code: c.code,
         messageZh: c.messageZh
       };
-    const u = (/* @__PURE__ */ new Date()).toISOString(), m = e.sourceCarrier ?? "desktop-standalone", h = `msg_u_${po(`${r.messages.length}:${e.content}:${u}`).slice(0, 10)}`, I = vt.parse({
+    const u = (/* @__PURE__ */ new Date()).toISOString(), m = e.sourceCarrier ?? "desktop-standalone", h = `msg_u_${ho(`${r.messages.length}:${e.content}:${u}`).slice(0, 10)}`, I = yt.parse({
       messageId: h,
       senderType: "user",
       senderId: "creator-local",
@@ -5529,7 +5529,7 @@ ${d.pack.promptConstraintBlock}` : c, m = `take_locked_${o.id}_${this.publishedR
       createdAtIso: u
     });
     if (!n) {
-      const N = d ? Md : "消息未发送，请通过 Orca 对话连接发送。", F = {
+      const N = d ? Ud : "消息未发送，请通过 Orca 对话连接发送。", F = {
         messageId: `${h}_notice`,
         senderType: "system",
         senderId: "studio",
@@ -5558,7 +5558,7 @@ ${d.pack.promptConstraintBlock}` : c, m = `take_locked_${o.id}_${this.publishedR
       const N = e.content.replace(/^\/(grade|beat-snap)\s*/i, "").trim(), F = c.slashCommand === "/grade" ? N || "把画面调暖一点" : c.slashCommand === "/beat-snap" ? N || "副歌重拍再卡紧一点" : N || "优化当前片段节奏与画面表现", G = this.dispatchNaturalLanguageInstruction(F);
       A = G.patch?.patchId, B = G.kind === "github_action" ? "ovs_github_sync_action" : "ovs_apply_bot_patch", j = G.summaryZh, S = G.summaryZh;
     }
-    const H = Math.max(4, Date.now() - R), U = `msg_b_${po(`${h}:${x}:${u}`).slice(0, 10)}`, l = (e.attachments?.length ?? 0) + c.extractedFilePaths.length, Q = vt.parse({
+    const H = Math.max(4, Date.now() - R), U = `msg_b_${ho(`${h}:${x}:${u}`).slice(0, 10)}`, l = (e.attachments?.length ?? 0) + c.extractedFilePaths.length, X = yt.parse({
       messageId: U,
       senderType: "bot",
       senderId: x,
@@ -5589,11 +5589,11 @@ ${d.pack.promptConstraintBlock}` : c, m = `take_locked_${o.id}_${this.publishedR
       },
       createdAtIso: (/* @__PURE__ */ new Date()).toISOString()
     });
-    return this.appendCollaborationMessages([I, Q], o), {
+    return this.appendCollaborationMessages([I, X], o), {
       ok: !0,
       statusCode: 200,
       userMessage: I,
-      replyMessage: Q,
+      replyMessage: X,
       routedToBotIds: c.routedToBotIds,
       ...c.slashCommand ? { slashCommand: c.slashCommand } : {},
       summaryZh: S,
@@ -5604,10 +5604,10 @@ ${d.pack.promptConstraintBlock}` : c, m = `take_locked_${o.id}_${this.publishedR
   // Phase 2 Companion Bridge Contract (`ovs.bridge.v1`)
   // ---------------------------------------------------------------------------
   getBridgeV1Snapshot() {
-    return Ld(this.getAuthoritativeProject());
+    return Yd(this.getAuthoritativeProject());
   }
   evaluateBridgeV1PromoteTake(e) {
-    return Ud(e, this.getAuthoritativeProject());
+    return eu(e, this.getAuthoritativeProject());
   }
   // ---------------------------------------------------------------------------
   // Undo / Redo (Strictly Monotonic Published Revision)
@@ -5623,7 +5623,7 @@ ${d.pack.promptConstraintBlock}` : c, m = `take_locked_${o.id}_${this.publishedR
     return n ? (this.publishedRevision = o, i || n.activeTimelineId !== e.activeTimelineId ? (this.selectedClipId = n.selectedClipId ?? null, this.playhead = { ...n.playhead }) : this.syncSelectionAfterHistoryRestore(n), this.lastTimelineError = null, n.id !== s ? (this.teamLiveStatus = [], this.choreographer.reset(!1), this.syncChoreographerLiveState(n)) : this.choreographer.cancelChoreography(!1), this.emit(), !0) : !1;
   }
 }
-function vn(y, e) {
+function kn(y, e) {
   let s = !0, o = !1, i;
   const n = async () => {
     if (!(!s || o || document.hidden)) {
@@ -5640,7 +5640,7 @@ function vn(y, e) {
     s = !1, window.clearTimeout(i), window.removeEventListener("focus", n), document.removeEventListener("visibilitychange", n);
   };
 }
-async function Xi(y, e, s, o) {
+async function aa(y, e, s, o) {
   const i = e?.turnTrace?.actionExecution;
   e && i && lt(i) && y.getSnapshot().project.permissionMode !== "plan_only" && (await o?.(), await y.adoptChatActions(
     e.messageId,
@@ -5648,16 +5648,16 @@ async function Xi(y, e, s, o) {
     s?.prepareChatMedia
   ));
 }
-function Ip(y, e, s, o) {
+function Np(y, e, s, o) {
   const i = Math.max(1, s), n = Math.max(1, Math.floor(o)), r = Math.max(0, Math.floor(y)) % n, d = Math.max(0, Math.floor(Math.max(0, e) / 1e3 * i));
   return (r + d) % n;
 }
 const He = [];
-function q(y) {
+function J(y) {
   const e = b.useRef(y);
   return e.current = y, b.useCallback((...s) => e.current(...s), []);
 }
-async function kp(y) {
+async function Op(y) {
   const { action: e, options: s, store: o, hostAdapter: i, boundProjectPath: n, bindProject: r } = y;
   let d = n ?? o.getSnapshot().project.orcaConnection?.boundProjectPath ?? null;
   if (i?.isAutomaticLiveProjectPath?.(d) && (d = null), !d && i?.bindAndWatchProjectFile && (d = await r(), !d))
@@ -5712,17 +5712,17 @@ async function kp(y) {
     };
   }
 }
-const uo = 10 * 6e4, Cp = /绑定已变更|会话已(?:关闭|更换)|协作群拒绝|非法的 Bot 引用|没有该 Orca 对话回执|没有可用的 Orca 对话|Orca 对话异常结束|session.?gone|(?:session|chat|agent).{0,40}(?:closed|not.found|missing)|invalid.?route|binding.?changed|belongs to a bot group|group.?refusal/i, yn = {
+const po = 10 * 6e4, Dp = /绑定已变更|会话已(?:关闭|更换)|协作群拒绝|非法的 Bot 引用|没有该 Orca 对话回执|没有可用的 Orca 对话|Orca 对话异常结束|session.?gone|(?:session|chat|agent).{0,40}(?:closed|not.found|missing)|invalid.?route|binding.?changed|belongs to a bot group|group.?refusal/i, Cn = {
   status: "not_installed",
   orcaAppInstalled: !1,
   orcaCliPath: null,
   runtimeReachable: !1,
   pluginInstalled: !1,
   recommendedActionZh: "安装 Orca 桌面端，解锁真实多 Bots 协同",
-  installPluginCommand: xd,
+  installPluginCommand: Hd,
   checkedAtIso: "2026-12-02T00:00:00.000Z"
 };
-function Yi({
+function ra({
   store: y,
   hostAdapter: e,
   carrierMode: s = "desktop-standalone",
@@ -5747,45 +5747,45 @@ function Yi({
   botClockNowMs: H
 } = {}) {
   const U = b.useMemo(
-    () => Rd(s),
+    () => Fd(s),
     [s]
   ), l = b.useMemo(
-    () => y ?? new bp(),
+    () => y ?? new jp(),
     [y]
-  ), Q = b.useRef(null), [N, F] = b.useState(
+  ), X = b.useRef(null), [N, F] = b.useState(
     () => l.getSnapshot()
-  ), [G, de] = b.useState(o), [fe, ke] = b.useState(j), [ae, we] = b.useState(
+  ), [G, de] = b.useState(o), [ge, ke] = b.useState(j), [ae, we] = b.useState(
     r
-  ), [Re, D] = b.useState(0), E = Nu(Q, {
+  ), [Re, D] = b.useState(0), E = Qu(X, {
     leftHubActive: U.embedBotChat,
     rightDrawerOpen: ae
-  }), [J, Ee] = b.useState(
+  }), [Y, Ee] = b.useState(
     d
   ), [je, _e] = b.useState(
     c
-  ), [Je, Ke] = b.useState(!1), [ze, Ce] = b.useState(!1), [hs, Es] = b.useState([]), [P, L] = b.useState(!1), [K, Z] = b.useState(null), [X, Y] = b.useState(!1), [he, ee] = b.useState(null), [ge, te] = b.useState(!1), V = b.useRef(0), ce = b.useRef(0), [Be, Xe] = b.useState(!0), [Ye, dt] = b.useState(!1), [$e, Et] = b.useState(!1), [js, Vt] = b.useState(
+  ), [Je, Ke] = b.useState(!1), [ze, Ce] = b.useState(!1), [hs, js] = b.useState([]), [P, L] = b.useState(!1), [K, Z] = b.useState(null), [ee, te] = b.useState(!1), [he, se] = b.useState(null), [ve, oe] = b.useState(!1), V = b.useRef(0), ce = b.useRef(0), [Be, Xe] = b.useState(!0), [Ye, dt] = b.useState(!1), [$e, Et] = b.useState(!1), [Ns, Vt] = b.useState(
     v
-  ), [go, vo] = b.useState(
+  ), [vo, yo] = b.useState(
     m
-  ), [Sa, Le] = b.useState(null), [Pa, Ve] = b.useState("info"), [Ta, Ct] = b.useState(null), [Ma, ms] = b.useState(() => /* @__PURE__ */ new Set()), yo = b.useRef(/* @__PURE__ */ new Set()), [bo, xn] = b.useState(
+  ), [Aa, Le] = b.useState(null), [wa, Ve] = b.useState("info"), [Ea, St] = b.useState(null), [ja, ms] = b.useState(() => /* @__PURE__ */ new Set()), bo = b.useRef(/* @__PURE__ */ new Set()), [Io, wn] = b.useState(
     h
-  ), [Ra, xa] = b.useState(I), [St, Io] = b.useState(x), [_n, Bn] = b.useState(() => k ?? []), [_a, An] = b.useState(!1), [Ba, Zt] = b.useState(!1), [ko, Aa] = b.useState(null), fs = b.useRef(0), ut = b.useRef(/* @__PURE__ */ new Set()), [wn, Ns] = b.useState(
+  ), [Na, Oa] = b.useState(I), [Pt, ko] = b.useState(x), [En, jn] = b.useState(() => k ?? []), [Da, Nn] = b.useState(!1), [$a, Zt] = b.useState(!1), [Co, La] = b.useState(null), fs = b.useRef(0), ut = b.useRef(/* @__PURE__ */ new Set()), [On, Os] = b.useState(
     () => /* @__PURE__ */ new Set()
-  ), Co = e?.onProviderNeedsMeCard;
+  ), So = e?.onProviderNeedsMeCard;
   b.useEffect(() => {
-    if (!Co) return;
-    const t = Co((a) => {
+    if (!So) return;
+    const t = So((a) => {
       l.upsertPendingNeedsMeCard(a);
     });
     return () => {
       t?.();
     };
-  }, [Co, l]);
-  const So = e?.onVaultBalanceUpdated;
+  }, [So, l]);
+  const Po = e?.onVaultBalanceUpdated;
   b.useEffect(() => {
-    if (!So) return;
-    const t = So((a) => {
-      Vs((p) => {
+    if (!Po) return;
+    const t = Po((a) => {
+      Zs((p) => {
         const f = p.find((C) => C.providerId === a.providerId);
         if (f?.lastBalance && Date.parse(f.lastBalance.checkedAtIso) > Date.parse(a.balance.checkedAtIso))
           return p;
@@ -5796,37 +5796,37 @@ function Yi({
     return () => {
       t?.();
     };
-  }, [So]);
-  const wa = b.useCallback(
+  }, [Po]);
+  const Ua = b.useCallback(
     (t) => {
       l.upsertPendingNeedsMeCard(t);
     },
     [l]
-  ), Ea = b.useCallback(
+  ), Fa = b.useCallback(
     (t) => {
       l.removePendingNeedsMeCard(t);
     },
     [l]
-  ), Os = (t) => {
-    fs.current++, Aa(t);
-  }, [ja, et] = b.useState(null), [Na, pt] = b.useState("info"), [Oa, Po] = b.useState(!1), [Da, To] = b.useState(!1), [$a, tt] = b.useState(null), [En, Mo] = b.useState(() => l.getSnapshot().project.linkedGroupLabel ?? null), [jn, Nn] = b.useState(), Wt = b.useRef(), [La, Ua] = b.useState(
+  ), Ds = (t) => {
+    fs.current++, La(t);
+  }, [Ha, et] = b.useState(null), [Ga, pt] = b.useState("info"), [Ka, To] = b.useState(!1), [za, Mo] = b.useState(!1), [Va, tt] = b.useState(null), [Dn, Ro] = b.useState(() => l.getSnapshot().project.linkedGroupLabel ?? null), [$n, Ln] = b.useState(), Wt = b.useRef(), [Za, Wa] = b.useState(
     null
   );
   b.useEffect(() => {
     let t = !1;
     if (e?.probeManimConnector)
       return e.probeManimConnector().then((a) => {
-        !t && a && typeof a.healthy == "boolean" && Ua(a);
+        !t && a && typeof a.healthy == "boolean" && Wa(a);
       }).catch(() => {
       }), () => {
         t = !0;
       };
   }, [e]);
-  const [Fa, Ha] = b.useState(null), [Ro, On] = b.useState({}), [Ga, Ka] = b.useState([]), [Ae, za] = b.useState("local"), [xo, _o] = b.useState([]), [Va, Dn] = b.useState(!1), [Bo, Ds] = b.useState([]), [Za, $n] = b.useState(!1), [ht, Ao] = b.useState(null), [jt, qt] = b.useState(null), [gs, Qt] = b.useState(null), [Wa, Jt] = b.useState(!1), [qa, $s] = b.useState([]), [Qa, Ls] = b.useState({}), [Ja, Ln] = b.useState(!1), [Us, Xa] = b.useState(!1), [Ya, wo] = b.useState(!1), [er, Un] = b.useState("soul"), [tr, Fn] = b.useState(null), [Eo, Fs] = b.useState(B), st = b.useRef(0), Hn = b.useRef(null), Se = b.useRef(/* @__PURE__ */ new Map()), Hs = b.useRef(() => {
+  const [qa, Qa] = b.useState(null), [xo, Un] = b.useState({}), [Ja, Xa] = b.useState([]), [Ae, Ya] = b.useState("local"), [_o, Bo] = b.useState([]), [er, Fn] = b.useState(!1), [Ao, $s] = b.useState([]), [tr, Hn] = b.useState(!1), [ht, wo] = b.useState(null), [jt, qt] = b.useState(null), [gs, Qt] = b.useState(null), [sr, Jt] = b.useState(!1), [or, Ls] = b.useState([]), [nr, Us] = b.useState({}), [ir, Gn] = b.useState(!1), [Fs, ar] = b.useState(!1), [rr, Eo] = b.useState(!1), [cr, Kn] = b.useState("soul"), [lr, zn] = b.useState(null), [jo, Hs] = b.useState(B), st = b.useRef(0), Vn = b.useRef(null), Se = b.useRef(/* @__PURE__ */ new Map()), Gs = b.useRef(() => {
   });
   b.useEffect(() => {
-    const t = Hn.current;
-    t !== null && (t.projectId !== N.project.id || t.epoch !== N.projectChatEpoch || t.store !== l) && (st.current += 1, Fs(null)), Hn.current = {
+    const t = Vn.current;
+    t !== null && (t.projectId !== N.project.id || t.epoch !== N.projectChatEpoch || t.store !== l) && (st.current += 1, Hs(null)), Vn.current = {
       projectId: N.project.id,
       epoch: N.projectChatEpoch,
       store: l
@@ -5836,33 +5836,33 @@ function Yi({
       a.clear(), Se.current = /* @__PURE__ */ new Map(), l.setActivePendingMessageIds(/* @__PURE__ */ new Set());
     };
   }, [N.project.id, N.projectChatEpoch, l]);
-  const [sr, or] = b.useState([]), [Ie, Gs] = b.useState(
+  const [dr, ur] = b.useState([]), [Ie, Ks] = b.useState(
     () => A && A.length > 0 ? A : wt(
       l.getSnapshot().project.defaultResponderBotId
     )
-  ), [nr, Gn] = b.useState(
+  ), [pr, Zn] = b.useState(
     void 0
-  ), [jo, No] = b.useState(
+  ), [No, Oo] = b.useState(
     i
-  ), [Xt, Ks] = b.useState(
+  ), [hr, Wn] = b.useState(!1), [Do, qn] = b.useState(!1), [mr, $o] = b.useState(null), [Lo, Qn] = b.useState(!1), [Uo, Jn] = b.useState(!1), [Xt, zs] = b.useState(
     n
-  ), [ir, ar] = b.useState(null), [rr, Kn] = b.useState("otio"), [Nt, cr] = b.useState(!1), [ot, We] = b.useState(
+  ), [fr, gr] = b.useState(null), [vr, Xn] = b.useState("otio"), [Nt, yr] = b.useState(!1), [ot, We] = b.useState(
     u
-  ), [lr, dr] = b.useState(50), [Ot, mt] = b.useState(null), [vs, Dt] = b.useState(null), [zs, Ue] = b.useState(!1), [Oo, zn] = b.useState(!1), [ur, Vs] = b.useState([]), [Vn, Zn] = b.useState(!1), [Do, $o] = b.useState(!1), [ys, Zs] = b.useState(() => ({
+  ), [br, Ir] = b.useState(50), [Ot, mt] = b.useState(null), [vs, Dt] = b.useState(null), [Vs, Ue] = b.useState(!1), [Fo, Yn] = b.useState(!1), [kr, Zs] = b.useState([]), [ei, ti] = b.useState(!1), [Ho, Go] = b.useState(!1), [ys, Ws] = b.useState(() => ({
     scopeKey: "",
     items: He,
     truncated: !1,
     loading: !1,
     error: null
-  })), Lo = b.useRef(0), Pt = b.useRef(null), [se, Tt] = b.useState(
+  })), Ko = b.useRef(0), Tt = b.useRef(null), [W, Mt] = b.useState(
     () => l.getSnapshot().project.orcaConnection?.boundProjectPath ?? null
-  ), Pe = b.useRef(se);
-  Pe.current = se;
-  const Me = `${N.project.id}\0${se ?? ""}`, ye = b.useRef(Me);
+  ), Pe = b.useRef(W);
+  Pe.current = W;
+  const Me = `${N.project.id}\0${W ?? ""}`, ye = b.useRef(Me);
   ye.current = Me;
-  const [Wn, nt] = b.useState(() => ({ scopeKey: Me, urls: {} })), bs = Wn.scopeKey === Me ? Wn.urls : {}, ue = b.useRef(bs);
+  const [si, nt] = b.useState(() => ({ scopeKey: Me, urls: {} })), bs = si.scopeKey === Me ? si.urls : {}, ue = b.useRef(bs);
   ue.current = bs;
-  const [qn, Uo] = b.useState(() => ({ scopeKey: Me, statuses: {} })), pr = qn.scopeKey === Me ? qn.statuses : {}, Ws = b.useCallback((t) => {
+  const [oi, zo] = b.useState(() => ({ scopeKey: Me, statuses: {} })), Cr = oi.scopeKey === Me ? oi.statuses : {}, qs = b.useCallback((t) => {
     if (t.length === 0) return;
     const a = ye.current;
     ue.current = { ...ue.current, ...Object.fromEntries(t) }, nt((p) => {
@@ -5872,7 +5872,7 @@ function Yi({
         urls: { ...f, ...Object.fromEntries(t) }
       };
     });
-  }, []), hr = b.useCallback(
+  }, []), Sr = b.useCallback(
     async (t, a) => {
       const p = ye.current, f = ue.current[t];
       f && cs.evictByUrl(f);
@@ -5922,7 +5922,7 @@ function Yi({
       }
     },
     [e]
-  ), [Qn, qe] = b.useState(), Yt = b.useRef(!1), qs = b.useMemo(() => {
+  ), [ni, qe] = b.useState(), Yt = b.useRef(!1), Qs = b.useMemo(() => {
     const t = /* @__PURE__ */ new Set(), a = [
       ...N.project.tracks,
       ...(N.project.timelines ?? []).flatMap((p) => p.tracks)
@@ -5932,20 +5932,20 @@ function Yi({
         for (const g of [f.mediaRef, ...f.takes.map((C) => C.mediaRef)])
           g.kind !== "missing" && /^(?:\/|file:|[^:/\\]+(?:\/[^:/\\]+)*\.[^:/\\]+$)/i.test(g.uri) && t.add(g.uri);
     return t;
-  }, [N.project.tracks, N.project.timelines]), Fo = b.useMemo(
-    () => [...qs].sort().join("\0"),
-    [qs]
-  ), Qs = b.useRef(qs);
-  Qs.current = qs, b.useEffect(() => {
+  }, [N.project.tracks, N.project.timelines]), Vo = b.useMemo(
+    () => [...Qs].sort().join("\0"),
+    [Qs]
+  ), Js = b.useRef(Qs);
+  Js.current = Qs, b.useEffect(() => {
     ue.current = {}, nt(
       (t) => t.scopeKey === Me ? t : { scopeKey: Me, urls: {} }
-    ), Uo(
+    ), zo(
       (t) => t.scopeKey === Me ? t : { scopeKey: Me, statuses: {} }
     );
   }, [Me]), b.useEffect(() => {
     if (e?.onPreviewProxyReady)
       return e.onPreviewProxyReady((t) => {
-        if (t.projectScope && t.projectScope !== ye.current || !Qs.current.has(t.originalUri)) return;
+        if (t.projectScope && t.projectScope !== ye.current || !Js.current.has(t.originalUri)) return;
         const a = ye.current, p = ue.current[t.originalUri];
         p && p !== t.proxyUrl && cs.evictByUrl(p), ue.current = { ...ue.current, [t.originalUri]: t.proxyUrl }, nt((f) => {
           const g = f.scopeKey === a ? f.urls : {};
@@ -5953,7 +5953,7 @@ function Yi({
             scopeKey: a,
             urls: { ...g, [t.originalUri]: t.proxyUrl }
           };
-        }), Uo((f) => {
+        }), zo((f) => {
           const g = f.scopeKey === a ? f.statuses : {};
           return g[t.originalUri] === "ready" ? f : {
             scopeKey: a,
@@ -5964,9 +5964,9 @@ function Yi({
   }, [e]), b.useEffect(() => {
     if (e?.onPreviewProxyStatus)
       return e.onPreviewProxyStatus((t) => {
-        if (t.projectScope && t.projectScope !== ye.current || !Qs.current.has(t.originalUri)) return;
+        if (t.projectScope && t.projectScope !== ye.current || !Js.current.has(t.originalUri)) return;
         const a = ye.current;
-        if (Uo((p) => {
+        if (zo((p) => {
           const f = p.scopeKey === a ? p.statuses : {};
           return f[t.originalUri] === t.status ? p : {
             scopeKey: a,
@@ -5986,7 +5986,7 @@ function Yi({
   }, [e]), b.useEffect(() => {
     if (e?.onMediaPlaybackUrlUpdated)
       return e.onMediaPlaybackUrlUpdated((t) => {
-        if (t.projectScope && t.projectScope !== ye.current || (sn.current(), !Qs.current.has(t.originalUri))) return;
+        if (t.projectScope && t.projectScope !== ye.current || (Ts.current(), !Js.current.has(t.originalUri))) return;
         const a = ye.current, p = ue.current[t.originalUri];
         if (p && p !== t.playbackUrl && cs.evictByUrl(p), t.playbackUrl) {
           if (ue.current[t.originalUri] === t.playbackUrl) return;
@@ -6011,8 +6011,8 @@ function Yi({
         }
       });
   }, [e]), b.useEffect(() => {
-    if (!e || !Fo) return;
-    const a = Fo.split("\0").filter(Boolean).filter((C) => !ue.current[C]);
+    if (!e || !Vo) return;
+    const a = Vo.split("\0").filter(Boolean).filter((C) => !ue.current[C]);
     if (a.length === 0) return;
     let p = !0;
     const f = Me, g = (C) => {
@@ -6053,74 +6053,74 @@ function Yi({
     return () => {
       p = !1;
     };
-  }, [e, Fo, Me]), b.useEffect(() => {
+  }, [e, Vo, Me]), b.useEffect(() => {
     if (Xt) return;
     let t = !0;
     return e?.hasConfiguredFalKey?.().then((a) => {
-      t && zn(a);
+      t && Yn(a);
     }).catch(() => {
-      t && zn(!1);
+      t && Yn(!1);
     }), () => {
       t = !1;
     };
   }, [e, Xt]);
-  const Ho = b.useCallback(
+  const Zo = b.useCallback(
     async (t) => {
       if (!e?.fetchVaultProviderBalance) return;
       const a = await e.fetchVaultProviderBalance(t), p = a.lastBalance ?? a.balance;
-      Vs((f) => {
+      Zs((f) => {
         const g = f.find((T) => T.providerId === t), C = a.record ?? (g ? { ...g, lastBalance: p } : null);
         return C ? [...f.filter((T) => T.providerId !== t), C] : f;
       });
     },
     [e]
-  ), [mr, Jn] = b.useState(!1), [fr, ne] = b.useState(null), [gr, le] = b.useState(null), [Ne, $t] = b.useState(
+  ), [Pr, ii] = b.useState(!1), [Tr, Q] = b.useState(null), [Mr, le] = b.useState(null), [Ne, $t] = b.useState(
     R
-  ), [Xn, Mt] = b.useState(!1), [vr, yr] = b.useState(null), [Yn, Lt] = b.useState(null), [br, es] = b.useState(!1), [Ir, Oe] = b.useState(
+  ), [ai, Rt] = b.useState(!1), [Rr, xr] = b.useState(null), [ri, Lt] = b.useState(null), [_r, es] = b.useState(!1), [Br, Oe] = b.useState(
     null
   );
   b.useEffect(() => (F(l.getSnapshot()), l.subscribe(() => {
     const t = l.getSnapshot();
     F(t);
     const a = t.project.orcaConnection?.boundProjectPath ?? null;
-    a && (Pe.current = a, Tt((p) => p === a ? p : a)), ye.current = `${t.project.id}\0${a ?? Pe.current ?? ""}`;
+    a && (Pe.current = a, Mt((p) => p === a ? p : a)), ye.current = `${t.project.id}\0${a ?? Pe.current ?? ""}`;
   })), [l]), b.useEffect(() => {
     if (!e) return;
     let t = !0;
     const a = e.subscribeProjectSync((g) => {
       l.mergeExternalProjectDocument(g);
     }), p = e.subscribeProjectFileChanges?.((g) => {
-      g.filePath && Tt(g.filePath), g.project ? (g.liveSession ? l.applyLiveProjectDocument(g.project) : l.mergeExternalProjectDocument(g.project), Lt(`已同步外部更新：${g.filePath.split(/[/\\]/).pop()}`), sn.current()) : g.error && l.setOrcaConnection({
+      g.filePath && Mt(g.filePath), g.project ? (g.liveSession ? l.applyLiveProjectDocument(g.project) : l.mergeExternalProjectDocument(g.project), Lt(`已同步外部更新：${g.filePath.split(/[/\\]/).pop()}`), Ts.current()) : g.error && l.setOrcaConnection({
         liveSyncPhase: g.retriesExhausted ? "sync_error" : "sync_retrying",
         errorMessage: g.error
       }, !1);
     }), f = e.onThemeChange((g) => {
       ke(g);
     });
-    return e.discoverStudioBots && !A ? (Mt(!0), e.discoverStudioBots({ activeProjectPath: se }).then((g) => {
+    return e.discoverStudioBots && !A ? (Rt(!0), e.discoverStudioBots({ activeProjectPath: W }).then((g) => {
       if (!t) return;
       Wt.current = g.groupBindingSignature;
       const C = Array.isArray(g?.discoveredBots) ? g.discoveredBots : [];
-      $t(g), Gs(C), Gn(g?.probeDurationMs), l.setOrcaConnection({
+      $t(g), Ks(C), Zn(g?.probeDurationMs), l.setOrcaConnection({
         hostMode: e.hostKind,
         orcaRuntimeDetected: !!g?.runtimeReachable,
-        connectedBotNames: C.filter(wi).map((T) => T.botId)
+        connectedBotNames: C.filter(Ui).map((T) => T.botId)
       }, !1), l.syncDiscoveredStudioBots(C);
     }).catch(() => {
-      t && $t(yn);
+      t && $t(Cn);
     }).finally(() => {
-      t && Mt(!1);
-    })) : e.probeOrcaHost && !R && (Mt(!0), e.probeOrcaHost().then((g) => {
+      t && Rt(!1);
+    })) : e.probeOrcaHost && !R && (Rt(!0), e.probeOrcaHost().then((g) => {
       t && ($t(g), l.setOrcaConnection({
         hostMode: e.hostKind,
         orcaRuntimeDetected: g.runtimeReachable
       }, !1));
     }).catch(() => {
-      t && $t(yn);
+      t && $t(Cn);
     }).finally(() => {
-      t && Mt(!1);
+      t && Rt(!1);
     })), e.getSystemDiagnostics && e.getSystemDiagnostics().then((g) => {
-      t && (yr(g), g.boundProjectPath && (Pe.current = g.boundProjectPath, Tt(g.boundProjectPath)));
+      t && (xr(g), g.boundProjectPath && (Pe.current = g.boundProjectPath, Mt(g.boundProjectPath)));
     }).catch(() => {
     }), () => {
       t = !1, a(), p?.(), f();
@@ -6129,39 +6129,39 @@ function Yi({
     if (!e) return;
     let t = !0;
     return e.listOrchestrationEnvironments && Ne?.runtimeReachable && e.listOrchestrationEnvironments().then((a) => {
-      t && Array.isArray(a) && Ka(a);
+      t && Array.isArray(a) && Xa(a);
     }).catch(() => {
-    }), e.listInstalledAgentEngines && Ne?.runtimeReachable ? (Dn(!0), e.listInstalledAgentEngines({ environmentId: Ae }).then((a) => {
-      !t || !Array.isArray(a) || (_o(a), a.length > 0 && Ao(
+    }), e.listInstalledAgentEngines && Ne?.runtimeReachable ? (Fn(!0), e.listInstalledAgentEngines({ environmentId: Ae }).then((a) => {
+      !t || !Array.isArray(a) || (Bo(a), a.length > 0 && wo(
         (p) => p && a.some((f) => f.agentId === p) ? p : a.find((f) => f.isDefault)?.agentId ?? a[0].agentId
       ));
     }).catch(() => {
-      t && _o([]);
+      t && Bo([]);
     }).finally(() => {
-      t && Dn(!1);
-    })) : Ne?.runtimeReachable || (_o([]), Ds([])), () => {
+      t && Fn(!1);
+    })) : Ne?.runtimeReachable || (Bo([]), $s([])), () => {
       t = !1;
     };
   }, [e, Ne?.runtimeReachable, Ae]), b.useEffect(() => {
     if (!e?.listAgentEngineModels || !Ne?.runtimeReachable || !ht) {
-      Ds([]);
+      $s([]);
       return;
     }
     let t = !0;
-    return $n(!0), e.listAgentEngineModels({
+    return Hn(!0), e.listAgentEngineModels({
       environmentId: Ae,
       agentId: ht
     }).then((a) => {
       if (!t || !Array.isArray(a)) return;
-      Ds(a);
+      $s(a);
       const p = a.find((f) => f.modelId === jt) ?? a.find((f) => f.isDefault) ?? a[0];
       p ? (qt(p.modelId), Qt(
         (f) => f && p.efforts.includes(f) ? f : p.defaultEffort ?? p.efforts[0] ?? null
       )) : (qt(null), Qt(null));
     }).catch(() => {
-      t && Ds([]);
+      t && $s([]);
     }).finally(() => {
-      t && $n(!1);
+      t && Hn(!1);
     }), () => {
       t = !1;
     };
@@ -6172,11 +6172,11 @@ function Yi({
       if ((a.metaKey || a.ctrlKey) && a.shiftKey && a.key.toLowerCase() === "l") {
         const g = !!p?.closest?.('[data-testid="resource-library-drawer"]');
         if (!f || g) {
-          a.preventDefault(), $o((C) => !C);
+          a.preventDefault(), Go((C) => !C);
           return;
         }
       }
-      f || ((a.metaKey || a.ctrlKey) && a.key.toLowerCase() === "o" ? (a.preventDefault(), Si()) : (a.metaKey || a.ctrlKey) && a.key.toLowerCase() === "z" ? (a.preventDefault(), a.shiftKey ? l.redo() : l.undo()) : (a.metaKey || a.ctrlKey) && a.key.toLowerCase() === "y" && (a.preventDefault(), l.redo()));
+      f || ((a.metaKey || a.ctrlKey) && a.key.toLowerCase() === "o" ? (a.preventDefault(), Ai()) : (a.metaKey || a.ctrlKey) && a.key.toLowerCase() === "z" ? (a.preventDefault(), a.shiftKey ? l.redo() : l.undo()) : (a.metaKey || a.ctrlKey) && a.key.toLowerCase() === "y" && (a.preventDefault(), l.redo()));
     };
     return window.addEventListener("keydown", t), () => window.removeEventListener("keydown", t);
   }, [l]), b.useEffect(() => {
@@ -6197,7 +6197,7 @@ function Yi({
       return !1;
     }, g = () => {
       if (typeof document > "u") return !1;
-      const T = Q.current ? [Q.current, document] : [document];
+      const T = X.current ? [X.current, document] : [document];
       for (const _ of T) {
         if (_.querySelector(a))
           return !0;
@@ -6209,40 +6209,40 @@ function Yi({
       }
       return !1;
     }, C = (T) => {
-      T.key === "Escape" && (T.defaultPrevented || jo || Xt || go || bo || J || je || Je || js || ze || Do || p(T.target) || f(T.target) || typeof document < "u" && (p(document.activeElement) || f(document.activeElement)) || g() || (T.preventDefault(), E.restoreExpandedZone()));
+      T.key === "Escape" && (T.defaultPrevented || No || Xt || vo || Io || Y || je || Je || Ns || ze || Ho || p(T.target) || f(T.target) || typeof document < "u" && (p(document.activeElement) || f(document.activeElement)) || g() || (T.preventDefault(), E.restoreExpandedZone()));
     };
     return window.addEventListener("keydown", C, !1), () => window.removeEventListener("keydown", C, !1);
   }, [
     E.expandedZone,
     E.restoreExpandedZone,
-    jo,
+    No,
     Xt,
-    go,
-    bo,
-    J,
+    vo,
+    Io,
+    Y,
     je,
     Je,
-    js,
+    Ns,
     ze,
-    Do
+    Ho
   ]);
-  const ei = b.useRef(N.projectLoadEpoch);
+  const ci = b.useRef(N.projectLoadEpoch);
   b.useEffect(() => {
-    ei.current !== N.projectLoadEpoch && (ei.current = N.projectLoadEpoch, Ue(!1), qe(void 0));
+    ci.current !== N.projectLoadEpoch && (ci.current = N.projectLoadEpoch, Ue(!1), qe(void 0));
   }, [N.projectLoadEpoch]), b.useEffect(() => {
-    if (!zs) return;
+    if (!Vs) return;
     const t = Math.max(1, N.project.settings.fps), a = l.getSnapshot().project.playhead.value, p = () => typeof performance < "u" ? performance.now() : Date.now(), f = p();
     let g = a, C = 0, T = !1;
     const _ = () => {
       if (T) return;
-      const M = Math.max(1, Ku(l.getSnapshot().project, 15)), O = Ip(a, p() - f, t, M);
+      const M = Math.max(1, ip(l.getSnapshot().project, 15)), O = Np(a, p() - f, t, M);
       O !== g && (g = O, l.scrubPlayhead(re(O, t))), C = requestAnimationFrame(_);
     };
     return C = requestAnimationFrame(_), () => {
       T = !0, cancelAnimationFrame(C);
     };
-  }, [zs, N.project.settings.fps, N.project.activeTimelineId, l]);
-  const { project: w } = N, ts = w.costLedger?.length ?? 0, Js = b.useRef({
+  }, [Vs, N.project.settings.fps, N.project.activeTimelineId, l]);
+  const { project: w } = N, ts = w.costLedger?.length ?? 0, Xs = b.useRef({
     projectId: w.id,
     count: ts
   });
@@ -6251,7 +6251,7 @@ function Yi({
       return;
     let t = !0;
     return e.listVaultSecrets().then((a) => {
-      t && Vs(
+      t && Zs(
         (p) => a.records.map((f) => {
           const g = p.find((C) => C.providerId === f.providerId);
           return g?.lastBalance && g.maskedPreview === f.maskedPreview && (!f.lastBalance || Date.parse(g.lastBalance.checkedAtIso) > Date.parse(f.lastBalance.checkedAtIso)) ? { ...f, lastBalance: g.lastBalance } : f;
@@ -6262,81 +6262,81 @@ function Yi({
       t = !1;
     };
   }, [e, Xt]), b.useEffect(() => {
-    const t = Js.current;
+    const t = Xs.current;
     if (t.projectId !== w.id) {
-      Js.current = { projectId: w.id, count: ts };
+      Xs.current = { projectId: w.id, count: ts };
       return;
     }
     if (ts <= t.count) {
-      Js.current = { projectId: w.id, count: ts };
+      Xs.current = { projectId: w.id, count: ts };
       return;
     }
     const a = (w.costLedger ?? []).slice(t.count);
-    Js.current = { projectId: w.id, count: ts }, !(e?.hostKind !== "desktop-electron" || e.onVaultBalanceUpdated || !e.fetchVaultProviderBalance) && a.some(
+    Xs.current = { projectId: w.id, count: ts }, !(e?.hostKind !== "desktop-electron" || e.onVaultBalanceUpdated || !e.fetchVaultProviderBalance) && a.some(
       (p) => p.providerId === "fal" && (p.actualCostUsd ?? 0) > 0
-    ) && Ho("fal").catch(() => {
+    ) && Zo("fal").catch(() => {
     });
   }, [
     w.id,
     w.costLedger,
     ts,
     e,
-    Ho
+    Zo
   ]);
-  const Rt = Bs(w), Go = Rt?.id === Qn?.clipId ? Rt?.takes.find((t) => t.id === Qn?.takeId) : void 0, kr = Rt && Go ? { ...Rt, mediaRef: Go.mediaRef } : Rt, ti = w.nodeGraphs.find((t) => t.id === Rt?.nodeGraphId) ?? w.nodeGraphs[0] ?? null, Is = w.pendingBotPatches ?? He, Ko = async (t) => {
-    if (!(Vn || !e?.importMediaFiles)) {
-      Zn(!0);
+  const ft = As(w), Wo = ft?.id === ni?.clipId ? ft?.takes.find((t) => t.id === ni?.takeId) : void 0, Ar = ft && Wo ? { ...ft, mediaRef: Wo.mediaRef } : ft, li = w.nodeGraphs.find((t) => t.id === ft?.nodeGraphId) ?? w.nodeGraphs[0] ?? null, Is = w.pendingBotPatches ?? He, qo = async (t) => {
+    if (!(ei || !e?.importMediaFiles)) {
+      ti(!0);
       try {
         const a = await e.importMediaFiles(t);
         if (!a.length || l.getSnapshot().project.id !== w.id) return;
         if (l.importMediaFiles(a)) {
-          Ws(a.map((f) => [f.filePath, f.playbackUrl]));
-          const p = Bs(l.getSnapshot().project);
-          p && l.scrubPlayhead(p.timelineStart), ne(`已导入 ${a.length} 个素材。`);
+          qs(a.map((f) => [f.filePath, f.playbackUrl]));
+          const p = As(l.getSnapshot().project);
+          p && l.scrubPlayhead(p.timelineStart), Q(`已导入 ${a.length} 个素材。`);
         }
       } catch (a) {
         le(a instanceof Error ? a.message : "无法导入素材。");
       } finally {
-        Zn(!1);
+        ti(!1);
       }
     }
-  }, si = (t, a) => {
+  }, di = (t, a) => {
     const p = t.takeCandidates ?? [];
-    l.addFalTakeCandidates(p, a), Ws(
+    l.addFalTakeCandidates(p, a), qs(
       p.flatMap((f) => {
         const g = t.playbackUrls?.[f.id];
         return g ? [[f.mediaRef.uri, g]] : [];
       })
     );
-  }, Cr = async (t) => {
-    if (!Oo || !e?.falRunQueue || Yt.current)
+  }, wr = async (t) => {
+    if (!Fo || !e?.falRunQueue || Yt.current)
       return { ok: !1, messageZh: "请配置生成密钥，或等待当前生成完成。" };
     Yt.current = !0;
     try {
       const a = await e.falRunQueue(t);
-      return a.ok && l.getSnapshot().project.id === t.projectId && (a.ledgerEntry && l.recordExternalGenerationCost(a.ledgerEntry), si(a, t.durationSec ?? 5)), a;
+      return a.ok && l.getSnapshot().project.id === t.projectId && (a.ledgerEntry && l.recordExternalGenerationCost(a.ledgerEntry), di(a, t.durationSec ?? 5)), a;
     } finally {
       Yt.current = !1;
     }
-  }, Sr = async () => {
+  }, Er = async () => {
     if (Yt.current) return;
     const a = l.getSnapshot().activeExecutionPlan?.steps.some((T) => T.enabledByUser && !T.cacheHit && T.routeTier === "external_paid_hero");
-    if (!e?.falRunQueue || !Oo || !a) {
+    if (!e?.falRunQueue || !Fo || !a) {
       const T = await l.executeActivePlanDemo();
-      T && ne(`离线演示 · ${T.messageZh}`);
+      T && Q(`离线演示 · ${T.messageZh}`);
       return;
     }
-    const p = w.modelPoolConfig ?? bn, f = Nd(p.customFalEndpoints).filter((T) => T.modality === "video" && p.enabledModelIds.includes(T.modelId));
+    const p = w.modelPoolConfig ?? Sn, f = qd(p.customFalEndpoints).filter((T) => T.modality === "video" && p.enabledModelIds.includes(T.modelId));
     Yt.current = !0;
     const g = [];
     let C = "";
     try {
-      ne("正在生成真实候选镜头…");
+      Q("正在生成真实候选镜头…");
       const T = await l.executeActivePlanWithFal(async (_, M) => {
-        const O = f.find((W) => W.modelId === _.providerId) ?? f.find((W) => W.category === "text-to-video");
+        const O = f.find((q) => q.modelId === _.providerId) ?? f.find((q) => q.category === "text-to-video");
         if (!O)
           return C = "请先启用一个支持当前镜头的视频模型。", { result: { ok: !1, errorMessage: C } };
-        const z = Math.min(45, Math.max(2, M?.clipDurationSec ?? 5)), $ = M?.params, oe = await e.falRunQueue({
+        const z = Math.min(45, Math.max(2, M?.clipDurationSec ?? 5)), $ = M?.params, ne = await e.falRunQueue({
           projectId: w.id,
           clipId: _.targetClipIds[0] ?? "new-shot",
           prompt: M?.prompt || _.labelZh,
@@ -6347,58 +6347,58 @@ function Yi({
           startImageUrl: typeof $?.startImageUrl == "string" ? $.startImageUrl : void 0,
           videoUrl: typeof $?.videoUrl == "string" ? $.videoUrl : void 0
         }).catch(() => ({ ok: !1, messageZh: "生成任务未完成。" }));
-        return oe.ok ? g.push({ result: oe, durationSec: z }) : C = oe.messageZh, {
-          ledger: oe.ledgerEntry,
+        return ne.ok ? g.push({ result: ne, durationSec: z }) : C = ne.messageZh, {
+          ledger: ne.ledgerEntry,
           result: {
-            ok: oe.ok,
-            actualCostUsd: oe.settledCostUsd,
-            outputUri: oe.takeCandidates?.[0]?.mediaRef.uri,
-            errorMessage: oe.messageZh
+            ok: ne.ok,
+            actualCostUsd: ne.settledCostUsd,
+            outputUri: ne.takeCandidates?.[0]?.mediaRef.uri,
+            errorMessage: ne.messageZh
           }
         };
       });
       if (l.getSnapshot().project.id !== w.id) return;
-      for (const _ of g) si(_.result, _.durationSec);
-      ne(C || T?.messageZh || "生成任务未完成。");
+      for (const _ of g) di(_.result, _.durationSec);
+      Q(C || T?.messageZh || "生成任务未完成。");
     } catch (T) {
       le(T instanceof Error ? T.message : "无法执行生成计划。");
     } finally {
       Yt.current = !1;
     }
-  }, Ut = w.pendingNeedsMeCards ?? He, oi = w.conflictSessions ?? He, ni = w.conflictAuditLog ?? He, Pr = w.rolledBackAuditIds ?? He, Tr = b.useMemo(
+  }, Ut = w.pendingNeedsMeCards ?? He, ui = w.conflictSessions ?? He, pi = w.conflictAuditLog ?? He, jr = w.rolledBackAuditIds ?? He, Nr = b.useMemo(
     () => N.botProposals.filter((t) => t.takeId !== "take_hero_runway_02"),
     [N.botProposals]
   ), ks = b.useMemo(
-    () => Ou(
+    () => Ju(
       w.botPresence,
       N.ephemeralBotPresence
     ),
     [w.botPresence, N.ephemeralBotPresence]
-  ), Mr = w.botActions ?? He;
+  ), Or = w.botActions ?? He;
   b.useEffect(() => (Nt ? (l.flushBotChoreography(), l.setCursorsPaused(!0)) : l.setCursorsPaused(!1), () => {
     l.flushBotChoreography(), l.setCursorsPaused(!0);
   }), [l, Nt]);
-  const [Rr, ii] = b.useState(
+  const [Dr, hi] = b.useState(
     () => H ?? Date.now()
-  ), zo = H ?? Rr;
+  ), Qo = H ?? Dr;
   b.useEffect(() => {
     if (H !== void 0 || Nt || ks.length === 0) return;
-    ii(Date.now());
+    hi(Date.now());
     const t = setInterval(() => {
-      ii(Date.now());
+      hi(Date.now());
     }, 1e3);
     return () => clearInterval(t);
   }, [H, Nt, ks]);
-  const xr = ks.filter(
-    (t) => Du(t, zo)
-  ).length, Vo = vs?.patch ?? (Ot ? Is.find((t) => t.patchId === Ot) : Is.find((t) => !!t.gradeParams)) ?? null;
+  const $r = ks.filter(
+    (t) => Xu(t, Qo)
+  ).length, Jo = vs?.patch ?? (Ot ? Is.find((t) => t.patchId === Ot) : Is.find((t) => !!t.gradeParams)) ?? null;
   b.useEffect(() => {
     if (e?.syncNeedsMeDecision)
       for (const t of Ut)
         t.orcaNativeNeedsYouSync && e.syncNeedsMeDecision(t);
   }, [e, Ut]);
-  const Zo = b.useMemo(() => {
-    const t = w.collaborationRoom ?? bt(
+  const Xo = b.useMemo(() => {
+    const t = w.collaborationRoom ?? It(
       Ie,
       S ?? [],
       w.defaultResponderBotId
@@ -6409,20 +6409,20 @@ function Yi({
     w.defaultResponderBotId,
     Ie,
     S
-  ]), De = Zo.defaultResponderBotId ?? w.defaultResponderBotId ?? Ie.find((t) => t.isDefaultLead)?.botId ?? Ie[0]?.botId ?? null, _r = Ie.find((t) => t.botId === De) ?? null, Te = b.useMemo(
-    () => Ie.filter(wi),
+  ]), De = Xo.defaultResponderBotId ?? w.defaultResponderBotId ?? Ie.find((t) => t.isDefaultLead)?.botId ?? Ie[0]?.botId ?? null, Lr = Ie.find((t) => t.botId === De) ?? null, Te = b.useMemo(
+    () => Ie.filter(Ui),
     [Ie]
-  ), ft = De ?? Te[0]?.botId ?? null, ss = ft ? Qa[ft] ?? null : null;
+  ), gt = De ?? Te[0]?.botId ?? null, ss = gt ? nr[gt] ?? null : null;
   b.useEffect(() => {
     if (!e?.syncGroupHistory) return;
     const t = e.syncGroupHistory, a = w.id;
-    return Nn(void 0), vn(async (p) => {
+    return Ln(void 0), kn(async (p) => {
       const f = l.getSnapshot().projectLoadEpoch, g = Wt.current, C = fs.current, T = await t({ projectId: a }), _ = () => p() && l.isCurrentProject(a, f) && C === fs.current;
       if (_() && !T.stale && !T.error && g === Wt.current) {
-        Wt.current = T.bindingSignature, Nn(T.groupTitle);
+        Wt.current = T.bindingSignature, Ln(T.groupTitle);
         const M = Se.current, O = /* @__PURE__ */ new Map();
-        for (const [$, oe] of M)
-          l.getCollaborationRoom().messages.some((W) => W.messageId === $ && W.turnTrace?.state === "working") && O.set($, oe);
+        for (const [$, ne] of M)
+          l.getCollaborationRoom().messages.some((q) => q.messageId === $ && q.turnTrace?.state === "working") && O.set($, ne);
         if (l.setActivePendingMessageIds(new Set(Se.current.keys())), await l.mergeOrcaGroupHistory(T.messages, {
           proposeActions: !0,
           prepareMedia: e.prepareChatMedia,
@@ -6430,10 +6430,10 @@ function Yi({
           isCurrent: () => _() && T.bindingSignature === Wt.current
         }), !_()) return;
         const z = l.getCollaborationRoom().messages;
-        for (const [$, oe] of O)
-          if (!z.some((W) => W.messageId === $ && W.turnTrace?.state === "working")) {
-            const W = l.findConvergedCollaborationMessage($, oe.target.turnTag) ?? z.find((be) => be.messageId === $);
-            if (await Xi(l, W, e, is), !_()) return;
+        for (const [$, ne] of O)
+          if (!z.some((q) => q.messageId === $ && q.turnTrace?.state === "working")) {
+            const q = l.findConvergedCollaborationMessage($, ne.target.turnTag) ?? z.find((be) => be.messageId === $);
+            if (await aa(l, q, e, is), !_()) return;
             M.delete($);
           }
         l.setActivePendingMessageIds(new Set(M.keys())), l.reconcileOrphanedWorkingTurns({
@@ -6442,19 +6442,19 @@ function Yi({
         });
       }
     }, 3e3);
-  }, [e, l, w.id, N.projectChatEpoch, ko]), b.useEffect(() => {
+  }, [e, l, w.id, N.projectChatEpoch, Co]), b.useEffect(() => {
     const t = new Set(Se.current.keys());
     l.setActivePendingMessageIds(t), l.reconcileOrphanedWorkingTurns({
       activePendingMessageIds: t,
       staleThresholdMs: 15 * 6e4
     });
   }, [l, N.project.id, N.projectLoadEpoch]);
-  const Xs = Te.length > 0;
+  const Ys = Te.length > 0;
   b.useEffect(() => {
     l.setTeamLiveStatus([]);
     const t = e?.getTeamLiveStatus;
-    if (!(!t || !Xs))
-      return vn(async (a) => {
+    if (!(!t || !Ys))
+      return kn(async (a) => {
         const p = l.getSnapshot().projectLoadEpoch, f = fs.current, g = await t({ projectId: w.id });
         if (a() && !g.stale && f === fs.current && l.isCurrentProject(w.id, p)) {
           l.setTeamLiveStatus(g.members);
@@ -6466,24 +6466,24 @@ function Yi({
           });
         }
       }, 2e3);
-  }, [e, l, w.id, N.projectChatEpoch, Xs, ko]), b.useEffect(() => {
+  }, [e, l, w.id, N.projectChatEpoch, Ys, Co]), b.useEffect(() => {
     if (!e?.pollRoomReplies) return;
     const t = e.pollRoomReplies, a = Se.current;
     let p = !1, f = !1, g, C = 1 / 0;
-    const T = () => !p && l.isCurrentChatSession(w.id, N.projectChatEpoch), _ = async (z, $, oe = !1, W) => {
-      if (!T() || W !== void 0 && st.current !== W)
+    const T = () => !p && l.isCurrentChatSession(w.id, N.projectChatEpoch), _ = async (z, $, ne = !1, q) => {
+      if (!T() || q !== void 0 && st.current !== q)
         return;
       const { turnTag: be, botName: pe } = z.target, ie = $.status === "working";
       if ($.interimText?.trim() && (z.interimText = $.interimText), $.status === "failed") {
-        if (!oe && !Cp.test($.error ?? "") && ++z.failures < 3) return;
+        if (!ne && !Dp.test($.error ?? "") && ++z.failures < 3) return;
         z.blocked = !0;
       } else
-        z.failures = 0, ie && (z.expiresAt = Math.min(z.maxWallClockAt, Date.now() + uo));
+        z.failures = 0, ie && (z.expiresAt = Math.min(z.maxWallClockAt, Date.now() + po));
       const Fe = $.activitySteps?.length ? $.activitySteps.map((me) => {
         if (me.kind !== "tool" || !me.detail) return me;
-        const at = Fi(me.detail);
+        const at = qi(me.detail);
         return at ? { ...me, detail: at } : { ...me, detail: void 0 };
-      }) : void 0, xe = Fe?.filter((me) => me.kind === "tool") ?? [], Gt = Fe?.map((me) => me.kind === "tool" && me.state === "running").lastIndexOf(!0) ?? -1, Ll = $.agentStatusDetail === "waiting_approval" ? "等待在 Orca 中确认…" : Gt >= 0 ? `正在运行：${Fe?.[Gt]?.label}（第 ${Gt + 1} 步）` : `正在思考下一步…${Fe?.length ? `（已记录 ${Fe.length} 步）` : ""}`, _t = `msg_orca_${be}`, oo = {
+      }) : void 0, xe = Fe?.filter((me) => me.kind === "tool") ?? [], Gt = Fe?.map((me) => me.kind === "tool" && me.state === "running").lastIndexOf(!0) ?? -1, Yl = $.agentStatusDetail === "waiting_approval" ? "等待在 Orca 中确认…" : Gt >= 0 ? `正在运行：${Fe?.[Gt]?.label}（第 ${Gt + 1} 步）` : `正在思考下一步…${Fe?.length ? `（已记录 ${Fe.length} 步）` : ""}`, _t = `msg_orca_${be}`, no = {
         recordHistory: !1,
         content: ie ? z.interimText : $.status === "done" ? $.replyText || `「${pe}」已完成处理（未返回文本回复，可直接追问或重发本轮指令）` : [z.interimText, `无法获取「${pe}」的回复：${$.error ?? "Orca 对话未完成。"}`].filter(Boolean).join(`
 
@@ -6492,46 +6492,46 @@ function Yi({
           ...Fe ? { activitySteps: Fe } : {},
           ...$.intermediateMedia?.length ? { intermediateMedia: $.intermediateMedia } : {},
           ...$.needMeSnapshots?.length ? { needMeSnapshots: $.needMeSnapshots } : {},
-          thinkingSummary: ie ? Ll : $.thinkingSummary,
+          thinkingSummary: ie ? Yl : $.thinkingSummary,
           agentStatusDetail: $.agentStatusDetail ?? (ie ? "thinking" : $.status),
           completedAtMs: ie ? void 0 : Date.now()
         },
         toolCalls: $.toolCalls.length ? $.toolCalls.map((me, at) => {
-          const { name: gt, state: Ts } = me, Kt = me, Ri = xe[at]?.toolName === gt ? xe[at] : xe.find((xi) => xi.toolName === gt && !!xi.detail), on = Fi(
-            Kt.argsPreview ?? Kt.args ?? Kt.input ?? Kt.detail ?? Ri?.detail
+          const { name: vt, state: Ms } = me, Kt = me, Ni = xe[at]?.toolName === vt ? xe[at] : xe.find((Oi) => Oi.toolName === vt && !!Oi.detail), cn = qi(
+            Kt.argsPreview ?? Kt.args ?? Kt.input ?? Kt.detail ?? Ni?.detail
           );
           return {
             callId: `${be}_${at}`,
-            toolName: gt,
-            argsPreview: on,
-            outputSummary: Ts,
+            toolName: vt,
+            argsPreview: cn,
+            outputSummary: Ms,
             durationMs: 0,
-            status: /fail|err|cancel|interrupt|reject|denied/i.test(Ts) ? "failed" : /done|success|complete|finish/i.test(Ts) ? "succeeded" : ie ? "running" : "interrupted"
+            status: /fail|err|cancel|interrupt|reject|denied/i.test(Ms) ? "failed" : /done|success|complete|finish/i.test(Ms) ? "succeeded" : ie ? "running" : "interrupted"
           };
         }) : void 0
       };
       if ($.status === "done") {
-        const me = l.getCollaborationRoom().messages.find((on) => on.messageId === _t), at = me ? void 0 : l.findConvergedCollaborationMessage(_t, be), gt = me ?? at, Ts = at && !$.replyText?.trim() ? at.content : oo.content ?? gt?.content, Kt = gt?.turnTrace ?? { turnId: be, state: "done", toolCalls: [] };
-        (!gt || !!me && !me?.turnTrace || await l.receiveChatActionReply({
-          ...gt,
+        const me = l.getCollaborationRoom().messages.find((cn) => cn.messageId === _t), at = me ? void 0 : l.findConvergedCollaborationMessage(_t, be), vt = me ?? at, Ms = at && !$.replyText?.trim() ? at.content : no.content ?? vt?.content, Kt = vt?.turnTrace ?? { turnId: be, state: "done", toolCalls: [] };
+        (!vt || !!me && !me?.turnTrace || await l.receiveChatActionReply({
+          ...vt,
           messageId: _t,
-          content: Ts ?? gt.content,
+          content: Ms ?? vt.content,
           turnTrace: {
             ...Kt,
-            ...oo.trace,
+            ...no.trace,
             turnId: be,
             state: "done",
-            toolCalls: oo.toolCalls ?? Kt.toolCalls
+            toolCalls: no.toolCalls ?? Kt.toolCalls
           }
-        }, e.importActionLocalMedia, e.prepareChatMedia)) && T() && (W === void 0 || st.current === W) && a.delete(_t);
+        }, e.importActionLocalMedia, e.prepareChatMedia)) && T() && (q === void 0 || st.current === q) && a.delete(_t);
       } else if (l.getCollaborationRoom().messages.some((me) => me.messageId === _t))
-        l.updateCollaborationMessageTurnState(_t, ie ? "working" : "blocked", oo);
+        l.updateCollaborationMessageTurnState(_t, ie ? "working" : "blocked", no);
       else {
         const me = l.findConvergedCollaborationMessage(_t, be);
         me && me.turnTrace?.state !== "working" && a.delete(_t);
       }
     }, M = (z) => {
-      if (!T() || f || ![...a.values()].some((oe) => !oe.blocked)) return;
+      if (!T() || f || ![...a.values()].some((ne) => !ne.blocked)) return;
       const $ = Date.now() + z;
       $ >= C || (clearTimeout(g), C = $, g = setTimeout(() => {
         C = 1 / 0, O();
@@ -6540,16 +6540,16 @@ function Yi({
       if (!(f || !T())) {
         f = !0;
         try {
-          const z = [...a.values()].filter((oe) => oe.blocked ? !1 : Date.now() < oe.expiresAt ? !0 : (_(oe, { ...oe.target, status: "failed", error: "等待成员回复超时，请点击「重试」或开启新会话继续。", toolCalls: [] }, !0), !1)), $ = (oe) => a.has(`msg_orca_${oe.turnTag}`);
-          for (let oe = 0; oe < z.length && T(); oe += 5) {
-            const W = z.slice(oe, oe + 5).filter(({ target: ie }) => $(ie));
-            if (!W.length) continue;
-            const be = st.current, pe = await t.call(e, { targets: W.map(({ target: ie }) => ie) }).catch((ie) => ({
+          const z = [...a.values()].filter((ne) => ne.blocked ? !1 : Date.now() < ne.expiresAt ? !0 : (_(ne, { ...ne.target, status: "failed", error: "等待成员回复超时，请点击「重试」或开启新会话继续。", toolCalls: [] }, !0), !1)), $ = (ne) => a.has(`msg_orca_${ne.turnTag}`);
+          for (let ne = 0; ne < z.length && T(); ne += 5) {
+            const q = z.slice(ne, ne + 5).filter(({ target: ie }) => $(ie));
+            if (!q.length) continue;
+            const be = st.current, pe = await t.call(e, { targets: q.map(({ target: ie }) => ie) }).catch((ie) => ({
               ok: !1,
               error: ie instanceof Error ? ie.message : String(ie)
             }));
             if (!T() || st.current !== be) return;
-            for (const ie of W) {
+            for (const ie of q) {
               if (!$(ie.target) || st.current !== be) continue;
               const Fe = pe.ok ? pe.replies.find((xe) => xe.requestId === ie.target.requestId && xe.botId === ie.target.botId) : void 0;
               await _(
@@ -6564,13 +6564,13 @@ function Yi({
                 be
               );
             }
-            if (pe.ok && T() && st.current === be && (pe.relayStatus && Fs(pe.relayStatus), pe.relayedTargets?.length)) {
+            if (pe.ok && T() && st.current === be && (pe.relayStatus && Hs(pe.relayStatus), pe.relayedTargets?.length)) {
               const ie = Date.now(), Fe = [];
               for (const xe of pe.relayedTargets) {
                 const Gt = `msg_orca_${xe.turnTag}`;
                 a.has(Gt) || (a.set(Gt, {
                   target: xe,
-                  expiresAt: ie + uo,
+                  expiresAt: ie + po,
                   maxWallClockAt: ie + 60 * 6e4,
                   failures: 0,
                   blocked: !1
@@ -6602,16 +6602,16 @@ function Yi({
         }
       }
     };
-    return Hs.current = M, M(500), () => {
-      p = !0, clearTimeout(g), Hs.current = () => {
+    return Gs.current = M, M(500), () => {
+      p = !0, clearTimeout(g), Gs.current = () => {
       };
     };
   }, [e, w.id, N.projectChatEpoch, l]);
-  const [Ys, os] = b.useState([]), [Br, eo] = b.useState({}), it = b.useRef(/* @__PURE__ */ new Map()), to = b.useRef(/* @__PURE__ */ new Set()), so = b.useRef(!0);
-  b.useEffect(() => (so.current = !0, () => {
-    so.current = !1;
+  const [eo, os] = b.useState([]), [Ur, to] = b.useState({}), it = b.useRef(/* @__PURE__ */ new Map()), so = b.useRef(/* @__PURE__ */ new Set()), oo = b.useRef(!0);
+  b.useEffect(() => (oo.current = !0, () => {
+    oo.current = !1;
   }), []), b.useEffect(() => {
-    os((t) => t.length === 0 ? t : []), eo((t) => Object.keys(t).length === 0 ? t : {});
+    os((t) => t.length === 0 ? t : []), to((t) => Object.keys(t).length === 0 ? t : {});
   }, [w.id, N.projectChatEpoch]), b.useEffect(() => {
     if (!e?.onLiveMcpEvent) return;
     let t = !0;
@@ -6625,10 +6625,10 @@ function Yi({
           mediaPathOrUri: g.mediaPath,
           caption: g.caption,
           kind: g.mediaKind,
-          projectFilePath: se
+          projectFilePath: W
         }).then((C) => {
           if (!t || !l.isCurrentChatSession(a, p)) return;
-          C.authorized && C.playbackUrl && to.current.add(C.playbackUrl);
+          C.authorized && C.playbackUrl && so.current.add(C.playbackUrl);
           const T = {
             mediaId: `media_${g.eventId}`,
             kind: C.kind,
@@ -6650,10 +6650,10 @@ function Yi({
     return () => {
       t = !1, f();
     };
-  }, [e, l, se, w.id, N.projectChatEpoch]), b.useEffect(() => {
+  }, [e, l, W, w.id, N.projectChatEpoch]), b.useEffect(() => {
     const t = e?.resolveChatIntermediateMedia;
     if (!t) return;
-    const a = w.id, p = N.projectChatEpoch, f = se, g = l.getCollaborationRoom().messages;
+    const a = w.id, p = N.projectChatEpoch, f = W, g = l.getCollaborationRoom().messages;
     for (const C of g) {
       const T = [
         ...C.turnTrace?.intermediateMedia ?? [],
@@ -6663,7 +6663,7 @@ function Yi({
         if (_.sourceUriOrPath.startsWith(("https:"+"//")) || _.sourceUriOrPath.startsWith("ovs-media://"))
           continue;
         const M = `${a}\0${f ?? ""}\0${C.messageId}\0${_.sourceUriOrPath}`, O = it.current.get(M), z = typeof _.playbackUrl == "string" && _.playbackUrl.startsWith("ovs-media://local/");
-        if (!(_.authorized && _.playbackUrl && (!z || to.current.has(_.playbackUrl) || O && typeof O == "object" && O.playbackUrl === _.playbackUrl)) && !(O === "pending" || O === "denied")) {
+        if (!(_.authorized && _.playbackUrl && (!z || so.current.has(_.playbackUrl) || O && typeof O == "object" && O.playbackUrl === _.playbackUrl)) && !(O === "pending" || O === "denied")) {
           if (O && typeof O == "object") {
             l.updateMessageIntermediateMedia(C.messageId, {
               ..._,
@@ -6681,11 +6681,11 @@ function Yi({
             kind: _.kind,
             projectFilePath: f
           }).then(($) => {
-            if (!so.current || !l.isCurrentChatSession(a, p) || Pe.current !== f) {
+            if (!oo.current || !l.isCurrentChatSession(a, p) || Pe.current !== f) {
               it.current.get(M) === "pending" && it.current.delete(M);
               return;
             }
-            $.ok && $.authorized && $.playbackUrl ? (to.current.add($.playbackUrl), it.current.set(M, {
+            $.ok && $.authorized && $.playbackUrl ? (so.current.add($.playbackUrl), it.current.set(M, {
               playbackUrl: $.playbackUrl,
               mimeType: $.mimeType,
               sizeBytes: $.sizeBytes
@@ -6701,7 +6701,7 @@ function Yi({
               playbackUrl: void 0
             }));
           }).catch(() => {
-            if (!so.current || !l.isCurrentChatSession(a, p) || Pe.current !== f) {
+            if (!oo.current || !l.isCurrentChatSession(a, p) || Pe.current !== f) {
               it.current.get(M) === "pending" && it.current.delete(M);
               return;
             }
@@ -6718,29 +6718,29 @@ function Yi({
     e,
     l,
     N.project.collaborationRoom?.messages,
-    se,
+    W,
     w.id,
     N.projectChatEpoch
   ]);
-  const ai = b.useMemo(() => (N.project.collaborationRoom?.messages ?? []).some(
+  const mi = b.useMemo(() => (N.project.collaborationRoom?.messages ?? []).some(
     (a) => a.turnTrace?.agentStatusDetail === "waiting_approval" || !!a.turnTrace?.needMeSnapshots?.some(
       (p) => p.status === "pending" && (p.source === "orca_gate" || p.source === "orca_permission")
     )
-  ) ? !0 : Ys.some(
+  ) ? !0 : eo.some(
     (a) => a.status === "pending" && (a.source === "orca_gate" || a.source === "orca_permission")
-  ), [N.project.collaborationRoom?.messages, Ys]);
+  ), [N.project.collaborationRoom?.messages, eo]);
   b.useEffect(() => {
     const t = e?.pollNativeNeedsMe;
-    if (!t || !Xs) {
+    if (!t || !Ys) {
       os((g) => g.length === 0 ? g : []);
       return;
     }
     const a = w.id, p = N.projectChatEpoch, f = Te.map((g) => g.botId);
-    return vn(async (g) => {
+    return kn(async (g) => {
       const C = await t({
         environmentId: Ae,
         botIds: f,
-        includeOrchestration: ai
+        includeOrchestration: mi
       }).catch(() => ({ ok: !1, items: [] }));
       !g() || !l.isCurrentChatSession(a, p) || !C.ok || os((T) => T.length === 0 && C.items.length === 0 || T.length === C.items.length && T.every((_, M) => {
         const O = C.items[M];
@@ -6752,14 +6752,14 @@ function Yi({
     l,
     w.id,
     N.projectChatEpoch,
-    Xs,
+    Ys,
     Te,
     Ae,
-    ai
+    mi
   ]);
-  const Ar = b.useCallback(
+  const Fr = b.useCallback(
     async (t, a, p) => {
-      const f = w.id, g = N.projectChatEpoch, C = t.snapshotId ?? `${t.source}:${t.itemId ?? t.gateId ?? t.approvalId ?? t.sessionId ?? t.question}`, T = () => eo((z) => {
+      const f = w.id, g = N.projectChatEpoch, C = t.snapshotId ?? `${t.source}:${t.itemId ?? t.gateId ?? t.approvalId ?? t.sessionId ?? t.question}`, T = () => to((z) => {
         if (!z[C]) return z;
         const $ = { ...z };
         return delete $[C], $;
@@ -6778,15 +6778,15 @@ function Yi({
           T();
           const $ = z.resolvedAtIso ?? (/* @__PURE__ */ new Date()).toISOString();
           l.resolveNativeNeedMeInProject(t, z.selectedSummary ?? a, $), os(
-            (oe) => oe.filter((W) => W.itemId !== t.itemId)
+            (ne) => ne.filter((q) => q.itemId !== t.itemId)
           );
           return;
         }
         z.versionConflict && z.refreshedItem && os(
           ($) => $.map(
-            (oe) => oe.itemId === t.itemId ? z.refreshedItem : oe
+            (ne) => ne.itemId === t.itemId ? z.refreshedItem : ne
           )
-        ), eo(($) => ({
+        ), to(($) => ({
           ...$,
           [C]: z.messageZh
         }));
@@ -6824,13 +6824,13 @@ function Yi({
         (z) => z.filter(
           ($) => ($.snapshotId ?? `${$.source}:${$.itemId ?? $.gateId ?? $.approvalId ?? $.sessionId ?? $.question}`) !== C
         )
-      )) : eo((z) => ({
+      )) : to((z) => ({
         ...z,
         [C]: O.messageZh || O.error || "确认提交失败"
       })));
     },
     [e, Ae, l, w.id, N.projectChatEpoch]
-  ), wr = b.useCallback(
+  ), Hr = b.useCallback(
     async (t, a) => {
       if (!e?.authorizeChatIntermediateMedia) return;
       const p = w.id, f = N.projectChatEpoch, g = await e.authorizeChatIntermediateMedia({
@@ -6838,12 +6838,12 @@ function Yi({
         displayName: a.displayName,
         caption: a.caption,
         kind: a.kind,
-        projectFilePath: se
+        projectFilePath: W
       });
       if (l.isCurrentChatSession(p, f))
         if (g.ok && g.authorized && g.playbackUrl) {
-          to.current.add(g.playbackUrl);
-          const C = `${p}\0${se ?? ""}\0${t}\0${a.sourceUriOrPath}`;
+          so.current.add(g.playbackUrl);
+          const C = `${p}\0${W ?? ""}\0${t}\0${a.sourceUriOrPath}`;
           it.current.set(C, {
             playbackUrl: g.playbackUrl,
             mimeType: g.mimeType,
@@ -6858,8 +6858,8 @@ function Yi({
         } else
           le(g.error ?? "无法授权读取该本机媒体文件。");
     },
-    [e, l, se, w.id, N.projectChatEpoch]
-  ), Er = b.useCallback(
+    [e, l, W, w.id, N.projectChatEpoch]
+  ), Gr = b.useCallback(
     async (t) => {
       if (e?.importActionLocalMedia && !t.sourceUriOrPath.startsWith(("https:"+"//"))) {
         if (!t.authorized && e.authorizeChatIntermediateMedia) {
@@ -6868,7 +6868,7 @@ function Yi({
             displayName: t.displayName,
             caption: t.caption,
             kind: t.kind,
-            projectFilePath: se
+            projectFilePath: W
           });
           if (!p.ok || !p.authorized) {
             le(p.error ?? "未授权访问该媒体文件，无法加入时间轴。");
@@ -6895,9 +6895,9 @@ function Yi({
         }
       ]);
     },
-    [e, l, se]
-  ), jr = b.useMemo(
-    () => _d({
+    [e, l, W]
+  ), Kr = b.useMemo(
+    () => Gd({
       roomMode: Te.length > 0 ? "orca_linked_group" : "local_builtin_studio",
       orcaConnected: !!Ne?.runtimeReachable,
       linkedBotCount: Te.length
@@ -6907,7 +6907,7 @@ function Yi({
   b.useEffect(() => {
     e?.syncActiveSession && e.syncActiveSession({
       schemaVersion: 1,
-      activeProjectPath: se,
+      activeProjectPath: W,
       activeProjectRevision: w.revision,
       carrier: s === "orca-plugin" ? "orca_custom_editor" : "desktop_app",
       defaultResponderBotId: De,
@@ -6915,14 +6915,14 @@ function Yi({
       permissionMode: w.permissionMode ?? "ask_before_generating",
       pendingNeedsMeIds: [
         ...Ut.map((t) => t.decisionId),
-        ...Ys.map((t) => t.snapshotId ?? t.itemId ?? t.gateId ?? "").filter(Boolean)
+        ...eo.map((t) => t.snapshotId ?? t.itemId ?? t.gateId ?? "").filter(Boolean)
       ],
       updatedAtIso: (/* @__PURE__ */ new Date()).toISOString()
     }).catch(() => {
     });
   }, [
     e,
-    se,
+    W,
     w.revision,
     s,
     De,
@@ -6932,35 +6932,35 @@ function Yi({
   ]);
   const Ft = () => {
     if (e?.discoverStudioBots) {
-      Mt(!0), e.discoverStudioBots({
+      Rt(!0), e.discoverStudioBots({
         forceRefresh: !0,
-        activeProjectPath: se
+        activeProjectPath: W
       }).then((t) => {
         Wt.current = t.groupBindingSignature;
         const a = Array.isArray(t?.discoveredBots) ? t.discoveredBots : [];
-        $t(t), Gs(a), Gn(t?.probeDurationMs), l.syncDiscoveredStudioBots(a), Le(
+        $t(t), Ks(a), Zn(t?.probeDurationMs), l.syncDiscoveredStudioBots(a), Le(
           `已完成三信号探测（${Math.round(t?.probeDurationMs ?? 0)}ms）：已绑定 ${t?.linkedCount ?? 0}，可加入 ${t?.capableUnboundCount ?? 0}，无关已折叠 ${t?.unrelatedHiddenCount ?? 0}。`
         );
       }).finally(() => {
-        Mt(!1);
+        Rt(!1);
       });
       return;
     }
-    Jo();
-  }, Wo = (t) => {
+    sn();
+  }, Yo = (t) => {
     t.mcpInstallStatuses && ms((a) => {
       const p = new Set(a);
       for (const f of t.mcpInstallStatuses)
         f.status === "failed" ? p.add(f.botId) : p.delete(f.botId);
       return p;
     });
-  }, Nr = async (t, a = "local") => {
-    if (!yo.current.has(t)) {
+  }, zr = async (t, a = "local") => {
+    if (!bo.current.has(t)) {
       if (!e?.ensureBotVideoStudioMcp) {
-        ri(t, "bind", !0);
+        fi(t, "bind", !0);
         return;
       }
-      yo.current.add(t);
+      bo.current.add(t);
       try {
         const p = await e.ensureBotVideoStudioMcp({
           botId: t,
@@ -6976,25 +6976,25 @@ function Yi({
           return g.add(t), g;
         }), Ve("error"), Le(p instanceof Error ? p.message : "重装 MCP 失败");
       } finally {
-        yo.current.delete(t);
+        bo.current.delete(t);
       }
     }
-  }, ri = (t, a, p) => {
+  }, fi = (t, a, p) => {
     const g = Ie.find((T) => T.botId === t)?.displayName ?? t, C = a === "bind" ? p ?? !0 : !1;
     if (e?.authorizeStudioBot) {
       e.authorizeStudioBot({
         botId: t,
         displayName: g,
-        projectPath: se,
+        projectPath: W,
         action: a,
         attachVideoStudioMcp: C
       }).then((T) => {
-        Ct(null), Ve(T.ok ? "success" : "error"), Le(T.messageZh), a === "bind" && C && ms((_) => {
+        St(null), Ve(T.ok ? "success" : "error"), Le(T.messageZh), a === "bind" && C && ms((_) => {
           const M = new Set(_);
           return T.mcpAttached ? M.delete(t) : M.add(t), M;
         }), T.ok && Ft();
       }).catch((T) => {
-        Ct(null), Ve("error"), Le(
+        St(null), Ve("error"), Le(
           T instanceof Error && T.message ? T.message : "授权或绑定 Studio Bot 失败"
         ), a === "bind" && C && ms((_) => {
           const M = new Set(_);
@@ -7003,7 +7003,7 @@ function Yi({
       });
       return;
     }
-    Gs(
+    Ks(
       (T) => T.map((_) => {
         if (_.botId !== t) return _;
         const M = a === "bind", O = M && (_.signals.hasVideoStudioMcp || !!C);
@@ -7017,10 +7017,10 @@ function Yi({
           }
         };
       })
-    ), Ct(null), Ve("success"), Le(
+    ), St(null), Ve("success"), Le(
       a === "bind" ? `已将「${g}」加入当前工程协作绑定。` : `已将「${g}」移出当前工程协作绑定。`
     );
-  }, ci = () => {
+  }, gi = () => {
     const t = Ie.filter(
       (C) => C.origin === "orca_real_bot"
     );
@@ -7043,7 +7043,7 @@ function Yi({
       groupId: "orca-studio-capable-bundle",
       name: "VideoStudio 协作编队（已发现真实 Bots）",
       groupKind: "custom_bots",
-      sourceMode: St,
+      sourceMode: Pt,
       replyMode: "default_lead",
       isVideoStudioCapable: !0,
       members: a.map(f)
@@ -7051,39 +7051,39 @@ function Yi({
       groupId: "orca-other-bots-bundle",
       name: "其他项目 Orca Bots（默认折叠）",
       groupKind: "custom_bots",
-      sourceMode: St,
+      sourceMode: Pt,
       replyMode: "mentions_only",
       isVideoStudioCapable: !1,
       members: p.map(f)
     }), g;
-  }, li = () => {
+  }, vi = () => {
     if (e?.detectTeamProvisioningMode || e?.listExistingOrcaGroups) {
-      An(!0), tt(null), Promise.all([
-        e.detectTeamProvisioningMode ? e.detectTeamProvisioningMode() : Promise.resolve(St),
+      Nn(!0), tt(null), Promise.all([
+        e.detectTeamProvisioningMode ? e.detectTeamProvisioningMode() : Promise.resolve(Pt),
         e.listExistingOrcaGroups ? e.listExistingOrcaGroups() : Promise.resolve([])
       ]).then(([t, a]) => {
-        Io(t), Bn(
-          a.length > 0 ? a : ci()
+        ko(t), jn(
+          a.length > 0 ? a : gi()
         );
       }).catch((t) => {
         tt(
           t instanceof Error ? t.message : "探测 Orca 群列表失败"
         );
       }).finally(() => {
-        An(!1);
+        Nn(!1);
       });
       return;
     }
-    k || Bn(ci());
-  }, qo = (t) => {
-    xa(t), tt(null), et(null), xn(!0), li();
-  }, Or = (t) => {
+    k || jn(gi());
+  }, en = (t) => {
+    Oa(t), tt(null), et(null), wn(!0), vi();
+  }, Vr = (t) => {
     if (tt(null), e?.importOrcaGroupToProject) {
       Zt(!0), e.importOrcaGroupToProject({
         ...t,
-        projectPath: se
+        projectPath: W
       }).then((M) => {
-        Wo(M), Os(M), Mo(M.groupName), pt("success"), et(
+        Yo(M), Ds(M), Ro(M.groupName), pt("success"), et(
           M.messageZh ?? `已成功接入并绑定团队「${M.groupName}」。`
         ), M.defaultResponderBotId && l.setDefaultResponderBotId(M.defaultResponderBotId, {
           roomMode: "orca_linked_group",
@@ -7098,7 +7098,7 @@ function Yi({
       });
       return;
     }
-    const a = _n.find((M) => M.groupId === t.groupId), p = [
+    const a = En.find((M) => M.groupId === t.groupId), p = [
       ...a?.members ?? [],
       ...Ie.filter((M) => M.origin === "orca_real_bot").map((M) => ({
         botId: M.botId,
@@ -7120,14 +7120,14 @@ function Yi({
       return;
     }
     const C = g.find((M) => M.botId === t.defaultResponderBotId) ?? g[0], T = t.groupName ?? a?.name ?? "Orca 协作群", _ = g.map((M) => M.displayName);
-    Mo(T), C && l.setDefaultResponderBotId(C.botId, {
+    Ro(T), C && l.setDefaultResponderBotId(C.botId, {
       roomMode: "orca_linked_group",
       linkedBotIds: g.map((M) => M.botId)
-    }), Os({
+    }), Ds({
       ok: !0,
       mode: "direct_bind",
       cardPoppedInOrca: !1,
-      modeUsed: St,
+      modeUsed: Pt,
       groupName: T,
       linkedBotIds: g.map((M) => M.botId),
       defaultResponderBotId: C?.botId ?? null,
@@ -7140,42 +7140,42 @@ function Yi({
         isDefaultLead: M.botId === C?.botId,
         hasVideoStudioMcp: M.hasVideoStudioMcp
       })),
-      ...St === "safe_bridge_guided" ? {
-        guidedGroupSetupPayload: Ei(
+      ...Pt === "safe_bridge_guided" ? {
+        guidedGroupSetupPayload: Fi(
           T,
           _,
-          se
+          W
         )
       } : {},
       messageZh: `已接入团队「${T}」（共 ${g.length} 位成员：${_.join("、")}），默认负责人已设为「${C?.displayName ?? "默认负责人"}」。`
     }), pt("success"), et(
       `已接入团队「${T}」（共 ${g.length} 位成员：${_.join("、")}），默认负责人已设为「${C?.displayName ?? "默认负责人"}」。`
     );
-  }, di = async (t) => {
-    Wo(t), Os(t), Io(t.modeUsed), Mo(t.groupName);
+  }, yi = async (t) => {
+    Yo(t), Ds(t), ko(t.modeUsed), Ro(t.groupName);
     const a = t.linkedBotIds.length, p = t.memberStatuses.length > 0 && a === t.memberStatuses.length;
     if (t.cardPoppedInOrca === !0 || p) {
-      Po(!1), pt("success"), et(
+      To(!1), pt("success"), et(
         t.messageZh ?? `团队「${t.groupName}」全部 ${a} 位成员已创建并绑定当前工程。`
       ), t.linkedBotIds.length > 0 && Ft();
       return;
     }
     const f = t.botPromptText ?? t.guidedGroupSetupPayload?.starterPromptZh ?? null;
-    (f ? await Ht(f) : !1) ? (Po(!1), e?.openOrcaApp ? (await e.openOrcaApp()).ok ? (pt("info"), et(
-      t.targetHintZh ?? t.messageZh ?? ao
+    (f ? await Ht(f) : !1) ? (To(!1), e?.openOrcaApp ? (await e.openOrcaApp()).ok ? (pt("info"), et(
+      t.targetHintZh ?? t.messageZh ?? ro
     )) : (pt("warning"), et(
       "已复制建队指令（未能自动唤起 Orca，请手动切换到 Orca）：请粘贴发送给任意 Orca Bot（如 peter local bot），即可一次弹出全部原生创建确认卡"
     )) : (pt("info"), et(
-      t.targetHintZh ?? t.messageZh ?? ao
-    ))) : (Po(!0), pt("warning"), et(
+      t.targetHintZh ?? t.messageZh ?? ro
+    ))) : (To(!0), pt("warning"), et(
       "自动复制未能写入系统剪贴板，已为你展开下方指令，请选中后按 Cmd+C 手动复制"
     )), t.linkedBotIds.length > 0 && Ft();
-  }, Dr = (t) => {
+  }, Zr = (t) => {
     if (tt(null), e?.provisionTeamFromTemplate) {
       Zt(!0), e.provisionTeamFromTemplate({
         ...t,
-        projectPath: se
-      }).then((O) => di(O)).catch((O) => {
+        projectPath: W
+      }).then((O) => yi(O)).catch((O) => {
         tt(
           O instanceof Error ? O.message : "生成建队指令失败"
         );
@@ -7184,7 +7184,7 @@ function Yi({
       });
       return;
     }
-    const a = wd(t.templateId);
+    const a = Vd(t.templateId);
     if (!a) return;
     const p = t.selectedRoleKeys && t.selectedRoleKeys.length > 0 ? a.members.filter((O) => t.selectedRoleKeys.includes(O.roleKey)) : a.members, f = t.groupName?.trim() || a.defaultGroupName, g = p.map((O, z) => {
       const $ = t.memberNameOverrides?.[O.roleKey]?.trim() || O.defaultName;
@@ -7200,12 +7200,12 @@ function Yi({
       name: t.memberNameOverrides?.[O.roleKey]?.trim() || O.defaultName,
       purpose: O.purposeOneLine,
       isDefaultLead: t.defaultLeadRoleKey ? O.roleKey === t.defaultLeadRoleKey : z === 0
-    })), T = Ed({
+    })), T = Zd({
       groupName: f,
       members: C,
       ...t.worktreeSelector ? { worktreeSelector: t.worktreeSelector } : {}
     }), _ = C.map(
-      (O) => jd({
+      (O) => Wd({
         name: O.name,
         purpose: O.purpose,
         ...t.worktreeSelector ? { worktreeSelector: t.worktreeSelector } : {}
@@ -7215,30 +7215,30 @@ function Yi({
       mode: "bot_chat_handoff",
       cardPoppedInOrca: !1,
       botPromptText: T,
-      targetHintZh: ao,
+      targetHintZh: ro,
       offerCommands: _,
-      modeUsed: St,
+      modeUsed: Pt,
       groupName: f,
       linkedBotIds: [],
       defaultResponderBotId: null,
       memberStatuses: g,
-      ...St === "safe_bridge_guided" ? {
-        guidedGroupSetupPayload: Ei(
+      ...Pt === "safe_bridge_guided" ? {
+        guidedGroupSetupPayload: Fi(
           f,
           g.map((O) => O.displayName),
-          se
+          W
         )
       } : {},
-      messageZh: ao
+      messageZh: ro
     };
-    di(M);
-  }, $r = (t) => {
+    yi(M);
+  }, Wr = (t) => {
     if (tt(null), e?.refreshTemplateProvisioningStatus) {
       Zt(!0), e.refreshTemplateProvisioningStatus({
         ...t,
-        projectPath: se
+        projectPath: W
       }).then((a) => {
-        Wo(a), Os(a), Io(a.modeUsed);
+        Yo(a), Ds(a), ko(a.modeUsed);
         const p = a.memberStatuses.filter(
           (f) => f.state === "ready_linked"
         ).length;
@@ -7257,23 +7257,23 @@ function Yi({
     pt("info"), et(
       "已刷新：请先在 Orca 中完成原生创建确认卡，再点击「已完成创建 · 刷新并绑定」。"
     );
-  }, Lr = (t, a) => {
+  }, qr = (t, a) => {
     const p = async (f) => {
       if (!f.ok) {
-        Ct(f.botPromptText || null), Ve("error"), Le(f.messageZh);
+        St(f.botPromptText || null), Ve("error"), Le(f.messageZh);
         return;
       }
       if (f.cardPoppedInOrca === !0) {
-        To(!1), Ct(null), Ve("success"), Le(f.messageZh);
+        Mo(!1), St(null), Ve("success"), Le(f.messageZh);
         return;
       }
-      if (Ct(f.botPromptText), !await Ht(f.botPromptText)) {
-        To(!0), Ve("warning"), Le(
+      if (St(f.botPromptText), !await Ht(f.botPromptText)) {
+        Mo(!0), Ve("warning"), Le(
           "自动复制未能写入系统剪贴板，已为你展开下方指令，请选中后按 Cmd+C 手动复制"
         );
         return;
       }
-      if (To(!1), e?.openOrcaApp && !(await e.openOrcaApp()).ok) {
+      if (Mo(!1), e?.openOrcaApp && !(await e.openOrcaApp()).ok) {
         Ve("warning"), Le(
           `已复制创建指令（未能自动唤起 Orca，请手动切换到 Orca）：请粘贴发送给任意 Orca Bot，Orca 将弹出「${t}」原生创建确认卡；确认后点击右上角「刷新发现」即可绑定`
         );
@@ -7283,14 +7283,14 @@ function Yi({
     };
     if (e?.proposeNewStudioBot) {
       e.proposeNewStudioBot({ name: t, purpose: a }).then((f) => p(f)).catch((f) => {
-        Ct(null), Ve("error"), Le(
+        St(null), Ve("error"), Le(
           f instanceof Error ? f.message : "生成创建指令失败，请检查名称和职责内容。"
         );
       });
       return;
     }
     try {
-      const f = Bd({ name: t, purpose: a }), g = Ad(t);
+      const f = Kd({ name: t, purpose: a }), g = zd(t);
       p({
         ok: !0,
         cardPoppedInOrca: !1,
@@ -7299,27 +7299,27 @@ function Yi({
         messageZh: g
       });
     } catch (f) {
-      Ct(null), Ve("error"), Le(
+      St(null), Ve("error"), Le(
         f instanceof Error ? f.message : "生成创建指令失败，请检查名称和职责内容。"
       );
     }
-  }, ui = (t) => {
+  }, bi = (t) => {
     l.setDefaultResponderBotId(t, {
       roomMode: Te.length > 0 ? "orca_linked_group" : "local_builtin_studio",
       linkedBotIds: Te.map((p) => p.botId)
-    }), Gs(
+    }), Ks(
       (p) => p.map((f) => ({ ...f, isDefaultLead: f.botId === t }))
     );
     const a = Ie.find((p) => p.botId === t);
-    ne(
+    Q(
       `已将「${a?.displayName ?? t}」设为默认负责人，未 @ 点名时将自动由其接单汇总。`
     );
-  }, Qo = async (t) => {
+  }, tn = async (t) => {
     let a = "请安装本机 Orca 桌面端和视频协同插件。";
     try {
       if (e?.continueInOrca)
         a = (await e.continueInOrca({
-          projectPath: se ?? w.orcaConnection?.boundProjectPath ?? null,
+          projectPath: W ?? w.orcaConnection?.boundProjectPath ?? null,
           ...t
         })).messageZh;
       else if (e?.openOrcaApp) {
@@ -7329,34 +7329,34 @@ function Yi({
     } catch (p) {
       a = `无法打开 Orca：${p instanceof Error ? p.message : String(p)}`;
     }
-    return Ha(a), a;
-  }, pi = (t, a) => {
-    if (!Us || In(t) || a && a.length > 0) return !1;
+    return Qa(a), a;
+  }, Ii = (t, a) => {
+    if (!Fs || Pn(t) || a && a.length > 0) return !1;
     const p = [
       ...Ie,
       ...wt(De)
     ].flatMap(
       (f) => [f.botId, f.displayName, f.displayName.replace(/\s+/g, ""), f.alias, f.mentionHandle].filter((g) => !!g).map((g) => g.trim().replace(/^@/, "").toLowerCase())
     );
-    return Od(t, p).length === 0;
-  }, hi = G === "zh-CN" ? "当前已开启「仅 @ 点名触发」模式：请使用 @ 点名成员，或点击左下角「回复」切换默认接单成员。" : "Mentions-only mode is active: please @ mention a member or switch the Replies picker.", Cs = async (t, a) => {
-    if (pi(a.content, a.explicitMentions)) {
-      le(hi);
+    return Qd(t, p).length === 0;
+  }, ki = G === "zh-CN" ? "当前已开启「仅 @ 点名触发」模式：请使用 @ 点名成员，或点击左下角「回复」切换默认接单成员。" : "Mentions-only mode is active: please @ mention a member or switch the Replies picker.", Cs = async (t, a) => {
+    if (Ii(a.content, a.explicitMentions)) {
+      le(ki);
       return;
     }
     const p = Se.current, f = () => Se.current === p && l.isCurrentChatSession(w.id, N.projectChatEpoch);
     if (!f()) return;
-    On(({ [t]: C, ...T }) => T);
+    Un(({ [t]: C, ...T }) => T);
     let g;
     try {
-      const C = Date.now(), T = w.tracks.flatMap((O) => O.clips), _ = a.rotateOnModelChange ?? Wa, M = await e?.sendRoomMessage?.({
+      const C = Date.now(), T = w.tracks.flatMap((O) => O.clips), _ = a.rotateOnModelChange ?? sr, M = await e?.sendRoomMessage?.({
         ...a,
         sourceCarrier: s,
         requireOrca: !0,
         ...Ae && !a.environmentId ? { environmentId: Ae } : {},
-        ...ss && !_ && !a.preferredSessionId && ft ? {
+        ...ss && !_ && !a.preferredSessionId && gt ? {
           preferredSessionId: ss,
-          preferredSessionBotId: ft
+          preferredSessionBotId: gt
         } : {},
         ...ht && !a.agentId ? { agentId: ht } : {},
         ...jt && !a.modelId ? { modelId: jt } : {},
@@ -7370,61 +7370,61 @@ function Yi({
           clipCount: T.length,
           durationSec: T.reduce((O, z) => Math.max(
             O,
-            It(z.timelineStart) + It(z.sourceRange.duration)
+            kt(z.timelineStart) + kt(z.sourceRange.duration)
           ), 0),
-          defaultResponderBotId: Us ? void 0 : De ?? void 0,
+          defaultResponderBotId: Fs ? void 0 : De ?? void 0,
           liveProject: w
         }
       });
       if (!f()) return;
       if (_ && M?.ok && Jt(!1), M?.dispatchedTargets?.length) {
         const O = Date.now();
-        Ls((W) => {
-          const be = { ...W };
+        Us((q) => {
+          const be = { ...q };
           for (const pe of M.dispatchedTargets)
             pe.botId && pe.chatId && (be[pe.botId] = pe.chatId);
           return be;
-        }), l.appendCollaborationMessages(M.dispatchedTargets.map((W) => ({
-          messageId: `msg_orca_${W.turnTag}`,
+        }), l.appendCollaborationMessages(M.dispatchedTargets.map((q) => ({
+          messageId: `msg_orca_${q.turnTag}`,
           senderType: "bot",
-          senderId: W.botId,
-          senderName: W.botName,
-          content: `已发送给「${W.botName}」，正在等待真实回复…`,
+          senderId: q.botId,
+          senderName: q.botName,
+          content: `已发送给「${q.botName}」，正在等待真实回复…`,
           mentions: [],
-          routedToBotIds: [W.botId],
+          routedToBotIds: [q.botId],
           sourceCarrier: s,
           turnTrace: {
-            turnId: W.turnTag,
+            turnId: q.turnTag,
             state: "working",
             toolCalls: [],
-            orcaChatId: W.chatId,
+            orcaChatId: q.chatId,
             startedAtMs: C,
-            orcaChatEnvironment: W.environment
+            orcaChatEnvironment: q.environment
           },
           createdAtIso: new Date(C).toISOString()
         })), Ie, !1);
         const z = l.getCollaborationRoom().messages, $ = [];
-        let oe = !1;
-        for (const W of M.dispatchedTargets) {
-          const be = `msg_orca_${W.turnTag}`;
+        let ne = !1;
+        for (const q of M.dispatchedTargets) {
+          const be = `msg_orca_${q.turnTag}`;
           if (z.some(
             (ie) => ie.messageId === be && ie.turnTrace?.state === "working"
           ))
             p.set(be, {
-              target: W,
-              expiresAt: O + uo,
+              target: q,
+              expiresAt: O + po,
               maxWallClockAt: O + 60 * 6e4,
               failures: 0,
               blocked: !1
-            }), oe = !0;
+            }), ne = !0;
           else {
-            const ie = l.findConvergedCollaborationMessage(be, W.turnTag);
+            const ie = l.findConvergedCollaborationMessage(be, q.turnTag);
             ie && $.push(ie);
           }
         }
-        oe && (l.setActivePendingMessageIds(new Set(Se.current.keys())), Hs.current(500));
-        for (const W of $)
-          if (await Xi(l, W, e, is), !f()) return;
+        ne && (l.setActivePendingMessageIds(new Set(Se.current.keys())), Gs.current(500));
+        for (const q of $)
+          if (await aa(l, q, e, is), !f()) return;
       }
       M?.failedTargets?.length ? g = {
         error: M.error || M.messageZh,
@@ -7441,16 +7441,16 @@ function Yi({
     }
     if (g && f()) {
       const C = g;
-      On((T) => ({ ...T, [t]: C }));
+      Un((T) => ({ ...T, [t]: C }));
     }
-  }, Ur = async () => {
+  }, Qr = async () => {
     st.current += 1;
     const t = st.current;
     for (const [a] of Se.current)
       l.updateCollaborationMessageTurnState(a, "interrupted", {
         recordHistory: !1
       });
-    if (Se.current.clear(), l.setActivePendingMessageIds(/* @__PURE__ */ new Set()), Fs(
+    if (Se.current.clear(), l.setActivePendingMessageIds(/* @__PURE__ */ new Set()), Hs(
       (a) => a ? {
         ...a,
         cancelled: !0,
@@ -7462,43 +7462,43 @@ function Yi({
     ), e?.stopTeamCollaboration) {
       const a = await e.stopTeamCollaboration({
         projectId: w.id,
-        ...Eo?.activeChainId ? { rootUserMessageId: Eo.activeChainId } : {}
+        ...jo?.activeChainId ? { rootUserMessageId: jo.activeChainId } : {}
       }).catch(() => {
       });
-      a?.relayStatus && st.current === t && l.isCurrentChatSession(w.id, N.projectChatEpoch) && Fs(a.relayStatus);
+      a?.relayStatus && st.current === t && l.isCurrentChatSession(w.id, N.projectChatEpoch) && Hs(a.relayStatus);
     }
-    ne("已停止团队协作，后续接力已取消。");
-  }, mi = b.useRef(/* @__PURE__ */ new Set()), fi = w.name && w.name.trim() && w.name.trim() !== "未命名工程" ? w.name.trim().toLowerCase().slice(0, 48) : "commercial-video", ns = async (t) => {
+    Q("已停止团队协作，后续接力已取消。");
+  }, Ci = b.useRef(/* @__PURE__ */ new Set()), Si = w.name && w.name.trim() && w.name.trim() !== "未命名工程" ? w.name.trim().toLowerCase().slice(0, 48) : "commercial-video", ns = async (t) => {
     le(null);
-    const a = In(t.content);
+    const a = Pn(t.content);
     if (a === "/handoff-orca") {
-      await Qo();
+      await tn();
       return;
     }
-    if (pi(t.content)) {
-      le(hi);
+    if (Ii(t.content)) {
+      le(ki);
       return;
     }
-    const p = `${w.id}:${N.projectChatEpoch}`, f = w.tracks.every((_) => _.clips.length === 0), g = Zo.messages.length > 0;
+    const p = `${w.id}:${N.projectChatEpoch}`, f = w.tracks.every((_) => _.clips.length === 0), g = Xo.messages.length > 0;
     let C = t.content;
-    if (!ho(a) && f && !g && !mi.current.has(p) && (mi.current.add(p), e?.manageAestheticSim))
+    if (!mo(a) && f && !g && !Ci.current.has(p) && (Ci.current.add(p), e?.manageAestheticSim))
       try {
         const _ = await e.manageAestheticSim({
           action: "query",
-          scopeTag: fi,
+          scopeTag: Si,
           limit: 5
         });
         if (!l.isCurrentChatSession(w.id, N.projectChatEpoch))
           return;
         if (_.ok && _.rules.length > 0) {
-          const M = Yd(_.rules);
+          const M = mu(_.rules);
           M && !C.includes("[OVS-Aesthetic-SIM]") && (C = `${M}
 
 ${C}`);
         }
       } catch {
       }
-    if (!ho(a) && Te.length > 0) {
+    if (!mo(a) && Te.length > 0) {
       const _ = `msg_u_${crypto.randomUUID()}`;
       l.appendCollaborationMessages([{
         messageId: _,
@@ -7526,26 +7526,26 @@ ${C}`);
       le(T.messageZh);
       return;
     }
-    ho(a) && ne(T.summaryZh), T.linkedPatchId && mt(T.linkedPatchId);
-  }, Jo = () => {
+    mo(a) && Q(T.summaryZh), T.linkedPatchId && mt(T.linkedPatchId);
+  }, sn = () => {
     if (!e?.probeOrcaHost) {
-      $t(yn);
+      $t(Cn);
       return;
     }
-    Mt(!0), e.probeOrcaHost().then((t) => {
+    Rt(!0), e.probeOrcaHost().then((t) => {
       $t(t), l.setOrcaConnection({
         hostMode: e.hostKind,
         orcaRuntimeDetected: t.runtimeReachable
       });
     }).finally(() => {
-      Mt(!1);
+      Rt(!1);
     });
-  }, gi = () => {
+  }, Pi = () => {
     e?.openOrcaApp && e.openOrcaApp().then((t) => {
-      t.ok && Jo();
+      t.ok && sn();
     });
-  }, Xo = async () => {
-    const t = se ?? l.getSnapshot().project.orcaConnection?.boundProjectPath ?? null;
+  }, on = async () => {
+    const t = W ?? l.getSnapshot().project.orcaConnection?.boundProjectPath ?? null;
     if (e?.bindAndWatchProjectFile) {
       l.setActivePendingMessageIds(new Set(Se.current.keys()));
       const a = l.sanitizeProjectForSave(l.getSnapshot().project), p = await e.bindAndWatchProjectFile(
@@ -7554,7 +7554,7 @@ ${C}`);
       );
       if (p.ok && p.filePath) {
         const f = p.filePath !== Pe.current, g = f ? ++V.current : V.current;
-        return f && (ee(null), te(!1)), Pe.current = p.filePath, Tt(p.filePath), l.setOrcaConnection({
+        return f && (se(null), oe(!1)), Pe.current = p.filePath, Mt(p.filePath), l.setOrcaConnection({
           hostMode: e.hostKind,
           boundProjectPath: p.filePath,
           liveSyncPhase: "watching"
@@ -7566,10 +7566,10 @@ ${C}`);
       return null;
     }
     return t;
-  }, Fr = async () => {
+  }, Jr = async () => {
     es(!0), Oe(null);
     try {
-      const t = await Xo();
+      const t = await on();
       if (!t)
         return Oe(
           "已取消保存。请先选择一个独立工程文件夹保存工程，再进行 GitHub 版本同步。"
@@ -7583,11 +7583,11 @@ ${C}`);
     } finally {
       es(!1);
     }
-  }, Yo = () => {
+  }, nn = () => {
     e?.openProjectFile && e.openProjectFile().then((t) => {
       if (!t) return;
       const a = ++V.current;
-      Ue(!1), qe(void 0), ee(null), te(!1), Oe(null), l.applyExternalProjectDocument(t.project), l.setOrcaConnection({ hostMode: "desktop-electron", boundProjectPath: t.filePath, liveSyncPhase: "watching" }), Pe.current = t.filePath, Tt(t.filePath), Lt(`已打开：${t.filePath.split(/[/\\]/).pop()}`), l.reconcileOrphanedWorkingTurns({
+      Ue(!1), qe(void 0), se(null), oe(!1), Oe(null), l.applyExternalProjectDocument(t.project), l.setOrcaConnection({ hostMode: "desktop-electron", boundProjectPath: t.filePath, liveSyncPhase: "watching" }), Pe.current = t.filePath, Mt(t.filePath), Lt(`已打开：${t.filePath.split(/[/\\]/).pop()}`), l.reconcileOrphanedWorkingTurns({
         activePendingMessageIds: new Set(Se.current.keys()),
         staleThresholdMs: 15 * 6e4
       }), e.inspectGitHubBinding && e.inspectGitHubBinding(t.filePath).then((p) => {
@@ -7595,14 +7595,14 @@ ${C}`);
       }).catch(() => {
       });
     });
-  }, Hr = () => {
-    e?.listLocalProjects && (L(!0), e.listLocalProjects().then((t) => Es(t)).catch(() => {
+  }, Xr = () => {
+    e?.listLocalProjects && (L(!0), e.listLocalProjects().then((t) => js(t)).catch(() => {
     }).finally(() => L(!1)));
-  }, Gr = (t) => {
+  }, Yr = (t) => {
     e?.openLocalProjectByPath && e.openLocalProjectByPath(t).then((a) => {
       if (!a) return;
       const p = ++V.current;
-      Ue(!1), qe(void 0), We(!1), ee(null), te(!1), Oe(null), l.applyExternalProjectDocument(a.project), l.setOrcaConnection({ hostMode: "desktop-electron", boundProjectPath: a.filePath, liveSyncPhase: "watching" }), Pe.current = a.filePath, Tt(a.filePath), Lt(`已打开：${a.filePath.split(/[/\\]/).pop()}`), l.reconcileOrphanedWorkingTurns({
+      Ue(!1), qe(void 0), We(!1), se(null), oe(!1), Oe(null), l.applyExternalProjectDocument(a.project), l.setOrcaConnection({ hostMode: "desktop-electron", boundProjectPath: a.filePath, liveSyncPhase: "watching" }), Pe.current = a.filePath, Mt(a.filePath), Lt(`已打开：${a.filePath.split(/[/\\]/).pop()}`), l.reconcileOrphanedWorkingTurns({
         activePendingMessageIds: new Set(Se.current.keys()),
         staleThresholdMs: 15 * 6e4
       }), e.inspectGitHubBinding && e.inspectGitHubBinding(a.filePath).then((f) => {
@@ -7610,23 +7610,23 @@ ${C}`);
       }).catch(() => {
       });
     });
-  }, vi = () => {
+  }, Ti = () => {
     e?.newProject && e.newProject().then((t) => {
-      V.current += 1, Ue(!1), qe(void 0), nt({ scopeKey: ye.current, urls: {} }), We(!1), ne(null), le(null), ee(null), te(!1), Oe(null), Pe.current = t.orcaConnection?.boundProjectPath ?? null, Tt(t.orcaConnection?.boundProjectPath ?? null), Lt("已新建工程"), l.applyExternalProjectDocument(t);
+      V.current += 1, Ue(!1), qe(void 0), nt({ scopeKey: ye.current, urls: {} }), We(!1), Q(null), le(null), se(null), oe(!1), Oe(null), Pe.current = t.orcaConnection?.boundProjectPath ?? null, Mt(t.orcaConnection?.boundProjectPath ?? null), Lt("已新建工程"), l.applyExternalProjectDocument(t);
     }).catch((t) => {
       Lt(t instanceof Error ? t.message : String(t));
     });
-  }, Kr = () => {
+  }, ec = () => {
     !e?.importProjectAsTimelineDialog || Ye || (dt(!0), e.importProjectAsTimelineDialog().then((t) => {
       if (!t) return;
-      Ue(!1), qe(void 0), l.importProjectAsTimeline(t.project) && ne(`已将「${t.project.name}」导入为新时间轴。`);
+      Ue(!1), qe(void 0), l.importProjectAsTimeline(t.project) && Q(`已将「${t.project.name}」导入为新时间轴。`);
     }).catch((t) => {
       le(t instanceof Error ? t.message : "导入工程时间轴失败。");
     }).finally(() => {
       dt(!1);
     }));
-  }, yi = () => {
-    const t = l.getSnapshot().project, a = xs(t), p = kt(t);
+  }, Mi = () => {
+    const t = l.getSnapshot().project, a = _s(t), p = Ct(t);
     return a.find((f) => f.id === p)?.name ?? "主时间轴";
   }, is = async () => {
     if (!Be || !e?.createGitCheckpoint) return;
@@ -7638,7 +7638,7 @@ ${C}`);
         const p = await e.createGitCheckpoint({
           projectFilePath: t,
           localOnly: !0,
-          message: `自动快照：Agent 修改前（${yi()}）`
+          message: `自动快照：Agent 修改前（${Mi()}）`
         });
         p.binding && l.setGitHubBinding(p.binding), je && Ss();
       } catch {
@@ -7653,7 +7653,7 @@ ${C}`);
     }).catch(() => {
     }), e?.listGitHubAccountRepos) {
       const g = ++ce.current;
-      Y(!0), e.listGitHubAccountRepos().then((C) => {
+      te(!0), e.listGitHubAccountRepos().then((C) => {
         g === ce.current && Z(C);
       }).catch((C) => {
         if (g !== ce.current) return;
@@ -7666,16 +7666,16 @@ ${C}`);
           messageZh: _ ? "当前离线或连接 GitHub 超时，请点击重试加载仓库。" : "读取 GitHub 账号或仓库列表失败，请点击重试加载仓库。"
         });
       }).finally(() => {
-        g === ce.current && Y(!1);
+        g === ce.current && te(!1);
       });
     }
-    p && e?.listGitVersionHistory ? (te(!0), e.listGitVersionHistory({ projectFilePath: p, limit: 20 }).then((g) => {
-      f() && ee(g);
+    p && e?.listGitVersionHistory ? (oe(!0), e.listGitVersionHistory({ projectFilePath: p, limit: 20 }).then((g) => {
+      f() && se(g);
     }).catch(() => {
     }).finally(() => {
-      t === V.current && te(!1);
-    })) : te(!1);
-  }, zr = (t) => {
+      t === V.current && oe(!1);
+    })) : oe(!1);
+  }, tc = (t) => {
     const a = Pe.current ?? l.getSnapshot().project.orcaConnection?.boundProjectPath ?? null, p = a && !e?.isAutomaticLiveProjectPath?.(a) ? a : null;
     !p || !e?.rollbackGitVersion || (es(!0), Oe(null), e.rollbackGitVersion({ projectFilePath: p, targetSha: t }).then((f) => {
       f.ok && f.restoredProject ? (Ue(!1), qe(void 0), l.applyExternalProjectDocument(f.restoredProject), f.binding && l.setGitHubBinding(f.binding), Oe(f.message), Ss()) : (f.binding && l.setGitHubBinding(f.binding), Oe(us(f.message, f.code)));
@@ -7684,18 +7684,18 @@ ${C}`);
     }).finally(() => {
       es(!1);
     }));
-  }, en = (t = !1) => {
+  }, an = (t = !1) => {
     if (!e?.saveProjectFile) return;
     l.setActivePendingMessageIds(new Set(Se.current.keys()));
     const a = l.sanitizeProjectForSave(l.getSnapshot().project);
-    e.saveProjectFile(a, se, t).then((p) => {
+    e.saveProjectFile(a, W, t).then((p) => {
       if (p.ok && p.filePath) {
-        const f = Pe.current ?? se, g = p.filePath !== f;
-        g && (V.current += 1, Pe.current = p.filePath, ee(null), te(!1), l.setOrcaConnection({ hostMode: "desktop-electron", boundProjectPath: p.filePath, liveSyncPhase: "watching" })), Tt(p.filePath), Lt(`已保存：${p.filePath.split(/[/\\]/).pop()}`), g && Ss();
+        const f = Pe.current ?? W, g = p.filePath !== f;
+        g && (V.current += 1, Pe.current = p.filePath, se(null), oe(!1), l.setOrcaConnection({ hostMode: "desktop-electron", boundProjectPath: p.filePath, liveSyncPhase: "watching" })), Mt(p.filePath), Lt(`已保存：${p.filePath.split(/[/\\]/).pop()}`), g && Ss();
       }
     });
-  }, Vr = (t) => {
-    Jn(!0), le(null), l.runFourBotDemoPipeline({ templateId: t }).then((a) => {
+  }, sc = (t) => {
+    ii(!0), le(null), l.runFourBotDemoPipeline({ templateId: t }).then((a) => {
       const p = (/* @__PURE__ */ new Date()).toISOString(), f = {
         messageId: `msg_demo_${Date.now()}`,
         senderType: "bot",
@@ -7708,20 +7708,20 @@ ${C}`);
         ...a.patchIds[0] ? { linkedProposalId: a.patchIds[0] } : {},
         createdAtIso: p
       };
-      l.appendCollaborationMessages([f], Ie), ne(
+      l.appendCollaborationMessages([f], Ie), Q(
         `${a.messageZh}（耗时 ${(a.elapsedMs / 1e3).toFixed(2)}s）`
       ), a.patchIds[0] && mt(a.patchIds[0]);
     }).finally(() => {
-      Jn(!1);
+      ii(!1);
     });
-  }, Zr = (t, a) => {
-    es(!0), Oe(null), kp({
+  }, oc = (t, a) => {
+    es(!0), Oe(null), Op({
       action: t,
       options: a,
       store: l,
       hostAdapter: e,
-      boundProjectPath: se,
-      bindProject: Xo
+      boundProjectPath: W,
+      bindProject: on
     }).then((p) => {
       Oe(p.statusMessage), Ss();
     }).catch((p) => {
@@ -7729,14 +7729,14 @@ ${C}`);
     }).finally(() => {
       es(!1);
     });
-  }, bi = (t) => {
+  }, Ri = (t) => {
     le(null), is().then(() => {
       const a = l.acceptBotPatch(t);
       if (!a.ok) {
         le(a.error ?? "采纳提案失败");
         return;
       }
-      Ot === t && mt(null), ne("已采纳 Bot 提案，可随时按 Cmd+Z 撤销。");
+      Ot === t && mt(null), Q("已采纳 Bot 提案，可随时按 Cmd+Z 撤销。");
     });
   }, Ps = async (t, a, p) => {
     if (!ut.current.has(t.decisionId)) {
@@ -7744,14 +7744,14 @@ ${C}`);
         const f = t.providerBudgetRequest;
         if (a.actionType === "cancel") {
           const g = e?.rejectUniversalProviderBudget;
-          ut.current.add(t.decisionId), Ns(new Set(ut.current));
+          ut.current.add(t.decisionId), Os(new Set(ut.current));
           try {
             g && await Promise.resolve(g({ decisionId: t.decisionId })).catch(
               () => {
               }
             );
           } finally {
-            ut.current.delete(t.decisionId), Ns(new Set(ut.current)), l.removePendingNeedsMeCard(t.decisionId), ne(
+            ut.current.delete(t.decisionId), Os(new Set(ut.current)), l.removePendingNeedsMeCard(t.decisionId), Q(
               G === "zh-CN" ? "已取消本次外部模型调用。" : "Cancelled external model invocation."
             );
           }
@@ -7765,7 +7765,7 @@ ${C}`);
             );
             return;
           }
-          ut.current.add(t.decisionId), Ns(new Set(ut.current));
+          ut.current.add(t.decisionId), Os(new Set(ut.current));
           try {
             const T = await e.approveUniversalProviderBudget({
               projectId: f.projectId,
@@ -7779,10 +7779,10 @@ ${C}`);
               le(T.messageZh);
               return;
             }
-            l.removePendingNeedsMeCard(t.decisionId), ne(
+            l.removePendingNeedsMeCard(t.decisionId), Q(
               G === "zh-CN" ? `已授权 ${f.modelId} 单次上限 $${T.maxBudgetCeilingUsd.toFixed(2)}（授权凭证已签发）。` : `Approved ${f.modelId} up to $${T.maxBudgetCeilingUsd.toFixed(2)} (token issued).`
             );
-            const _ = Te.find((O) => O.botId === De) ?? Te[0], M = Us && _ ? `@${_.displayName} ` : "";
+            const _ = Te.find((O) => O.botId === De) ?? Te[0], M = Fs && _ ? `@${_.displayName} ` : "";
             ns({
               content: `${M}已批准 ${f.modelId} 单次预算上限 $${T.maxBudgetCeilingUsd.toFixed(2)}，请使用 approvalToken=${T.approvalToken} 继续执行。`,
               deliveryMode: "steer_now"
@@ -7792,7 +7792,7 @@ ${C}`);
               T instanceof Error ? T.message : G === "zh-CN" ? "预算授权失败，请重试。" : "Budget approval failed."
             );
           } finally {
-            ut.current.delete(t.decisionId), Ns(new Set(ut.current));
+            ut.current.delete(t.decisionId), Os(new Set(ut.current));
           }
           return;
         }
@@ -7806,7 +7806,7 @@ ${C}`);
           actor: "human-workbench",
           chosenCandidateId: f
         });
-        g.ok ? (Dt(null), ne(
+        g.ok ? (Dt(null), Q(
           `已采纳冲突方案（${g.auditRecord.scoreDeltaSummary}），可随时点「一键撤销」或 Cmd+Z 恢复。`
         )) : le(g.messageZh);
         return;
@@ -7815,7 +7815,7 @@ ${C}`);
         const f = typeof a.payload?.timelineProposalId == "string" ? a.payload.timelineProposalId : null;
         if (f) {
           if (a.actionType === "cancel")
-            l.rejectTimelineEditProposal(f), ne("已取消本次时间线提案，原镜头保持不变。");
+            l.rejectTimelineEditProposal(f), Q("已取消本次时间线提案，原镜头保持不变。");
           else if (a.actionType === "approve_plan") {
             await is();
             const C = l.applyTimelineEditProposal(f, {
@@ -7823,14 +7823,14 @@ ${C}`);
               needsMeApproved: !0,
               approvedDecisionId: t.decisionId
             });
-            C.ok ? ne("已应用时间线提案，可随时按 Cmd+Z 撤销。") : le(C.messageZh);
+            C.ok ? Q("已应用时间线提案，可随时按 Cmd+Z 撤销。") : le(C.messageZh);
           } else {
             await is();
             const C = l.applyTimelineEditProposal(f, {
               actor: "human-workbench",
               needsMeApproved: !1
             });
-            C.ok ? ne("已应用时间线提案，可随时按 Cmd+Z 撤销。") : le(C.messageZh);
+            C.ok ? Q("已应用时间线提案，可随时按 Cmd+Z 撤销。") : le(C.messageZh);
           }
           return;
         }
@@ -7847,20 +7847,20 @@ ${C}`);
             return;
           }
           if (T.cancelled) {
-            ne(T.messageZh);
+            Q(T.messageZh);
             return;
           }
-          Sr();
+          Er();
           return;
         }
         if (a.payload?.redoBots) {
-          l.dismissNeedsMeCard(t.decisionId), ne("已通知 Bots 按质检要求重新生成候选方案。");
+          l.dismissNeedsMeCard(t.decisionId), Q("已通知 Bots 按质检要求重新生成候选方案。");
           return;
         }
-        l.dismissNeedsMeCard(t.decisionId), ne("已按你的选择处理待决策项。");
+        l.dismissNeedsMeCard(t.decisionId), Q("已按你的选择处理待决策项。");
       }
     }
-  }, Ii = (t, a) => {
+  }, xi = (t, a) => {
     const p = a.trim();
     if (!p) return;
     if (p.includes("本地") || p.includes("免费") || p.includes("0")) {
@@ -7878,8 +7878,8 @@ ${C}`);
       }
     }
     const f = t.options.find((g) => g.recommended) ?? t.options[0];
-    f && (Ps(t, f), ne(`已收到自由回复「${p}」，按推荐路径继续执行。`));
-  }, ki = (t) => {
+    f && (Ps(t, f), Q(`已收到自由回复「${p}」，按推荐路径继续执行。`));
+  }, _i = (t) => {
     const a = l.rollbackConflictResolution({
       auditId: t,
       expectedRevision: l.getSnapshot().project.revision,
@@ -7889,10 +7889,10 @@ ${C}`);
       le(a.messageZh);
       return;
     }
-    le(null), ne(
+    le(null), Q(
       `已一键撤销合并（耗时 ${a.elapsedMs}ms），原有时间线与 ${a.restoredProposalIds.length} 条 Bot 提案已完整恢复。`
     );
-  }, Wr = async (t, a) => {
+  }, nc = async (t, a) => {
     let p = a?.overlayAssets;
     if (t === "local-render" && !p && e?.captureOverlayAssets) {
       const g = l.getSnapshot().project, C = l.exportProvider.createDefaultLocalRenderSpec(g, a?.localRender);
@@ -7932,31 +7932,31 @@ ${C}`);
       }
     }
     return !1;
-  }, qr = b.useCallback((t) => l.renameProject(t), [l]), Qr = b.useCallback(() => {
+  }, ic = b.useCallback((t) => l.renameProject(t), [l]), ac = b.useCallback(() => {
     Ke(!1), Vt(!1), Ce(!1), Ee((t) => !t);
-  }, []), Jr = b.useCallback(() => {
+  }, []), rc = b.useCallback(() => {
     Ke(!1), Vt(!1), Ce(!1), _e((t) => !t);
-  }, []), Xr = q(() => {
+  }, []), cc = J(() => {
     Ee(!1), _e(!1), Ke(!1), Vt(!1), Ce((t) => {
       const a = !t;
-      return a && Hr(), a;
+      return a && Xr(), a;
     });
-  }), Ci = b.useCallback(() => We((t) => !t), []), Yr = b.useCallback(() => {
+  }), Bi = b.useCallback(() => We((t) => !t), []), lc = b.useCallback(() => {
     Ke(!1), Ce(!1), Vt((t) => !t);
-  }, []), ec = b.useCallback(() => {
-    Kn("otio"), No(!0);
-  }, []), tc = b.useCallback(
+  }, []), dc = b.useCallback(() => {
+    Xn("otio"), Oo(!0);
+  }, []), uc = b.useCallback(
     () => de((t) => t === "zh-CN" ? "en-US" : "zh-CN"),
     []
-  ), sc = b.useCallback(() => {
+  ), pc = b.useCallback(() => {
     Ee(!1), _e(!1), Vt(!1), Ce(!1), Ke((t) => !t);
-  }, []), oc = b.useCallback((t) => l.canUndoChatActions(t), [l]), nc = b.useCallback((t) => {
+  }, []), hc = b.useCallback((t) => l.canUndoChatActions(t), [l]), mc = b.useCallback((t) => {
     l.undoChatActions(t);
-  }, [l]), ic = q((t) => {
+  }, [l]), fc = J((t) => {
     is().then(
       () => l.adoptChatActions(t, e?.importActionLocalMedia, e?.prepareChatMedia)
     );
-  }), ac = q((t, a, p) => {
+  }), gc = J((t, a, p) => {
     l.confirmChatMedia(
       t,
       a,
@@ -7965,7 +7965,7 @@ ${C}`);
       e?.prepareChatMedia,
       e?.probeChatMedia
     );
-  }), rc = q((t, a) => {
+  }), vc = J((t, a) => {
     l.confirmAllChatMedia(
       t,
       a,
@@ -7974,24 +7974,24 @@ ${C}`);
       e?.probeChatMedia,
       e?.importActionLocalMedia
     );
-  }), cc = b.useCallback((t) => {
-    za(t), qt(null), Qt(null);
-  }, []), lc = q((t) => {
-    Ao(t), qt(null), Qt(null), ss && Jt(!0);
-  }), dc = q((t, a) => {
+  }), yc = b.useCallback((t) => {
+    Ya(t), qt(null), Qt(null);
+  }, []), bc = J((t) => {
+    wo(t), qt(null), Qt(null), ss && Jt(!0);
+  }), Ic = J((t, a) => {
     qt(t), a && Qt(a), ss && Jt(!0);
-  }), uc = q((t) => {
+  }), kc = J((t) => {
     Qt(t), ss && Jt(!0);
-  }), pc = q(() => {
+  }), Cc = J(() => {
     const t = De ?? Te[0]?.botId;
-    !t || !e?.listMemberSessions || (Ln(!0), e.listMemberSessions({ environmentId: Ae, memberId: t }).then((a) => $s(a)).catch(() => $s([])).finally(() => Ln(!1)));
-  }), hc = q((t) => {
-    ft && Ls((a) => ({
+    !t || !e?.listMemberSessions || (Gn(!0), e.listMemberSessions({ environmentId: Ae, memberId: t }).then((a) => Ls(a)).catch(() => Ls([])).finally(() => Gn(!1)));
+  }), Sc = J((t) => {
+    gt && Us((a) => ({
       ...a,
-      [ft]: t
+      [gt]: t
     })), Jt(!1);
-  }), mc = q(() => {
-    const t = ft;
+  }), Pc = J(() => {
+    const t = gt;
     !t || !e?.ensureMemberSession || e.ensureMemberSession({
       environmentId: Ae,
       memberId: t,
@@ -8001,33 +8001,33 @@ ${C}`);
       rotateOnModelChange: !0,
       forceNewSession: !0
     }).then((a) => {
-      a.ok ? (Ls((p) => ({
+      a.ok ? (Us((p) => ({
         ...p,
         [t]: a.session.sessionId
-      })), $s((p) => [a.session, ...p]), Jt(!1), ne(`已为成员开启新对话：${a.session.title}`)) : le(a.error);
+      })), Ls((p) => [a.session, ...p]), Jt(!1), Q(`已为成员开启新对话：${a.session.title}`)) : le(a.error);
     });
-  }), fc = q((t, a) => {
+  }), Tc = J((t, a) => {
     e?.renameMemberSession && e.renameMemberSession({
       environmentId: Ae,
       sessionId: t,
       title: a
     }).then((p) => {
-      p.ok && $s(
+      p.ok && Ls(
         (f) => f.map((g) => g.sessionId === t ? { ...g, title: p.title } : g)
       );
     });
-  }), gc = b.useCallback((t) => Xa(t), []), vc = q((t) => {
+  }), Mc = b.useCallback((t) => ar(t), []), Rc = J((t) => {
     ns({ ...t, deliveryMode: "steer_now" });
-  }), yc = q(async (t) => {
+  }), xc = J(async (t) => {
     if (!e?.resolveRuntimeApproval) return;
     const a = await e.resolveRuntimeApproval(t);
-    return ne(a.messageZh), a;
-  }), bc = q((t, a) => {
-    const p = Ro[t.messageId], f = p && "error" in p ? p.botIds : void 0;
+    return Q(a.messageZh), a;
+  }), _c = J((t, a) => {
+    const p = xo[t.messageId], f = p && "error" in p ? p.botIds : void 0;
     if (a.kind === "cold_launch")
-      Ls((g) => {
+      Us((g) => {
         const C = { ...g };
-        for (const T of f ?? (ft ? [ft] : []))
+        for (const T of f ?? (gt ? [gt] : []))
           delete C[T];
         return C;
       }), Cs(t.messageId, {
@@ -8037,8 +8037,8 @@ ${C}`);
         rotateOnModelChange: !0
       });
     else if (a.kind === "switch_fallback_model") {
-      const g = Bo.find((T) => T.modelId !== jt) ?? Bo[0], C = xo.find((T) => T.agentId !== ht) ?? xo[0];
-      g && qt(g.modelId), C && Ao(C.agentId), Cs(t.messageId, {
+      const g = Ao.find((T) => T.modelId !== jt) ?? Ao[0], C = _o.find((T) => T.agentId !== ht) ?? _o[0];
+      g && qt(g.modelId), C && wo(C.agentId), Cs(t.messageId, {
         content: t.content,
         attachments: t.attachments,
         explicitMentions: f,
@@ -8052,47 +8052,47 @@ ${C}`);
         attachments: t.attachments,
         explicitMentions: f
       });
-  }), Ic = q((t, a) => {
-    Fn(t ?? De ?? null), Un(a ?? "soul"), wo(!0);
-  }), kc = q(ui), Cc = b.useCallback(() => vo(!0), []), Sc = q(() => qo("import-group")), Pc = q(() => qo("create-template")), Tc = q(Qo), Mc = b.useCallback(
+  }), Bc = J((t, a) => {
+    zn(t ?? De ?? null), Kn(a ?? "soul"), Eo(!0);
+  }), Ac = J(bi), wc = b.useCallback(() => yo(!0), []), Ec = J(() => en("import-group")), jc = J(() => en("create-template")), Nc = J(tn), Oc = b.useCallback(
     (t) => !!Se.current.get(t)?.blocked,
     []
-  ), Rc = q((t) => {
+  ), Dc = J((t) => {
     const a = Se.current.get(t);
     if (!a?.blocked) return;
     a.blocked = !1, a.failures = 0;
     const p = Date.now();
-    a.expiresAt = p + uo, a.maxWallClockAt = Math.max(a.maxWallClockAt, p + 30 * 6e4), l.updateCollaborationMessageTurnState(t, "working", {
+    a.expiresAt = p + po, a.maxWallClockAt = Math.max(a.maxWallClockAt, p + 30 * 6e4), l.updateCollaborationMessageTurnState(t, "working", {
       recordHistory: !1,
       content: a.interimText ?? `正在重新获取「${a.target.botName}」的回复…`,
       trace: { agentStatusDetail: "thinking", completedAtMs: void 0 }
-    }), Hs.current(0);
-  }), xc = q((t) => {
-    const a = Ro[t.messageId];
+    }), Gs.current(0);
+  }), $c = J((t) => {
+    const a = xo[t.messageId];
     a && "error" in a && Cs(t.messageId, {
       content: t.content,
       attachments: t.attachments,
       explicitMentions: a.botIds
     });
-  }), _c = q(ns), Bc = b.useCallback((t) => {
+  }), Lc = J(ns), Uc = b.useCallback((t) => {
     const a = Se.current.delete(t);
     l.setActivePendingMessageIds(new Set(Se.current.keys())), l.updateCollaborationMessageTurnState(t, "interrupted", {
       recordHistory: !1,
       trace: { thinkingSummary: void 0, completedAtMs: Date.now() }
-    }), ne(
+    }), Q(
       a ? "已停止获取此轮回复，可修改指令后重新发送或开启新会话。" : "已中断当前轮次执行，可修改指令或派发新任务。"
     );
-  }, [l]), Ac = b.useCallback((t) => {
-    or((a) => [...a, t]), ne(`已加入追问队列：${t}`);
-  }, []), wc = q(Vr), Ec = q((t) => {
+  }, [l]), Fc = b.useCallback((t) => {
+    ur((a) => [...a, t]), Q(`已加入追问队列：${t}`);
+  }, []), Hc = J(sc), Gc = J((t) => {
     ns({ content: t });
-  }), jc = q(
+  }), Kc = J(
     async ({ videoPath: t, contactSheetPngPath: a }) => !t || !e?.extractAestheticContactSheet ? void 0 : (await e.extractAestheticContactSheet({
       videoPath: t,
       ...a ? { outputPngPath: a } : {},
       includePreviewDataUrl: !0
     })).previewDataUrl
-  ), Nc = q(
+  ), zc = J(
     async (t) => {
       let a;
       return e?.manageAestheticSim && (a = await e.manageAestheticSim({
@@ -8115,132 +8115,211 @@ ${C}`);
         content: `[品味纠偏] ${t.directive}（已沉淀团队经验，请按此标准局部返修）`
       }), a;
     }
-  ), Oc = b.useCallback(() => {
-    Kn("local-render"), No(!0);
-  }, []), Dc = q(
+  ), Vc = b.useCallback(() => {
+    Xn("local-render"), Oo(!0);
+  }, []), Zc = J(
     (t) => {
       const a = t.timecode ?? t.timecodeRange;
       ns({
         content: `[局部重做镜头] 请仅局部重做镜头 ${t.clipId}（时间码 ${a}），保留其余已通过镜头（preserve passing shots）：${t.exactFixPrescriptionZh}`
       });
     }
-  ), $c = q(bi), Lc = b.useCallback((t) => {
+  ), Wc = J(Ri), qc = b.useCallback((t) => {
     l.retryBotPatch(t);
-  }, [l]), Uc = q((t) => {
+  }, [l]), Qc = J((t) => {
     l.rejectBotPatch(t), Ot === t && mt(null);
-  }), Fc = q((t) => {
+  }), Jc = J((t) => {
     Dt(null), ot && Ot === t ? We(!1) : (mt(t), We(!0));
-  }), Hc = b.useCallback((t, a) => {
+  }), Xc = b.useCallback((t, a) => {
     l.promoteTake(t, a);
-  }, [l]), Gc = q((t) => {
+  }, [l]), Yc = J((t) => {
     l.setExecutionPermissionMode(t, {
       syncPermissionMode: e?.setPermissionMode,
       prepareMedia: e?.prepareChatMedia,
       importMedia: e?.importActionLocalMedia
-    }), ne({
+    }), Q({
       plan_only: "已切换为「仅计划」",
       ask_before_generating: "已切换为「生成前先询问（默认）」：付费步骤将先展示预估成本。",
       auto_execute: "已切换为「全自动连续执行」：预算上限与重试熔断实时守护中。",
       generate_without_asking: "已切换为「全自动连续执行」：预算上限与重试熔断实时守护中。"
     }[t]);
-  }), Kc = q((t, a) => {
+  }), el = J((t, a) => {
     const p = w.budgetGuard?.cycleCostCapUsd ?? 20, f = Math.max(p, a);
     l.updateBudgetGuard({
       runCostCapUsd: t,
       projectCostCapUsd: a,
       cycleCostCapUsd: f
-    }), ne(
+    }), Q(
       `已更新预算护栏：单次上限 $${t.toFixed(2)} / 工程总上限 $${a.toFixed(2)} / 周期上限 $${f.toFixed(2)}。`
     );
-  }), zc = b.useCallback(() => {
+  }), tl = b.useCallback(() => {
     le(null);
     const t = l.runDemoCostApprovalScenario();
-    ne(
+    Q(
       `已完成增量内容指纹对比（${t.fingerprintDiffMs}ms）：3 步复用缓存 $0.00，仅 1 步精修预估 $${t.proposal.totalEstimatedCostUsd.toFixed(2)}。`
     );
-  }, [l]), Vc = b.useCallback(() => {
+  }, [l]), sl = b.useCallback(() => {
     le(null);
     const t = l.runDemoMultiBotConflictScenario();
-    ne(
+    Q(
       `多 Bot 冲突已自动合成融合方案并完成 4 维评分（${t.elapsedMs}ms），可点击「分屏对比」或一键采纳。`
     );
-  }, [l]), Zc = b.useCallback(() => {
+  }, [l]), ol = b.useCallback(() => {
     le(null), l.runDemoBudgetCapCircuitBreakerScenario().then((t) => {
-      t && ne(t.messageZh);
+      t && Q(t.messageZh);
     });
-  }, [l]), Wc = q(Ps), qc = q(Ii), Qc = q((t, a) => {
+  }, [l]), nl = J(Ps), il = J(xi), al = J((t, a) => {
     ot && vs?.candidateId === t ? (We(!1), Dt(null)) : (mt(null), Dt({ candidateId: t, patch: a }), We(!0));
-  }), Jc = b.useCallback((t) => {
+  }), rl = b.useCallback((t) => {
     l.updateAutoApprovePolicy({
       mode: t ? "authorized_bot_auto" : "manual_only",
       allowedArbiterBotIds: t ? ["director-bot"] : []
     });
-  }, [l]), Xc = q(ki), Yc = b.useCallback(() => Ks(!0), []), el = q(() => {
-    Ur();
-  }), tl = b.useCallback(() => {
+  }, [l]), cl = J(_i), ll = b.useCallback(() => zs(!0), []), dl = J(() => {
+    Qr();
+  }), ul = b.useCallback(() => {
     le(null);
     const t = l.previewShotModelRouting(!0);
-    ar(t);
+    gr(t);
     const a = t.filter(
       (f) => f.chosenChannel === "local_motion_graphic_ae"
     ).length, p = t.reduce(
       (f, g) => f + g.estimatedCostUsd,
       0
     );
-    ne(
+    Q(
       `智能选模完成：${a} 个镜头使用本地动效 $0.00，${t.length - a} 个镜头选用已勾选的 fal 模型（预估 $${p.toFixed(2)}）。${t.some((f) => f.pricingUnknown) ? "报价未知的模型已跳过。" : ""}`
     );
-  }, [l]), sl = q((t) => {
-    Ko(t);
-  }), Si = q(Yo), ol = b.useCallback(() => {
+  }, [l]), pl = J((t) => {
+    qo(t);
+  }), Ai = J(nn), hl = b.useCallback(() => {
     E.restoreExpandedZone(), we(!0), D((t) => t + 1);
-  }, [E.restoreExpandedZone]), nl = b.useCallback(() => Ue((t) => !t), []), Pi = b.useCallback(() => l.undo(), [l]), Ti = b.useCallback(() => l.redo(), [l]), il = b.useCallback(() => {
-    cr((t) => {
+  }, [E.restoreExpandedZone]), ml = b.useCallback(() => Ue((t) => !t), []), wi = b.useCallback(() => l.undo(), [l]), Ei = b.useCallback(() => l.redo(), [l]), fl = b.useCallback(() => {
+    yr((t) => {
       const a = !t;
       return a && l.flushBotChoreography(), a;
     });
-  }, [l]), al = b.useCallback(
+  }, [l]), gl = b.useCallback(
     () => l.flushBotChoreography(),
     [l]
-  ), rl = q(() => {
-    Ko();
-  }), cl = b.useCallback((t) => l.selectClip(t), [l]), ll = b.useCallback((t) => l.scrubPlayhead(t), [l]), dl = b.useCallback((t) => l.splitClipAtPlayhead(t), [l]), ul = b.useCallback((t, a) => l.splitClipAtFrame(t, a), [l]), pl = b.useCallback(
+  ), vl = J(() => {
+    qo();
+  }), yl = b.useCallback((t) => l.selectClip(t), [l]), bl = b.useCallback((t) => l.scrubPlayhead(t), [l]), Il = b.useCallback((t) => l.splitClipAtPlayhead(t), [l]), kl = b.useCallback((t, a) => l.splitClipAtFrame(t, a), [l]), Cl = b.useCallback(
     (t, a, p) => l.moveClip(t, a, p),
     [l]
-  ), hl = b.useCallback(
+  ), Sl = b.useCallback(
     (t, a, p) => l.trimClip(t, a, p),
     [l]
-  ), ml = b.useCallback((t) => l.rippleDeleteClip(t), [l]), fl = b.useCallback((t) => l.closeTrackGaps(t), [l]), gl = b.useCallback(() => {
+  ), Pl = b.useCallback((t) => l.rippleDeleteClip(t), [l]), Tl = b.useCallback((t) => l.closeTrackGaps(t), [l]), Ml = b.useCallback(() => {
     l.snapCutsToBeats({ redetect: !0 });
-  }, [l]), vl = b.useCallback(async () => {
+  }, [l]), Rl = b.useCallback(async () => {
     if ($e) return;
     const t = l.getSnapshot().project, a = t.tracks.flatMap((p) => p.clips).find((p) => p.id === t.selectedClipId) ?? t.tracks.filter((p) => p.kind === "audio" || p.kind === "video").flatMap((p) => p.clips).find((p) => p.enabled && p.mediaRef.kind !== "missing" && !/^ovs:\/\//i.test(p.mediaRef.uri));
     if (a) {
       if (!e?.cutDeadAir) {
         for (const p of t.tracks)
           (p.kind === "audio" || p.kind === "video") && l.closeTrackGaps(p.id);
-        ne("已闭合时间轴空隙（1.0x 原速）。");
+        Q("已闭合时间轴空隙（1.0x 原速）。");
         return;
       }
       Et(!0);
       try {
         const p = await e.cutDeadAir({
-          projectPath: se,
+          projectPath: W,
           timelineId: t.activeTimelineId,
           clipId: a.id,
           attachWordCaptions: !1
         });
-        p.ok && p.updatedProject && l.applyWave4Project(p.updatedProject, "去气口/字幕剪辑"), ne(
+        p.ok && p.updatedProject && l.applyWave4Project(p.updatedProject, "去气口/字幕剪辑"), Q(
           p.summaryZh ?? p.messageZh ?? (p.ok ? "已完成 1.0x 去气口剪辑。" : "去气口剪辑未执行。")
         );
       } finally {
         Et(!1);
       }
     }
-  }, [se, $e, e, l]), yl = b.useCallback(
+  }, [W, $e, e, l]), xl = b.useCallback(() => {
+    $o(null), Wn(!0);
+  }, []), _l = b.useCallback(
+    async (t) => {
+      if (!Do) {
+        if (!e?.surgicalEditShot) {
+          $o("当前桌面/离线适配器未绑定本地 FFmpeg IPC，请在桌面端运行局部改片。");
+          return;
+        }
+        qn(!0);
+        try {
+          const a = l.getSnapshot().project, p = await e.surgicalEditShot({
+            projectPath: W,
+            timelineId: a.activeTimelineId,
+            clipId: t.clipId,
+            timestampSec: t.timestampSec,
+            mode: t.mode,
+            prompt: t.prompt,
+            provider: t.provider,
+            ...t.lightingPreset ? { lightingPreset: t.lightingPreset } : {},
+            ...t.cameraMotionPreset ? { cameraMotionPreset: t.cameraMotionPreset } : {},
+            ...t.regionBox ? { regionBox: t.regionBox } : {}
+          });
+          p.ok && p.updatedProject && (l.applyWave4Project(p.updatedProject, `局部改片 (${t.mode})`), Ts.current(!0));
+          const f = p.summaryZh ?? p.messageZh ?? (p.ok ? "已完成局部改片。" : "局部改片未执行。");
+          $o(f), Q(f);
+        } finally {
+          qn(!1);
+        }
+      }
+    },
+    [Do, W, e, l]
+  ), Bl = b.useCallback(async () => {
+    if (Lo) return;
+    const t = l.getSnapshot().project;
+    if (!e?.reframeTimeline) {
+      l.createTimeline({ name: `${t.name} · 9:16`, settings: { width: 1080, height: 1920 }, switchTo: !1 }), l.createTimeline({ name: `${t.name} · 1:1`, settings: { width: 1080, height: 1080 }, switchTo: !1 }), Q("已无损创建 9:16 / 1:1 多画幅时间轴。");
+      return;
+    }
+    Qn(!0);
+    try {
+      const a = await e.reframeTimeline({
+        projectPath: W,
+        sourceTimelineId: t.activeTimelineId,
+        targetAspectRatios: ["9:16", "1:1"],
+        trackingMode: "subject_center",
+        renderReframedMedia: !1
+      });
+      a.ok && a.updatedProject && l.applyWave4Project(a.updatedProject, "多画幅时间轴重构"), Q(
+        a.summaryZh ?? a.messageZh ?? (a.ok ? "已完成 9:16 / 1:1 多画幅重构。" : "多画幅重构未执行。")
+      );
+    } finally {
+      Qn(!1);
+    }
+  }, [W, e, Lo, l]), Al = b.useCallback(async () => {
+    if (Uo) return;
+    const t = l.getSnapshot().project;
+    if (!e?.scoreTimelineSfx) {
+      Q("当前适配器未绑定本地 FFmpeg SFX 合成。");
+      return;
+    }
+    Jn(!0);
+    try {
+      const a = await e.scoreTimelineSfx({
+        projectPath: W,
+        timelineId: t.activeTimelineId,
+        includeTransitions: !0,
+        includeHardCuts: !0,
+        includeMotionPeaks: !0,
+        generateBgmBed: !1,
+        duckingDb: -8,
+        style: "cinematic_obsidian"
+      });
+      a.ok && a.updatedProject && (l.applyWave4Project(a.updatedProject, "帧对齐卡点配效"), Ts.current(!0)), Q(
+        a.summaryZh ?? a.messageZh ?? (a.ok ? "已完成帧对齐卡点配效。" : "卡点配效未执行。")
+      );
+    } finally {
+      Jn(!1);
+    }
+  }, [W, e, Uo, l]), wl = b.useCallback(
     (t, a, p, f) => {
       l.updateClipInspectParam(t, a, p), e?.patchMotionElement && f && e.patchMotionElement({
-        projectPath: se,
+        projectPath: W,
         sourceFilePath: f,
         clipId: t,
         targetId: a,
@@ -8248,46 +8327,46 @@ ${C}`);
         payload: { value: p }
       });
     },
-    [se, e, l]
-  ), bl = b.useCallback((t) => l.toggleTrackSolo(t), [l]), Il = b.useCallback((t) => l.toggleTrackMute(t), [l]), kl = b.useCallback((t) => l.toggleTrackLock(t), [l]), Cl = b.useCallback(() => {
+    [W, e, l]
+  ), El = b.useCallback((t) => l.toggleTrackSolo(t), [l]), jl = b.useCallback((t) => l.toggleTrackMute(t), [l]), Nl = b.useCallback((t) => l.toggleTrackLock(t), [l]), Ol = b.useCallback(() => {
     l.addVideoTrack();
-  }, [l]), Sl = b.useCallback(() => {
+  }, [l]), Dl = b.useCallback(() => {
     l.addAudioTrack();
-  }, [l]), Pl = b.useCallback(
+  }, [l]), $l = b.useCallback(
     (t, a) => {
       l.insertMediaClip(t, a);
     },
     [l]
-  ), Tl = b.useCallback(
+  ), Ll = b.useCallback(
     (t, a, p) => {
       l.upsertSubtitleCue(t, a, p);
     },
     [l]
-  ), Ml = b.useCallback(() => l.beginHumanTimelineTransaction(), [l]), Rl = b.useCallback(() => {
+  ), Ul = b.useCallback(() => l.beginHumanTimelineTransaction(), [l]), Fl = b.useCallback(() => {
     l.endHumanTimelineTransaction();
-  }, [l]), xl = b.useMemo(() => {
-    const t = (w.assetReferences ?? []).map((f) => `${f.id}:${f.name}:${f.referenceUris.join(",")}`).join("|"), a = xs(w), p = a.map((f) => {
+  }, [l]), Hl = b.useMemo(() => {
+    const t = (w.assetReferences ?? []).map((f) => `${f.id}:${f.name}:${f.referenceUris.join(",")}`).join("|"), a = _s(w), p = a.map((f) => {
       const C = (f.id === (w.activeTimelineId ?? a[0]?.id) ? w.tracks : f.tracks).map((T) => `${T.id}:${T.clips.map((_) => `${_.id}@${_.mediaRef.uri}`).join(",")}`).join(";");
       return `${f.id}:${f.name}:${C}`;
     }).join("||");
     return `${w.revision}\0${t}\0${p}`;
-  }, [w.revision, w.assetReferences, w.timelines, w.tracks, w.activeTimelineId]), _l = b.useMemo(() => {
+  }, [w.revision, w.assetReferences, w.timelines, w.tracks, w.activeTimelineId]), Gl = b.useMemo(() => {
     const t = /* @__PURE__ */ new Set();
     for (const a of w.assetReferences ?? [])
       for (const p of a.referenceUris)
         t.add(p);
     return t;
-  }, [w.assetReferences]), tn = b.useCallback(() => {
+  }, [w.assetReferences]), rn = b.useCallback(() => {
     if (!e?.listProjectResources) return;
-    const t = ye.current, a = l.getSnapshot().project.id, p = ++Lo.current;
-    Zs((f) => ({
+    const t = ye.current, a = l.getSnapshot().project.id, p = ++Ko.current;
+    Ws((f) => ({
       scopeKey: t,
       items: f.scopeKey === t ? f.items : He,
       truncated: f.scopeKey === t ? f.truncated : !1,
       loading: !0,
       error: null
     })), e.listProjectResources({ projectId: a }).then((f) => {
-      p !== Lo.current || ye.current !== t || l.getSnapshot().project.id !== a || f.projectId !== a || Zs({
+      p !== Ko.current || ye.current !== t || l.getSnapshot().project.id !== a || f.projectId !== a || Ws({
         scopeKey: t,
         items: f.items,
         truncated: f.truncated,
@@ -8295,7 +8374,7 @@ ${C}`);
         error: null
       });
     }).catch((f) => {
-      p !== Lo.current || ye.current !== t || Zs((g) => ({
+      p !== Ko.current || ye.current !== t || Ws((g) => ({
         scopeKey: t,
         items: g.scopeKey === t ? g.items : He,
         truncated: !1,
@@ -8306,26 +8385,26 @@ ${C}`);
   }, [e, l]), xt = b.useCallback(
     (t = !1) => {
       if (e?.listProjectResources) {
-        if (Pt.current && (clearTimeout(Pt.current), Pt.current = null), t) {
-          tn();
+        if (Tt.current && (clearTimeout(Tt.current), Tt.current = null), t) {
+          rn();
           return;
         }
-        Pt.current = setTimeout(() => {
-          Pt.current = null, tn();
+        Tt.current = setTimeout(() => {
+          Tt.current = null, rn();
         }, 120);
       }
     },
-    [e, tn]
-  ), sn = b.useRef(xt);
-  sn.current = xt, b.useEffect(() => () => {
-    Pt.current && (clearTimeout(Pt.current), Pt.current = null);
+    [e, rn]
+  ), Ts = b.useRef(xt);
+  Ts.current = xt, b.useEffect(() => () => {
+    Tt.current && (clearTimeout(Tt.current), Tt.current = null);
   }, []);
-  const Mi = b.useRef(null);
+  const ji = b.useRef(null);
   b.useEffect(() => {
     if (!e?.listProjectResources) return;
-    const t = Mi.current !== Me;
-    if (Mi.current = Me, t) {
-      Zs(
+    const t = ji.current !== Me;
+    if (ji.current = Me, t) {
+      Ws(
         (a) => a.scopeKey === Me ? a : {
           scopeKey: Me,
           items: He,
@@ -8340,12 +8419,12 @@ ${C}`);
   }, [
     e,
     Me,
-    xl,
+    Hl,
     xt
   ]);
-  const Bl = b.useMemo(() => {
+  const Kl = b.useMemo(() => {
     if (e?.listProjectResources) return He;
-    const t = /* @__PURE__ */ new Map(), a = xs(w), p = w.activeTimelineId ?? a[0]?.id, f = (g) => {
+    const t = /* @__PURE__ */ new Map(), a = _s(w), p = w.activeTimelineId ?? a[0]?.id, f = (g) => {
       const C = bs[g];
       return typeof C == "string" && /^ovs-media:\/\/local\/[a-f0-9]{48}$/.test(C) ? C : null;
     };
@@ -8405,19 +8484,19 @@ ${C}`);
         }
     }
     return [...t.values()];
-  }, [e, w.assetReferences, w.timelines, w.tracks, w.activeTimelineId, w.updatedAt, bs]), Al = e?.listProjectResources ? ys.scopeKey === Me ? ys.items : He : Bl, wl = b.useCallback(
-    () => $o((t) => !t),
+  }, [e, w.assetReferences, w.timelines, w.tracks, w.activeTimelineId, w.updatedAt, bs]), zl = e?.listProjectResources ? ys.scopeKey === Me ? ys.items : He : Kl, Vl = b.useCallback(
+    () => Go((t) => !t),
     []
-  ), El = b.useCallback(
-    () => $o(!1),
+  ), Zl = b.useCallback(
+    () => Go(!1),
     []
-  ), jl = b.useCallback(() => {
+  ), Wl = b.useCallback(() => {
     xt(!0);
-  }, [xt]), Nl = q(() => {
-    Ko().then(() => {
+  }, [xt]), ql = J(() => {
+    qo().then(() => {
       xt(!0);
     });
-  }), Ol = b.useCallback(
+  }), Ql = b.useCallback(
     (t) => {
       const a = t.mediaKind === "audio" ? "audio" : t.mediaKind === "image" ? "image" : "video", p = t.filePath || t.uri;
       if (!p) return !1;
@@ -8438,9 +8517,9 @@ ${C}`);
         ])) return !1;
         const M = l.getSnapshot().project, O = M.selectedClipId;
         if (O && (C || T)) {
-          const z = M.settings.fps, $ = T ? "audio" : "video", W = M.tracks.filter(
+          const z = M.settings.fps, $ = T ? "audio" : "video", q = M.tracks.filter(
             (pe) => pe.kind === $
-          )[1] ?? (T ? l.addAudioTrack() : l.addVideoTrack()), be = W.clips.reduce(
+          )[1] ?? (T ? l.addAudioTrack() : l.addVideoTrack()), be = q.clips.reduce(
             (pe, ie) => Math.max(
               pe,
               ie.timelineStart.value + ie.sourceRange.duration.value
@@ -8449,17 +8528,17 @@ ${C}`);
           );
           l.moveClip(
             O,
-            W.id,
+            q.id,
             re(be, z)
           );
         }
-        return t.playbackUrl && /^ovs-media:\/\/local\/[a-f0-9]{48}$/.test(t.playbackUrl) && Ws([[p, t.playbackUrl]]), !0;
+        return t.playbackUrl && /^ovs-media:\/\/local\/[a-f0-9]{48}$/.test(t.playbackUrl) && qs([[p, t.playbackUrl]]), !0;
       } catch {
         return !1;
       }
     },
-    [l, Ws]
-  ), Dl = b.useCallback(
+    [l, qs]
+  ), Jl = b.useCallback(
     (t) => {
       const a = l.getSnapshot().project, p = t.uri || t.filePath;
       if ((a.assetReferences ?? []).find(
@@ -8493,19 +8572,19 @@ ${C}`);
       ), !0;
     },
     [l]
-  ), $l = b.useCallback(
+  ), Xl = b.useCallback(
     async (t) => {
       !e?.revealProjectResource || !t.filePath || await e.revealProjectResource(t.filePath);
     },
     [e]
   );
-  return /* @__PURE__ */ ve.jsxs(
+  return /* @__PURE__ */ fe.jsxs(
     "div",
     {
-      ref: Q,
+      ref: X,
       className: `workbench-root aio-workbench-root ${U.embedBotChat ? "" : "ovs-carrier-orca-plugin"}`,
       style: E.layoutStyle,
-      "data-theme": fe,
+      "data-theme": ge,
       "data-locale": G,
       "data-host-kind": e?.hostKind ?? "web-standalone",
       "data-carrier-mode": s,
@@ -8515,54 +8594,54 @@ ${C}`);
       "data-pro-inspector-open": String(ae),
       "data-testid": "workbench-app-root",
       children: [
-        /* @__PURE__ */ ve.jsx(
-          $u,
+        /* @__PURE__ */ fe.jsx(
+          Yu,
           {
             projectName: w.name,
             locale: G,
             carrierMode: s,
-            linkedGroupLabel: En ?? (Te.length > 0 ? `Orca 协作群 · ${Te.length} 位 Bot` : "Orca 原生协作群"),
-            defaultResponderName: _r?.displayName ?? null,
+            linkedGroupLabel: Dn ?? (Te.length > 0 ? `Orca 协作群 · ${Te.length} 位 Bot` : "Orca 原生协作群"),
+            defaultResponderName: Lr?.displayName ?? null,
             splitCompareOpen: ot,
-            pluginProposalsOpen: js,
+            pluginProposalsOpen: Ns,
             orcaConnection: w.orcaConnection,
             orcaHostProbe: Ne,
-            activeBotCount: xr,
+            activeBotCount: $r,
             pendingProposalCount: Is.length,
             pendingNeedsMeCount: Ut.length,
             githubBinding: w.githubBinding,
-            orcaPopoverOpen: J,
+            orcaPopoverOpen: Y,
             githubPopoverOpen: je,
             systemPopoverOpen: Je,
             projectMenuOpen: ze,
-            onRenameProject: qr,
-            onToggleProjectMenu: Xr,
-            onToggleOrcaPopover: Qr,
-            onToggleGitHubPopover: Jr,
-            onToggleSplitCompare: Ci,
-            onTogglePluginProposals: Yr,
-            onOpenExportModal: ec,
-            onToggleLocale: tc,
-            onToggleSystemPopover: sc
+            onRenameProject: ic,
+            onToggleProjectMenu: cc,
+            onToggleOrcaPopover: ac,
+            onToggleGitHubPopover: rc,
+            onToggleSplitCompare: Bi,
+            onTogglePluginProposals: lc,
+            onOpenExportModal: dc,
+            onToggleLocale: uc,
+            onToggleSystemPopover: pc
           }
         ),
-        !U.embedBotChat && /* @__PURE__ */ ve.jsx(
-          Fd,
+        !U.embedBotChat && /* @__PURE__ */ fe.jsx(
+          tu,
           {
-            open: js,
+            open: Ns,
             locale: G,
             pendingPatches: Is,
             pendingNeedsMeCards: Ut,
             activeExecutionPlan: N.activeExecutionPlan,
-            conflictSessions: oi,
+            conflictSessions: ui,
             autoApprovePolicy: w.autoApprovePolicy,
-            conflictAuditLog: ni,
+            conflictAuditLog: pi,
             rolledBackAuditIds: w.rolledBackAuditIds ?? [],
-            activeComparePatchId: ot ? Vo?.patchId ?? null : null,
+            activeComparePatchId: ot ? Jo?.patchId ?? null : null,
             activeCompareCandidateId: ot ? vs?.candidateId ?? null : null,
-            pendingNeedsMeDecisionIds: wn,
+            pendingNeedsMeDecisionIds: On,
             onClose: () => Vt(!1),
-            onAcceptPatch: bi,
+            onAcceptPatch: Ri,
             onRejectPatch: (t) => {
               l.rejectBotPatch(t), Ot === t && mt(null);
             },
@@ -8570,7 +8649,7 @@ ${C}`);
               Dt(null), ot && Ot === t ? We(!1) : (mt(t), We(!0));
             },
             onSelectNeedsMeOption: Ps,
-            onFreeformNeedsMeReply: Ii,
+            onFreeformNeedsMeReply: xi,
             onToggleSplitCompareCandidate: (t, a) => {
               ot && vs?.candidateId === t ? (We(!1), Dt(null)) : (mt(null), Dt({ candidateId: t, patch: a }), We(!0));
             },
@@ -8580,221 +8659,221 @@ ${C}`);
                 allowedArbiterBotIds: t ? ["director-bot"] : []
               });
             },
-            onRollbackConflictAudit: ki
+            onRollbackConflictAudit: _i
           }
         ),
-        /* @__PURE__ */ ve.jsx(
-          Hd,
+        /* @__PURE__ */ fe.jsx(
+          su,
           {
-            open: J,
+            open: Y,
             locale: G,
             projectName: w.name,
             orcaHostProbe: Ne,
             orcaConnection: w.orcaConnection,
-            orcaGroupTitle: jn,
+            orcaGroupTitle: $n,
             discoveredBots: Ie,
-            boundProjectPath: se,
-            probing: Xn,
+            boundProjectPath: W,
+            probing: ai,
             onClose: () => Ee(!1),
-            onRecheckHost: Jo,
-            onOpenOrcaApp: Qo,
+            onRecheckHost: sn,
+            onOpenOrcaApp: tn,
             onImportTeam: () => {
-              Ee(!1), qo("import-group");
+              Ee(!1), en("import-group");
             },
-            onBindAndWatchProject: Xo,
+            onBindAndWatchProject: on,
             onCopyText: Ht
           }
         ),
-        /* @__PURE__ */ ve.jsx(
-          Gd,
+        /* @__PURE__ */ fe.jsx(
+          ou,
           {
             open: ze,
             locale: G,
-            boundProjectPath: se,
+            boundProjectPath: W,
             projects: hs,
             loading: P,
-            statusMessage: Yn,
+            statusMessage: ri,
             onClose: () => Ce(!1),
-            onOpenNativeDialog: e?.openProjectFile ? Yo : void 0,
-            onNewProject: e?.newProject ? vi : void 0,
-            onSaveProject: e?.saveProjectFile ? () => en() : void 0,
-            onOpenKnownProject: Gr
+            onOpenNativeDialog: e?.openProjectFile ? nn : void 0,
+            onNewProject: e?.newProject ? Ti : void 0,
+            onSaveProject: e?.saveProjectFile ? () => an() : void 0,
+            onOpenKnownProject: Yr
           }
         ),
-        /* @__PURE__ */ ve.jsx(
-          Kd,
+        /* @__PURE__ */ fe.jsx(
+          nu,
           {
             open: je,
             locale: G,
             githubBinding: w.githubBinding,
-            boundProjectPath: e?.isAutomaticLiveProjectPath?.(se) ? null : se,
+            boundProjectPath: e?.isAutomaticLiveProjectPath?.(W) ? null : W,
             projectId: w.id,
             projectName: w.name,
-            activeTimelineName: yi(),
+            activeTimelineName: Mi(),
             accountContext: K,
-            accountLoading: X,
+            accountLoading: ee,
             versionHistory: he,
-            historyLoading: ge,
+            historyLoading: ve,
             autoCheckpointEnabled: Be,
-            busy: br,
-            statusMessage: Ir,
+            busy: _r,
+            statusMessage: Br,
             onClose: () => _e(!1),
-            onBindProject: e?.bindAndWatchProjectFile ? Fr : void 0,
+            onBindProject: e?.bindAndWatchProjectFile ? Jr : void 0,
             onRefreshContext: Ss,
             onCopyText: Ht,
             onOpenExternalUrl: (t) => {
               e?.openExternalGitHubUrl?.(t);
             },
             onToggleAutoCheckpoint: Xe,
-            onRollbackVersion: zr,
-            onRunAction: Zr
+            onRollbackVersion: tc,
+            onRunAction: oc
           }
         ),
-        /* @__PURE__ */ ve.jsx(
-          zd,
+        /* @__PURE__ */ fe.jsx(
+          iu,
           {
             open: Je,
             locale: G,
             revision: w.revision,
             invariantsValid: N.invariants.valid,
-            boundProjectPath: se,
-            diagnostics: vr,
-            statusNote: Yn,
+            boundProjectPath: W,
+            diagnostics: Rr,
+            statusNote: ri,
             onClose: () => Ke(!1),
-            onOpenProjectFile: e?.openProjectFile ? Yo : void 0,
-            onNewProject: e?.newProject ? vi : void 0,
-            onSaveProjectFile: e?.saveProjectFile ? () => en() : void 0,
-            onSaveProjectFileAs: e?.saveProjectFile ? () => en(!0) : void 0,
-            onOpenModelSettings: () => Ks(!0)
+            onOpenProjectFile: e?.openProjectFile ? nn : void 0,
+            onNewProject: e?.newProject ? Ti : void 0,
+            onSaveProjectFile: e?.saveProjectFile ? () => an() : void 0,
+            onSaveProjectFileAs: e?.saveProjectFile ? () => an(!0) : void 0,
+            onOpenModelSettings: () => zs(!0)
           }
         ),
-        /* @__PURE__ */ ve.jsxs(
+        /* @__PURE__ */ fe.jsxs(
           "div",
           {
             className: `aio-main-stage ${U.embedBotChat ? "" : "aio-main-stage-full-canvas"}`,
             "data-testid": "aio-main-stage",
             children: [
-              U.embedBotChat && /* @__PURE__ */ ve.jsx(
-                Lu,
+              U.embedBotChat && /* @__PURE__ */ fe.jsx(
+                ep,
                 {
-                  canUndoChatActions: oc,
-                  onUndoChatActions: nc,
-                  onAdoptChatActions: ic,
-                  onConfirmChatMedia: ac,
-                  onConfirmAllChatMedia: rc,
+                  canUndoChatActions: hc,
+                  onUndoChatActions: mc,
+                  onAdoptChatActions: fc,
+                  onConfirmChatMedia: gc,
+                  onConfirmAllChatMedia: vc,
                   teamLiveStatus: N.teamLiveStatus,
                   locale: G,
-                  demoBusy: mr,
-                  demoStatusMessage: fr,
+                  demoBusy: Pr,
+                  demoStatusMessage: Tr,
                   pendingPatches: Is,
-                  takeProposals: Tr,
-                  activeComparePatchId: ot ? Vo?.patchId ?? null : null,
+                  takeProposals: Nr,
+                  activeComparePatchId: ot ? Jo?.patchId ?? null : null,
                   activeCompareCandidateId: ot ? vs?.candidateId ?? null : null,
-                  guardrailMessage: gr,
+                  guardrailMessage: Mr,
                   permissionMode: w.permissionMode,
                   budgetGuard: w.budgetGuard,
                   costLedger: w.costLedger ?? He,
-                  vaultRecords: ur,
-                  onRefreshProviderBalance: e?.hostKind === "desktop-electron" && e.fetchVaultProviderBalance ? Ho : void 0,
+                  vaultRecords: kr,
+                  onRefreshProviderBalance: e?.hostKind === "desktop-electron" && e.fetchVaultProviderBalance ? Zo : void 0,
                   activeExecutionPlan: N.activeExecutionPlan,
                   pendingNeedsMeCards: Ut,
-                  conflictSessions: oi,
+                  conflictSessions: ui,
                   autoApprovePolicy: w.autoApprovePolicy,
-                  conflictAuditLog: ni,
-                  rolledBackAuditIds: Pr,
-                  roomTitle: En,
-                  orcaGroupTitle: jn,
+                  conflictAuditLog: pi,
+                  rolledBackAuditIds: jr,
+                  roomTitle: Dn,
+                  orcaGroupTitle: $n,
                   roomMode: Te.length > 0 ? "orca_linked_group" : "local_builtin_studio",
                   orcaConnected: !!Ne?.runtimeReachable,
                   discoveredBots: Ie,
                   defaultResponderBotId: De,
-                  roomMessages: Zo.messages,
-                  harnessManifest: jr,
-                  continueInOrcaNote: Fa,
-                  orcaDispatchFeedback: Ro,
+                  roomMessages: Xo.messages,
+                  harnessManifest: Kr,
+                  continueInOrcaNote: qa,
+                  orcaDispatchFeedback: xo,
                   projectName: w.name,
-                  environments: Ga,
+                  environments: Ja,
                   activeEnvironmentId: Ae,
-                  onSelectEnvironment: cc,
-                  installedEngines: xo,
-                  loadingEngines: Va,
-                  engineModels: Bo,
-                  loadingModels: Za,
+                  onSelectEnvironment: yc,
+                  installedEngines: _o,
+                  loadingEngines: er,
+                  engineModels: Ao,
+                  loadingModels: tr,
                   selectedAgentId: ht,
                   selectedModelId: jt,
                   selectedEffort: gs,
-                  onSelectEngine: lc,
-                  onSelectModel: dc,
-                  onSelectEffort: uc,
-                  memberSessions: qa,
+                  onSelectEngine: bc,
+                  onSelectModel: Ic,
+                  onSelectEffort: kc,
+                  memberSessions: or,
                   activeSessionId: ss,
-                  loadingSessions: Ja,
-                  onOpenSessionsPopover: pc,
-                  onSelectSession: hc,
-                  onCreateNewSession: mc,
-                  onRenameSession: fc,
-                  mentionOnlyMode: Us,
-                  onToggleMentionOnlyMode: gc,
-                  onSteerNowMessage: vc,
-                  onResolveRuntimeApproval: yc,
-                  onRecoverFailedMessage: bc,
-                  onOpenRoleSoulEditor: Ic,
-                  queuedFollowUps: sr,
+                  loadingSessions: ir,
+                  onOpenSessionsPopover: Cc,
+                  onSelectSession: Sc,
+                  onCreateNewSession: Pc,
+                  onRenameSession: Tc,
+                  mentionOnlyMode: Fs,
+                  onToggleMentionOnlyMode: Mc,
+                  onSteerNowMessage: Rc,
+                  onResolveRuntimeApproval: xc,
+                  onRecoverFailedMessage: _c,
+                  onOpenRoleSoulEditor: Bc,
+                  queuedFollowUps: dr,
                   nativeFollowUp: Te.length > 0 && !!e?.sendRoomMessage,
-                  onSetDefaultResponderBotId: kc,
-                  onOpenManageBotsDrawer: Cc,
-                  onOpenImportOrcaGroupWizard: Sc,
-                  onOpenCreateTeamTemplateWizard: Pc,
-                  onContinueInOrca: Tc,
-                  canRetryOrcaReply: Mc,
-                  onRetryOrcaReply: Rc,
-                  onRetryOrcaDispatch: xc,
+                  onSetDefaultResponderBotId: Ac,
+                  onOpenManageBotsDrawer: wc,
+                  onOpenImportOrcaGroupWizard: Ec,
+                  onOpenCreateTeamTemplateWizard: jc,
+                  onContinueInOrca: Nc,
+                  canRetryOrcaReply: Oc,
+                  onRetryOrcaReply: Dc,
+                  onRetryOrcaDispatch: $c,
                   onPickAttachments: e?.pickChatAttachments,
                   onDropAttachments: e?.dropChatAttachments,
-                  onSendRoomMessage: _c,
+                  onSendRoomMessage: Lc,
                   hostAdapter: e,
                   disableProviderNeedsMeSubscription: !0,
-                  pendingNeedsMeDecisionIds: wn,
-                  onUpsertNeedsMeCard: wa,
-                  onDismissNeedsMeCard: Ea,
-                  onInterruptTurn: Bc,
-                  onQueueFollowUp: Ac,
-                  onRunFourBotDemo: wc,
-                  onSendInstruction: Ec,
-                  defaultAestheticScopeTag: fi,
-                  onLoadContactSheetPreview: e?.extractAestheticContactSheet ? jc : void 0,
-                  onSubmitTasteCorrection: Nc,
-                  onDirectExportFromAesthetic: Oc,
-                  onLocalizedClipRedo: Dc,
-                  onAcceptPatch: $c,
-                  onRetryPatch: Lc,
-                  onRejectPatch: Uc,
-                  onToggleComparePatch: Fc,
-                  onPromoteTakeProposal: Hc,
-                  onChangePermissionMode: Gc,
-                  onUpdateBudgetCap: Kc,
-                  onTriggerDemoCostApproval: zc,
-                  onTriggerDemoConflict: Vc,
-                  onTriggerDemoBudgetCap: Zc,
-                  onSelectNeedsMeOption: Wc,
-                  onFreeformNeedsMeReply: qc,
-                  onToggleSplitCompareCandidate: Qc,
-                  onToggleAutoApprovePolicy: Jc,
-                  onRollbackConflictAudit: Xc,
-                  shotRoutingPreview: ir,
-                  onOpenModelSettings: Yc,
-                  virtualGroupRelayStatus: Eo,
-                  onStopTeamCollaboration: el,
-                  onTriggerShotRoutingPreview: tl,
-                  nativeNeedMeSnapshots: Ys,
-                  nativeNeedMeErrors: Br,
-                  onResolveNativeNeedMe: Ar,
-                  onAuthorizeIntermediateMedia: wr,
-                  onAddIntermediateMediaToTimeline: Er
+                  pendingNeedsMeDecisionIds: On,
+                  onUpsertNeedsMeCard: Ua,
+                  onDismissNeedsMeCard: Fa,
+                  onInterruptTurn: Uc,
+                  onQueueFollowUp: Fc,
+                  onRunFourBotDemo: Hc,
+                  onSendInstruction: Gc,
+                  defaultAestheticScopeTag: Si,
+                  onLoadContactSheetPreview: e?.extractAestheticContactSheet ? Kc : void 0,
+                  onSubmitTasteCorrection: zc,
+                  onDirectExportFromAesthetic: Vc,
+                  onLocalizedClipRedo: Zc,
+                  onAcceptPatch: Wc,
+                  onRetryPatch: qc,
+                  onRejectPatch: Qc,
+                  onToggleComparePatch: Jc,
+                  onPromoteTakeProposal: Xc,
+                  onChangePermissionMode: Yc,
+                  onUpdateBudgetCap: el,
+                  onTriggerDemoCostApproval: tl,
+                  onTriggerDemoConflict: sl,
+                  onTriggerDemoBudgetCap: ol,
+                  onSelectNeedsMeOption: nl,
+                  onFreeformNeedsMeReply: il,
+                  onToggleSplitCompareCandidate: al,
+                  onToggleAutoApprovePolicy: rl,
+                  onRollbackConflictAudit: cl,
+                  shotRoutingPreview: fr,
+                  onOpenModelSettings: ll,
+                  virtualGroupRelayStatus: jo,
+                  onStopTeamCollaboration: dl,
+                  onTriggerShotRoutingPreview: ul,
+                  nativeNeedMeSnapshots: eo,
+                  nativeNeedMeErrors: Ur,
+                  onResolveNativeNeedMe: Fr,
+                  onAuthorizeIntermediateMedia: Hr,
+                  onAddIntermediateMediaToTimeline: Gr
                 }
               ),
-              U.embedBotChat && E.expandedZone === "none" && /* @__PURE__ */ ve.jsx(
-                un,
+              U.embedBotChat && E.expandedZone === "none" && /* @__PURE__ */ fe.jsx(
+                fn,
                 {
                   testId: "splitter-left-hub",
                   orientation: "vertical",
@@ -8808,47 +8887,48 @@ ${C}`);
                   onReset: E.resetLeftHubWidth
                 }
               ),
-              /* @__PURE__ */ ve.jsx(
-                Uu,
+              /* @__PURE__ */ fe.jsx(
+                tp,
                 {
                   locale: G,
                   embedBotChat: U.embedBotChat,
                   project: w,
-                  activeClip: kr,
-                  auditioning: !!Go,
-                  activeGraph: ti,
+                  activeClip: Ar,
+                  auditioning: !!Wo,
+                  activeGraph: li,
                   playbackUrls: bs,
                   resolveMediaPlaybackUrl: e?.resolveMediaPlaybackUrl,
                   resolveMediaPlaybackUrlDetail: e?.resolveMediaPlaybackUrlDetail,
-                  onInvalidatePlaybackUrl: hr,
-                  previewProxyStatusByUri: pr,
-                  projectFilePath: se,
+                  onInvalidatePlaybackUrl: Sr,
+                  previewProxyStatusByUri: Cr,
+                  projectFilePath: W,
                   luts: w.luts,
                   playhead: w.playhead,
                   subscribePlayhead: l.subscribePlayhead,
                   getPlayhead: l.getPlayhead,
-                  isPlaying: zs,
+                  isPlaying: Vs,
                   canUndo: N.canUndo,
                   canRedo: N.canRedo,
                   cursorsHidden: Nt,
                   splitCompareOpen: ot,
-                  splitPositionPct: lr,
-                  comparePatch: Vo,
+                  splitPositionPct: br,
+                  comparePatch: Jo,
                   isExpanded: E.expandedZone === "preview",
                   onToggleExpand: E.toggleExpandPreview,
-                  onImportMedia: e?.importMediaFiles ? sl : void 0,
-                  onOpenProject: e?.openProjectFile ? Si : void 0,
-                  onGenerateFirstShot: ol,
-                  onTogglePlay: nl,
-                  onUndo: Pi,
-                  onRedo: Ti,
-                  onToggleCursorsHidden: il,
-                  onToggleSplitCompare: Ci,
-                  onChangeSplitPosition: dr
+                  onImportMedia: e?.importMediaFiles ? pl : void 0,
+                  onOpenProject: e?.openProjectFile ? Ai : void 0,
+                  onGenerateFirstShot: hl,
+                  onTogglePlay: ml,
+                  onUndo: wi,
+                  onRedo: Ei,
+                  onToggleCursorsHidden: fl,
+                  onToggleSplitCompare: Bi,
+                  onChangeSplitPosition: Ir,
+                  onOpenEditingRoom: xl
                 }
               ),
-              ae && E.expandedZone === "none" && /* @__PURE__ */ ve.jsx(
-                un,
+              ae && E.expandedZone === "none" && /* @__PURE__ */ fe.jsx(
+                fn,
                 {
                   testId: "splitter-right-drawer",
                   orientation: "vertical",
@@ -8863,37 +8943,37 @@ ${C}`);
                   onReset: E.resetRightDrawerWidth
                 }
               ),
-              /* @__PURE__ */ ve.jsx(
-                Vd,
+              /* @__PURE__ */ fe.jsx(
+                au,
                 {
-                  generationCard: /* @__PURE__ */ ve.jsx(
-                    Fu,
+                  generationCard: /* @__PURE__ */ fe.jsx(
+                    sp,
                     {
                       project: w,
-                      clip: Rt,
+                      clip: ft,
                       focusPrompt: Re,
                       queueAvailable: !!e?.falRunQueue,
-                      ready: Oo,
+                      ready: Fo,
                       quote: e?.falQuote,
-                      run: Cr,
+                      run: wr,
                       adopt: (t) => {
                         const a = l.adoptFalTake(t);
                         return a && Ue(!1), a;
                       },
                       audition: (t, a) => {
                         Ue(!1), qe({ clipId: t, takeId: a }), l.selectClip(t);
-                        const p = Bs(l.getSnapshot().project);
+                        const p = As(l.getSnapshot().project);
                         p && l.scrubPlayhead(p.timelineStart);
                       },
-                      openSettings: () => Ks(!0)
+                      openSettings: () => zs(!0)
                     }
                   ),
                   locale: G,
                   connectedMemberCount: Te.filter((t) => !t.paused).length,
                   open: ae,
                   project: w,
-                  activeClip: Rt,
-                  activeGraph: ti,
+                  activeClip: ft,
+                  activeGraph: li,
                   luts: w.luts,
                   onToggleOpen: () => we((t) => !t),
                   onUpdateColorGrade: (t, a, p) => l.updateColorGrade(t, a, p),
@@ -8936,7 +9016,7 @@ ${C}`);
                   onClearProgrammaticMotion: (t) => {
                     l.clearProgrammaticMotionTemplate(t);
                   },
-                  manimProbe: La,
+                  manimProbe: Za,
                   onApplyMathExplainer: (t, a) => {
                     l.applyMathExplainerScene(t, a);
                   },
@@ -8946,14 +9026,14 @@ ${C}`);
                   onUpdateSubtitleCue: (t, a, p) => {
                     l.upsertSubtitleCue(t, a, p);
                   },
-                  onPatchMotionParam: yl
+                  onPatchMotionParam: wl
                 }
               )
             ]
           }
         ),
-        E.expandedZone === "none" && /* @__PURE__ */ ve.jsx(
-          un,
+        E.expandedZone === "none" && /* @__PURE__ */ fe.jsx(
+          fn,
           {
             testId: "splitter-timeline-height",
             orientation: "horizontal",
@@ -8968,11 +9048,11 @@ ${C}`);
             onReset: E.resetTimelineHeight
           }
         ),
-        /* @__PURE__ */ ve.jsx(
-          Hu,
+        /* @__PURE__ */ fe.jsx(
+          op,
           {
-            onImportMedia: e?.importMediaFiles ? rl : void 0,
-            importingMedia: Vn,
+            onImportMedia: e?.importMediaFiles ? vl : void 0,
+            importingMedia: ei,
             locale: G,
             project: w,
             tracks: w.tracks,
@@ -8981,49 +9061,49 @@ ${C}`);
             getPlayhead: l.getPlayhead,
             selectedClipId: w.selectedClipId ?? null,
             botPresence: ks,
-            botActions: Mr,
+            botActions: Or,
             choreoEnteringTargets: N.choreoEnteringTargets,
             choreoPendingTargetIds: N.choreoPendingTargetIds,
             choreoActiveTargetId: N.choreoActiveTargetId,
             choreoRevealedTargetIds: N.choreoRevealedTargetIds,
-            isPlaying: zs,
+            isPlaying: Vs,
             isHumanTimelineDragging: N.isHumanTimelineDragging,
             cursorsHidden: Nt,
-            onFlushBotChoreography: al,
+            onFlushBotChoreography: gl,
             canUndo: N.canUndo,
             canRedo: N.canRedo,
             lastTimelineError: N.lastTimelineError,
-            nowMs: zo,
+            nowMs: Qo,
             trackDensity: E.trackDensity,
             onChangeTrackDensity: E.setTrackDensity,
             isExpanded: E.expandedZone === "timeline",
             onToggleExpand: E.toggleExpandTimeline,
-            onSelectClip: cl,
-            onScrubPlayhead: ll,
-            onSplitAtPlayhead: dl,
-            onSplitClipAtFrame: ul,
-            onMoveClip: pl,
-            onTrimClip: hl,
-            onRippleDeleteClip: ml,
-            onCloseTrackGaps: fl,
-            onSnapCutsToBeats: gl,
-            onToggleTrackSolo: bl,
-            onToggleTrackMute: Il,
-            onToggleTrackLock: kl,
-            onAddVideoTrack: Cl,
-            onAddAudioTrack: Sl,
-            onInsertMediaClip: Pl,
-            onUpsertSubtitleCue: Tl,
-            onUndo: Pi,
-            onRedo: Ti,
-            onBeginTimelineTransaction: Ml,
-            onEndTimelineTransaction: Rl,
+            onSelectClip: yl,
+            onScrubPlayhead: bl,
+            onSplitAtPlayhead: Il,
+            onSplitClipAtFrame: kl,
+            onMoveClip: Cl,
+            onTrimClip: Sl,
+            onRippleDeleteClip: Pl,
+            onCloseTrackGaps: Tl,
+            onSnapCutsToBeats: Ml,
+            onToggleTrackSolo: El,
+            onToggleTrackMute: jl,
+            onToggleTrackLock: Nl,
+            onAddVideoTrack: Ol,
+            onAddAudioTrack: Dl,
+            onInsertMediaClip: $l,
+            onUpsertSubtitleCue: Ll,
+            onUndo: wi,
+            onRedo: Ei,
+            onBeginTimelineTransaction: Ul,
+            onEndTimelineTransaction: Fl,
             onSwitchTimeline: (t) => {
               Ue(!1), qe(void 0), l.switchTimeline(t);
             },
             onCreateTimeline: () => {
               Ue(!1), qe(void 0);
-              const t = xs(l.getSnapshot().project).length;
+              const t = _s(l.getSnapshot().project).length;
               l.createTimeline({ name: `时间轴 ${t + 1}` });
             },
             onDuplicateTimeline: (t) => {
@@ -9033,57 +9113,74 @@ ${C}`);
             onDeleteTimeline: (t) => {
               Ue(!1), qe(void 0), l.deleteTimeline(t);
             },
-            onImportProjectAsTimeline: e?.importProjectAsTimelineDialog ? Kr : void 0,
+            onImportProjectAsTimeline: e?.importProjectAsTimelineDialog ? ec : void 0,
             importingTimelineProject: Ye,
-            onCutDeadAir: vl,
-            cuttingDeadAir: $e
+            onCutDeadAir: Rl,
+            cuttingDeadAir: $e,
+            onMultiAspectReframe: Bl,
+            reframingTimeline: Lo,
+            onScoreTimelineSfx: Al,
+            scoringTimelineSfx: Uo
           }
         ),
-        /* @__PURE__ */ ve.jsx(
-          Gu,
+        /* @__PURE__ */ fe.jsx(
+          np,
           {
             presence: ks,
-            containerRef: Q,
+            containerRef: X,
             hidden: Nt,
-            nowMs: zo,
+            nowMs: Qo,
             activeTargetId: N.choreoActiveTargetId
           }
         ),
-        /* @__PURE__ */ ve.jsx(
-          Zd,
+        /* @__PURE__ */ fe.jsx(
+          ru,
           {
-            open: Do,
+            open: Ho,
             locale: G,
-            items: Al,
+            items: zl,
             loading: ys.loading,
             truncated: ys.truncated,
             errorMessage: ys.error,
-            assetReferenceUris: _l,
-            onToggleOpen: wl,
-            onClose: El,
-            onRefresh: e?.listProjectResources ? jl : void 0,
-            onImportMedia: e?.importMediaFiles ? Nl : void 0,
-            onAddToTimeline: Ol,
-            onSetAsReferenceAsset: Dl,
-            onRevealInFinder: e?.revealProjectResource ? $l : void 0
+            assetReferenceUris: Gl,
+            onToggleOpen: Vl,
+            onClose: Zl,
+            onRefresh: e?.listProjectResources ? Wl : void 0,
+            onImportMedia: e?.importMediaFiles ? ql : void 0,
+            onAddToTimeline: Ql,
+            onSetAsReferenceAsset: Jl,
+            onRevealInFinder: e?.revealProjectResource ? Xl : void 0
           }
         ),
-        /* @__PURE__ */ ve.jsx(
-          Wd,
+        /* @__PURE__ */ fe.jsx(
+          cu,
           {
             hostAdapter: e,
             project: w,
-            open: jo,
-            initialFormat: rr,
+            open: No,
+            initialFormat: vr,
             manifests: w.exportManifests,
             captureOverlayAssets: e?.captureOverlayAssets,
             provider: l.exportProvider,
-            onClose: () => No(!1),
-            onPlanExport: Wr
+            onClose: () => Oo(!1),
+            onPlanExport: nc
           }
         ),
-        /* @__PURE__ */ ve.jsx(
-          qd,
+        /* @__PURE__ */ fe.jsx(
+          lu,
+          {
+            open: hr,
+            locale: G,
+            activeClip: ft,
+            playhead: w.playhead,
+            applying: Do,
+            statusMessage: mr,
+            onClose: () => Wn(!1),
+            onApplySurgicalEdit: _l
+          }
+        ),
+        /* @__PURE__ */ fe.jsx(
+          du,
           {
             open: Xt,
             locale: G,
@@ -9091,16 +9188,16 @@ ${C}`);
             budgetGuard: w.budgetGuard,
             costLedger: w.costLedger,
             cycleSpentUsd: w.cycleSpentUsd,
-            onClose: () => Ks(!1),
+            onClose: () => zs(!1),
             onUpdateModelPool: (t) => {
               const a = l.updateModelPoolConfig(t);
-              ne(
+              Q(
                 `已更新模型池配置：共勾选 ${a.enabledModelIds.length} 个云端模型（本地动效 / AE $0.00 锁定常开）。`
               );
             },
             onUpdateBudgetGuard: (t) => {
               const a = l.updateBudgetGuard(t);
-              ne(
+              Q(
                 `已保存三档额度上限：单次 $${a.runCostCapUsd.toFixed(2)} / 工程 $${a.projectCostCapUsd.toFixed(2)} / 周期 $${a.cycleCostCapUsd.toFixed(2)}。`
               );
             },
@@ -9112,93 +9209,93 @@ ${C}`);
             onDeleteVaultSecret: e?.deleteVaultSecret,
             onVerifyVaultSecret: e?.verifyVaultSecret,
             onFetchVaultProviderBalance: e?.hostKind === "desktop-electron" ? e.fetchVaultProviderBalance : void 0,
-            onVaultRecordsChange: Vs,
-            onOpenOrcaDiagnostics: e?.openOrcaApp ? gi : void 0
+            onVaultRecordsChange: Zs,
+            onOpenOrcaDiagnostics: e?.openOrcaApp ? Pi : void 0
           }
         ),
-        U.embedBotChat && /* @__PURE__ */ ve.jsx(
-          Qd,
+        U.embedBotChat && /* @__PURE__ */ fe.jsx(
+          uu,
           {
-            open: go,
+            open: vo,
             locale: G,
             discoveredBots: Ie,
             defaultResponderBotId: De,
-            probeDurationMs: nr,
-            refreshing: Xn,
-            statusMessage: Sa,
-            statusTone: Pa,
-            handoffPromptText: Ta,
-            autoExpandPrompt: Da,
+            probeDurationMs: pr,
+            refreshing: ai,
+            statusMessage: Aa,
+            statusTone: wa,
+            handoffPromptText: Ea,
+            autoExpandPrompt: za,
             hostOffline: Ne !== null && (Ne.status === "installed_not_running" || Ne.status === "not_installed"),
-            mcpInstallFailedBotIds: Ma,
-            onClose: () => vo(!1),
+            mcpInstallFailedBotIds: ja,
+            onClose: () => yo(!1),
             onRefresh: Ft,
-            onAuthorizeBot: ri,
-            onEnsureBotVideoStudioMcp: Nr,
-            onSetDefaultLead: ui,
-            onProposeNewBot: Lr,
+            onAuthorizeBot: fi,
+            onEnsureBotVideoStudioMcp: zr,
+            onSetDefaultLead: bi,
+            onProposeNewBot: qr,
             onCopyPrompt: Ht,
             onOpenRoleSoulEditor: (t, a) => {
-              vo(!1), Fn(t ?? De ?? null), Un(a ?? "soul"), wo(!0);
+              yo(!1), zn(t ?? De ?? null), Kn(a ?? "soul"), Eo(!0);
             }
           }
         ),
-        U.embedBotChat && /* @__PURE__ */ ve.jsx(
-          Jd,
+        U.embedBotChat && /* @__PURE__ */ fe.jsx(
+          pu,
           {
-            open: Ya,
+            open: rr,
             locale: G,
-            initialTab: er,
+            initialTab: cr,
             bots: Ie.filter((t) => t.origin === "orca_real_bot"),
-            activeBotId: tr ?? De,
+            activeBotId: lr ?? De,
             environmentId: Ae,
-            onClose: () => wo(!1),
+            onClose: () => Eo(!1),
             onReadLocalBotSoul: e?.readLocalBotSoul,
             onSaveLocalBotSoul: e?.saveLocalBotSoul,
             onMutateBotTools: e?.mutateBotTools,
             onCreateClientHostedTeam: e?.createClientHostedTeam
           }
         ),
-        U.embedBotChat && /* @__PURE__ */ ve.jsx(
-          Xd,
+        U.embedBotChat && /* @__PURE__ */ fe.jsx(
+          hu,
           {
-            open: bo,
-            initialTab: Ra,
+            open: Io,
+            initialTab: Na,
             locale: G,
-            provisioningMode: St,
-            existingGroups: _n,
+            provisioningMode: Pt,
+            existingGroups: En,
             discoveredBots: Ie,
-            loadingGroups: _a,
-            busy: Ba,
-            provisioningResult: ko,
-            statusMessage: ja,
-            statusTone: Na,
-            errorMessage: $a,
-            autoExpandPrompt: Oa,
-            onClose: () => xn(!1),
-            onRefreshGroups: li,
-            onImportGroup: Or,
-            onProvisionTemplate: Dr,
-            onRefreshTemplateStatus: $r,
+            loadingGroups: Da,
+            busy: $a,
+            provisioningResult: Co,
+            statusMessage: Ha,
+            statusTone: Ga,
+            errorMessage: Va,
+            autoExpandPrompt: Ka,
+            onClose: () => wn(!1),
+            onRefreshGroups: vi,
+            onImportGroup: Vr,
+            onProvisionTemplate: Zr,
+            onRefreshTemplateStatus: Wr,
             onCopyGuidedSetup: Ht,
-            onOpenOrcaApp: gi
+            onOpenOrcaApp: Pi
           }
         )
       ]
     }
   );
 }
-const xp = Object.freeze({
+const Gp = Object.freeze({
   coreRepo: "IcestoneTech/video-studio-core",
-  coreCommit: "06dab47fff340f0eb1731254b7192cc86a84eaf1",
+  coreCommit: "05c44cdc15fa2df7a07e8c8513712ed9c85c3050",
   packageName: "@ovs/workbench-ui",
-  coreSchemaVersion: Dd
+  coreSchemaVersion: Jd
 });
-function _p(y, e) {
-  const s = Ul.createRoot(y);
-  return s.render(_i.createElement(Yi, e)), {
+function Kp(y, e) {
+  const s = ed.createRoot(y);
+  return s.render(Di.createElement(ra, e)), {
     rerender(o) {
-      s.render(_i.createElement(Yi, o));
+      s.render(Di.createElement(ra, o));
     },
     unmount() {
       s.unmount();
@@ -9206,122 +9303,122 @@ function _p(y, e) {
   };
 }
 export {
-  wp as ALL_IN_ONE_BANNED_JARGON_TOKENS,
-  Ep as ActiveStudioSessionPointerSchema,
-  Fh as AestheticScoreBadge,
-  Ah as AestheticTasteFeedbackPopover,
-  jp as BANNED_TEAM_JARGON_TOKENS,
+  Zp as ALL_IN_ONE_BANNED_JARGON_TOKENS,
+  Wp as ActiveStudioSessionPointerSchema,
+  sm as AestheticScoreBadge,
+  Vh as AestheticTasteFeedbackPopover,
+  qp as BANNED_TEAM_JARGON_TOKENS,
   Qe as BOT_ROLE_DEFAULTS,
-  Np as BUILTIN_DIRECTOR_SKILL_IDS,
-  Op as BUILTIN_LOCAL_PERSPECTIVE_BOTS,
-  od as BotActionEventSchema,
-  Dp as BotDrivenParameterPatchSchema,
-  sd as BotPresenceStateSchema,
-  $p as BuiltinDirectorSkillIdSchema,
-  Lp as CLIP_TRANSITION_PRESET_IDS,
-  Eh as COMMERCIAL_MOTION_TEMPLATES,
-  jh as COMMERCIAL_MOTION_TEMPLATE_IDS,
-  Up as ClipTransitionPresetIdSchema,
-  ra as ClipTransitionSchema,
-  Fp as CollaborationRoomStateSchema,
-  ha as CommercialMotionBaseParamsSchema,
-  pa as CommercialMotionTemplateIdSchema,
-  Hp as DEFAULT_FAL_MODEL_CATALOG,
-  bn as DEFAULT_MODEL_POOL_SELECTION_CONFIG,
-  Gp as DEFAULT_POSTPROCESSING_STACK,
-  Kp as DIRECTOR_SKILLS_CATALOG,
-  zp as DIRECTOR_SKILLS_UPSTREAM_SOURCE,
-  Vp as DirectorSkillCatalogEntrySchema,
-  Zp as DirectorSkillUpstreamSourceSchema,
-  id as GitHubBindingStateSchema,
-  Wp as GitHubBotActionRequestSchema,
-  qp as MATH_EXPLAINER_TEMPLATES,
-  Qp as MATH_EXPLAINER_TEMPLATE_IDS,
-  Jp as MIT_GL_TRANSITION_MANIFEST,
-  Nh as MOTION_3D_PRESETS,
-  Xp as MOTION_3D_PRESET_IDS,
-  Jl as MathExplainerSceneSchema,
-  Hl as Motion3DPresetIdSchema,
-  ia as Motion3DSceneSchema,
-  Gu as MultiBotCursorLayer,
-  Sd as NeedsMeDecisionCardSchema,
-  xd as ORCA_PLUGIN_INSTALL_COMMAND,
-  Dd as OVS_CORE_SCHEMA_VERSION,
-  Yp as OrcaBotServerInfoSchema,
-  eh as OrcaHostProbeResultSchema,
-  th as OrcaHostProbeResultV2Schema,
-  sh as PRESET_VIDEO_TEAM_TEMPLATES,
-  Oh as PROGRAMMATIC_MOTION_TEMPLATES,
-  oh as PROGRAMMATIC_MOTION_TEMPLATE_IDS,
-  nh as PluginSidebarCockpitStateSchema,
-  ih as PostprocessingStackSchema,
-  Yl as ProgrammaticMotionParamsSchema,
-  ah as ProgrammaticMotionSceneSchema,
-  Xl as ProgrammaticMotionTemplateIdSchema,
+  Qp as BUILTIN_DIRECTOR_SKILL_IDS,
+  Jp as BUILTIN_LOCAL_PERSPECTIVE_BOTS,
+  vd as BotActionEventSchema,
+  Xp as BotDrivenParameterPatchSchema,
+  gd as BotPresenceStateSchema,
+  Yp as BuiltinDirectorSkillIdSchema,
+  eh as CLIP_TRANSITION_PRESET_IDS,
+  Wh as COMMERCIAL_MOTION_TEMPLATES,
+  qh as COMMERCIAL_MOTION_TEMPLATE_IDS,
+  th as ClipTransitionPresetIdSchema,
+  fa as ClipTransitionSchema,
+  sh as CollaborationRoomStateSchema,
+  ka as CommercialMotionBaseParamsSchema,
+  Ia as CommercialMotionTemplateIdSchema,
+  oh as DEFAULT_FAL_MODEL_CATALOG,
+  Sn as DEFAULT_MODEL_POOL_SELECTION_CONFIG,
+  nh as DEFAULT_POSTPROCESSING_STACK,
+  ih as DIRECTOR_SKILLS_CATALOG,
+  ah as DIRECTOR_SKILLS_UPSTREAM_SOURCE,
+  rh as DirectorSkillCatalogEntrySchema,
+  ch as DirectorSkillUpstreamSourceSchema,
+  bd as GitHubBindingStateSchema,
+  lh as GitHubBotActionRequestSchema,
+  dh as MATH_EXPLAINER_TEMPLATES,
+  uh as MATH_EXPLAINER_TEMPLATE_IDS,
+  ph as MIT_GL_TRANSITION_MANIFEST,
+  Qh as MOTION_3D_PRESETS,
+  hh as MOTION_3D_PRESET_IDS,
+  ud as MathExplainerSceneSchema,
+  sd as Motion3DPresetIdSchema,
+  ha as Motion3DSceneSchema,
+  np as MultiBotCursorLayer,
+  Dd as NeedsMeDecisionCardSchema,
+  Hd as ORCA_PLUGIN_INSTALL_COMMAND,
+  Jd as OVS_CORE_SCHEMA_VERSION,
+  mh as OrcaBotServerInfoSchema,
+  fh as OrcaHostProbeResultSchema,
+  gh as OrcaHostProbeResultV2Schema,
+  vh as PRESET_VIDEO_TEAM_TEMPLATES,
+  Jh as PROGRAMMATIC_MOTION_TEMPLATES,
+  yh as PROGRAMMATIC_MOTION_TEMPLATE_IDS,
+  bh as PluginSidebarCockpitStateSchema,
+  Ih as PostprocessingStackSchema,
+  hd as ProgrammaticMotionParamsSchema,
+  kh as ProgrammaticMotionSceneSchema,
+  pd as ProgrammaticMotionTemplateIdSchema,
   as as ProjectDocumentSchema,
-  rh as ProjectVisualBibleSchema,
-  ch as ProposeNewStudioBotResultSchema,
-  lh as StudioBotCapabilityRecordSchema,
-  dh as StudioCarrierModeSchema,
-  uh as StudioHostCapabilitiesSchema,
-  ao as TEAM_CREATION_HANDOFF_HINT_ZH,
-  ph as TeamProvisioningError,
-  hh as TeamProvisioningResultSchema,
-  mh as TimelineSequenceSchema,
-  xp as VENDOR_PROVENANCE,
-  Hh as VisualTreatmentCard,
-  Yi as WorkbenchApp,
-  bp as WorkbenchStore,
-  td as applyConfirmedBotPatchToProject,
-  ld as applyTimelineEditProposalInProject,
-  fh as assertSafeCliBotRef,
-  Ei as buildGuidedGroupSetupPayload,
-  gh as buildMultiBotCollabPrompt,
-  jd as buildSanitizedOfferCommand,
-  Bd as buildSingleBotCreationPromptZh,
-  Ad as buildSingleBotCreationTargetHintZh,
-  Ed as buildTeamCreationBotPromptZh,
-  vh as classifyStudioBotLinkState,
+  Ch as ProjectVisualBibleSchema,
+  Sh as ProposeNewStudioBotResultSchema,
+  Ph as StudioBotCapabilityRecordSchema,
+  Th as StudioCarrierModeSchema,
+  Mh as StudioHostCapabilitiesSchema,
+  ro as TEAM_CREATION_HANDOFF_HINT_ZH,
+  Rh as TeamProvisioningError,
+  xh as TeamProvisioningResultSchema,
+  _h as TimelineSequenceSchema,
+  Gp as VENDOR_PROVENANCE,
+  om as VisualTreatmentCard,
+  ra as WorkbenchApp,
+  jp as WorkbenchStore,
+  fd as applyConfirmedBotPatchToProject,
+  Sd as applyTimelineEditProposalInProject,
+  Bh as assertSafeCliBotRef,
+  Fi as buildGuidedGroupSetupPayload,
+  Ah as buildMultiBotCollabPrompt,
+  Wd as buildSanitizedOfferCommand,
+  Kd as buildSingleBotCreationPromptZh,
+  zd as buildSingleBotCreationTargetHintZh,
+  Zd as buildTeamCreationBotPromptZh,
+  wh as classifyStudioBotLinkState,
   wt as createBuiltinLocalPerspectiveBots,
-  bt as createDefaultCollaborationRoomState,
-  _d as createDefaultHarnessManifest,
-  yh as createDefaultPostprocessingStack,
-  bh as createInitialProject,
+  It as createDefaultCollaborationRoomState,
+  Gd as createDefaultHarnessManifest,
+  Eh as createDefaultPostprocessingStack,
+  jh as createInitialProject,
   re as createRationalTime,
-  Rd as createStudioHostCapabilities,
+  Fd as createStudioHostCapabilities,
   Ge as createTimeRange,
-  ea as createTimelineInProject,
-  na as deleteTimelineInProject,
-  ta as duplicateTimelineInProject,
-  ed as fromBridgeV1ApplyBotPatch,
-  Ih as fromBridgeV1GitHubSyncAction,
-  kt as getActiveTimelineId,
-  kh as getDirectorSkillById,
-  Ch as getDirectorSkillsForRole,
-  Sh as getMitTransitionManifestEntry,
-  mu as getMotion3DPreset,
-  xu as getProgrammaticMotionTemplate,
-  xs as getProjectTimelines,
-  ql as importTimelinesIntoProject,
-  rd as inspectTimelineForProject,
-  Du as isBotPresenceActive,
-  Ph as isBuiltinDirectorSkillId,
-  Dh as listCommercialMotionTemplates,
-  Th as listMitTransitionPresets,
-  $h as listMotion3DPresets,
-  Lh as listProgrammaticMotionTemplates,
-  Mh as matchExplicitDirectorSkillIdInText,
-  _p as mountWorkbenchUi,
-  cd as proposeTimelineEditInProject,
-  oa as renameTimelineInProject,
-  Gh as resolveActiveClipTransitionAtPlayhead,
-  Kh as resolveClipCommercialMotion,
-  Td as routeRoomMessage,
-  Rh as sanitizeSafeCliBotRef,
-  xh as searchOfflineFalModels,
-  md as selectModelForShot,
-  sa as switchTimelineInProject,
+  ca as createTimelineInProject,
+  pa as deleteTimelineInProject,
+  la as duplicateTimelineInProject,
+  md as fromBridgeV1ApplyBotPatch,
+  Nh as fromBridgeV1GitHubSyncAction,
+  Ct as getActiveTimelineId,
+  Oh as getDirectorSkillById,
+  Dh as getDirectorSkillsForRole,
+  $h as getMitTransitionManifestEntry,
+  _u as getMotion3DPreset,
+  Gu as getProgrammaticMotionTemplate,
+  _s as getProjectTimelines,
+  ld as importTimelinesIntoProject,
+  kd as inspectTimelineForProject,
+  Xu as isBotPresenceActive,
+  Lh as isBuiltinDirectorSkillId,
+  Xh as listCommercialMotionTemplates,
+  Uh as listMitTransitionPresets,
+  Yh as listMotion3DPresets,
+  em as listProgrammaticMotionTemplates,
+  Fh as matchExplicitDirectorSkillIdInText,
+  Kp as mountWorkbenchUi,
+  Cd as proposeTimelineEditInProject,
+  ua as renameTimelineInProject,
+  nm as resolveActiveClipTransitionAtPlayhead,
+  im as resolveClipCommercialMotion,
+  Ld as routeRoomMessage,
+  Hh as sanitizeSafeCliBotRef,
+  Gh as searchOfflineFalModels,
+  xd as selectModelForShot,
+  da as switchTimelineInProject,
   Ze as syncActiveTimelineSnapshot,
-  _h as toBridgeV1Snapshot,
-  yt as validateProjectInvariants
+  Kh as toBridgeV1Snapshot,
+  bt as validateProjectInvariants
 };

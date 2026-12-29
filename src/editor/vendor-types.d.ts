@@ -1721,6 +1721,64 @@ declare module "*/vendor/workbench-ui.js" {
       readonly summaryZh?: string
       readonly checks?: Readonly<Record<string, unknown>>
     }>
+    // Item #1411 Akina 2.0 Wave 5 Editing Room, Multi-Aspect Reframe & Cut-Locked SFX hooks
+    surgicalEditShot?: (input: {
+      readonly projectPath?: string | null
+      readonly timelineId?: string
+      readonly clipId: string
+      readonly timestampSec: number
+      readonly durationSec?: number
+      readonly mode: 'prompt_brush' | 'relight' | 'camera_move' | 'change_angle' | 'clean_plate_bg' | 'swap_subject'
+      readonly prompt: string
+      readonly maskPath?: string
+      readonly sketchImagePath?: string
+      readonly regionBox?: { readonly x0: number; readonly y0: number; readonly x1: number; readonly y1: number }
+      readonly provider?: 'local_ffmpeg' | 'cloud_provider'
+      readonly costEstimateToken?: string
+      readonly lightingPreset?: string
+      readonly cameraMotionPreset?: string
+    }) => Promise<{
+      readonly ok: boolean
+      readonly code?: string
+      readonly messageZh?: string
+      readonly summaryZh?: string
+      readonly takeId?: string
+      readonly outputPath?: string
+      readonly takeCount?: number
+      readonly updatedProject?: CoreProjectDocument
+    }>
+    reframeTimeline?: (input?: {
+      readonly projectPath?: string | null
+      readonly sourceTimelineId?: string
+      readonly targetAspectRatios?: readonly ('9:16' | '1:1' | '4:5' | '16:9' | '21:9')[]
+      readonly trackingMode?: 'subject_center' | 'rule_of_thirds' | 'safe_pad'
+      readonly renderReframedMedia?: boolean
+    }) => Promise<{
+      readonly ok: boolean
+      readonly code?: string
+      readonly messageZh?: string
+      readonly summaryZh?: string
+      readonly createdTimelines?: readonly { readonly timelineId: string; readonly aspectRatio: string }[]
+      readonly updatedProject?: CoreProjectDocument
+    }>
+    scoreTimelineSfx?: (input?: {
+      readonly projectPath?: string | null
+      readonly timelineId?: string
+      readonly includeTransitions?: boolean
+      readonly includeHardCuts?: boolean
+      readonly includeMotionPeaks?: boolean
+      readonly generateBgmBed?: boolean
+      readonly duckingDb?: number
+      readonly style?: 'cinematic_obsidian' | 'tech_precision' | 'commercial_punch'
+    }) => Promise<{
+      readonly ok: boolean
+      readonly code?: string
+      readonly messageZh?: string
+      readonly summaryZh?: string
+      readonly cuesMounted?: number
+      readonly maxOnsetErrorSec?: number
+      readonly updatedProject?: CoreProjectDocument
+    }>
     listProjectResources?: (input?: { readonly projectId?: string }) => Promise<ListProjectResourcesResult>
     revealProjectResource?: (filePath: string) => Promise<RevealProjectResourceResult>
   }
@@ -1759,6 +1817,10 @@ declare module "*/vendor/workbench-ui.js" {
       [key: string]: unknown
     }
     prompt?: string
+    mode?: string
+    timestampSec?: number
+    outputPath?: string
+    createdAtIso?: string
     seed?: number
     score?: number
     createdAt: string

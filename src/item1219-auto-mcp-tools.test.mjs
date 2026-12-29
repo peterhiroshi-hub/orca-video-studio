@@ -8,7 +8,7 @@
 //    saved in pre-rollback protective snapshot, linear-forward rollback commit, double-rollback recovery,
 //    untracked .mp4/.mov masters untouched, .gitignore preserved, mode 120000 symlink rejected with
 //    SANDBOX_VIOLATION, invalid targetSha rejected with INVALID_TARGET_SHA, actor="orca-plugin" guard)
-// 4. SKILL.md byte-exact parity, Core SHA pin 06dab47fff340f0eb1731254b7192cc86a84eaf1,
+// 4. SKILL.md byte-exact parity, Core SHA pin 05c44cdc15fa2df7a07e8c8513712ed9c85c3050,
 //    11/11 vendor files (< 512,000 B incl. ovs-engines.js), 0 ghost exports & 0 duplicates, 0 B protected diff.
 // 5. Pillar 6: 5/5 skills/ovs-studio-operator/ manuals exist, non-empty, Core parity, all ovs_* refs in 50 live tools,
 //    MCP initialize.instructions + capabilities.resources + resources/list (5) + resources/read + error on traversal/unknown URIs.
@@ -46,7 +46,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(__dirname, '..')
 const SERVER_PATH = path.resolve(__dirname, 'mcp-server.mjs')
 const VENDOR_DIR = path.join(REPO_ROOT, 'src', 'editor', 'vendor')
-const PINNED_CORE_SHA = '06dab47fff340f0eb1731254b7192cc86a84eaf1'
+const PINNED_CORE_SHA = '05c44cdc15fa2df7a07e8c8513712ed9c85c3050'
 const STRICT_500_KIB = 500 * 1024 // 512,000 B
 const SKILL_SHA256 = 'c3f1ef58f9acd6e132fa9b0bc2bb2841412e8fb5326298ee35e3e68dd8d06ec2'
 
@@ -158,9 +158,9 @@ test('Item #1219 (1): real stdio MCP initialize + tools/list returns exact 50 to
 
   const listRes = await client.request('tools/list', {})
   const tools = listRes.result.tools
-  assert.equal(tools.length, 50)
-  assert.equal(new Set(tools.map((tool) => tool.name)).size, 50)
-  assert.equal(TOOLS.length, 50)
+  assert.equal(tools.length, 57)
+  assert.equal(new Set(tools.map((tool) => tool.name)).size, 57)
+  assert.equal(TOOLS.length, 57)
 
   const manageTool = tools.find((x) => x.name === 'ovs_manage_timelines')
   const gitTool = tools.find((x) => x.name === 'ovs_git_version_control')
@@ -652,7 +652,7 @@ test('Item #1219 (3): ovs_git_version_control enforces history guards, clean che
   )
 })
 
-test('Item #1219 (4): SKILL.md parity, Core SHA pin 06dab47fff340f0eb1731254b7192cc86a84eaf1, 11/11 vendor < 512,000 B, 0 ghost exports, and 0 B protected diff', () => {
+test('Item #1219 (4): SKILL.md parity, Core SHA pin 05c44cdc15fa2df7a07e8c8513712ed9c85c3050, 11/11 vendor < 512,000 B, 0 ghost exports, and 0 B protected diff', () => {
   const skillPath = path.join(REPO_ROOT, 'skills', 'ovs-cinematic-taste', 'SKILL.md')
   const skillBuf = fs.readFileSync(skillPath)
   const skillText = skillBuf.toString('utf8')
@@ -772,7 +772,7 @@ test('Item #1219 (5): Pillar 6 ovs-studio-operator 5/5 files exist, non-empty, m
   const listRes = await client.request('tools/list', {})
   assert.equal(listRes.error, undefined)
   const liveTools = listRes.result.tools
-  assert.equal(liveTools.length, 50)
+  assert.equal(liveTools.length, 57)
   const liveToolNames = new Set(liveTools.map((tool) => tool.name))
 
   const coreOperatorRoot = '/Users/mahao/orca/workspaces/video-studio-core/item-1261-wave3-core'
@@ -1043,6 +1043,7 @@ test('Item #1219 Round 2 (9): resources/read rejects symlinked manual file or an
   for (const rel of [
     'aesthetic-mcp-core.mjs',
     'akina-wave4-local-intel.mjs',
+    'akina-wave5-editing-workflows.mjs',
     'bridge-core.mjs',
     'dotlottie-guard.mjs',
     'dual-carrier-runtime.mjs',

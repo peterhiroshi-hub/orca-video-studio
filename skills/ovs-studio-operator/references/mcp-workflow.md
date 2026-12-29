@@ -14,7 +14,11 @@ Never hardcode unverified model schemas or bypass pricing/budget checks:
 3. **Invoke (`$0.00` preflight + guarded execution)**: Call `ovs_invoke_provider_model` (`providerId`, `modelId`, `input`, optional `dryRunQuoteOnly`, `assetIds`, `registerAsAsset`, `placeOnTrack`).
    - Also available when routing curated shot classes or multi-model candidate takes: `ovs_select_shot_model` and `ovs_propose_generation` (strictly `applyMode: "propose_only"`).
 
-## 3. Budget Guard Tiers (`budgetSnapshot` & `fitsRemainingBudget`)
+## 3. Budget Guard Tiers (`budgetSnapshot` & `fitsRemainingBudget`) & First-Class Workflows
+- **First-Class Workflows & Price-First Cost Gate**:
+  - Discover the 6 high-level workflows via `ovs_list_workflows` and inspect stage DAG + `cost_params` via `ovs_get_workflow_schema`.
+  - For any `cloud_paid` or `> $0` workflow/surgical edit, ALWAYS call `ovs_estimate_workflow_cost` first to mint an HMAC-bound `costEstimateToken` before calling `ovs_run_workflow` or `ovs_surgical_edit_shot` (`provider: "cloud_provider"`).
+  - Run `$0.00` local workflows (`draw_to_video`, `multi_aspect_reframe`, `cut_locked_sfx`) directly via `ovs_run_workflow` (`executionTier: "local_zero_cost"`), `ovs_surgical_edit_shot` (`provider: "local_ffmpeg"`), `ovs_reframe_timeline`, and `ovs_score_timeline_sfx`.
 - **`$0` Local-Only (`localOnlyMode === true` or `fitsRemainingBudget === false`)**:
   - Do NOT invoke paid external models.
   - Use `$0.00` local engines: `ovs_doctor` (preflight), `ovs_analyze_audio_waveform` / `ovs_transcribe_word_timestamps` / `ovs_cut_dead_air` (`1.0x` dead-air cut), `ovs_decompose_image_layers` / `ovs_track_object_mask`, `ovs_outline_motion_scene` / `ovs_patch_motion_element` / `ovs_verify_motion_determinism`, `ovs_apply_motion_graphic`, `ovs_apply_ae_template`, `ovs_list_3d_motion` / `ovs_apply_3d_motion`, `ovs_list_programmatic_motion` / `ovs_apply_programmatic_motion`, `ovs_probe_manim_connector` / `ovs_list_math_explainer_templates` / `ovs_apply_math_explainer`, `ovs_list_transitions` / `ovs_apply_transition`, `ovs_probe_external_video_engines` / `ovs_import_rendered_clip`, or local ComfyUI.

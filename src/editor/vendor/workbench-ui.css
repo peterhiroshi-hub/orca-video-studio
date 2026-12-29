@@ -1,4 +1,4 @@
-/* Bundled offline from IcestoneTech/video-studio-core@06dab47fff340f0eb1731254b7192cc86a84eaf1 (@ovs/workbench-ui) */
+/* Bundled offline from IcestoneTech/video-studio-core@05c44cdc15fa2df7a07e8c8513712ed9c85c3050 (@ovs/workbench-ui) */
 :root {
   color-scheme: dark;
   --bg-app: #0c0e13;
@@ -6908,12 +6908,18 @@ body,
   border-color: rgba(251, 191, 36, 0.55);
 }
 
-.aio-layer-mask-pill {
+.aio-preview-top-left-pills {
   position: absolute;
   top: 8px;
   left: 8px;
   right: auto;
   z-index: 8;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.aio-layer-mask-pill {
   padding: 2px 9px;
   border-radius: 999px;
   font-size: 11px;
@@ -6922,8 +6928,10 @@ body,
   background: rgba(20, 20, 22, 0.72);
   border: 1px solid rgba(244, 242, 238, 0.35);
   cursor: pointer;
+  white-space: nowrap;
 }
 
+.aio-viewport-frame:has(.aio-preview-top-left-pills) .aio-preview-transition-pill,
 .aio-viewport-frame:has(.aio-layer-mask-pill) .aio-preview-transition-pill {
   top: 34px;
 }

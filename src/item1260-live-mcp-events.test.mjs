@@ -6,7 +6,7 @@
 //    (STATE_SYMLINK_BLOCKED / STATE_OVERSIZED without reading > 1 MiB files into heap).
 // 3. Exact 50 MCP tools + 5 ovs://manuals/* resources + byte-exact Core SHA-256 parity
 //    (mcp-server.mjs, dual-carrier-runtime.mjs, 78/78 skills files, THIRD_PARTY_NOTICES.md),
-//    11/11 vendor files (< 512,000 B), Core SHA pin 06dab47fff340f0eb1731254b7192cc86a84eaf1,
+//    11/11 vendor files (< 512,000 B), Core SHA pin 05c44cdc15fa2df7a07e8c8513712ed9c85c3050,
 //    0 ghost exports / 0 duplicates in vendor-types.d.ts, and 0 B protected file diff.
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
@@ -34,13 +34,13 @@ import { MCP_TOOL_NAMES, TOOLS } from './mcp-server.mjs'
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(__dirname, '..')
 const VENDOR_DIR = path.join(REPO_ROOT, 'src', 'editor', 'vendor')
-const CORE_ROOT = '/Users/mahao/orca/workspaces/video-studio-core/item-1411-r4-core-seal'
+const CORE_ROOT = '/Users/mahao/orca/workspaces/video-studio-core/item-1411-wave5-core'
 
-const PINNED_CORE_SHA = '06dab47fff340f0eb1731254b7192cc86a84eaf1'
-const EXPECTED_MCP_SERVER_SHA256 = 'fa39431470412e2dc19e0c330459dc8d42ff9905920ec860edff836c066aa3a3'
+const PINNED_CORE_SHA = '05c44cdc15fa2df7a07e8c8513712ed9c85c3050'
+const EXPECTED_MCP_SERVER_SHA256 = '18ac5d602222360277a9a5db505b62db88fcfa20a1e5f89f0b54385100179742'
 const EXPECTED_DUAL_CARRIER_SHA256 = '60606491b4a91b41deba13aa09cbb70956dcc56ca063ffc87e3f7b2ad936175c'
-const EXPECTED_OPERATOR_SKILL_SHA256 = 'b17ed2f2e1f82cd4acaf5db8a6c12a17557ac43f960db5fbf80848bdd63341f7'
-const EXPECTED_MCP_WORKFLOW_SHA256 = 'f45e1fb68ae96eb5a9d507191a15c3ed755d007ab1c4cc635335d10f9912fb81'
+const EXPECTED_OPERATOR_SKILL_SHA256 = 'e40c110dd4f48e55c9e43f22deaa48ac7c3f9b7ee544d93b58b2e6c327cf7f57'
+const EXPECTED_MCP_WORKFLOW_SHA256 = '7c7a432abe88514e82a68b6216d7b6a60842ca07a0db46535acef74e05a27825'
 const STRICT_512K_BYTES = 512_000
 
 function sha256File(filePath) {
@@ -323,7 +323,7 @@ test('Item #1260 (3): live stdio MCP server emits start/media/complete events wi
   assert.equal(init.error, undefined)
 
   const list = await client.request('tools/list', {})
-  assert.equal(list.result.tools.length, 50)
+  assert.equal(list.result.tools.length, 57)
 
   const resList = await client.request('resources/list', {})
   assert.equal(resList.result.resources.length, 5)
@@ -384,9 +384,9 @@ test('Item #1260 (3): live stdio MCP server emits start/media/complete events wi
   assert.ok(symClient.getStderr().includes('STATE_SYMLINK_BLOCKED'))
 })
 
-test('Item #1260 (4): byte-exact Core parity, 78/78 skills, 50 MCP tools, Core SHA 06dab47fff340f0eb1731254b7192cc86a84eaf1 pin, 11/11 vendor < 512,000 B, 0 ghost exports, and 0 B protected diff', () => {
-  assert.equal(TOOLS.length, 50)
-  assert.equal(MCP_TOOL_NAMES.length, 50)
+test('Item #1260 (4): byte-exact Core parity, 78/78 skills, 57 MCP tools, Core SHA 05c44cdc15fa2df7a07e8c8513712ed9c85c3050 pin, 11/11 vendor < 512,000 B, 0 ghost exports, and 0 B protected diff', () => {
+  assert.equal(TOOLS.length, 57)
+  assert.equal(MCP_TOOL_NAMES.length, 57)
 
   assert.equal(sha256File(path.join(REPO_ROOT, 'src', 'mcp-server.mjs')), EXPECTED_MCP_SERVER_SHA256)
   assert.equal(sha256File(path.join(REPO_ROOT, 'src', 'dual-carrier-runtime.mjs')), EXPECTED_DUAL_CARRIER_SHA256)

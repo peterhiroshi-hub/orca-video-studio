@@ -26,6 +26,7 @@ Read the focused reference manual (or MCP resource `ovs://manuals/*`) matching y
   - Timeline edits: `ovs_propose_timeline_edit` (`split_clip`, `move_clip`, `trim_clip`, `ripple_delete_clip`, `insert_clip`, `close_gaps`, `snap_to_beats`, `upsert_subtitle_cue`, `toggle_track`).
   - Transitions & local `$0.00` motion: `ovs_list_transitions`, `ovs_apply_transition`, `ovs_apply_motion_graphic`, `ovs_apply_ae_template`, `ovs_list_3d_motion`, `ovs_apply_3d_motion`, `ovs_list_programmatic_motion`, `ovs_apply_programmatic_motion`, `ovs_probe_manim_connector`, `ovs_list_math_explainer_templates`, `ovs_apply_math_explainer`, `ovs_probe_external_video_engines`.
   - Wave 4 `$0.00` local intel (audio/layers/TSX/doctor): `ovs_doctor`, `ovs_analyze_audio_waveform`, `ovs_transcribe_word_timestamps`, `ovs_cut_dead_air`, `ovs_decompose_image_layers`, `ovs_track_object_mask`, `ovs_outline_motion_scene`, `ovs_patch_motion_element`, `ovs_verify_motion_determinism`.
+  - Wave 5 Editing Room, Workflows, Reframe & Foley (`$0.00` local default + Price-First gate): `ovs_surgical_edit_shot`, `ovs_list_workflows`, `ovs_get_workflow_schema`, `ovs_estimate_workflow_cost`, `ovs_run_workflow`, `ovs_reframe_timeline`, `ovs_score_timeline_sfx`.
   - Grade, AV sync, QC & export: `ovs_update_grade`, `ovs_propose_av_sync`, `ovs_upsert_voice_profile`, `ovs_promote_take`, `ovs_extract_aesthetic_contact_sheet`, `ovs_manage_aesthetic_sim`, `ovs_export_plan`.
 
 ## 3. Strict Safety Redlines
