@@ -23,7 +23,7 @@ import { WORKBENCH_UI_CSS } from './editor/vendor/workbench-ui-styles.js'
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(__dirname, '..')
 const VENDOR_DIR = path.join(REPO_ROOT, 'src', 'editor', 'vendor')
-const EXPECTED_CORE_SHA = '05c44cdc15fa2df7a07e8c8513712ed9c85c3050'
+const EXPECTED_CORE_SHA = '1bc5d357aff69518606470132b952d1045f2b574'
 
 /**
  * Deterministic bounded polling helper (P1-P1): replaces fixed short sleeps so React 18

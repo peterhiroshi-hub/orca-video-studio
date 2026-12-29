@@ -8,7 +8,7 @@
 //   ovs_score_timeline_sfx (duckingDb bounds [-24, -3], <= 1/fps onset cues, non-silent WAVs);
 // - #1217 multi-timeline isolation + outside-root args.projectPath 403 + symlink/hardlink (nlink !== 1) rejection;
 // - Live stdio src/mcp-server.mjs tools/list = exact 57 tools, 0 unregistered ovs_* in ovs://manuals/* & skills/;
-// - 11/11 shared Core SHA-256 parity (05c44cdc), 78/78 skills, 11/11 vendor < 512,000 B, akina-wave5 isolated from worker/editor.
+// - 11/11 shared Core SHA-256 parity (1bc5d357), 78/78 skills, 11/11 vendor < 512,000 B, akina-wave5 isolated from worker/editor.
 
 import assert from 'node:assert/strict'
 import { execFileSync, spawn, spawnSync } from 'node:child_process'
@@ -36,13 +36,13 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(__dirname, '..')
 const SERVER_PATH = path.join(REPO_ROOT, 'src', 'mcp-server.mjs')
 const VENDOR_DIR = path.join(REPO_ROOT, 'src', 'editor', 'vendor')
-const CORE_ROOT = '/Users/mahao/orca/workspaces/video-studio-core/item-1411-wave5-core'
-const PINNED_CORE_SHA = '05c44cdc15fa2df7a07e8c8513712ed9c85c3050'
+const CORE_ROOT = '/Users/mahao/orca/workspaces/video-studio-core/item-1411-w5-r2-core'
+const PINNED_CORE_SHA = '1bc5d357aff69518606470132b952d1045f2b574'
 
 const EXPECTED_SHARED_11_SHA256 = {
-  'src/akina-wave5-editing-workflows.mjs': 'acac1c9abc5febd60d652c508c62dcc2d7d2994b038f3e54a60c71983b684a75',
+  'src/akina-wave5-editing-workflows.mjs': '3bcb3003d72dd8d78f137e2eb5eddce3fd0fc2f285f166937a085e918d0c8a89',
   'src/akina-wave4-local-intel.mjs': '227ec5b01b23016d02e3081773b08c084890238869b69b45eb2f11962c3a22aa',
-  'src/mcp-server.mjs': '18ac5d602222360277a9a5db505b62db88fcfa20a1e5f89f0b54385100179742',
+  'src/mcp-server.mjs': '1d564b93dc9453a9fb227d2015718be1bddc398745d30d07a2db14cb22f95966',
   'src/wave3-bridge-core.mjs': '56352ea024ec05a54233f9a226d6b9bd06a02623e5d1a5ca71ef9d31797bad0c',
   'src/dual-carrier-runtime.mjs': '60606491b4a91b41deba13aa09cbb70956dcc56ca063ffc87e3f7b2ad936175c',
   'src/aesthetic-mcp-core.mjs': 'b8aab4e5d1e0b4fcd5501ee62e1e2335ed8fc0fef5533aa0a16c1771b5729a25',
@@ -1039,7 +1039,7 @@ test('Item #1411 Wave 5 Security, Live Stdio MCP (57 tools) & Parity (11/11 Core
     assert.equal(src.includes('akina-wave5-editing-workflows'), false, `${editorFile} must not reference akina-wave5`)
   }
 
-  // 6. Verify 11/11 vendor files pinned to 05c44cdc & < 512,000 B & W3C SVG NS preserved
+  // 6. Verify 11/11 vendor files pinned to 1bc5d357 & < 512,000 B & W3C SVG NS preserved
   const provenance = JSON.parse(fs.readFileSync(path.join(VENDOR_DIR, 'provenance.json'), 'utf8'))
   assert.equal(provenance.sourceCommit, PINNED_CORE_SHA)
   assert.equal(provenance.pinnedCommit, PINNED_CORE_SHA)
@@ -1054,4 +1054,270 @@ test('Item #1411 Wave 5 Security, Live Stdio MCP (57 tools) & Parity (11/11 Core
   }
   const reactVendor = fs.readFileSync(path.join(VENDOR_DIR, 'react-vendor.js'), 'utf8')
   assert.equal(reactVendor.includes('ovs-offline://www.w3.org/2000/svg'), false)
+})
+
+test('Item #1411 Wave 5 R2 (1411-W5-R1-P0-01): live stdio ovs_estimate_workflow_cost -> ovs_run_workflow & ovs_surgical_edit_shot round-trip preserves /^ovsw5\\./ token', async (t) => {
+  const dir = makeTempDir(t, 'ovs-1411-w5-r2-p0-')
+  const stateDir = makeTempDir(t, 'ovs-1411-w5-r2-p0-state-')
+  const videoPath = path.join(dir, 'clip.mp4')
+  createSampleVideoWithAudio(videoPath, 1.0)
+
+  const base = createBlankStudioProject({ name: 'R2 P0 Roundtrip', fps: 24 })
+  const clip = {
+    id: 'clip_r2_p0',
+    name: 'R2 Shot',
+    timelineStart: createRationalTime(0, 24),
+    sourceRange: createTimeRange(createRationalTime(0, 24), createRationalTime(24, 24)),
+    mediaRef: { uri: videoPath, kind: 'video', mimeType: 'video/mp4' },
+    takes: [],
+    markers: [],
+    subtitleCues: [],
+    beatMarkers: [],
+    enabled: true
+  }
+  const proj = {
+    ...base,
+    tracks: base.tracks.map((tr) => (tr.kind === 'video' ? { ...tr, clips: [clip] } : tr))
+  }
+  const projPath = path.join(dir, 'r2-p0.ovs.json')
+  fs.writeFileSync(projPath, `${JSON.stringify(proj, null, 2)}\n`, 'utf8')
+
+  const client = startMcpClient({
+    HOME: stateDir,
+    OVS_STATE_DIR: stateDir,
+    OVS_WORKSPACE_ROOT: dir
+  })
+  t.after(() => client.close())
+  const init = await client.request('initialize', {
+    protocolVersion: '2024-11-05',
+    capabilities: {},
+    clientInfo: { name: 'item1411-w5-r2-p0-test', version: '1.0.0' }
+  })
+  assert.equal(init.error, undefined)
+
+  const wfParams = { url: 'https://example.com/product', targetAspectRatios: ['9:16', '16:9'] }
+  const wfEst = await client.callTool('ovs_estimate_workflow_cost', {
+    projectPath: projPath,
+    workflowId: 'url_to_ad_pack',
+    executionTier: 'cloud_paid',
+    params: wfParams
+  })
+  assert.equal(wfEst.isError, false)
+  assert.notEqual(wfEst.structured.costEstimateToken, '[REDACTED]')
+  assert.match(String(wfEst.structured.costEstimateToken), /^ovsw5\./)
+
+  const wfRun = await client.callTool('ovs_run_workflow', {
+    projectPath: projPath,
+    workflowId: 'url_to_ad_pack',
+    executionTier: 'cloud_paid',
+    params: wfParams,
+    costEstimateToken: wfEst.structured.costEstimateToken
+  })
+  assert.equal(wfRun.isError, true)
+  assert.equal(wfRun.structured.statusCode, 424)
+  assert.equal(wfRun.structured.code, 'PROVIDER_REQUIRED')
+
+  const surgicalParams = {
+    clipId: 'clip_r2_p0',
+    timestampSec: 0,
+    mode: 'prompt_brush',
+    prompt: 'golden rim light'
+  }
+  const surgicalEst = await client.callTool('ovs_estimate_workflow_cost', {
+    projectPath: projPath,
+    workflowId: 'draw_to_video',
+    executionTier: 'cloud_paid',
+    params: surgicalParams
+  })
+  assert.equal(surgicalEst.isError, false)
+  assert.notEqual(surgicalEst.structured.costEstimateToken, '[REDACTED]')
+  assert.match(String(surgicalEst.structured.costEstimateToken), /^ovsw5\./)
+
+  const surgicalRun = await client.callTool('ovs_surgical_edit_shot', {
+    projectPath: projPath,
+    ...surgicalParams,
+    provider: 'cloud_provider',
+    costEstimateToken: surgicalEst.structured.costEstimateToken
+  })
+  assert.equal(surgicalRun.isError, true)
+  assert.equal(surgicalRun.structured.statusCode, 424)
+  assert.equal(surgicalRun.structured.code, 'PROVIDER_REQUIRED')
+})
+
+test('Item #1411 Wave 5 R2 (1411-W5-R1-P1-01): symlinked <projectRoot>/assets -> <outsideDir> on ovs_score_timeline_sfx fails 403 SANDBOX_VIOLATION without creating <outsideDir>/sfx', async (t) => {
+  const dir = makeTempDir(t, 'ovs-1411-w5-r2-p1-01-')
+  const outsideDir = makeTempDir(t, 'ovs-1411-w5-r2-outside-')
+  const projRoot = path.join(dir, 'proj')
+  fs.mkdirSync(projRoot, { recursive: true })
+  fs.symlinkSync(outsideDir, path.join(projRoot, 'assets'))
+
+  const base = createBlankStudioProject({ name: 'R2 P1-01 Symlink Assets', fps: 24 })
+  const c1 = {
+    id: 'clip_s1',
+    name: 'Shot 1',
+    timelineStart: createRationalTime(0, 24),
+    sourceRange: createTimeRange(createRationalTime(0, 24), createRationalTime(24, 24)),
+    mediaRef: { uri: 'ovs://motion/shot1', kind: 'generated' },
+    transitionIn: {
+      id: 'tr_s1',
+      presetId: 'cross-dissolve',
+      duration: createRationalTime(6, 24),
+      easing: 'ease-in-out'
+    },
+    takes: [],
+    markers: [],
+    subtitleCues: [],
+    beatMarkers: [],
+    enabled: true
+  }
+  const proj = {
+    ...base,
+    tracks: base.tracks.map((tr) => (tr.kind === 'video' ? { ...tr, clips: [c1] } : tr))
+  }
+  const projPath = path.join(projRoot, 'sfx-symlink.ovs.json')
+  fs.writeFileSync(projPath, `${JSON.stringify(proj, null, 2)}\n`, 'utf8')
+
+  const res = await handleWave5ToolCall(
+    'ovs_score_timeline_sfx',
+    { projectPath: projPath, includeTransitions: true, generateBgmBed: true },
+    { allowedRoots: [dir] }
+  )
+  assert.equal(res.isToolError, true)
+  assert.equal(res.result.statusCode, 403)
+  assert.equal(res.result.code, 'SANDBOX_VIOLATION')
+  assert.equal(fs.existsSync(path.join(outsideDir, 'sfx')), false)
+})
+
+test('Item #1411 Wave 5 R2 (1411-W5-R1-P1-02): ovs_run_workflow rejects invalid nested params (duckingDb, style, targetAspectRatios, negative timestampSec/regionBox) with 400 INVALID_SCHEMA', async (t) => {
+  const dir = makeTempDir(t, 'ovs-1411-w5-r2-p1-02-')
+  const videoPath = path.join(dir, 'clip.mp4')
+  createSampleVideoWithAudio(videoPath, 1.0)
+
+  const base = createBlankStudioProject({ name: 'R2 P1-02 RunWorkflow Validation', fps: 24 })
+  const clip = {
+    id: 'clip_p1_02',
+    name: 'Clip P1-02',
+    timelineStart: createRationalTime(0, 24),
+    sourceRange: createTimeRange(createRationalTime(0, 24), createRationalTime(24, 24)),
+    mediaRef: { uri: videoPath, kind: 'video', mimeType: 'video/mp4' },
+    takes: [],
+    markers: [],
+    subtitleCues: [],
+    beatMarkers: [],
+    enabled: true
+  }
+  const proj = {
+    ...base,
+    tracks: base.tracks.map((tr) => (tr.kind === 'video' ? { ...tr, clips: [clip] } : tr))
+  }
+  const projPath = path.join(dir, 'r2-p1-02.ovs.json')
+  fs.writeFileSync(projPath, `${JSON.stringify(proj, null, 2)}\n`, 'utf8')
+
+  const invalidCases = [
+    { workflowId: 'cut_locked_sfx', params: { duckingDb: -999 } },
+    { workflowId: 'cut_locked_sfx', params: { style: '../../outside/pwn' } },
+    { workflowId: 'multi_aspect_reframe', params: { targetAspectRatios: ['16:10', 'evil:ratio'] } },
+    { workflowId: 'draw_to_video', params: { clipId: 'clip_p1_02', timestampSec: -1, mode: 'prompt_brush', prompt: 'x' } },
+    {
+      workflowId: 'draw_to_video',
+      params: {
+        clipId: 'clip_p1_02',
+        timestampSec: 0,
+        mode: 'prompt_brush',
+        prompt: 'x',
+        regionBox: { x0: -0.1, y0: 0, x1: 0.5, y1: 0.5 }
+      }
+    }
+  ]
+
+  for (const tc of invalidCases) {
+    const res = await handleWave5ToolCall(
+      'ovs_run_workflow',
+      {
+        projectPath: projPath,
+        workflowId: tc.workflowId,
+        executionTier: 'local_zero_cost',
+        params: tc.params
+      },
+      { allowedRoots: [dir] }
+    )
+    assert.equal(res.isToolError, true, `Expected error for ${tc.workflowId} ${JSON.stringify(tc.params)}`)
+    assert.equal(res.result.statusCode, 400)
+    assert.equal(res.result.code, 'INVALID_SCHEMA')
+  }
+})
+
+test('Item #1411 Wave 5 R2 (1411-W5-R1-P2-01 & P2-02): duplicate targetAspectRatios, out-of-bounds string resolution, and surgicalEditShot param-mismatched token rejected', async (t) => {
+  const dir = makeTempDir(t, 'ovs-1411-w5-r2-p2-')
+  const stateDir = makeTempDir(t, 'ovs-1411-w5-r2-p2-state-')
+  const videoPath = path.join(dir, 'clip.mp4')
+  createSampleVideoWithAudio(videoPath, 1.0)
+
+  const base = createBlankStudioProject({ name: 'R2 P2 Validation & Binding', fps: 24 })
+  const clip = {
+    id: 'clip_p2',
+    name: 'Clip P2',
+    timelineStart: createRationalTime(0, 24),
+    sourceRange: createTimeRange(createRationalTime(0, 24), createRationalTime(24, 24)),
+    mediaRef: { uri: videoPath, kind: 'video', mimeType: 'video/mp4' },
+    takes: [],
+    markers: [],
+    subtitleCues: [],
+    beatMarkers: [],
+    enabled: true
+  }
+  const proj = {
+    ...base,
+    tracks: base.tracks.map((tr) => (tr.kind === 'video' ? { ...tr, clips: [clip] } : tr))
+  }
+  const projPath = path.join(dir, 'r2-p2.ovs.json')
+  fs.writeFileSync(projPath, `${JSON.stringify(proj, null, 2)}\n`, 'utf8')
+
+  // P2-01: Duplicate targetAspectRatios & out-of-bounds string resolution rejected 400 INVALID_SCHEMA
+  for (const args of [
+    { projectPath: projPath, targetAspectRatios: ['9:16', '9:16'] },
+    { projectPath: projPath, targetAspectRatios: ['9:16'], resolution: '9999x9999' },
+    { projectPath: projPath, targetAspectRatios: ['9:16'], resolution: '64x64' }
+  ]) {
+    const res = await handleWave5ToolCall('ovs_reframe_timeline', args, { allowedRoots: [dir] })
+    assert.equal(res.isToolError, true)
+    assert.equal(res.result.statusCode, 400)
+    assert.equal(res.result.code, 'INVALID_SCHEMA')
+  }
+
+  // P2-02: surgicalEditShot(provider: 'cloud_provider') rejects a token estimated for different params (402 COST_ESTIMATE_REQUIRED)
+  const est = await handleWave5ToolCall(
+    'ovs_estimate_workflow_cost',
+    {
+      projectPath: projPath,
+      workflowId: 'draw_to_video',
+      executionTier: 'cloud_paid',
+      params: {
+        clipId: 'clip_p2',
+        timestampSec: 0,
+        mode: 'prompt_brush',
+        prompt: 'original prompt'
+      }
+    },
+    { allowedRoots: [dir], stateDir }
+  )
+  assert.equal(est.isToolError, false)
+  assert.match(String(est.result.costEstimateToken), /^ovsw5\./)
+
+  const mismatch = await handleWave5ToolCall(
+    'ovs_surgical_edit_shot',
+    {
+      projectPath: projPath,
+      clipId: 'clip_p2',
+      timestampSec: 0,
+      mode: 'prompt_brush',
+      prompt: 'different tampered prompt',
+      provider: 'cloud_provider',
+      costEstimateToken: est.result.costEstimateToken
+    },
+    { allowedRoots: [dir], stateDir }
+  )
+  assert.equal(mismatch.isToolError, true)
+  assert.equal(mismatch.result.statusCode, 402)
+  assert.equal(mismatch.result.code, 'COST_ESTIMATE_REQUIRED')
 })

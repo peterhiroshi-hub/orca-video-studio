@@ -36,12 +36,12 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(__dirname, '..')
 const SERVER_PATH = path.join(REPO_ROOT, 'src', 'mcp-server.mjs')
 const VENDOR_DIR = path.join(REPO_ROOT, 'src', 'editor', 'vendor')
-const CORE_ROOT = '/Users/mahao/orca/workspaces/video-studio-core/item-1411-wave5-core'
-const PINNED_CORE_SHA = '05c44cdc15fa2df7a07e8c8513712ed9c85c3050'
+const CORE_ROOT = '/Users/mahao/orca/workspaces/video-studio-core/item-1411-w5-r2-core'
+const PINNED_CORE_SHA = '1bc5d357aff69518606470132b952d1045f2b574'
 
 const EXPECTED_SHARED_9_SHA256 = {
   'src/akina-wave4-local-intel.mjs': '227ec5b01b23016d02e3081773b08c084890238869b69b45eb2f11962c3a22aa',
-  'src/mcp-server.mjs': '18ac5d602222360277a9a5db505b62db88fcfa20a1e5f89f0b54385100179742',
+  'src/mcp-server.mjs': '1d564b93dc9453a9fb227d2015718be1bddc398745d30d07a2db14cb22f95966',
   'src/wave3-bridge-core.mjs': '56352ea024ec05a54233f9a226d6b9bd06a02623e5d1a5ca71ef9d31797bad0c',
   'src/dual-carrier-runtime.mjs': '60606491b4a91b41deba13aa09cbb70956dcc56ca063ffc87e3f7b2ad936175c',
   'src/aesthetic-mcp-core.mjs': 'b8aab4e5d1e0b4fcd5501ee62e1e2335ed8fc0fef5533aa0a16c1771b5729a25',
@@ -887,7 +887,7 @@ export function Scene({ timeSec }: { timeSec: number }) {
   assert.equal(det.structured.deterministic, true)
 })
 
-test('Item #1411 Parity & Boundary: 9/9 Core SHA-256, 11/11 vendor < 512,000 B pinned to 05c44cdc, and akina-wave4-local-intel isolated from worker/editor', () => {
+test('Item #1411 Parity & Boundary: 9/9 Core SHA-256, 11/11 vendor < 512,000 B pinned to 1bc5d357, and akina-wave4-local-intel isolated from worker/editor', () => {
   assert.equal(TOOLS.length, 57)
   assert.equal(MCP_TOOL_NAMES.length, 57)
 
@@ -908,7 +908,7 @@ test('Item #1411 Parity & Boundary: 9/9 Core SHA-256, 11/11 vendor < 512,000 B p
     assert.equal(src.includes('akina-wave4-local-intel'), false, `${editorFile} must not reference akina-wave4-local-intel`)
   }
 
-  // Verify 11/11 vendor files pinned to 05c44cdc & W3C SVG NS preserved
+  // Verify 11/11 vendor files pinned to 1bc5d357 & W3C SVG NS preserved
   const provenance = JSON.parse(fs.readFileSync(path.join(VENDOR_DIR, 'provenance.json'), 'utf8'))
   assert.equal(provenance.sourceCommit, PINNED_CORE_SHA)
   assert.equal(provenance.pinnedCommit, PINNED_CORE_SHA)

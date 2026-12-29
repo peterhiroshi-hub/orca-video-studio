@@ -377,6 +377,30 @@ function computeParamsHash(params) {
   return createHash('sha256').update(stableCanonicalJson(params ?? {})).digest('hex')
 }
 
+const SURGICAL_PARAM_KEYS = Object.freeze([
+  'clipId',
+  'timelineId',
+  'timestampSec',
+  'durationSec',
+  'mode',
+  'prompt',
+  'maskPath',
+  'sketchImagePath',
+  'regionBox',
+  'lightingPreset',
+  'cameraMotionPreset'
+])
+
+function extractSurgicalEditParams(raw = {}) {
+  const out = {}
+  for (const key of SURGICAL_PARAM_KEYS) {
+    if (raw[key] !== undefined) {
+      out[key] = raw[key]
+    }
+  }
+  return out
+}
+
 function computeProjectBudgetState(project) {
   const projectCapUsd = isFiniteNumber(project?.budgetGuard?.projectCostCapUsd)
     ? Math.max(0, Number(project.budgetGuard.projectCostCapUsd))
@@ -706,6 +730,7 @@ export async function surgicalEditShot(args, context = {}) {
         allowedWorkflowIds: ['draw_to_video', 'surgical_edit_shot'],
         executionTier: 'cloud_paid',
         canonicalProjectRoot: canonicalizeOrNull(projectRoot) ?? projectRoot,
+        canonicalParamsHash: computeParamsHash(extractSurgicalEditParams(args)),
         budgetState
       },
       context
@@ -1132,33 +1157,36 @@ export async function runWorkflow(args, context = {}) {
   }
 
   if (wf.workflowId === 'draw_to_video') {
-    let targetClipId = typeof params.clipId === 'string' && params.clipId.trim() ? params.clipId.trim() : null
-    if (!targetClipId) {
+    let targetClipId = params.clipId !== undefined
+      ? (typeof params.clipId === 'string' ? params.clipId.trim() : params.clipId)
+      : null
+    if (params.clipId === undefined) {
       const lookup = findClipInProject(projCtx.project, args.timelineId ?? params.timelineId, undefined)
       if (!lookup.ok) return lookup.error
       targetClipId = lookup.clip?.id ?? null
+      if (!targetClipId) {
+        return fail(404, 'CLIP_NOT_FOUND', 'draw_to_video 需要提供有效的 clipId。')
+      }
     }
-    if (!targetClipId) {
-      return fail(404, 'CLIP_NOT_FOUND', 'draw_to_video 需要提供有效的 clipId。')
+    const resolvedTimelineId = args.timelineId ?? params.timelineId
+    const subArgs = {
+      projectPath: projCtx.projectRes.filePath,
+      ...(resolvedTimelineId !== undefined ? { timelineId: resolvedTimelineId } : {}),
+      clipId: targetClipId,
+      timestampSec: params.timestampSec !== undefined ? params.timestampSec : 0,
+      ...(params.durationSec !== undefined ? { durationSec: params.durationSec } : {}),
+      mode: params.mode !== undefined ? params.mode : 'prompt_brush',
+      prompt: params.prompt !== undefined ? params.prompt : 'local surgical draw-to-video pass',
+      ...(params.maskPath !== undefined ? { maskPath: params.maskPath } : {}),
+      ...(params.sketchImagePath !== undefined ? { sketchImagePath: params.sketchImagePath } : {}),
+      ...(params.regionBox !== undefined ? { regionBox: params.regionBox } : {}),
+      ...(params.lightingPreset !== undefined ? { lightingPreset: params.lightingPreset } : {}),
+      ...(params.cameraMotionPreset !== undefined ? { cameraMotionPreset: params.cameraMotionPreset } : {}),
+      provider: 'local_ffmpeg'
     }
-    const editRes = await surgicalEditShot(
-      {
-        projectPath: projCtx.projectRes.filePath,
-        timelineId: args.timelineId ?? params.timelineId,
-        clipId: targetClipId,
-        timestampSec: isFiniteNumber(params.timestampSec) ? params.timestampSec : 0,
-        ...(isFiniteNumber(params.durationSec) ? { durationSec: params.durationSec } : {}),
-        mode: SURGICAL_EDIT_MODES.includes(params.mode) ? params.mode : 'prompt_brush',
-        prompt: isNonEmptyString(params.prompt) ? params.prompt : 'local surgical draw-to-video pass',
-        ...(params.maskPath !== undefined ? { maskPath: params.maskPath } : {}),
-        ...(params.sketchImagePath !== undefined ? { sketchImagePath: params.sketchImagePath } : {}),
-        ...(params.regionBox !== undefined ? { regionBox: params.regionBox } : {}),
-        ...(params.lightingPreset !== undefined ? { lightingPreset: params.lightingPreset } : {}),
-        ...(params.cameraMotionPreset !== undefined ? { cameraMotionPreset: params.cameraMotionPreset } : {}),
-        provider: 'local_ffmpeg'
-      },
-      context
-    )
+    const subErr = validateWave5ToolArgs('ovs_surgical_edit_shot', subArgs)
+    if (subErr) return subErr
+    const editRes = await surgicalEditShot(subArgs, context)
     if (!editRes.ok) return editRes
     return {
       ok: true,
@@ -1172,17 +1200,18 @@ export async function runWorkflow(args, context = {}) {
   }
 
   if (wf.workflowId === 'multi_aspect_reframe') {
-    const reframeRes = await reframeTimeline(
-      {
-        projectPath: projCtx.projectRes.filePath,
-        sourceTimelineId: params.sourceTimelineId ?? args.timelineId,
-        targetAspectRatios: Array.isArray(params.targetAspectRatios) ? params.targetAspectRatios : ['9:16', '1:1'],
-        ...(params.resolution !== undefined ? { resolution: params.resolution } : {}),
-        ...(params.trackingMode !== undefined ? { trackingMode: params.trackingMode } : {}),
-        ...(params.renderReframedMedia !== undefined ? { renderReframedMedia: params.renderReframedMedia } : {})
-      },
-      context
-    )
+    const resolvedSourceTimelineId = params.sourceTimelineId ?? args.timelineId
+    const subArgs = {
+      projectPath: projCtx.projectRes.filePath,
+      ...(resolvedSourceTimelineId !== undefined ? { sourceTimelineId: resolvedSourceTimelineId } : {}),
+      targetAspectRatios: params.targetAspectRatios !== undefined ? params.targetAspectRatios : ['9:16', '1:1'],
+      ...(params.resolution !== undefined ? { resolution: params.resolution } : {}),
+      ...(params.trackingMode !== undefined ? { trackingMode: params.trackingMode } : {}),
+      ...(params.renderReframedMedia !== undefined ? { renderReframedMedia: params.renderReframedMedia } : {})
+    }
+    const subErr = validateWave5ToolArgs('ovs_reframe_timeline', subArgs)
+    if (subErr) return subErr
+    const reframeRes = await reframeTimeline(subArgs, context)
     if (!reframeRes.ok) return reframeRes
     return {
       ok: true,
@@ -1196,19 +1225,20 @@ export async function runWorkflow(args, context = {}) {
   }
 
   if (wf.workflowId === 'cut_locked_sfx') {
-    const sfxRes = await scoreTimelineSfx(
-      {
-        projectPath: projCtx.projectRes.filePath,
-        timelineId: params.timelineId ?? args.timelineId,
-        ...(params.includeTransitions !== undefined ? { includeTransitions: params.includeTransitions } : {}),
-        ...(params.includeHardCuts !== undefined ? { includeHardCuts: params.includeHardCuts } : {}),
-        ...(params.includeMotionPeaks !== undefined ? { includeMotionPeaks: params.includeMotionPeaks } : {}),
-        ...(params.generateBgmBed !== undefined ? { generateBgmBed: params.generateBgmBed } : {}),
-        ...(params.duckingDb !== undefined ? { duckingDb: params.duckingDb } : {}),
-        ...(params.style !== undefined ? { style: params.style } : {})
-      },
-      context
-    )
+    const resolvedTimelineId = params.timelineId ?? args.timelineId
+    const subArgs = {
+      projectPath: projCtx.projectRes.filePath,
+      ...(resolvedTimelineId !== undefined ? { timelineId: resolvedTimelineId } : {}),
+      ...(params.includeTransitions !== undefined ? { includeTransitions: params.includeTransitions } : {}),
+      ...(params.includeHardCuts !== undefined ? { includeHardCuts: params.includeHardCuts } : {}),
+      ...(params.includeMotionPeaks !== undefined ? { includeMotionPeaks: params.includeMotionPeaks } : {}),
+      ...(params.generateBgmBed !== undefined ? { generateBgmBed: params.generateBgmBed } : {}),
+      ...(params.duckingDb !== undefined ? { duckingDb: params.duckingDb } : {}),
+      ...(params.style !== undefined ? { style: params.style } : {})
+    }
+    const subErr = validateWave5ToolArgs('ovs_score_timeline_sfx', subArgs)
+    if (subErr) return subErr
+    const sfxRes = await scoreTimelineSfx(subArgs, context)
     if (!sfxRes.ok) return sfxRes
     return {
       ok: true,
@@ -1239,7 +1269,7 @@ function resolveAspectDimensions(ratio, resolutionArg) {
     const [wStr, hStr] = resolutionArg.trim().toLowerCase().split('x')
     const w = Number(wStr)
     const h = Number(hStr)
-    if (Number.isSafeInteger(w) && Number.isSafeInteger(h) && w >= 128 && h >= 128) {
+    if (Number.isSafeInteger(w) && Number.isSafeInteger(h) && w >= 128 && h >= 128 && w <= 7680 && h <= 7680) {
       return { width: Math.floor(w / 2) * 2, height: Math.floor(h / 2) * 2 }
     }
   }
@@ -1785,7 +1815,6 @@ export async function scoreTimelineSfx(args = {}, context = {}) {
   }))
 
   const sfxDir = path.join(projectRoot, 'assets', 'sfx')
-  fs.mkdirSync(sfxDir, { recursive: true })
 
   // Synthesize one non-silent procedural .wav per needed cueKind (reused across cues of same kind for speed & cleanliness)
   const synthByKind = new Map()
@@ -1798,6 +1827,7 @@ export async function scoreTimelineSfx(args = {}, context = {}) {
     const fname = `foley-${style}-${cueKind}-${randomUUID().slice(0, 6)}.wav`
     const outRes = resolveAuthorizedOutputPath(path.join(sfxDir, fname), roots, 'sfxOutputPath')
     if (!outRes.ok) return outRes
+    fs.mkdirSync(path.dirname(outRes.targetPath), { recursive: true })
     const lavfi = buildFoleyLavfiSource(cueKind, style, cueDur)
     try {
       await execFileAsync(
@@ -1875,6 +1905,7 @@ export async function scoreTimelineSfx(args = {}, context = {}) {
     const bgmName = `bgm-${style}-${randomUUID().slice(0, 6)}.wav`
     const bgmOutRes = resolveAuthorizedOutputPath(path.join(sfxDir, bgmName), roots, 'bgmOutputPath')
     if (!bgmOutRes.ok) return bgmOutRes
+    fs.mkdirSync(path.dirname(bgmOutRes.targetPath), { recursive: true })
     const chordFreq = style === 'tech_precision' ? 110 : style === 'commercial_punch' ? 130.81 : 98
     const bgmLavfi = `aevalsrc='0.18*sin(2*PI*${chordFreq}*t)+0.12*sin(2*PI*${(chordFreq * 1.5).toFixed(2)}*t)+0.08*sin(2*PI*${(chordFreq * 2).toFixed(2)}*t)':s=48000:c=stereo:d=${bgmDur.toFixed(3)}`
     try {
@@ -2274,10 +2305,15 @@ export function validateWave5ToolArgs(toolName, args) {
         if (!Array.isArray(args.targetAspectRatios) || args.targetAspectRatios.length === 0) {
           return invalidSchema('targetAspectRatios 必须为非空画幅数组。')
         }
+        const seenRatios = new Set()
         for (const r of args.targetAspectRatios) {
           if (typeof r !== 'string' || !ASPECT_RATIOS.includes(r)) {
             return invalidSchema(`targetAspectRatios 仅支持 ${ASPECT_RATIOS.join(', ')}。`)
           }
+          if (seenRatios.has(r)) {
+            return invalidSchema(`targetAspectRatios 不能包含重复画幅：${r}。`)
+          }
+          seenRatios.add(r)
         }
       }
       if (args.trackingMode !== undefined && !TRACKING_MODES.includes(args.trackingMode)) {
@@ -2298,7 +2334,17 @@ export function validateWave5ToolArgs(toolName, args) {
           ) {
             return invalidSchema('resolution.width / height 必须为 [128, 7680] 内的整数。')
           }
-        } else if (typeof args.resolution !== 'string' || !/^\d{3,4}x\d{3,4}$/i.test(args.resolution.trim())) {
+        } else if (typeof args.resolution === 'string') {
+          const match = /^(\d{3,4})x(\d{3,4})$/i.exec(args.resolution.trim())
+          if (!match) {
+            return invalidSchema('resolution 必须为 { width, height } 对象或 "WxH" 字符串。')
+          }
+          const rw = Number(match[1])
+          const rh = Number(match[2])
+          if (!Number.isSafeInteger(rw) || !Number.isSafeInteger(rh) || rw < 128 || rh < 128 || rw > 7680 || rh > 7680) {
+            return invalidSchema('resolution 字符串宽高必须为 [128, 7680] 内的整数。')
+          }
+        } else {
           return invalidSchema('resolution 必须为 { width, height } 对象或 "WxH" 字符串。')
         }
       }

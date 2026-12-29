@@ -4193,10 +4193,20 @@ async function handleToolCall(name, args) {
       ? await handleWave5ToolCall(name, args, waveContext)
       : await handleWave4ToolCall(name, args, waveContext)
     if (outcome.unknownTool) return outcome
+    const sanitized = redactSensitiveValue(scrubProviderValue(outcome.result))
+    if (
+      name === 'ovs_estimate_workflow_cost' &&
+      sanitized &&
+      typeof sanitized === 'object' &&
+      typeof outcome.result?.costEstimateToken === 'string' &&
+      /^ovsw5\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(outcome.result.costEstimateToken)
+    ) {
+      sanitized.costEstimateToken = outcome.result.costEstimateToken
+    }
     return {
       ok: true,
       isToolError: Boolean(outcome.isToolError),
-      result: redactSensitiveValue(scrubProviderValue(outcome.result))
+      result: sanitized
     }
   }
   if (name === 'ovs_extract_aesthetic_contact_sheet') {
