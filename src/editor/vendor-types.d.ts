@@ -1820,6 +1820,17 @@ declare module "*/vendor/workbench-ui.js" {
       readonly createTimelines?: boolean
       readonly timelineModes?: readonly ('tv_spot' | 'product_showcase' | 'ugc_review' | 'explainer')[]
     }) => Promise<Readonly<Record<string, unknown>> & { readonly ok: boolean; readonly updatedProject?: CoreProjectDocument }>
+    // Item #1411 Akina 2.0 Wave 7 Dual-Brain Pre-Publish Virality & Attention Gate hook
+    evaluateViralityAndAttention?: (input: {
+      readonly projectPath?: string | null
+      readonly timelineId?: string
+      readonly targetPlatforms?: readonly ('tiktok' | 'instagram_reels' | 'youtube_shorts' | 'youtube_16_9')[]
+      readonly analysisMode?: 'local_zero_cost' | 'cloud_brain_activity'
+      readonly hookFloor?: number
+      readonly aestheticFloor?: number
+      readonly exportHeatmapArtifact?: boolean
+      readonly costEstimateToken?: string
+    }) => Promise<Readonly<Record<string, unknown>> & { readonly ok: boolean; readonly updatedProject?: CoreProjectDocument }>
     listProjectResources?: (input?: { readonly projectId?: string }) => Promise<ListProjectResourcesResult>
     revealProjectResource?: (filePath: string) => Promise<RevealProjectResourceResult>
   }

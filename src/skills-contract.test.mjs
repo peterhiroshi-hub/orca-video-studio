@@ -110,7 +110,7 @@ function parseFrontmatter(markdown, filePath) {
   return fields
 }
 
-test('Video Studio skills contract: all 15 skills (7 workflow + 1 aesthetic + 1 operator + 6 director) exist and cover all 61 MCP tools', () => {
+test('Video Studio skills contract: all 15 skills (7 workflow + 1 aesthetic + 1 operator + 6 director) exist and cover all 62 MCP tools', () => {
   assert.ok(fs.existsSync(SKILLS_DIR), 'skills/ directory must exist')
   const actualDirs = fs
     .readdirSync(SKILLS_DIR, { withFileTypes: true })
@@ -132,8 +132,8 @@ test('Video Studio skills contract: all 15 skills (7 workflow + 1 aesthetic + 1 
   )
   assert.equal(
     exportedToolSet.size,
-    61,
-    'Expected 57 existing tools plus 4 Wave 6 creative memory/brandkit/cover/URL tools (Item #1411)'
+    62,
+    'Expected 61 existing tools plus 1 Wave 7 dual-brain virality & attention gate tool (Item #1411)'
   )
   for (const univTool of UNIVERSAL_PROVIDER_TOOLS) {
     assert.ok(exportedToolSet.has(univTool), `Missing required universal provider MCP tool "${univTool}"`)

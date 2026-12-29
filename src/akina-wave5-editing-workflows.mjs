@@ -312,7 +312,7 @@ function resolveStateDir(context = {}) {
   return path.join(os.homedir(), '.orca', 'video-studio')
 }
 
-function resolveHmacSecretKey(context = {}) {
+export function resolveHmacSecretKey(context = {}) {
   const stateDir = resolveStateDir(context)
   const keyPath = path.join(stateDir, 'wave5-cost-hmac.key')
 
@@ -373,7 +373,7 @@ function stableCanonicalJson(value) {
   return 'null'
 }
 
-function computeParamsHash(params) {
+export function computeParamsHash(params) {
   return createHash('sha256').update(stableCanonicalJson(params ?? {})).digest('hex')
 }
 
@@ -401,7 +401,7 @@ function extractSurgicalEditParams(raw = {}) {
   return out
 }
 
-function computeProjectBudgetState(project) {
+export function computeProjectBudgetState(project) {
   const projectCapUsd = isFiniteNumber(project?.budgetGuard?.projectCostCapUsd)
     ? Math.max(0, Number(project.budgetGuard.projectCostCapUsd))
     : DEFAULT_PROJECT_BUDGET_CAP_USD
@@ -485,7 +485,7 @@ function signCostEstimateToken(payloadObj, context = {}) {
   return `ovsw5.${payloadB64}.${sigB64}`
 }
 
-function verifyCostEstimateToken(token, expected, context = {}) {
+export function verifyCostEstimateToken(token, expected, context = {}) {
   if (typeof token !== 'string' || !token.trim()) {
     return fail(402, 'COST_ESTIMATE_REQUIRED', '付费或云端工作流必须先调用 ovs_estimate_workflow_cost 获取有效的 costEstimateToken。')
   }

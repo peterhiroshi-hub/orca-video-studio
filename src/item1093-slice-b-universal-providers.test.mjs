@@ -6,7 +6,7 @@
 //    SHA-256 cache reuse -> replay rejection -> invalid .glb magic rejection
 // 2. SSRF 403 SSRF_HOST_BLOCKED, dangling symlink / out-of-root 403, secret scrubbing (dynamic .join tokens)
 // 3. Real MCP stdio (`tools/list` === 41 tools, descriptions, loopback desktopBridgeUrl + local guardrails)
-// 4. Provenance pinned to `da7e393bd4eba9d83b74c12489630d4b54b1ff07`, 10/10 chunks < 500 KiB, 0 B protected diff
+// 4. Provenance pinned to `4c15ad3a9ac752adeb5ab9759ef9276ac8dbaa50`, 10/10 chunks < 500 KiB, 0 B protected diff
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -40,7 +40,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(__dirname, '..')
 const SERVER_PATH = path.join(__dirname, 'mcp-server.mjs')
 const VENDOR_DIR = path.join(__dirname, 'editor', 'vendor')
-const PINNED_CORE_SHA = 'da7e393bd4eba9d83b74c12489630d4b54b1ff07'
+const PINNED_CORE_SHA = '4c15ad3a9ac752adeb5ab9759ef9276ac8dbaa50'
 const CHUNK_LIMIT_500_KIB = 500 * 1024 // 512,000 B
 
 function makeSyntheticFalKey() {
@@ -732,7 +732,7 @@ test('Item #1093 Slice B (3): MCP stdio exposes 41 tools and enforces universal 
   const listRes = await client.request('tools/list', {})
   const tools = listRes.result.tools
   const toolNames = tools.map((tool) => tool.name)
-  assert.equal(new Set(toolNames).size, 61)
+  assert.equal(new Set(toolNames).size, 62)
   assert.ok(toolNames.includes('ovs_search_provider_models'))
   assert.ok(toolNames.includes('ovs_get_provider_model_schema'))
   assert.ok(toolNames.includes('ovs_invoke_provider_model'))
@@ -827,7 +827,7 @@ test('Item #1093 Slice B (3): MCP stdio exposes 41 tools and enforces universal 
   assert.equal(overBudgetInvoke.structuredContent.code, 'BUDGET_CAP_EXCEEDED')
 })
 
-test('Item #1093 Slice B (4): provenance pins da7e393bd4eba9d83b74c12489630d4b54b1ff07, 10/10 chunks < 500 KiB, and 0 B protected diff', () => {
+test('Item #1093 Slice B (4): provenance pins 4c15ad3a9ac752adeb5ab9759ef9276ac8dbaa50, 10/10 chunks < 500 KiB, and 0 B protected diff', () => {
   const provenance = JSON.parse(fs.readFileSync(path.join(VENDOR_DIR, 'provenance.json'), 'utf8'))
   assert.equal(provenance.sourceRepo, 'IcestoneTech/video-studio-core')
   assert.equal(provenance.sourceCommit, PINNED_CORE_SHA)
@@ -2065,7 +2065,7 @@ test('Item #1093 Slice B+ (budgetSnapshot & fitsRemainingBudget + $0 local-only 
     clientInfo: { name: 'sbp-budget-mcp-test', version: '1.0.0' }
   })
   const listRes = await client.request('tools/list', {})
-  assert.equal(new Set(listRes.result.tools.map((x) => x.name)).size, 61)
+  assert.equal(new Set(listRes.result.tools.map((x) => x.name)).size, 62)
   const searchTool = listRes.result.tools.find((x) => x.name === 'ovs_search_provider_models')
   const schemaTool = listRes.result.tools.find((x) => x.name === 'ovs_get_provider_model_schema')
   assert.match(searchTool.description, /budgetSnapshot/)

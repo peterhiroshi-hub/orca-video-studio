@@ -2783,14 +2783,14 @@ export async function importProductUrl(args = {}, context = {}) {
 // Pillar 5: Optional `higgsfield` Provider Adapter (`0 B` diff on universal-providers-mcp-core)
 // ---------------------------------------------------------------------------
 
-function resolveHiggsfieldApiKey(context = {}) {
+export function resolveHiggsfieldApiKey(context = {}) {
   const fromCtx = typeof context.higgsfieldApiKey === 'string' ? context.higgsfieldApiKey.trim() : ''
   if (fromCtx) return fromCtx
   const fromEnv = typeof process.env.HIGGSFIELD_API_KEY === 'string' ? process.env.HIGGSFIELD_API_KEY.trim() : ''
   return fromEnv || null
 }
 
-function resolveHiggsfieldHmacKey(context = {}) {
+export function resolveHiggsfieldHmacKey(context = {}) {
   if (typeof context.hmacSecret === 'string' && context.hmacSecret.length >= 16) {
     return Buffer.from(context.hmacSecret, 'utf8')
   }

@@ -18,7 +18,7 @@ Apply this skill on every storyboard, edit, motion graphic, color grade, and del
 7. **Anti-Collage & Cohesive 3D LUT**: Lock one master LUT (`lut_kodak_2383_print`, `lut_touge_midnight_crimson`, `lut_apple_keynote_clean`, `lut_cyber_anamorphic_cyan`, `lut_bleach_bypass_grit`, or preset 3); enforce cross-shot luminance/color-temp/motion/eyeline continuity (`crossShotLuminanceJumpMax`, `crossShotChromaJumpMax`) + J-cut/L-cut/room-tone audio stitching (zero blank gaps or PPT-slide stitching) -> `COLLAGE_STYLE_MISMATCH_VETO`.
 8. **Beat-Locked Cuts & Clean Mix**: Align cuts to downbeats, protect dialogue clarity, avoid clipping (`truePeakDbtp < -1.0`).
 9. **Complete Story Arc**: Hook -> rising pace/proof -> decisive brand CTA endcard.
-10. **12-Panel 4×3 Contact-Sheet Gate**: Always inspect `ovs_extract_aesthetic_contact_sheet` (`4x3` 1920x1080 + telemetry) before final delivery.
+10. **12-Panel 4×3 Contact-Sheet & Dual-Brain Pre-Publish Gate**: Always inspect `ovs_extract_aesthetic_contact_sheet` (`4x3` 1920x1080 + telemetry) AND pass `ovs_evaluate_virality_and_attention` (Dual-Brain Gate: Brain A 6D Aesthetic `>= 90` with `0` hard vetoes × Brain B `0-3s` Hook `>= 85`, Retention Curve, Attention Heatmap, and `0` blocking TikTok/Reels/Shorts/YouTube safe-zone collisions across all 62 live MCP tools) before final delivery.
 
 ## 6-Dimension Aesthetic Rubric (100 Points)
 - `D1_composition` (20, floor >= 14): Framing, focal clarity, central clear-zone discipline.

@@ -1,4 +1,4 @@
-/* Bundled offline from IcestoneTech/video-studio-core@da7e393bd4eba9d83b74c12489630d4b54b1ff07 (@ovs/workbench-ui) */
+/* Bundled offline from IcestoneTech/video-studio-core@4c15ad3a9ac752adeb5ab9759ef9276ac8dbaa50 (@ovs/workbench-ui) */
 :root {
   color-scheme: dark;
   --bg-app: #0c0e13;
@@ -7838,7 +7838,7 @@ body,
 
 .ovs-reslib-floating-toggle {
   position: absolute;
-  top: 98px;
+  top: 136px;
   right: 52px;
   z-index: 45;
   display: inline-flex;

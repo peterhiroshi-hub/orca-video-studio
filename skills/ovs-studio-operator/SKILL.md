@@ -28,6 +28,7 @@ Read the focused reference manual (or MCP resource `ovs://manuals/*`) matching y
   - Wave 4 `$0.00` local intel (audio/layers/TSX/doctor): `ovs_doctor`, `ovs_analyze_audio_waveform`, `ovs_transcribe_word_timestamps`, `ovs_cut_dead_air`, `ovs_decompose_image_layers`, `ovs_track_object_mask`, `ovs_outline_motion_scene`, `ovs_patch_motion_element`, `ovs_verify_motion_determinism`.
   - Wave 5 Editing Room, Workflows, Reframe & Foley (`$0.00` local default + Price-First gate): `ovs_surgical_edit_shot`, `ovs_list_workflows`, `ovs_get_workflow_schema`, `ovs_estimate_workflow_cost`, `ovs_run_workflow`, `ovs_reframe_timeline`, `ovs_score_timeline_sfx`.
   - Wave 6 Shared Creative Memory, BrandKit DAG, 4K Covers & SSRF URL-to-Campaign: `ovs_manage_shared_creative_memory`, `ovs_manage_brandkit`, `ovs_generate_cover_variants`, `ovs_import_product_url`.
+  - Wave 7 Dual-Brain Pre-Publish Virality & Attention Gate (62 total live MCP tools): `ovs_evaluate_virality_and_attention` (Brain A 6D Aesthetic × Brain B `0-3s` Hook Strength, Per-Second Retention Curve, Attention Heatmap PNG/JSON, and TikTok/Reels/Shorts/YouTube 16:9 Safe-Zone Collision Gate).
   - Grade, AV sync, QC & export: `ovs_update_grade`, `ovs_propose_av_sync`, `ovs_upsert_voice_profile`, `ovs_promote_take`, `ovs_extract_aesthetic_contact_sheet`, `ovs_manage_aesthetic_sim`, `ovs_export_plan`.
 
 ## 3. Strict Safety Redlines

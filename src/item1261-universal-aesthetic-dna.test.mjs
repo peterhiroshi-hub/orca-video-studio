@@ -10,7 +10,7 @@
 // 3. ProjectVisualBibleSchema, WorkbenchStore.updateVisualBible, formatOvsChatContext, buildOvsContextHeader.
 // 4. Byte-exact Core parity for all 5 synced files, 78/78 Core skills + THIRD_PARTY_NOTICES.md,
 //    zero unregistered `ovs_*` tools across skills/, 11/11 vendor files (< 512,000 B),
-//    Core SHA da7e393bd4eba9d83b74c12489630d4b54b1ff07 pin, 0 ghost exports / 0 duplicates,
+//    Core SHA 4c15ad3a9ac752adeb5ab9759ef9276ac8dbaa50 pin, 0 ghost exports / 0 duplicates,
 //    and 0 B diff on all protected baseline files.
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
@@ -37,18 +37,18 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(__dirname, '..')
 const SERVER_PATH = path.join(REPO_ROOT, 'src', 'mcp-server.mjs')
 const VENDOR_DIR = path.join(REPO_ROOT, 'src', 'editor', 'vendor')
-const CORE_ROOT = '/Users/mahao/orca/workspaces/video-studio-core/item-1411-w6-r2-core'
+const CORE_ROOT = '/Users/mahao/orca/workspaces/video-studio-core/item-1411-wave7-core'
 
-const PINNED_CORE_SHA = 'da7e393bd4eba9d83b74c12489630d4b54b1ff07'
+const PINNED_CORE_SHA = '4c15ad3a9ac752adeb5ab9759ef9276ac8dbaa50'
 const STRICT_512K_BYTES = 512_000
 
 const EXPECTED_SYNCED_SHA256 = {
-  'src/mcp-server.mjs': '56828c0231b597d94039b9323e6b0c06fa850d33cd034b524b78c079c3100506',
+  'src/mcp-server.mjs': '91b062d96428d51d2bf6f37153bc15e099a2b878cb9bb2dd6021c70d4986345f',
   'src/dual-carrier-runtime.mjs': '60606491b4a91b41deba13aa09cbb70956dcc56ca063ffc87e3f7b2ad936175c',
   'src/aesthetic-mcp-core.mjs': 'b8aab4e5d1e0b4fcd5501ee62e1e2335ed8fc0fef5533aa0a16c1771b5729a25',
-  'skills/ovs-cinematic-taste/SKILL.md': 'c3f1ef58f9acd6e132fa9b0bc2bb2841412e8fb5326298ee35e3e68dd8d06ec2',
+  'skills/ovs-cinematic-taste/SKILL.md': 'e101fd9e8bbe7c9db1ab39dae35d62e08398c16dda5abb24eb0fc830c3156369',
   'skills/ovs-studio-operator/references/media-library.md':
-    '151e2741daa84e81d62ab5ca43b8064dbe90a91dd91a06c367edc65294ac6a0d'
+    'c0ce3605aa0122bbcb85084dbfd43315c80646e6fa435f4a52674682f9a236d7'
 }
 
 function sha256File(filePath) {
@@ -219,7 +219,7 @@ test('Item #1261 (1): live stdio MCP initialize injects Aesthetic DNA instructio
 
   const list = await client.request('tools/list', {})
   assert.equal(list.error, undefined)
-  assert.equal(list.result.tools.length, 61)
+  assert.equal(list.result.tools.length, 62)
   assert.deepEqual(
     list.result.tools.map((tool) => tool.name),
     MCP_TOOL_NAMES
@@ -374,8 +374,8 @@ test('Item #1261 (2): evaluateAestheticRubric & evaluatePurityHardGate enforce h
 })
 
 test('Item #1261 (3): skills/ovs-cinematic-taste & media-library parity, 78/78 Core skills, zero unregistered ovs_* tools, 11/11 vendor < 512,000 B, 0 ghost exports & 0 B protected diff', () => {
-  assert.equal(TOOLS.length, 61)
-  assert.equal(MCP_TOOL_NAMES.length, 61)
+  assert.equal(TOOLS.length, 62)
+  assert.equal(MCP_TOOL_NAMES.length, 62)
 
   for (const [relPath, expectedSha] of Object.entries(EXPECTED_SYNCED_SHA256)) {
     assert.equal(sha256File(path.join(REPO_ROOT, relPath)), expectedSha, `SHA-256 mismatch for ${relPath}`)
@@ -390,7 +390,7 @@ test('Item #1261 (3): skills/ovs-cinematic-taste & media-library parity, 78/78 C
     'Anti-Collage & Cohesive 3D LUT',
     'PLASTIC_AI_LOOK_VETO',
     'COLLAGE_STYLE_MISMATCH_VETO',
-    '12-Panel 4×3 Contact-Sheet Gate',
+    '12-Panel 4×3 Contact-Sheet & Dual-Brain Pre-Publish Gate',
     'ovs_extract_aesthetic_contact_sheet'
   ]) {
     assert.ok(tasteSkill.includes(marker), `skills/ovs-cinematic-taste/SKILL.md missing "${marker}"`)

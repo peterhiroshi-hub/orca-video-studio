@@ -12,7 +12,7 @@
 // - Full SSRF matrix (localhost, 127.0.0.1, 169.254.169.254, RFC1918, CGNAT, ::1, ::ffff:*, http://, file://, :8443,
 //   user:pass@, DNS rebind, redirect-to-private -> ALL 403 SSRF_BLOCKED even with offlineHtmlFixture);
 // - Optional higgsfield adapter (8 models, 424 PROVIDER_REQUIRED unconfigured, allowlist enforced, 0B diff on universal-providers-mcp-core.mjs);
-// - 12/12 shared Core SHA-256 parity (da7e393b), 78/78 Core skills, 11/11 vendor < 512,000 B, worker/editor isolation.
+// - 12/12 shared Core SHA-256 parity (4c15ad3a), 78/78 Core skills, 11/11 vendor < 512,000 B, worker/editor isolation.
 
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
@@ -45,25 +45,25 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(__dirname, '..')
 const SERVER_PATH = path.join(REPO_ROOT, 'src', 'mcp-server.mjs')
 const VENDOR_DIR = path.join(REPO_ROOT, 'src', 'editor', 'vendor')
-const CORE_ROOT = '/Users/mahao/orca/workspaces/video-studio-core/item-1411-w6-r2-core'
-const PINNED_CORE_SHA = 'da7e393bd4eba9d83b74c12489630d4b54b1ff07'
+const CORE_ROOT = '/Users/mahao/orca/workspaces/video-studio-core/item-1411-wave7-core'
+const PINNED_CORE_SHA = '4c15ad3a9ac752adeb5ab9759ef9276ac8dbaa50'
 
 const EXPECTED_SHARED_12_SHA256 = {
-  'src/akina-wave6-creative-memory-brandkit.mjs': '74f5f933b8720da5c14656435b861d8b4f51786903d9af389044c7dda935fece',
-  'src/akina-wave5-editing-workflows.mjs': '3bcb3003d72dd8d78f137e2eb5eddce3fd0fc2f285f166937a085e918d0c8a89',
+  'src/akina-wave6-creative-memory-brandkit.mjs': 'bccf6588ffc677b36de8ac9632b398971f7fab33bf8e851b608f3b636d0c8c8d',
+  'src/akina-wave5-editing-workflows.mjs': '5785ec2579a39e2dd3661fdc4528f1fac89fd77e2bb91b3f91305cfa5d77de5c',
   'src/akina-wave4-local-intel.mjs': 'dd29c04c8fa7d4ee98a52b5b34b6b1679475a79b8406deef6a140022304e1507',
-  'src/mcp-server.mjs': '56828c0231b597d94039b9323e6b0c06fa850d33cd034b524b78c079c3100506',
+  'src/mcp-server.mjs': '91b062d96428d51d2bf6f37153bc15e099a2b878cb9bb2dd6021c70d4986345f',
   'src/wave3-bridge-core.mjs': '56352ea024ec05a54233f9a226d6b9bd06a02623e5d1a5ca71ef9d31797bad0c',
   'src/dual-carrier-runtime.mjs': '60606491b4a91b41deba13aa09cbb70956dcc56ca063ffc87e3f7b2ad936175c',
   'src/aesthetic-mcp-core.mjs': 'b8aab4e5d1e0b4fcd5501ee62e1e2335ed8fc0fef5533aa0a16c1771b5729a25',
-  'skills/ovs-cinematic-taste/SKILL.md': 'c3f1ef58f9acd6e132fa9b0bc2bb2841412e8fb5326298ee35e3e68dd8d06ec2',
-  'skills/ovs-studio-operator/SKILL.md': 'ed9ca407e84c7e9b50cf7e93b7571ee8010d018877fa820388155e36e0587171',
+  'skills/ovs-cinematic-taste/SKILL.md': 'e101fd9e8bbe7c9db1ab39dae35d62e08398c16dda5abb24eb0fc830c3156369',
+  'skills/ovs-studio-operator/SKILL.md': 'd149a43c57c93030bcf546e4c5ab33013efdf2d60900daf3c0cf4cf7c800abab',
   'skills/ovs-studio-operator/references/mcp-workflow.md':
-    '989108703565a6502cdcdabce7a891d3693d9a3bd4b229eabb440d6f0b908891',
+    'f5398022e08483c3842f22fa892af3db7afdbdba290ee2fbc038981fdf029d33',
   'skills/ovs-studio-operator/references/multi-timeline.md':
-    '84032e6b1994902b0336fcad7da6934f6072a1fb5c15918103f358fb7dc64dcf',
+    '078429eab22f28f478cdd4b538c5c916fcdb673075a459a9c3769384fede490f',
   'skills/ovs-studio-operator/references/media-library.md':
-    '151e2741daa84e81d62ab5ca43b8064dbe90a91dd91a06c367edc65294ac6a0d'
+    'c0ce3605aa0122bbcb85084dbfd43315c80646e6fa435f4a52674682f9a236d7'
 }
 
 const SHARED_CORE_PATH_MAP = {
@@ -665,10 +665,10 @@ test('Item #1411 Wave 6 (6): Live Stdio MCP (61 tools incl. 4 Wave 6), 12/12 Cor
 
   const listRes = await client.request('tools/list', {})
   assert.equal(listRes.error, undefined)
-  assert.equal(listRes.result.tools.length, 61)
+  assert.equal(listRes.result.tools.length, 62)
   assert.equal(WAVE6_TOOLS.length, 4)
-  assert.equal(TOOLS.length, 61)
-  assert.equal(MCP_TOOL_NAMES.length, 61)
+  assert.equal(TOOLS.length, 62)
+  assert.equal(MCP_TOOL_NAMES.length, 62)
 
   const toolSet = new Set(listRes.result.tools.map((tool) => tool.name))
   for (const name of WAVE6_TOOL_NAMES) {
@@ -737,7 +737,7 @@ test('Item #1411 Wave 6 (6): Live Stdio MCP (61 tools incl. 4 Wave 6), 12/12 Cor
     assert.equal(src.includes('akina-wave6-creative-memory-brandkit'), false, `${editorFile} must not reference akina-wave6`)
   }
 
-  // Verify 11/11 vendor files pinned to da7e393b & < 512,000 B & W3C SVG NS preserved
+  // Verify 11/11 vendor files pinned to 4c15ad3a & < 512,000 B & W3C SVG NS preserved
   const provenance = JSON.parse(fs.readFileSync(path.join(VENDOR_DIR, 'provenance.json'), 'utf8'))
   assert.equal(provenance.sourceCommit, PINNED_CORE_SHA)
   assert.equal(provenance.pinnedCommit, PINNED_CORE_SHA)

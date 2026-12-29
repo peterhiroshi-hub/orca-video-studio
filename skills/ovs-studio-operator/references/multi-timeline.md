@@ -24,6 +24,6 @@ Top-level `tracks` and `settings` in `.ovs.json` project the currently active ti
 
 ## 4. Anti-Overwrite Export Per Active Timeline
 When delivering multiple timeline cuts:
-1. Switch explicitly to timeline A (`ovs_manage_timelines({ action: "switch", timelineId: "<cn_id>" })`), inspect (`ovs_timeline_inspect`), run `ovs_extract_aesthetic_contact_sheet` with a timeline-specific `outputPngPath`, and build/verify `ovs_export_plan`.
+1. Switch explicitly to timeline A (`ovs_manage_timelines({ action: "switch", timelineId: "<cn_id>" })`), inspect (`ovs_timeline_inspect`), run `ovs_extract_aesthetic_contact_sheet` with a timeline-specific `outputPngPath`, run `ovs_evaluate_virality_and_attention` (`timelineId: "<cn_id>"`) for timeline-isolated Dual-Brain Gate & platform safe-zone verification without touching `tl_main`, and build/verify `ovs_export_plan`.
 2. Switch explicitly to timeline B (`ovs_manage_timelines({ action: "switch", timelineId: "<intl_id>" })`), run a distinct `outputPngPath` for `ovs_extract_aesthetic_contact_sheet`, and export to a distinct file name (e.g. `export-cn.mp4` vs `export-intl.mp4`).
 3. Never write two timelines to the same output path.
