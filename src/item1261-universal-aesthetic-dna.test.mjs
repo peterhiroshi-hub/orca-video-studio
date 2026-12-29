@@ -10,7 +10,7 @@
 // 3. ProjectVisualBibleSchema, WorkbenchStore.updateVisualBible, formatOvsChatContext, buildOvsContextHeader.
 // 4. Byte-exact Core parity for all 5 synced files, 78/78 Core skills + THIRD_PARTY_NOTICES.md,
 //    zero unregistered `ovs_*` tools across skills/, 11/11 vendor files (< 512,000 B),
-//    Core SHA 80c22202c7c5249f704bb263f4f882401eed84ec pin, 0 ghost exports / 0 duplicates,
+//    Core SHA 06dab47fff340f0eb1731254b7192cc86a84eaf1 pin, 0 ghost exports / 0 duplicates,
 //    and 0 B diff on all protected baseline files.
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
@@ -37,9 +37,9 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(__dirname, '..')
 const SERVER_PATH = path.join(REPO_ROOT, 'src', 'mcp-server.mjs')
 const VENDOR_DIR = path.join(REPO_ROOT, 'src', 'editor', 'vendor')
-const CORE_ROOT = '/Users/mahao/orca/workspaces/video-studio-core/item-1411-r3-core-seal'
+const CORE_ROOT = '/Users/mahao/orca/workspaces/video-studio-core/item-1411-r4-core-seal'
 
-const PINNED_CORE_SHA = '80c22202c7c5249f704bb263f4f882401eed84ec'
+const PINNED_CORE_SHA = '06dab47fff340f0eb1731254b7192cc86a84eaf1'
 const STRICT_512K_BYTES = 512_000
 
 const EXPECTED_SYNCED_SHA256 = {

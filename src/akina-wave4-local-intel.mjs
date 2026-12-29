@@ -3506,7 +3506,10 @@ function extractMotionEntrypointCandidates(source) {
   for (const m of cleaned.matchAll(/(?:^|[\n;{}])\s*(?:const|let|var)\s+([A-Z][A-Za-z0-9_$]*)\s*(?::[^=]+)?=\s*(?:async\s+)?(?:\(|function\b|[A-Za-z_$][A-Za-z0-9_$]*\s*=>)/g)) {
     addCandidate(m[1], localPascal)
   }
-  return [...exportedPascal, ...exportedOther, ...localPascal]
+  return {
+    primaryCandidates: [...exportedPascal, ...localPascal],
+    fallbackOtherCandidates: [...exportedOther]
+  }
 }
 
 function scanImpureMotionConstructs(source) {
@@ -3523,7 +3526,10 @@ function scanImpureMotionConstructs(source) {
     [/\beval\s*\(/, 'eval() call detected'],
     [/\bnew\s+Function\b/, 'new Function() call detected'],
     [/\bconstructor\s*\.\s*constructor\b/, 'constructor.constructor escape detected'],
-    [/\b(?:Object|Array|Function|String|Number|Boolean)\s*\.\s*prototype\b/, 'Prototype mutation construct detected'],
+    [/\b(?:Object|Array|Function|String|Number|Boolean)\s*\.\s*prototype\s*(?:\.\s*[A-Za-z_$][A-Za-z0-9_$]*|\[[^\]]*\])+\s*(?:[+\-*/%&|^]?=(?!=)|\+\+|--)/, 'Prototype mutation construct detected'],
+    [/(?:\+\+|--)\s*(?:Object|Array|Function|String|Number|Boolean)\s*\.\s*prototype(?:\s*\.|\s*\[)/, 'Prototype mutation construct detected'],
+    [/\bdelete\s+\(*\s*(?:Object|Array|Function|String|Number|Boolean)\s*\.\s*prototype(?:\s*\.|\s*\[)/, 'Prototype mutation construct detected'],
+    [/\b(?:Object|Reflect)\s*\.\s*(?:defineProperty|defineProperties|assign|setPrototypeOf|deleteProperty)\s*\(\s*\(*\s*(?:Object|Array|Function|String|Number|Boolean)\s*\.\s*prototype\b/, 'Prototype mutation construct detected'],
     [/\b__proto__\b/, '__proto__ access detected'],
     [/\bObject\s*\.\s*setPrototypeOf\b/, 'Object.setPrototypeOf() call detected']
   ]
@@ -3588,65 +3594,208 @@ try {
   const transpiledCode = String(payload.transpiledCode || '');
   const sampleTimesSec = Array.isArray(payload.sampleTimesSec) ? payload.sampleTimesSec : [];
   const fps = Number(payload.fps) || 24;
-  const candidateNames = Array.isArray(payload.exportCandidates) ? payload.exportCandidates : [];
+  const primaryCandidateInput = Array.isArray(payload.primaryCandidates)
+    ? payload.primaryCandidates
+    : (Array.isArray(payload.exportCandidates) ? payload.exportCandidates : []);
+  const fallbackCandidateInput = Array.isArray(payload.fallbackOtherCandidates) ? payload.fallbackOtherCandidates : [];
   const denyImport = () => { throw new Error('Dynamic import disallowed'); };
   const ctx = vm.createContext(Object.create(null), {
     codeGeneration: { strings: false, wasm: false },
     microtaskMode: 'afterEvaluate'
   });
   const vmPrelude =
-    'const __ovsProtoKeysBefore = Object.getOwnPropertyNames(Object.prototype);\\n' +
     'const __jsx = (tag, props, ...children) => { if (typeof tag === "function") { return tag({ ...(props ?? {}), children }); } return { tag, props: props ?? {}, children }; };\\n' +
-    'Object.defineProperty(Math, "random", {\\n' +
-    '  configurable: false,\\n' +
-    '  writable: false,\\n' +
-    '  value: function random() { throw new Error("NONDETERMINISTIC_API_TRAP: Math.random"); }\\n' +
-    '});\\n' +
-    'const __OrigDate = Date;\\n' +
-    'const __TrappedDate = function Date(...args) {\\n' +
-    '  if (!new.target || args.length === 0) { throw new Error("NONDETERMINISTIC_API_TRAP: Date"); }\\n' +
-    '  return Reflect.construct(__OrigDate, args, new.target);\\n' +
-    '};\\n' +
-    '__TrappedDate.prototype = __OrigDate.prototype;\\n' +
-    'Object.setPrototypeOf(__TrappedDate, __OrigDate);\\n' +
-    'Object.defineProperty(__OrigDate.prototype, "constructor", { configurable: true, writable: true, value: __TrappedDate });\\n' +
-    'Object.defineProperty(__TrappedDate, "now", {\\n' +
-    '  configurable: false,\\n' +
-    '  writable: false,\\n' +
-    '  value: function now() { throw new Error("NONDETERMINISTIC_API_TRAP: Date.now"); }\\n' +
-    '});\\n' +
-    'Object.defineProperty(__OrigDate, "now", { configurable: false, writable: false, value: __TrappedDate.now });\\n' +
-    'Object.defineProperty(globalThis, "Date", { configurable: false, writable: false, value: __TrappedDate });\\n' +
-    'if (typeof globalThis.performance === "object" && globalThis.performance !== null) {\\n' +
-    '  Object.defineProperty(globalThis.performance, "now", {\\n' +
+    '(() => {\\n' +
+    '  Object.defineProperty(Math, "random", {\\n' +
     '    configurable: false,\\n' +
     '    writable: false,\\n' +
-    '    value: function now() { throw new Error("NONDETERMINISTIC_API_TRAP: performance.now"); }\\n' +
+    '    value: function random() { throw new Error("NONDETERMINISTIC_API_TRAP: Math.random"); }\\n' +
     '  });\\n' +
-    '}';
+    '  const __OrigDate = Date;\\n' +
+    '  const __TrappedDate = function Date(...args) {\\n' +
+    '    if (!new.target || args.length === 0) { throw new Error("NONDETERMINISTIC_API_TRAP: Date"); }\\n' +
+    '    return Reflect.construct(__OrigDate, args, new.target);\\n' +
+    '  };\\n' +
+    '  Object.defineProperty(__TrappedDate, "prototype", { configurable: false, writable: false, enumerable: false, value: __OrigDate.prototype });\\n' +
+    '  Object.defineProperty(__OrigDate.prototype, "constructor", { configurable: false, writable: false, value: __TrappedDate });\\n' +
+    '  Object.defineProperty(__TrappedDate, "now", {\\n' +
+    '    configurable: false,\\n' +
+    '    writable: false,\\n' +
+    '    value: function now() { throw new Error("NONDETERMINISTIC_API_TRAP: Date.now"); }\\n' +
+    '  });\\n' +
+    '  Object.defineProperty(__TrappedDate, "UTC", {\\n' +
+    '    configurable: false,\\n' +
+    '    writable: false,\\n' +
+    '    value: __OrigDate.UTC.bind(__OrigDate)\\n' +
+    '  });\\n' +
+    '  Object.defineProperty(__TrappedDate, "parse", {\\n' +
+    '    configurable: false,\\n' +
+    '    writable: false,\\n' +
+    '    value: __OrigDate.parse.bind(__OrigDate)\\n' +
+    '  });\\n' +
+    '  Object.defineProperty(__OrigDate, "now", { configurable: false, writable: false, value: __TrappedDate.now });\\n' +
+    '  Object.defineProperty(globalThis, "Date", { configurable: false, writable: false, value: __TrappedDate });\\n' +
+    '  if (typeof globalThis.performance === "object" && globalThis.performance !== null) {\\n' +
+    '    Object.defineProperty(globalThis.performance, "now", {\\n' +
+    '      configurable: false,\\n' +
+    '      writable: false,\\n' +
+    '      value: function now() { throw new Error("NONDETERMINISTIC_API_TRAP: performance.now"); }\\n' +
+    '    });\\n' +
+    '  }\\n' +
+    '  if (typeof globalThis.Intl === "object" && globalThis.Intl !== null && typeof globalThis.Intl.DateTimeFormat === "function" && globalThis.Intl.DateTimeFormat.prototype) {\\n' +
+    '    const __dtfProto = globalThis.Intl.DateTimeFormat.prototype;\\n' +
+    '    const __formatDesc = Object.getOwnPropertyDescriptor(__dtfProto, "format");\\n' +
+    '    if (__formatDesc && typeof __formatDesc.get === "function") {\\n' +
+    '      const __origFormatGet = __formatDesc.get;\\n' +
+    '      Object.defineProperty(__dtfProto, "format", {\\n' +
+    '        configurable: false,\\n' +
+    '        enumerable: Boolean(__formatDesc.enumerable),\\n' +
+    '        get: function format() {\\n' +
+    '          const __boundFormat = __origFormatGet.call(this);\\n' +
+    '          return function format(date) {\\n' +
+    '            if (arguments.length === 0 || date === undefined) {\\n' +
+    '              throw new Error("NONDETERMINISTIC_API_TRAP: Intl.DateTimeFormat");\\n' +
+    '            }\\n' +
+    '            if (typeof date === "number" && !Number.isFinite(date)) {\\n' +
+    '              throw new Error("NONDETERMINISTIC_API_TRAP: Intl.DateTimeFormat");\\n' +
+    '            }\\n' +
+    '            return __boundFormat(date);\\n' +
+    '          };\\n' +
+    '        }\\n' +
+    '      });\\n' +
+    '    }\\n' +
+    '    if (typeof __dtfProto.formatToParts === "function") {\\n' +
+    '      const __origFormatToParts = __dtfProto.formatToParts;\\n' +
+    '      Object.defineProperty(__dtfProto, "formatToParts", {\\n' +
+    '        configurable: false,\\n' +
+    '        writable: false,\\n' +
+    '        enumerable: false,\\n' +
+    '        value: function formatToParts(date) {\\n' +
+    '          if (arguments.length === 0 || date === undefined) {\\n' +
+    '            throw new Error("NONDETERMINISTIC_API_TRAP: Intl.DateTimeFormat");\\n' +
+    '          }\\n' +
+    '          if (typeof date === "number" && !Number.isFinite(date)) {\\n' +
+    '            throw new Error("NONDETERMINISTIC_API_TRAP: Intl.DateTimeFormat");\\n' +
+    '          }\\n' +
+    '          return __origFormatToParts.call(this, date);\\n' +
+    '        }\\n' +
+    '      });\\n' +
+    '    }\\n' +
+    '    if (typeof __dtfProto.formatRange === "function") {\\n' +
+    '      const __origFormatRange = __dtfProto.formatRange;\\n' +
+    '      Object.defineProperty(__dtfProto, "formatRange", {\\n' +
+    '        configurable: false,\\n' +
+    '        writable: false,\\n' +
+    '        enumerable: false,\\n' +
+    '        value: function formatRange(startDate, endDate) {\\n' +
+    '          if (arguments.length < 2 || startDate === undefined || endDate === undefined) {\\n' +
+    '            throw new Error("NONDETERMINISTIC_API_TRAP: Intl.DateTimeFormat");\\n' +
+    '          }\\n' +
+    '          return __origFormatRange.call(this, startDate, endDate);\\n' +
+    '        }\\n' +
+    '      });\\n' +
+    '    }\\n' +
+    '    if (typeof __dtfProto.formatRangeToParts === "function") {\\n' +
+    '      const __origFormatRangeToParts = __dtfProto.formatRangeToParts;\\n' +
+    '      Object.defineProperty(__dtfProto, "formatRangeToParts", {\\n' +
+    '        configurable: false,\\n' +
+    '        writable: false,\\n' +
+    '        enumerable: false,\\n' +
+    '        value: function formatRangeToParts(startDate, endDate) {\\n' +
+    '          if (arguments.length < 2 || startDate === undefined || endDate === undefined) {\\n' +
+    '            throw new Error("NONDETERMINISTIC_API_TRAP: Intl.DateTimeFormat");\\n' +
+    '          }\\n' +
+    '          return __origFormatRangeToParts.call(this, startDate, endDate);\\n' +
+    '        }\\n' +
+    '      });\\n' +
+    '    }\\n' +
+    '  }\\n' +
+    '})();\\n' +
+    'const __ovsAssertPrototypesUnchanged = (() => {\\n' +
+    '  const __getNames = Object.getOwnPropertyNames;\\n' +
+    '  const __getSymbols = Object.getOwnPropertySymbols;\\n' +
+    '  const __getDesc = Object.getOwnPropertyDescriptor;\\n' +
+    '  const __is = Object.is;\\n' +
+    '  const __snapProto = (proto) => {\\n' +
+    '    const keys = [...__getNames(proto), ...__getSymbols(proto)];\\n' +
+    '    const descs = keys.map((k) => __getDesc(proto, k));\\n' +
+    '    return { keys, descs };\\n' +
+    '  };\\n' +
+    '  const __targets = [\\n' +
+    '    ["Object.prototype", Object.prototype],\\n' +
+    '    ["Array.prototype", Array.prototype],\\n' +
+    '    ["Function.prototype", Function.prototype]\\n' +
+    '  ].map(([label, proto]) => ({ label, proto, snap: __snapProto(proto) }));\\n' +
+    '  return () => {\\n' +
+    '    for (let i = 0; i < __targets.length; i += 1) {\\n' +
+    '      const t = __targets[i];\\n' +
+    '      const curKeys = [...__getNames(t.proto), ...__getSymbols(t.proto)];\\n' +
+    '      if (curKeys.length !== t.snap.keys.length) {\\n' +
+    '        throw new Error("Prototype pollution detected on " + t.label);\\n' +
+    '      }\\n' +
+    '      for (let j = 0; j < curKeys.length; j += 1) {\\n' +
+    '        if (curKeys[j] !== t.snap.keys[j]) {\\n' +
+    '          throw new Error("Prototype pollution detected on " + t.label);\\n' +
+    '        }\\n' +
+    '        const beforeDesc = t.snap.descs[j];\\n' +
+    '        const afterDesc = __getDesc(t.proto, curKeys[j]);\\n' +
+    '        if (\\n' +
+    '          !beforeDesc || !afterDesc ||\\n' +
+    '          !__is(beforeDesc.value, afterDesc.value) ||\\n' +
+    '          beforeDesc.get !== afterDesc.get ||\\n' +
+    '          beforeDesc.set !== afterDesc.set ||\\n' +
+    '          beforeDesc.writable !== afterDesc.writable ||\\n' +
+    '          beforeDesc.enumerable !== afterDesc.enumerable ||\\n' +
+    '          beforeDesc.configurable !== afterDesc.configurable\\n' +
+    '        ) {\\n' +
+    '          throw new Error("Prototype pollution detected on " + t.label);\\n' +
+    '        }\\n' +
+    '      }\\n' +
+    '    }\\n' +
+    '  };\\n' +
+    '})();';
   new vm.Script(
     vmPrelude,
     { filename: 'ovs-vm-prelude.js', importModuleDynamically: denyImport }
   ).runInContext(ctx, { timeout: 100 });
-  const validCandidateNames = Array.from(new Set([
+  const sanitizeCandidateList = (list) => Array.from(new Set(
+    list.filter((n) => typeof n === 'string' && /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(n))
+  ));
+  const validPrimaryCandidateNames = Array.from(new Set([
     'renderFrame',
     'render',
     'Scene',
-    ...candidateNames.filter((n) => typeof n === 'string' && /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(n))
+    ...sanitizeCandidateList(primaryCandidateInput)
   ]));
-  const candidateEntriesExpr = '[' +
-    validCandidateNames.map((n) => '(typeof ' + n + ' === "function" ? ' + n + ' : null)').join(', ') +
+  const validFallbackCandidateNames = sanitizeCandidateList(fallbackCandidateInput).filter(
+    (n) => !validPrimaryCandidateNames.includes(n)
+  );
+  const primaryEntriesExpr = '[' +
+    validPrimaryCandidateNames.map((n) => '(typeof ' + n + ' === "function" ? ' + n + ' : null)').join(', ') +
     ', (typeof globalThis.__ovsDefaultExport === "function" ? globalThis.__ovsDefaultExport : null)]';
+  const fallbackEntriesExpr = '[' +
+    validFallbackCandidateNames.map((n) => '(typeof ' + n + ' === "function" ? ' + n + ' : null)').join(', ') +
+    ']';
   const runnerSource = transpiledCode + '\\n' +
-    'const __ovsTargetFns = [];\\n' +
+    'const __ovsPrimaryFns = [];\\n' +
     'const __ovsSeenFns = new Set();\\n' +
-    'for (const __candFn of ' + candidateEntriesExpr + ') {\\n' +
+    'for (const __candFn of ' + primaryEntriesExpr + ') {\\n' +
     '  if (typeof __candFn === "function" && !__ovsSeenFns.has(__candFn)) {\\n' +
     '    __ovsSeenFns.add(__candFn);\\n' +
-    '    __ovsTargetFns.push(__candFn);\\n' +
+    '    __ovsPrimaryFns.push(__candFn);\\n' +
+    '  }\\n' +
+    '}\\n' +
+    'const __ovsTargetFns = __ovsPrimaryFns.length > 0 ? __ovsPrimaryFns.slice() : [];\\n' +
+    'if (__ovsTargetFns.length === 0) {\\n' +
+    '  for (const __candFn of ' + fallbackEntriesExpr + ') {\\n' +
+    '    if (typeof __candFn === "function" && !__ovsSeenFns.has(__candFn)) {\\n' +
+    '      __ovsSeenFns.add(__candFn);\\n' +
+    '      __ovsTargetFns.push(__candFn);\\n' +
+    '    }\\n' +
     '  }\\n' +
     '}\\n' +
     'const __ovsRunSamples = (inputJson) => {\\n' +
+    '  __ovsAssertPrototypesUnchanged();\\n' +
     '  if (__ovsTargetFns.length === 0) { throw new Error("NO_RENDER_ENTRYPOINT: motion scene exports no callable render entrypoint"); }\\n' +
     '  const req = JSON.parse(inputJson);\\n' +
     '  const out = Object.create(null);\\n' +
@@ -3664,10 +3813,7 @@ try {
     '    }\\n' +
     '    out[String(t)] = sampleResults.length === 1 ? sampleResults[0] : JSON.stringify(sampleResults);\\n' +
     '  }\\n' +
-    '  const afterKeys = Object.getOwnPropertyNames(Object.prototype);\\n' +
-    '  if (afterKeys.length !== __ovsProtoKeysBefore.length || afterKeys.some((k, idx) => k !== __ovsProtoKeysBefore[idx])) {\\n' +
-    '    throw new Error("Prototype pollution detected on Object.prototype");\\n' +
-    '  }\\n' +
+    '  __ovsAssertPrototypesUnchanged();\\n' +
     '  return JSON.stringify(out);\\n' +
     '};\\n';
   new vm.Script(runnerSource, { filename: 'ovs-determinism-sandbox.js', importModuleDynamically: denyImport }).runInContext(ctx, { timeout: 250 });
@@ -3697,12 +3843,22 @@ try {
 }
 `;
 
-function evaluateSceneInIsolatedVm(transpiledCode, sampleTimesSec, fps, exportCandidates = []) {
+function evaluateSceneInIsolatedVm(transpiledCode, sampleTimesSec, fps, exportCandidates = { primaryCandidates: [], fallbackOtherCandidates: [] }) {
+  const normalizedCandidates = Array.isArray(exportCandidates)
+    ? { primaryCandidates: exportCandidates, fallbackOtherCandidates: [] }
+    : (exportCandidates && typeof exportCandidates === 'object' ? exportCandidates : {})
+  const primaryCandidates = Array.isArray(normalizedCandidates.primaryCandidates)
+    ? normalizedCandidates.primaryCandidates
+    : []
+  const fallbackOtherCandidates = Array.isArray(normalizedCandidates.fallbackOtherCandidates)
+    ? normalizedCandidates.fallbackOtherCandidates
+    : []
   const payloadJson = JSON.stringify({
     transpiledCode,
     sampleTimesSec: sampleTimesSec.map(Number),
     fps: Number(fps),
-    exportCandidates
+    primaryCandidates,
+    fallbackOtherCandidates
   })
   const stdout = execFileSync(
     process.execPath,
