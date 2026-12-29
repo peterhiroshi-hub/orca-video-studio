@@ -10,7 +10,7 @@
 // - cloud_brain_activity without valid costEstimateToken -> 402 COST_ESTIMATE_REQUIRED;
 //   with valid token & unconfigured credentials -> 424 PROVIDER_REQUIRED;
 // - Invalid/duplicate targetPlatforms & out-of-range hookFloor/aestheticFloor -> 400 INVALID_SCHEMA (live stdio -32602/toolError);
-// - 13/13 shared Core SHA-256 parity (4c15ad3a), 78/78 Core skills, 11/11 vendor < 512,000 B (workbench-modals.js < 470,000 B),
+// - 13/13 shared Core SHA-256 parity (d13734ab), 78/78 Core skills, 11/11 vendor < 512,000 B (workbench-modals.js < 470,000 B),
 //   worker/editor isolation, and 0 B protected file diff.
 
 import assert from 'node:assert/strict'
@@ -24,7 +24,7 @@ import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { decodePngRgba } from './akina-wave4-local-intel.mjs'
 import { handleWave5ToolCall } from './akina-wave5-editing-workflows.mjs'
-import { mintHiggsfieldBudgetToken } from './akina-wave6-creative-memory-brandkit.mjs'
+import { invokeHiggsfieldModel, mintHiggsfieldBudgetToken } from './akina-wave6-creative-memory-brandkit.mjs'
 import {
   handleWave7ToolCall,
   WAVE7_TOOL_NAMES,
@@ -41,12 +41,12 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(__dirname, '..')
 const SERVER_PATH = path.join(REPO_ROOT, 'src', 'mcp-server.mjs')
 const VENDOR_DIR = path.join(REPO_ROOT, 'src', 'editor', 'vendor')
-const CORE_ROOT = '/Users/mahao/orca/workspaces/video-studio-core/item-1411-wave7-core'
-const PINNED_CORE_SHA = '4c15ad3a9ac752adeb5ab9759ef9276ac8dbaa50'
+const CORE_ROOT = '/Users/mahao/orca/workspaces/video-studio-core/item-1411-w7-r2-core'
+const PINNED_CORE_SHA = 'd13734abe191e6130486c6ff836dbd4cc509ed3c'
 
 const EXPECTED_SHARED_13_SHA256 = {
-  'src/akina-wave7-virality-attention.mjs': '7162934a3abddaa83cd6ba232e98face3125adacfa4c5300219ccebb19f5a882',
-  'src/akina-wave6-creative-memory-brandkit.mjs': 'bccf6588ffc677b36de8ac9632b398971f7fab33bf8e851b608f3b636d0c8c8d',
+  'src/akina-wave7-virality-attention.mjs': 'bacf25b3c8b314338115eed50d4851e6bd24e0328b876fc73a7e5cb8639b5430',
+  'src/akina-wave6-creative-memory-brandkit.mjs': '42c273c902a9d9bee99482aa886805d5441792b91d0a9eecd05d75dc17287f5a',
   'src/akina-wave5-editing-workflows.mjs': '5785ec2579a39e2dd3661fdc4528f1fac89fd77e2bb91b3f91305cfa5d77de5c',
   'src/akina-wave4-local-intel.mjs': 'dd29c04c8fa7d4ee98a52b5b34b6b1679475a79b8406deef6a140022304e1507',
   'src/mcp-server.mjs': '91b062d96428d51d2bf6f37153bc15e099a2b878cb9bb2dd6021c70d4986345f',
@@ -139,7 +139,9 @@ function createBlackSilentMp4(outPath, durationSec = 4.0) {
   ])
 }
 
-function createDynamicHeroMp4WithAudio(outPath) {
+function createDynamicHeroMp4WithAudio(outPath, durationSec = 4.0) {
+  const seg0Dur = Number(Math.min(1.4, durationSec * 0.45).toFixed(3))
+  const seg1Dur = Number(Math.max(0.2, durationSec - seg0Dur).toFixed(3))
   execFileSync('ffmpeg', [
     '-y',
     '-v',
@@ -147,23 +149,23 @@ function createDynamicHeroMp4WithAudio(outPath) {
     '-f',
     'lavfi',
     '-i',
-    'color=c=0x0F172A:s=320x180:r=24:d=1.4',
+    `color=c=0x0F172A:s=320x180:r=24:d=${seg0Dur}`,
     '-f',
     'lavfi',
     '-i',
-    'color=c=0x38BDF8:s=140x90:r=24:d=1.4',
+    `color=c=0x38BDF8:s=140x90:r=24:d=${seg0Dur}`,
     '-f',
     'lavfi',
     '-i',
-    'color=c=0x1E293B:s=320x180:r=24:d=2.6',
+    `color=c=0x1E293B:s=320x180:r=24:d=${seg1Dur}`,
     '-f',
     'lavfi',
     '-i',
-    'color=c=0xF59E0B:s=160x100:r=24:d=2.6',
+    `color=c=0xF59E0B:s=160x100:r=24:d=${seg1Dur}`,
     '-f',
     'lavfi',
     '-i',
-    'sine=frequency=520:sample_rate=48000:duration=4.0',
+    `sine=frequency=520:sample_rate=48000:duration=${durationSec}`,
     '-filter_complex',
     '[0:v][1:v]overlay=x=24:y=32:shortest=1[seg0];[2:v][3:v]overlay=x=120:y=44:shortest=1[seg1];[seg0][seg1]concat=n=2:v=1:a=0[vout]',
     '-map',
@@ -178,6 +180,46 @@ function createDynamicHeroMp4WithAudio(outPath) {
     'aac',
     '-b:a',
     '128k',
+    outPath
+  ])
+}
+
+function createDynamicSilentMp4(outPath, durationSec = 3.0) {
+  execFileSync('ffmpeg', [
+    '-y',
+    '-v',
+    'error',
+    '-f',
+    'lavfi',
+    '-i',
+    `color=c=0x1E293B:s=320x180:r=24:d=${durationSec}`,
+    '-f',
+    'lavfi',
+    '-i',
+    `color=c=0xF59E0B:s=160x100:r=24:d=${durationSec}`,
+    '-filter_complex',
+    '[0:v][1:v]overlay=x=80:y=40:shortest=1[vout]',
+    '-map',
+    '[vout]',
+    '-c:v',
+    'libx264',
+    '-pix_fmt',
+    'yuv420p',
+    outPath
+  ])
+}
+
+function createAudibleWav(outPath, durationSec = 1.5) {
+  execFileSync('ffmpeg', [
+    '-y',
+    '-v',
+    'error',
+    '-f',
+    'lavfi',
+    '-i',
+    `sine=frequency=660:sample_rate=48000:duration=${durationSec}`,
+    '-c:a',
+    'pcm_s16le',
     outPath
   ])
 }
@@ -714,7 +756,7 @@ test('Item #1411 Wave 7 (4): Live Stdio MCP (62 tools, -32602/INVALID_SCHEMA, 0 
     )
   }
 
-  // Verify 11/11 vendor files pinned to 4c15ad3a & < 512,000 B (workbench-modals.js < 470,000 B) & W3C SVG NS preserved
+  // Verify 11/11 vendor files pinned to d13734ab & < 512,000 B (workbench-modals.js < 470,000 B) & W3C SVG NS preserved
   const provenance = JSON.parse(fs.readFileSync(path.join(VENDOR_DIR, 'provenance.json'), 'utf8'))
   assert.equal(provenance.sourceCommit, PINNED_CORE_SHA)
   assert.equal(provenance.pinnedCommit, PINNED_CORE_SHA)
@@ -732,4 +774,278 @@ test('Item #1411 Wave 7 (4): Live Stdio MCP (62 tools, -32602/INVALID_SCHEMA, 0 
   }
   const reactVendor = fs.readFileSync(path.join(VENDOR_DIR, 'react-vendor.js'), 'utf8')
   assert.equal(reactVendor.includes('ovs-offline://www.w3.org/2000/svg'), false)
+})
+
+test('Item #1411 Wave 7 R2 (1411-W7-R1-P1-01): Probes embedded video audio across full timeline (>=3.0s & after intro SFX) while still flagging silent >=3.0s clips', async (t) => {
+  const homeDir = makeTempDir(t, 'ovs-w7-r2-p1-home-')
+  const stateDir = makeTempDir(t, 'ovs-w7-r2-p1-state-')
+  withIsolatedEnv(t, homeDir, stateDir)
+  const projDir = makeTempDir(t, 'ovs-w7-r2-p1-proj-')
+
+  const clip3sAudioA = path.join(projDir, 'clip-3s-a.mp4')
+  const clip3sAudioB = path.join(projDir, 'clip-3s-b.mp4')
+  const clip45sAudio = path.join(projDir, 'clip-45s.mp4')
+  const clip3sSilent = path.join(projDir, 'clip-3s-silent.mp4')
+  const introSfxWav = path.join(projDir, 'intro-sfx.wav')
+  createDynamicHeroMp4WithAudio(clip3sAudioA, 3.0)
+  createDynamicHeroMp4WithAudio(clip3sAudioB, 3.0)
+  createDynamicHeroMp4WithAudio(clip45sAudio, 4.5)
+  createDynamicSilentMp4(clip3sSilent, 3.0)
+  createAudibleWav(introSfxWav, 1.5)
+
+  const buildProject = (name, videoClipsInput, audioClipsInput) => {
+    const base = createBlankStudioProject({ name, fps: 24 })
+    return {
+      ...base,
+      visualBible: {
+        locked: true,
+        palette: ['#38BDF8', '#F59E0B', '#0F172A'],
+        filmGrainAndLut: 'lut_kodak_2383_print',
+        lightingAndLens: '35mm studio rim light',
+        typographyRule: 'Swiss 4-zone safe grid'
+      },
+      nodeGraphs: [
+        {
+          id: 'ng_lut_main',
+          name: 'Main LUT',
+          nodes: [{ id: 'n_lut', kind: 'lut_3d', enabled: true, params: { lutId: 'lut_kodak_2383_print' } }],
+          edges: []
+        }
+      ],
+      tracks: base.tracks.map((trk) => {
+        if (trk.kind === 'video') {
+          return {
+            ...trk,
+            clips: videoClipsInput.map((c, idx) => ({
+              id: c.id,
+              name: `Shot ${idx + 1}`,
+              timelineStart: createRationalTime(c.startFrames, 24),
+              sourceRange: createTimeRange(createRationalTime(0, 24), createRationalTime(c.durFrames, 24)),
+              mediaRef: { uri: c.uri, kind: 'video', mimeType: 'video/mp4' },
+              takes: [],
+              markers:
+                idx === 0
+                  ? [{ id: 'mk_open', name: 'Hook', kind: 'chapter', time: createRationalTime(4, 24), color: '#38BDF8' }]
+                  : [],
+              subtitleCues: [],
+              beatMarkers: [],
+              enabled: true
+            }))
+          }
+        }
+        if (trk.kind === 'audio') {
+          return {
+            ...trk,
+            clips: audioClipsInput.map((a) => ({
+              id: a.id,
+              name: 'Intro SFX',
+              timelineStart: createRationalTime(a.startFrames, 24),
+              sourceRange: createTimeRange(createRationalTime(0, 24), createRationalTime(a.durFrames, 24)),
+              mediaRef: { uri: a.uri, kind: 'audio', mimeType: 'audio/wav' },
+              takes: [],
+              markers: [],
+              subtitleCues: [],
+              beatMarkers: [],
+              enabled: true
+            }))
+          }
+        }
+        if (trk.kind === 'subtitle') {
+          return {
+            ...trk,
+            clips: [
+              {
+                id: 'sub_hook_r2',
+                name: 'Hook & CTA Subtitles',
+                timelineStart: createRationalTime(0, 24),
+                sourceRange: createTimeRange(createRationalTime(0, 24), createRationalTime(144, 24)),
+                mediaRef: { uri: 'ovs://subtitle/r2', kind: 'subtitle', mimeType: 'text/plain' },
+                takes: [],
+                markers: [],
+                beatMarkers: [],
+                enabled: true,
+                metadata: { safeZoneReflowed: true, hudSafeZones: { platformSafeProfile: 'tiktok_reels_9_16' } },
+                subtitleCues: [
+                  {
+                    id: 'cue_hook_r2',
+                    range: createTimeRange(createRationalTime(4, 24), createRationalTime(48, 24)),
+                    text: '9-Bar Espresso Precision',
+                    style: { position: 'bottom', color: '#F4F2EE', fontSize: 24 }
+                  },
+                  {
+                    id: 'cue_cta_r2',
+                    range: createTimeRange(createRationalTime(108, 24), createRationalTime(36, 24)),
+                    text: 'Order Akina Pro Today',
+                    style: { position: 'bottom', color: '#F4F2EE', fontSize: 24 }
+                  }
+                ]
+              }
+            ]
+          }
+        }
+        return trk
+      })
+    }
+  }
+
+  // Case 1: Two consecutive 3s embedded-audio H.264+AAC video clips (0-3s, 3-6s), no standalone audio track
+  const twoShotPath = writeProject(
+    projDir,
+    'Two Shot Embedded Audio',
+    buildProject(
+      'Two Shot Embedded Audio',
+      [
+        { id: 'v_0_3', startFrames: 0, durFrames: 72, uri: clip3sAudioA },
+        { id: 'v_3_6', startFrames: 72, durFrames: 72, uri: clip3sAudioB }
+      ],
+      []
+    )
+  )
+  const res1 = await handleWave7ToolCall(
+    'ovs_evaluate_virality_and_attention',
+    { projectPath: twoShotPath, targetPlatforms: ['tiktok'], hookFloor: 85, aestheticFloor: 90 },
+    { projectPath: twoShotPath, allowedRoots: [projDir] }
+  )
+  assert.equal(res1.isToolError, false)
+  const deadAirSeconds1 = res1.result.retentionCurve
+    .filter((p) => p.reasonCode === 'DEAD_AIR_GAP')
+    .map((p) => p.second)
+  assert.deepEqual(deadAirSeconds1, [])
+  assert.equal(res1.result.dualBrainGate.brainA_cinematicAesthetic.hardVetoes, 0)
+  assert.ok(
+    res1.result.dualBrainGate.brainA_cinematicAesthetic.score >= 90,
+    `Expected brainA >= 90, got ${res1.result.dualBrainGate.brainA_cinematicAesthetic.score}`
+  )
+  assert.equal(res1.result.dualBrainGate.brainB_viralityAndAttention.blockingSafeZoneCollisions, 0)
+  assert.equal(res1.result.dualBrainGate.releaseVerdict, 'READY_TO_PUBLISH')
+
+  // Case 2: Intro standalone SFX (0-1.5s) + embedded-audio video clip (1.5-6s)
+  const introSfxPath = writeProject(
+    projDir,
+    'Intro SFX Plus Embedded Video',
+    buildProject(
+      'Intro SFX Plus Embedded Video',
+      [
+        { id: 'v_0_15_silent', startFrames: 0, durFrames: 36, uri: clip3sSilent },
+        { id: 'v_15_6', startFrames: 36, durFrames: 108, uri: clip45sAudio }
+      ],
+      [{ id: 'a_intro_sfx', startFrames: 0, durFrames: 36, uri: introSfxWav }]
+    )
+  )
+  const res2 = await handleWave7ToolCall(
+    'ovs_evaluate_virality_and_attention',
+    { projectPath: introSfxPath, targetPlatforms: ['tiktok'], hookFloor: 85, aestheticFloor: 90 },
+    { projectPath: introSfxPath, allowedRoots: [projDir] }
+  )
+  assert.equal(res2.isToolError, false)
+  const deadAirSeconds2 = res2.result.retentionCurve
+    .filter((p) => p.reasonCode === 'DEAD_AIR_GAP')
+    .map((p) => p.second)
+  assert.deepEqual(deadAirSeconds2, [])
+  assert.equal(res2.result.dualBrainGate.brainA_cinematicAesthetic.hardVetoes, 0)
+  assert.equal(res2.result.dualBrainGate.releaseVerdict, 'READY_TO_PUBLISH')
+
+  // Case 3: Negative control — silent video clip at 3-6s (no audio stream)
+  const silentSecondPath = writeProject(
+    projDir,
+    'Silent Second Clip',
+    buildProject(
+      'Silent Second Clip',
+      [
+        { id: 'v_0_3_ok', startFrames: 0, durFrames: 72, uri: clip3sAudioA },
+        { id: 'v_3_6_silent', startFrames: 72, durFrames: 72, uri: clip3sSilent }
+      ],
+      []
+    )
+  )
+  const res3 = await handleWave7ToolCall(
+    'ovs_evaluate_virality_and_attention',
+    { projectPath: silentSecondPath, targetPlatforms: ['tiktok'], hookFloor: 85, aestheticFloor: 90 },
+    { projectPath: silentSecondPath, allowedRoots: [projDir] }
+  )
+  assert.equal(res3.isToolError, false)
+  const deadAirSeconds3 = res3.result.retentionCurve
+    .filter((p) => p.reasonCode === 'DEAD_AIR_GAP')
+    .map((p) => p.second)
+  assert.deepEqual(deadAirSeconds3, [3, 4, 5])
+  assert.ok(res3.result.dualBrainGate.brainA_cinematicAesthetic.violationCodes.includes('AUDIO_MIDFILM_SILENCE_GAP'))
+  assert.equal(res3.result.dualBrainGate.releaseVerdict, 'BLOCKED_DUAL_BRAIN_GATE')
+})
+
+test('Item #1411 Wave 7 R2 (1411-W7-R1-P2-01 & 1411-W7-R1-P2-02): Binds canonicalProjectRoot on ovsw6hf tokens and rejects NUL/control chars in timelineId', async (t) => {
+  const homeDir = makeTempDir(t, 'ovs-w7-r2-p2-home-')
+  const stateDir = makeTempDir(t, 'ovs-w7-r2-p2-state-')
+  withIsolatedEnv(t, homeDir, stateDir)
+  const projDirA = makeTempDir(t, 'ovs-w7-r2-proj-a-')
+  const projDirB = makeTempDir(t, 'ovs-w7-r2-proj-b-')
+  const projPathA = writeProject(projDirA, 'Project A')
+  const projPathB = writeProject(projDirB, 'Project B')
+
+  // 1411-W7-R1-P2-01: dryRunQuoteOnly quote minted for Project A works on Project A (424 PROVIDER_REQUIRED)
+  // and is rejected with 402 COST_ESTIMATE_REQUIRED when replayed against Project B
+  const synthCred = ['hf', 'r2', 'quote'].join('_')
+  const quoteA = await invokeHiggsfieldModel(
+    {
+      providerId: 'higgsfield',
+      modelId: 'brain_activity',
+      dryRunQuoteOnly: true,
+      projectPath: projPathA
+    },
+    { higgsfieldApiKey: synthCred, projectPath: projPathA, allowedRoots: [projDirA] }
+  )
+  assert.equal(quoteA.ok, true)
+  const tokenA = quoteA.costEstimateToken
+  assert.match(tokenA, /^ovsw6hf\./)
+
+  const callOnA = await handleWave7ToolCall(
+    'ovs_evaluate_virality_and_attention',
+    {
+      projectPath: projPathA,
+      analysisMode: 'cloud_brain_activity',
+      costEstimateToken: tokenA
+    },
+    { projectPath: projPathA, allowedRoots: [projDirA] }
+  )
+  assert.equal(callOnA.isToolError, true)
+  assert.equal(callOnA.result.statusCode, 424)
+  assert.equal(callOnA.result.code, 'PROVIDER_REQUIRED')
+
+  const replayOnB = await handleWave7ToolCall(
+    'ovs_evaluate_virality_and_attention',
+    {
+      projectPath: projPathB,
+      analysisMode: 'cloud_brain_activity',
+      costEstimateToken: tokenA
+    },
+    { projectPath: projPathB, allowedRoots: [projDirB] }
+  )
+  assert.equal(replayOnB.isToolError, true)
+  assert.equal(replayOnB.result.statusCode, 402)
+  assert.equal(replayOnB.result.code, 'COST_ESTIMATE_REQUIRED')
+
+  const unscopedToken = mintHiggsfieldBudgetToken('brain_activity', 0.15, {})
+  const unscopedOnA = await handleWave7ToolCall(
+    'ovs_evaluate_virality_and_attention',
+    {
+      projectPath: projPathA,
+      analysisMode: 'cloud_brain_activity',
+      costEstimateToken: unscopedToken
+    },
+    { projectPath: projPathA, allowedRoots: [projDirA] }
+  )
+  assert.equal(unscopedOnA.isToolError, true)
+  assert.equal(unscopedOnA.result.statusCode, 402)
+  assert.equal(unscopedOnA.result.code, 'COST_ESTIMATE_REQUIRED')
+
+  // 1411-W7-R1-P2-02: timelineId containing NUL/control characters -> 400 INVALID_SCHEMA
+  for (const badTimelineId of ['tl\0evil', 'tl\nbad']) {
+    const badTlRes = await handleWave7ToolCall(
+      'ovs_evaluate_virality_and_attention',
+      { projectPath: projPathA, timelineId: badTimelineId },
+      { projectPath: projPathA, allowedRoots: [projDirA] }
+    )
+    assert.equal(badTlRes.isToolError, true)
+    assert.equal(badTlRes.result.statusCode, 400)
+    assert.equal(badTlRes.result.code, 'INVALID_SCHEMA')
+  }
 })

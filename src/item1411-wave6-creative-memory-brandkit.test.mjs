@@ -12,7 +12,7 @@
 // - Full SSRF matrix (localhost, 127.0.0.1, 169.254.169.254, RFC1918, CGNAT, ::1, ::ffff:*, http://, file://, :8443,
 //   user:pass@, DNS rebind, redirect-to-private -> ALL 403 SSRF_BLOCKED even with offlineHtmlFixture);
 // - Optional higgsfield adapter (8 models, 424 PROVIDER_REQUIRED unconfigured, allowlist enforced, 0B diff on universal-providers-mcp-core.mjs);
-// - 12/12 shared Core SHA-256 parity (4c15ad3a), 78/78 Core skills, 11/11 vendor < 512,000 B, worker/editor isolation.
+// - 12/12 shared Core SHA-256 parity (d13734ab), 78/78 Core skills, 11/11 vendor < 512,000 B, worker/editor isolation.
 
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
@@ -45,11 +45,11 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(__dirname, '..')
 const SERVER_PATH = path.join(REPO_ROOT, 'src', 'mcp-server.mjs')
 const VENDOR_DIR = path.join(REPO_ROOT, 'src', 'editor', 'vendor')
-const CORE_ROOT = '/Users/mahao/orca/workspaces/video-studio-core/item-1411-wave7-core'
-const PINNED_CORE_SHA = '4c15ad3a9ac752adeb5ab9759ef9276ac8dbaa50'
+const CORE_ROOT = '/Users/mahao/orca/workspaces/video-studio-core/item-1411-w7-r2-core'
+const PINNED_CORE_SHA = 'd13734abe191e6130486c6ff836dbd4cc509ed3c'
 
 const EXPECTED_SHARED_12_SHA256 = {
-  'src/akina-wave6-creative-memory-brandkit.mjs': 'bccf6588ffc677b36de8ac9632b398971f7fab33bf8e851b608f3b636d0c8c8d',
+  'src/akina-wave6-creative-memory-brandkit.mjs': '42c273c902a9d9bee99482aa886805d5441792b91d0a9eecd05d75dc17287f5a',
   'src/akina-wave5-editing-workflows.mjs': '5785ec2579a39e2dd3661fdc4528f1fac89fd77e2bb91b3f91305cfa5d77de5c',
   'src/akina-wave4-local-intel.mjs': 'dd29c04c8fa7d4ee98a52b5b34b6b1679475a79b8406deef6a140022304e1507',
   'src/mcp-server.mjs': '91b062d96428d51d2bf6f37153bc15e099a2b878cb9bb2dd6021c70d4986345f',
@@ -737,7 +737,7 @@ test('Item #1411 Wave 6 (6): Live Stdio MCP (61 tools incl. 4 Wave 6), 12/12 Cor
     assert.equal(src.includes('akina-wave6-creative-memory-brandkit'), false, `${editorFile} must not reference akina-wave6`)
   }
 
-  // Verify 11/11 vendor files pinned to 4c15ad3a & < 512,000 B & W3C SVG NS preserved
+  // Verify 11/11 vendor files pinned to d13734ab & < 512,000 B & W3C SVG NS preserved
   const provenance = JSON.parse(fs.readFileSync(path.join(VENDOR_DIR, 'provenance.json'), 'utf8'))
   assert.equal(provenance.sourceCommit, PINNED_CORE_SHA)
   assert.equal(provenance.pinnedCommit, PINNED_CORE_SHA)

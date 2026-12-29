@@ -25,7 +25,7 @@ import {
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(__dirname, '..')
 const VENDOR_DIR = path.join(REPO_ROOT, 'src', 'editor', 'vendor')
-const PINNED_CORE_SHA = '4c15ad3a9ac752adeb5ab9759ef9276ac8dbaa50'
+const PINNED_CORE_SHA = 'd13734abe191e6130486c6ff836dbd4cc509ed3c'
 const STRICT_512K_BYTES = 512_000
 
 const EXPECTED_FIVE_MODES = [
@@ -183,7 +183,7 @@ test('Item #1375 (3): unknown/prototype/non-string permissionMode values remain 
   }
 })
 
-test('Item #1375 (4): 6/6 Core SHA-256 parity, 11/11 vendor chunks < 512,000 B pinned to 4c15ad3a, and 0 ghost exports / 0 duplicates', () => {
+test('Item #1375 (4): 6/6 Core SHA-256 parity, 11/11 vendor chunks < 512,000 B pinned to d13734ab, and 0 ghost exports / 0 duplicates', () => {
   for (const [relPath, expectedSha] of Object.entries(EXPECTED_SYNCED_SHA256)) {
     assert.equal(sha256File(path.join(REPO_ROOT, relPath)), expectedSha, `SHA-256 mismatch for ${relPath}`)
   }

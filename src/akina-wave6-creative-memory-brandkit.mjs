@@ -2852,11 +2852,42 @@ export function getHiggsfieldModelSchema(args = {}, context = {}) {
   }
 }
 
+function resolveCanonicalProjectRootForToken(args, context = {}) {
+  const rawRoot = isNonEmptyString(context?.projectRoot)
+    ? context.projectRoot.trim()
+    : isNonEmptyString(args?.projectRoot)
+      ? args.projectRoot.trim()
+      : null
+  if (rawRoot) {
+    const abs = path.resolve(rawRoot)
+    return canonicalizeOrNull(abs) ?? abs
+  }
+  const rawProjPath = isNonEmptyString(args?.projectPath)
+    ? args.projectPath.trim()
+    : isNonEmptyString(args?.input?.projectPath)
+      ? args.input.projectPath.trim()
+      : isNonEmptyString(context?.projectPath)
+        ? context.projectPath.trim()
+        : null
+  if (!rawProjPath) return null
+  const absProj = path.resolve(rawProjPath)
+  let isDir = false
+  try {
+    isDir = fs.statSync(absProj).isDirectory()
+  } catch {
+    isDir = false
+  }
+  const dirPath = isDir ? absProj : path.dirname(absProj)
+  return canonicalizeOrNull(dirPath) ?? dirPath
+}
+
 export function mintHiggsfieldBudgetToken(modelId, estimatedUsd, context = {}) {
+  const canonicalProjectRoot = resolveCanonicalProjectRootForToken(undefined, context)
   const payload = {
     providerId: 'higgsfield',
     modelId,
     estimatedUsd,
+    ...(canonicalProjectRoot ? { canonicalProjectRoot } : {}),
     expiresAtMs: Date.now() + 15 * 60 * 1000
   }
   const b64 = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url')
@@ -2903,13 +2934,15 @@ export async function invokeHiggsfieldModel(args = {}, context = {}) {
   }
 
   if (args.dryRunQuoteOnly === true) {
+    const tokenRoot = resolveCanonicalProjectRootForToken(args, context)
+    const mintContext = tokenRoot ? { ...context, projectRoot: tokenRoot } : context
     return {
       ok: true,
       dryRunQuoteOnly: true,
       providerId: 'higgsfield',
       modelId: model.modelId,
       estimatedCostUsd: model.estimatedUsdPerRun,
-      costEstimateToken: mintHiggsfieldBudgetToken(model.modelId, model.estimatedUsdPerRun, context)
+      costEstimateToken: mintHiggsfieldBudgetToken(model.modelId, model.estimatedUsdPerRun, mintContext)
     }
   }
 
@@ -2939,6 +2972,12 @@ export async function invokeHiggsfieldModel(args = {}, context = {}) {
   const decoded = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'))
   if (decoded.modelId !== model.modelId || Date.now() > decoded.expiresAtMs) {
     return fail(402, 'COST_ESTIMATE_REQUIRED', 'costEstimateToken 与模型不匹配或已过期。')
+  }
+  const targetRoot = resolveCanonicalProjectRootForToken(args, context)
+  if (decoded.canonicalProjectRoot !== undefined) {
+    if (typeof decoded.canonicalProjectRoot !== 'string' || (targetRoot && decoded.canonicalProjectRoot !== targetRoot)) {
+      return fail(402, 'COST_ESTIMATE_REQUIRED', 'costEstimateToken 与当前工程根目录不匹配。')
+    }
   }
 
   const baseOrigin = args.baseUrl ? new URL(args.baseUrl).origin : `https://${HIGGSFIELD_ALLOWED_HOSTS[0]}`

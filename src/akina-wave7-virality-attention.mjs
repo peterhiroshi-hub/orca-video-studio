@@ -46,6 +46,9 @@ import {
 
 const execFileAsync = promisify(execFile)
 
+const CONTROL_CHAR_RE = /[\u0000-\u001f\u007f]/
+const MAX_VIDEO_AUDIO_PROBES = 24
+
 export const WAVE7_TOOL_NAMES = Object.freeze([
   'ovs_evaluate_virality_and_attention'
 ])
@@ -258,6 +261,9 @@ function verifyCloudBrainCostToken(token, args, projectRoot, budgetState, contex
     )
   }
   const trimmed = token.trim()
+  const canonicalRoot = projectRoot
+    ? (canonicalizeOrNull(projectRoot) ?? path.resolve(projectRoot))
+    : null
   if (trimmed.startsWith('ovsw6hf.')) {
     const parts = trimmed.split('.')
     if (parts.length !== 3 || !parts[1] || !parts[2]) {
@@ -291,6 +297,13 @@ function verifyCloudBrainCostToken(token, args, projectRoot, budgetState, contex
     ) {
       return fail(402, 'COST_ESTIMATE_REQUIRED', 'higgsfield costEstimateToken 模型不匹配（需 brain_activity）或已过期。')
     }
+    if (canonicalRoot) {
+      if (typeof decoded.canonicalProjectRoot !== 'string' || decoded.canonicalProjectRoot !== canonicalRoot) {
+        return fail(402, 'COST_ESTIMATE_REQUIRED', 'higgsfield costEstimateToken 与当前工程根目录不匹配或缺少工程作用域绑定。')
+      }
+    } else if (decoded.canonicalProjectRoot !== undefined) {
+      return fail(402, 'COST_ESTIMATE_REQUIRED', 'higgsfield costEstimateToken 绑定了工程根目录，但当前评估未关联工程。')
+    }
     const estUsd = isFiniteNumber(decoded.estimatedUsd) ? Number(decoded.estimatedUsd) : 0.15
     if (budgetState && (estUsd > budgetState.remainingProjectUsd || estUsd > budgetState.runCapUsd)) {
       return fail(402, 'BUDGET_EXCEEDED', `预估费用 $${estUsd.toFixed(2)} 超出工程预算上限。`)
@@ -298,9 +311,6 @@ function verifyCloudBrainCostToken(token, args, projectRoot, budgetState, contex
     return { ok: true, tokenKind: 'higgsfield', estimatedUsd: estUsd }
   }
 
-  const canonicalRoot = projectRoot
-    ? (canonicalizeOrNull(projectRoot) ?? projectRoot)
-    : '__no_project__'
   return verifyCostEstimateToken(
     trimmed,
     {
@@ -313,7 +323,7 @@ function verifyCloudBrainCostToken(token, args, projectRoot, budgetState, contex
         'multi_image_to_rigged_3d'
       ],
       executionTier: 'cloud_paid',
-      canonicalProjectRoot: canonicalRoot,
+      canonicalProjectRoot: canonicalRoot ?? '__no_project__',
       canonicalParamsHash: computeParamsHash(extractViralityQuoteParams(args)),
       budgetState: budgetState ?? {
         projectCapUsd: 5.0,
@@ -903,8 +913,8 @@ export function validateWave7ToolArgs(toolName, args) {
   if (args.projectPath !== undefined && args.projectPath !== null && !isNonEmptyString(args.projectPath)) {
     return invalidSchema('projectPath 必须为非空字符串或 null。')
   }
-  if (args.timelineId !== undefined && !isNonEmptyString(args.timelineId, 128)) {
-    return invalidSchema('timelineId 必须为 1..128 字符的非空字符串。')
+  if (args.timelineId !== undefined && (!isNonEmptyString(args.timelineId, 128) || CONTROL_CHAR_RE.test(args.timelineId))) {
+    return invalidSchema('timelineId 必须为 1..128 字符的非空字符串且不能包含控制字符。')
   }
   if (args.targetPlatforms !== undefined) {
     if (!Array.isArray(args.targetPlatforms) || args.targetPlatforms.length === 0 || args.targetPlatforms.length > 4) {
@@ -937,6 +947,26 @@ export function validateWave7ToolArgs(toolName, args) {
     return invalidSchema('costEstimateToken 必须为字符串。')
   }
   return null
+}
+
+function isIntervalCoveredByAudibleWindows(startSec, endSec, audioWindows) {
+  if (!(endSec > startSec + 1e-4)) return true
+  const intervals = []
+  for (const aw of audioWindows) {
+    if (!aw || !aw.audible) continue
+    if (!(aw.endSec > aw.startSec)) continue
+    if (aw.endSec <= startSec + 1e-4 || aw.startSec >= endSec - 1e-4) continue
+    intervals.push([aw.startSec, aw.endSec])
+  }
+  if (intervals.length === 0) return false
+  intervals.sort((a, b) => a[0] - b[0] || a[1] - b[1])
+  let coveredUntil = startSec
+  for (const [s, e] of intervals) {
+    if (s > coveredUntil + 1e-4) return false
+    if (e > coveredUntil) coveredUntil = e
+    if (coveredUntil >= endSec - 1e-4) return true
+  }
+  return coveredUntil >= endSec - 1e-4
 }
 
 export async function evaluateViralityAndAttention(rawArgs = {}, context = {}) {
@@ -1158,8 +1188,11 @@ export async function evaluateViralityAndAttention(rawArgs = {}, context = {}) {
     ? round4(blackFrameCount / fullTimelineFrameMetrics.length)
     : (isBlackOpening ? 1 : 0)
 
-  // Check audio onset & audibility in 0..3s + per-second audio coverage
+  // Check audio onset & audibility across full timeline
   const audioWindows = []
+  const audioProbeCache = new Map()
+  let uniqueVideoAudioProbes = 0
+
   for (const ac of audioClips) {
     let audible = true
     const uri = ac.clip.mediaRef?.uri
@@ -1168,7 +1201,12 @@ export async function evaluateViralityAndAttention(rawArgs = {}, context = {}) {
       if (auth.ok) {
         const probeDur = Math.min(3.0, Math.max(0.2, ac.durSec))
         const srcStart = Math.max(0, rationalToSeconds(ac.clip.sourceRange?.startTime, fps))
-        const energy = await measureAudioEnergyInWindow(ffmpeg, auth.filePath, srcStart, probeDur)
+        const cacheKey = `${auth.filePath}|${srcStart.toFixed(3)}|${probeDur.toFixed(3)}`
+        let energy = audioProbeCache.get(cacheKey)
+        if (!energy) {
+          energy = await measureAudioEnergyInWindow(ffmpeg, auth.filePath, srcStart, probeDur)
+          audioProbeCache.set(cacheKey, energy)
+        }
         audible = energy.audible
       }
     } else if (ac.clip.mediaRef?.kind === 'missing') {
@@ -1177,20 +1215,27 @@ export async function evaluateViralityAndAttention(rawArgs = {}, context = {}) {
     audioWindows.push({ startSec: ac.startSec, endSec: ac.endSec, audible, clip: ac.clip })
   }
 
-  // Also check video clips with embedded audio streams if no separate audible audio clip covers 0..3s
-  if (ffmpeg && !audioWindows.some((aw) => aw.audible && aw.startSec < 3.0 && aw.endSec > 0.1)) {
+  // Probe embedded audio streams on video clips whenever [vc.startSec, vc.endSec] is not fully covered by audible audioWindows
+  if (ffmpeg) {
     for (const vc of videoClips) {
-      if (vc.startSec >= 3.0) continue
+      if (!(vc.endSec > vc.startSec + 1e-4)) continue
+      if (isIntervalCoveredByAudibleWindows(vc.startSec, vc.endSec, audioWindows)) continue
       const uri = vc.clip.mediaRef?.uri
-      if (isNonEmptyString(uri) && !/^ovs:\/\//i.test(uri)) {
-        const auth = resolveAuthorizedExistingFile(uri, roots, 'clip.mediaRef.uri')
-        if (auth.ok) {
-          const srcStart = Math.max(0, rationalToSeconds(vc.clip.sourceRange?.startTime, fps))
-          const energy = await measureAudioEnergyInWindow(ffmpeg, auth.filePath, srcStart, Math.min(3.0, vc.durSec))
-          if (energy.hasAudioStream && energy.audible) {
-            audioWindows.push({ startSec: vc.startSec, endSec: vc.endSec, audible: true, clip: vc.clip })
-          }
-        }
+      if (!isNonEmptyString(uri) || /^ovs:\/\//i.test(uri)) continue
+      const auth = resolveAuthorizedExistingFile(uri, roots, 'clip.mediaRef.uri')
+      if (!auth.ok) continue
+      const srcStart = Math.max(0, rationalToSeconds(vc.clip.sourceRange?.startTime, fps))
+      const probeDur = Math.min(3.0, Math.max(0.2, vc.durSec))
+      const cacheKey = `${auth.filePath}|${srcStart.toFixed(3)}|${probeDur.toFixed(3)}`
+      let energy = audioProbeCache.get(cacheKey)
+      if (!energy) {
+        if (uniqueVideoAudioProbes >= MAX_VIDEO_AUDIO_PROBES) continue
+        uniqueVideoAudioProbes += 1
+        energy = await measureAudioEnergyInWindow(ffmpeg, auth.filePath, srcStart, probeDur)
+        audioProbeCache.set(cacheKey, energy)
+      }
+      if (energy.hasAudioStream && energy.audible) {
+        audioWindows.push({ startSec: vc.startSec, endSec: vc.endSec, audible: true, clip: vc.clip })
       }
     }
   }
