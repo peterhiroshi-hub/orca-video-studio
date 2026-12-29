@@ -6,7 +6,7 @@
 //    (STATE_SYMLINK_BLOCKED / STATE_OVERSIZED without reading > 1 MiB files into heap).
 // 3. Exact 50 MCP tools + 5 ovs://manuals/* resources + byte-exact Core SHA-256 parity
 //    (mcp-server.mjs, dual-carrier-runtime.mjs, 78/78 skills files, THIRD_PARTY_NOTICES.md),
-//    11/11 vendor files (< 512,000 B), Core SHA pin f65b9dec42f999480e09a92f2fb6b837aa040023,
+//    11/11 vendor files (< 512,000 B), Core SHA pin 256ff7864a3713eeeaf67869219d5f76da270255,
 //    0 ghost exports / 0 duplicates in vendor-types.d.ts, and 0 B protected file diff.
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
@@ -34,9 +34,9 @@ import { MCP_TOOL_NAMES, TOOLS } from './mcp-server.mjs'
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(__dirname, '..')
 const VENDOR_DIR = path.join(REPO_ROOT, 'src', 'editor', 'vendor')
-const CORE_ROOT = '/Users/mahao/orca/workspaces/video-studio-core/item-1411-r2-core'
+const CORE_ROOT = '/Users/mahao/orca/workspaces/video-studio-core/item-1411-r3-core-seal'
 
-const PINNED_CORE_SHA = 'f65b9dec42f999480e09a92f2fb6b837aa040023'
+const PINNED_CORE_SHA = '256ff7864a3713eeeaf67869219d5f76da270255'
 const EXPECTED_MCP_SERVER_SHA256 = 'fa39431470412e2dc19e0c330459dc8d42ff9905920ec860edff836c066aa3a3'
 const EXPECTED_DUAL_CARRIER_SHA256 = '60606491b4a91b41deba13aa09cbb70956dcc56ca063ffc87e3f7b2ad936175c'
 const EXPECTED_OPERATOR_SKILL_SHA256 = 'b17ed2f2e1f82cd4acaf5db8a6c12a17557ac43f960db5fbf80848bdd63341f7'
@@ -384,7 +384,7 @@ test('Item #1260 (3): live stdio MCP server emits start/media/complete events wi
   assert.ok(symClient.getStderr().includes('STATE_SYMLINK_BLOCKED'))
 })
 
-test('Item #1260 (4): byte-exact Core parity, 78/78 skills, 50 MCP tools, Core SHA f65b9dec42f999480e09a92f2fb6b837aa040023 pin, 11/11 vendor < 512,000 B, 0 ghost exports, and 0 B protected diff', () => {
+test('Item #1260 (4): byte-exact Core parity, 78/78 skills, 50 MCP tools, Core SHA 256ff7864a3713eeeaf67869219d5f76da270255 pin, 11/11 vendor < 512,000 B, 0 ghost exports, and 0 B protected diff', () => {
   assert.equal(TOOLS.length, 50)
   assert.equal(MCP_TOOL_NAMES.length, 50)
 

@@ -1,4 +1,4 @@
-/* Bundled offline from IcestoneTech/video-studio-core@f65b9dec42f999480e09a92f2fb6b837aa040023 (@ovs/workbench-ui) */
+/* Bundled offline from IcestoneTech/video-studio-core@256ff7864a3713eeeaf67869219d5f76da270255 (@ovs/workbench-ui) */
 import { r as b, j as ve, c as Ul, R as _i } from "./react-vendor.js";
 import { getActiveTimelineId as kt, aC as po, D as Pn, syncActiveTimelineSnapshot as Ze, createTimelineInProject as ea, getProjectTimelines as xs, duplicateTimelineInProject as ta, switchTimelineInProject as sa, renameTimelineInProject as oa, deleteTimelineInProject as na, createTimeRange as Ge, ClipSchema as ps, S as Fl, B as It, aD as Hl, M as ia, createRationalTime as re, aE as aa, aF as ra, v as yt, aG as bt, o as ca, t as Gl, aH as Kl, createBlankStudioProject as zl, ProjectDocumentSchema as as, AssetReferenceSchema as nn, l as Vl, aI as Zl, aJ as Wl, importTimelinesIntoProject as ql, aK as Ql, MathExplainerSceneSchema as Jl, e as Xl, d as Yl, aL as ed, _ as Qe, ad as td, aM as sd, aN as od, aO as nd, aP as id, a as ad, aQ as rd, aR as cd, aS as ld, aT as dd, a5 as Bi, aA as ud, a9 as pd, aU as hd, af as bn, aV as md, aW as fd, a4 as gd, aX as vd, aY as Ai, aZ as yd, a_ as an, a$ as bd, b0 as Id, b1 as kd, b2 as Cd, b3 as Sd, a7 as wt, parseOvsActionsFromReply as no, orcaHistoryFingerprint as io, b4 as vt, b5 as rn, extractFallbackLocalMediaActionsFromReply as cn, b6 as Pd, b7 as In, routeRoomMessage as Td, aa as Md, b8 as ho, b9 as Rd, a6 as wi, an as xd, a8 as _d, ba as Bd, bb as Ad, bc as wd, bd as Ed, be as jd, bf as Ei, ag as Nd, bg as ao, extractRawMentionHandles as Od, O as Dd } from "./core-schema.js";
 import { bh as wp, bi as Ep, bj as jp, BUILTIN_DIRECTOR_SKILL_IDS as Np, bk as Op, bl as Dp, BuiltinDirectorSkillIdSchema as $p, X as Lp, bm as Up, bn as Fp, at as Hp, bo as Gp, DIRECTOR_SKILLS_CATALOG as Kp, DIRECTOR_SKILLS_UPSTREAM_SOURCE as zp, DirectorSkillCatalogEntrySchema as Vp, DirectorSkillUpstreamSourceSchema as Zp, bp as Wp, MATH_EXPLAINER_TEMPLATES as qp, MATH_EXPLAINER_TEMPLATE_IDS as Qp, x as Jp, bq as Xp, br as Yp, bs as eh, bt as th, aB as sh, bu as oh, bv as nh, c as ih, bw as ah, ProjectVisualBibleSchema as rh, bx as ch, by as lh, bz as dh, bA as uh, bB as ph, bC as hh, TimelineSequenceSchema as mh, bD as fh, ao as gh, bE as vh, bF as yh, createInitialProject as bh, bG as Ih, getDirectorSkillById as kh, getDirectorSkillsForRole as Ch, E as Sh, isBuiltinDirectorSkillId as Ph, bH as Th, matchExplicitDirectorSkillIdInText as Mh, bI as Rh, as as xh, ai as _h } from "./core-schema.js";
@@ -2809,20 +2809,20 @@ ${d.pack.promptConstraintBlock}` : c, m = `take_locked_${o.id}_${this.publishedR
   applyWave4Project(e, s = "去气口/字幕剪辑") {
     const o = this.allocateNextRevision(), i = Math.max(1, e.settings?.fps ?? this.playhead.rate ?? 24);
     let n = 0;
-    for (const m of e.tracks)
-      for (const h of m.clips) {
-        const I = It(h.timelineStart) + It(h.sourceRange.duration);
-        I > n && (n = I);
+    for (const h of e.tracks)
+      for (const I of h.clips) {
+        const x = It(I.timelineStart) + It(I.sourceRange.duration);
+        x > n && (n = x);
       }
-    const r = Math.max(0, It(this.playhead)), d = Math.max(0, Math.min(r, n)), c = re(Math.round(d * i), i), u = {
+    const r = Math.max(0, It(this.playhead)), d = n > 0 ? Math.max(0, n - 1 / i) : 0, c = Math.max(0, Math.min(r, d)), u = re(Math.round(c * i), i), m = {
       ...e,
       revision: Math.max(o, e.revision),
-      playhead: c
+      playhead: u
     };
     this.history.execute({
       label: s,
-      apply: () => u
-    }), this.playhead = c, this.selectedClipId && !u.tracks.some((m) => m.clips.some((h) => h.id === this.selectedClipId)) && (this.selectedClipId = u.selectedClipId ?? null), this.publishedRevision = u.revision, this.lastTimelineError = null, this.emit();
+      apply: () => m
+    }), this.playhead = u, this.selectedClipId && !m.tracks.some((h) => h.clips.some((I) => I.id === this.selectedClipId)) && (this.selectedClipId = m.selectedClipId ?? null), this.publishedRevision = m.revision, this.lastTimelineError = null, this.emit();
   }
   toggleNodeEnabled(e, s, o) {
     const n = this.history.current.nodeGraphs.find((u) => u.id === e), r = n?.nodes.find((u) => u.id === s);
@@ -9190,7 +9190,7 @@ ${C}`);
 }
 const xp = Object.freeze({
   coreRepo: "IcestoneTech/video-studio-core",
-  coreCommit: "f65b9dec42f999480e09a92f2fb6b837aa040023",
+  coreCommit: "256ff7864a3713eeeaf67869219d5f76da270255",
   packageName: "@ovs/workbench-ui",
   coreSchemaVersion: Dd
 });

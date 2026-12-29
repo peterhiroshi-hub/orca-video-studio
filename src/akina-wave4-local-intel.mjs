@@ -1274,8 +1274,14 @@ export async function transcribeWordTimestamps(args, context = {}) {
     }
   }
 
-  // Tier 1: mlx_whisper
-  const mlxBin = findTrustedExecutable('mlx_whisper', roots)
+  // Tier 1: mlx_whisper (supports internal non-MCP _testMlxWhisperBin DI hook for portable isolated-HOME tests)
+  const testMlxBin =
+    typeof context?._testMlxWhisperBin === 'string' && context._testMlxWhisperBin.trim()
+      ? context._testMlxWhisperBin.trim()
+      : null
+  const mlxBin = testMlxBin
+    ? { binary: testMlxBin, dirs: safePathDirs(roots) }
+    : findTrustedExecutable('mlx_whisper', roots)
   if (mlxBin) {
     const tmpOut = fs.mkdtempSync(path.join(os.tmpdir(), 'ovs-mlx-whisper-'))
     try {
@@ -3494,10 +3500,10 @@ function extractMotionEntrypointCandidates(source) {
     const name = m[1]
     addCandidate(name, /^[A-Z]/.test(name) ? exportedPascal : exportedOther)
   }
-  for (const m of cleaned.matchAll(/(?:^|\n)\s*(?:async\s+)?function\s+([A-Z][A-Za-z0-9_$]*)\b/g)) {
+  for (const m of cleaned.matchAll(/(?:^|[\n;{}])\s*(?:async\s+)?function\s+([A-Z][A-Za-z0-9_$]*)\b/g)) {
     addCandidate(m[1], localPascal)
   }
-  for (const m of cleaned.matchAll(/(?:^|\n)\s*(?:const|let|var)\s+([A-Z][A-Za-z0-9_$]*)\s*(?::[^=]+)?=\s*(?:async\s+)?(?:\(|function\b)/g)) {
+  for (const m of cleaned.matchAll(/(?:^|[\n;{}])\s*(?:const|let|var)\s+([A-Z][A-Za-z0-9_$]*)\s*(?::[^=]+)?=\s*(?:async\s+)?(?:\(|function\b|[A-Za-z_$][A-Za-z0-9_$]*\s*=>)/g)) {
     addCandidate(m[1], localPascal)
   }
   return [...exportedPascal, ...exportedOther, ...localPascal]
@@ -3509,7 +3515,7 @@ function scanImpureMotionConstructs(source) {
   const impurityPatterns = [
     [/\bMath\s*\.\s*random\s*\(/, 'Math.random() call detected'],
     [/\bDate\s*\.\s*now\s*\(/, 'Date.now() call detected'],
-    [/\bnew\s+Date\b/, 'new Date() call detected'],
+    [/\bnew\s+Date\s*(?:\(\s*\)|(?![\s]*\())/, 'new Date() call detected'],
     [/\bperformance\s*\.\s*now\s*\(/, 'performance.now() call detected'],
     [/\bcrypto\s*\.\s*random(?:UUID|Bytes|Int)\b/, 'crypto.random* call detected'],
     [/\bcrypto\s*\.\s*getRandomValues\b/, 'crypto.getRandomValues() call detected'],
@@ -3539,7 +3545,7 @@ function scanImpureMotionConstructs(source) {
       for (const name of moduleMutables) {
         const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
         const mutRe = new RegExp(
-          `\\b${escaped}\\s*(?:[+\\-*/]?=(?!=)|\\+\\+|--)|(?:\\+\\+|--)\\s*${escaped}\\b|\\b${escaped}\\s*\\.\\s*(?:push|pop|shift|unshift|splice|set|delete|add|clear)\\s*\\(`
+          `\\b${escaped}\\s*(?:[+\\-*/]?=(?!=)|\\+\\+|--)|(?:\\+\\+|--)\\s*${escaped}\\b|\\b${escaped}\\s*\\.\\s*(?:push|pop|shift|unshift|splice|sort|reverse|fill|copyWithin|set|delete|add|clear)\\s*\\(`
         )
         if (mutRe.test(line)) {
           reasons.push(`Cross-frame mutable module state "${name}" mutated inside render/frame scope`)
@@ -3555,20 +3561,27 @@ function scanImpureMotionConstructs(source) {
 }
 
 const VM_ISOLATED_EVALUATOR_SCRIPT = `'use strict';
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const vm = require('node:vm');
 let emitted = false;
-function emitAndExit(obj) {
+let pendingError = null;
+function emitSync(obj) {
   if (emitted) return;
   emitted = true;
-  process.stdout.write(JSON.stringify(obj));
-  process.exit(0);
+  const json = JSON.stringify(obj);
+  fs.writeSync(1, Buffer.from(json + '\\n', 'utf8'));
+  process.exitCode = 0;
 }
 process.on('unhandledRejection', (err) => {
-  emitAndExit({ ok: false, error: err && err.message ? String(err.message) : 'Unhandled rejection in motion sandbox' });
+  const msg = err && err.message ? String(err.message) : (err !== undefined ? String(err) : 'Unhandled rejection in motion sandbox');
+  if (!pendingError) pendingError = msg;
+  emitSync({ ok: false, error: msg });
 });
 process.on('uncaughtException', (err) => {
-  emitAndExit({ ok: false, error: err && err.message ? String(err.message) : 'Uncaught exception in motion sandbox' });
+  const msg = err && err.message ? String(err.message) : (err !== undefined ? String(err) : 'Uncaught exception in motion sandbox');
+  if (!pendingError) pendingError = msg;
+  emitSync({ ok: false, error: msg });
 });
 try {
   const payload = JSON.parse(fs.readFileSync(0, 'utf8'));
@@ -3581,34 +3594,75 @@ try {
     codeGeneration: { strings: false, wasm: false },
     microtaskMode: 'afterEvaluate'
   });
-  new vm.Script(
+  const vmPrelude =
     'const __ovsProtoKeysBefore = Object.getOwnPropertyNames(Object.prototype);\\n' +
-    'const __jsx = (tag, props, ...children) => { if (typeof tag === "function") { return tag({ ...(props ?? {}), children }); } return { tag, props: props ?? {}, children }; };',
+    'const __jsx = (tag, props, ...children) => { if (typeof tag === "function") { return tag({ ...(props ?? {}), children }); } return { tag, props: props ?? {}, children }; };\\n' +
+    'Object.defineProperty(Math, "random", {\\n' +
+    '  configurable: false,\\n' +
+    '  writable: false,\\n' +
+    '  value: function random() { throw new Error("NONDETERMINISTIC_API_TRAP: Math.random"); }\\n' +
+    '});\\n' +
+    'const __OrigDate = Date;\\n' +
+    'const __TrappedDate = function Date(...args) {\\n' +
+    '  if (!new.target || args.length === 0) { throw new Error("NONDETERMINISTIC_API_TRAP: Date"); }\\n' +
+    '  return Reflect.construct(__OrigDate, args, new.target);\\n' +
+    '};\\n' +
+    '__TrappedDate.prototype = __OrigDate.prototype;\\n' +
+    'Object.setPrototypeOf(__TrappedDate, __OrigDate);\\n' +
+    'Object.defineProperty(__OrigDate.prototype, "constructor", { configurable: true, writable: true, value: __TrappedDate });\\n' +
+    'Object.defineProperty(__TrappedDate, "now", {\\n' +
+    '  configurable: false,\\n' +
+    '  writable: false,\\n' +
+    '  value: function now() { throw new Error("NONDETERMINISTIC_API_TRAP: Date.now"); }\\n' +
+    '});\\n' +
+    'Object.defineProperty(__OrigDate, "now", { configurable: false, writable: false, value: __TrappedDate.now });\\n' +
+    'Object.defineProperty(globalThis, "Date", { configurable: false, writable: false, value: __TrappedDate });\\n' +
+    'if (typeof globalThis.performance === "object" && globalThis.performance !== null) {\\n' +
+    '  Object.defineProperty(globalThis.performance, "now", {\\n' +
+    '    configurable: false,\\n' +
+    '    writable: false,\\n' +
+    '    value: function now() { throw new Error("NONDETERMINISTIC_API_TRAP: performance.now"); }\\n' +
+    '  });\\n' +
+    '}';
+  new vm.Script(
+    vmPrelude,
     { filename: 'ovs-vm-prelude.js', importModuleDynamically: denyImport }
   ).runInContext(ctx, { timeout: 100 });
-  const candidateLookup = candidateNames
-    .filter((n) => typeof n === 'string' && /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(n))
-    .map((n) => '(typeof ' + n + ' === "function" ? ' + n + ' : null)')
-    .join(' ?? ');
+  const validCandidateNames = Array.from(new Set([
+    'renderFrame',
+    'render',
+    'Scene',
+    ...candidateNames.filter((n) => typeof n === 'string' && /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(n))
+  ]));
+  const candidateEntriesExpr = '[' +
+    validCandidateNames.map((n) => '(typeof ' + n + ' === "function" ? ' + n + ' : null)').join(', ') +
+    ', (typeof globalThis.__ovsDefaultExport === "function" ? globalThis.__ovsDefaultExport : null)]';
   const runnerSource = transpiledCode + '\\n' +
-    'const __ovsTargetFn = (typeof renderFrame === "function" ? renderFrame : null) ?? ' +
-    '(typeof render === "function" ? render : null) ?? ' +
-    '(typeof Scene === "function" ? Scene : null) ?? ' +
-    '(typeof globalThis.__ovsDefaultExport === "function" ? globalThis.__ovsDefaultExport : null) ?? ' +
-    (candidateLookup || 'null') + ';\\n' +
+    'const __ovsTargetFns = [];\\n' +
+    'const __ovsSeenFns = new Set();\\n' +
+    'for (const __candFn of ' + candidateEntriesExpr + ') {\\n' +
+    '  if (typeof __candFn === "function" && !__ovsSeenFns.has(__candFn)) {\\n' +
+    '    __ovsSeenFns.add(__candFn);\\n' +
+    '    __ovsTargetFns.push(__candFn);\\n' +
+    '  }\\n' +
+    '}\\n' +
     'const __ovsRunSamples = (inputJson) => {\\n' +
-    '  if (typeof __ovsTargetFn !== "function") { throw new Error("NO_RENDER_ENTRYPOINT: motion scene exports no callable render entrypoint"); }\\n' +
+    '  if (__ovsTargetFns.length === 0) { throw new Error("NO_RENDER_ENTRYPOINT: motion scene exports no callable render entrypoint"); }\\n' +
     '  const req = JSON.parse(inputJson);\\n' +
     '  const out = Object.create(null);\\n' +
     '  for (let i = 0; i < req.times.length; i += 1) {\\n' +
     '    const t = req.times[i];\\n' +
     '    const frame = Math.round(t * req.fps);\\n' +
-    '    const res = __ovsTargetFn({ timeSec: t, time: t, frame, fps: req.fps }, t, frame);\\n' +
-    '    if (res && (typeof res === "object" || typeof res === "function") && typeof res.then === "function") {\\n' +
-    '      if (typeof res.catch === "function") res.catch(() => {});\\n' +
-    '      throw new Error("Async/thenable return value is disallowed in deterministic motion render");\\n' +
+    '    const sampleResults = [];\\n' +
+    '    for (let j = 0; j < __ovsTargetFns.length; j += 1) {\\n' +
+    '      const res = __ovsTargetFns[j]({ timeSec: t, time: t, frame, fps: req.fps }, t, frame);\\n' +
+    '      if (res && (typeof res === "object" || typeof res === "function") && typeof res.then === "function") {\\n' +
+    '        if (typeof res.catch === "function") res.catch(() => {});\\n' +
+    '        throw new Error("Async/thenable return value is disallowed in deterministic motion render");\\n' +
+    '      }\\n' +
+    '      sampleResults.push(JSON.stringify(res ?? null));\\n' +
     '    }\\n' +
-    '    out[String(t)] = JSON.stringify(res ?? null);\\n' +
+    '    out[String(t)] = sampleResults.length === 1 ? sampleResults[0] : JSON.stringify(sampleResults);\\n' +
     '  }\\n' +
     '  const afterKeys = Object.getOwnPropertyNames(Object.prototype);\\n' +
     '  if (afterKeys.length !== __ovsProtoKeysBefore.length || afterKeys.some((k, idx) => k !== __ovsProtoKeysBefore[idx])) {\\n' +
@@ -3619,9 +3673,27 @@ try {
   new vm.Script(runnerSource, { filename: 'ovs-determinism-sandbox.js', importModuleDynamically: denyImport }).runInContext(ctx, { timeout: 250 });
   const inputJson = JSON.stringify({ times: sampleTimesSec.map(Number), fps });
   const rawOutputsJson = vm.runInContext('__ovsRunSamples(' + JSON.stringify(inputJson) + ')', ctx, { timeout: 250 });
-  emitAndExit({ ok: true, outputs: JSON.parse(String(rawOutputsJson)) });
+  const rawOutputs = JSON.parse(String(rawOutputsJson));
+  const hashes = Object.create(null);
+  const outputKeys = Object.keys(rawOutputs);
+  for (let i = 0; i < outputKeys.length; i += 1) {
+    const k = outputKeys[i];
+    const sampleJson = String(rawOutputs[k] ?? 'null');
+    hashes[k] = crypto.createHash('sha256').update(sampleJson).digest('hex');
+  }
+  Promise.resolve().then(() => {
+    setImmediate(() => {
+      if (pendingError) {
+        emitSync({ ok: false, error: pendingError });
+      } else {
+        emitSync({ ok: true, hashes });
+      }
+    });
+  });
 } catch (err) {
-  emitAndExit({ ok: false, error: err && err.message ? String(err.message) : 'Isolated VM evaluation failed' });
+  const msg = err && err.message ? String(err.message) : 'Isolated VM evaluation failed';
+  if (!pendingError) pendingError = msg;
+  emitSync({ ok: false, error: msg });
 }
 `;
 
@@ -3634,7 +3706,7 @@ function evaluateSceneInIsolatedVm(transpiledCode, sampleTimesSec, fps, exportCa
   })
   const stdout = execFileSync(
     process.execPath,
-    ['--disallow-code-generation-from-strings', '-e', VM_ISOLATED_EVALUATOR_SCRIPT],
+    ['--disallow-code-generation-from-strings', '--max-old-space-size=128', '-e', VM_ISOLATED_EVALUATOR_SCRIPT],
     {
       env: process.versions.electron ? { ELECTRON_RUN_AS_NODE: '1' } : {},
       cwd: path.parse(process.execPath).root,
@@ -3646,14 +3718,18 @@ function evaluateSceneInIsolatedVm(transpiledCode, sampleTimesSec, fps, exportCa
       shell: false
     }
   )
-  const parsed = JSON.parse(String(stdout || '{}'))
-  if (!parsed || parsed.ok !== true || !parsed.outputs || typeof parsed.outputs !== 'object') {
+  const parsed = JSON.parse(String(stdout || '{}').trim() || '{}')
+  if (!parsed || parsed.ok !== true || !parsed.hashes || typeof parsed.hashes !== 'object') {
     throw new Error(parsed?.error || 'Isolated VM evaluation failed')
   }
   const hashes = {}
   for (const t of sampleTimesSec) {
     const k = String(t)
-    hashes[k] = createHash('sha256').update(String(parsed.outputs[k] ?? 'null')).digest('hex')
+    const h = parsed.hashes[k]
+    if (typeof h !== 'string' || !/^[0-9a-f]{64}$/.test(h)) {
+      throw new Error(`Missing sha256 hash for sample t=${k}`)
+    }
+    hashes[k] = h
   }
   return hashes
 }
