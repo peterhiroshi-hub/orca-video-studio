@@ -12,7 +12,7 @@
 //     `ovs_generate_cover_variants` (`drawtextTmpDir`) & `ovs_extract_aesthetic_contact_sheet` pass cleanly without `ENOENT`;
 //   * Valid custom `TMPDIR` (e.g. `/tmp` and temp test dir) is preserved unchanged;
 // - Pillar 1 UI clean-canvas auto-fade CSS/component markers & Stage 2 parity (`13/13` shared files,
-//   `78/78` Core skills, `THIRD_PARTY_NOTICES.md`, `11/11` vendor files `< 512,000 B`, Core SHA `6d3078a1`, `0 B` protected diff).
+//   `78/78` Core skills, `THIRD_PARTY_NOTICES.md`, `11/11` vendor files `< 512,000 B`, Core SHA `d2f5689e`, `0 B` protected diff).
 
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
@@ -26,7 +26,8 @@ import { fileURLToPath } from 'node:url'
 import {
   evaluateAestheticRubric,
   extractAestheticContactSheet,
-  manageAestheticSim
+  manageAestheticSim,
+  redactSecretsLinear
 } from './aesthetic-mcp-core.mjs'
 import { isTransientOrcaTmpDir, resolveHealthyTmpDir } from './akina-wave4-local-intel.mjs'
 import { handleWave6ToolCall } from './akina-wave6-creative-memory-brandkit.mjs'
@@ -42,19 +43,19 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(__dirname, '..')
 const SERVER_PATH = path.join(REPO_ROOT, 'src', 'mcp-server.mjs')
 const VENDOR_DIR = path.join(REPO_ROOT, 'src', 'editor', 'vendor')
-const CORE_ROOT = '/Users/mahao/orca/workspaces/video-studio-core/item-1467-akina-v21-core'
-const PINNED_CORE_SHA = '6d3078a1d2ccf23a561e557298abc6f3e18d885b'
+const CORE_ROOT = '/Users/mahao/orca/workspaces/video-studio-core/item-1467-r2-core'
+const PINNED_CORE_SHA = 'd2f5689e6dd2b6089d2662cf987a103b18648c6e'
 const TRANSIENT_DELETED_TMPDIR = '/private/tmp/oacp-501/a511ef6b/run-geX21e-deleted'
 
 const EXPECTED_SHARED_13_SHA256 = {
   'src/mcp-server.mjs': '4eb3dcbbee12f5211ce4ea76a6d9c4ce2a78db10b1115a7a9059f9faf5ec9f5e',
-  'src/aesthetic-mcp-core.mjs': '0fda1e789a2008154b42e4882bf58bb4bdbbcdb47d4e6fb628b6211d3e4ce0ab',
+  'src/aesthetic-mcp-core.mjs': '7c740fd8f5d74a1e446fc0a627dc9a372b135fb1921e827e3b90d49dae99d7eb',
   'src/wave3-bridge-core.mjs': '56352ea024ec05a54233f9a226d6b9bd06a02623e5d1a5ca71ef9d31797bad0c',
   'src/dual-carrier-runtime.mjs': '60606491b4a91b41deba13aa09cbb70956dcc56ca063ffc87e3f7b2ad936175c',
-  'src/akina-wave4-local-intel.mjs': 'b5a12085c1c0ddef62716c473700f5b51296235bbbdf3d0b162449f0018254f9',
+  'src/akina-wave4-local-intel.mjs': 'adebd65388b607498f73e2588e5e20eab927c13d53eb0ffec739db2ab512f5f5',
   'src/akina-wave5-editing-workflows.mjs': '5785ec2579a39e2dd3661fdc4528f1fac89fd77e2bb91b3f91305cfa5d77de5c',
   'src/akina-wave6-creative-memory-brandkit.mjs': 'ebeca1dbe82eed0691292e59aa006b98c1001929cef025b62b6f0eb51adee0da',
-  'src/akina-wave7-virality-attention.mjs': 'b3e2e6d0b3e6a41af0d43edf40cfccc020dc173d02e946adbd2e545476bea9ef',
+  'src/akina-wave7-virality-attention.mjs': 'cbb4f53d835b48910eb3721c5996c710a41f63ab438af0562baf46f8d65444b6',
   'skills/ovs-cinematic-taste/SKILL.md': '0a467d11dcb03784ac302deefa602f946910fc7db15f0516528a0a01c6de2d06',
   'skills/ovs-studio-operator/SKILL.md': 'd149a43c57c93030bcf546e4c5ab33013efdf2d60900daf3c0cf4cf7c800abab',
   'skills/ovs-studio-operator/references/mcp-workflow.md':
@@ -701,7 +702,191 @@ test('Item #1467 Pillar 3: TMPDIR self-healing recovers from broken /oacp-* TMPD
   }
 })
 
-test('Item #1467 Pillar 1 & Stage 2 Parity: clean-canvas CSS/component markers, 13/13 shared SHA-256, 78/78 skills, 11/11 vendor < 512,000 B (6d3078a1), 0 B protected diff', () => {
+test('Item #1467 R2 (1467-R1-P1-01): redacts all 4 secret classes in evidenceFindings across Live Stdio MCP & on-disk report + 120KB < 50ms', async (t) => {
+  const homeDir = makeTempDir(t, 'ovs-1467-r2-p101-home-')
+  const stateDir = makeTempDir(t, 'ovs-1467-r2-p101-state-')
+  withIsolatedEnv(t, homeDir, stateDir)
+  const projDir = makeTempDir(t, 'ovs-1467-r2-p101-proj-')
+  const { projPath } = buildPolishedProject(projDir)
+
+  // Dynamically assemble all 4 synthetic secret classes (zero verbatim secret literals)
+  const skProjSecret = ['sk', 'proj', 'R2RedactionTest9988'].join('-')
+  const ghpSecret = ['ghp', 'R2Token1234567890'].join('_')
+  const bearerToken = ['Bearer', ghpSecret].join(' ')
+  const basicUser = 'user'
+  const basicPass = ['pass', '999'].join('')
+  const basicAuthUrl = ['http', '://', basicUser, ':', basicPass, '@', 'proxy.local:8080/x'].join('')
+  const skAntSecret = ['sk', 'ant', 'NestedSecret7766'].join('-')
+
+  const syntheticFindings = [
+    `Click audit leaked ${skProjSecret} at t=0.5s`,
+    `Header ${bearerToken} failed validation`,
+    `Proxy target ${basicAuthUrl} drifted 8px`,
+    JSON.stringify({ apiKey: skAntSecret })
+  ]
+  const forbiddenSecrets = [
+    skProjSecret,
+    ghpSecret,
+    basicPass,
+    `${basicUser}:${basicPass}`,
+    skAntSecret
+  ]
+
+  // 120 KB linear-time redaction < 50 ms
+  const adversarial120Kb = [
+    `${['http', '://'].join('')}${'a:'.repeat(30_000)}`,
+    `${JSON.stringify({ apiKey: 'x'.repeat(45_000) }).slice(0, -2)}`,
+    `${['Bearer', ' '].join('')}${'B'.repeat(25_000)}`,
+    ` ${skProjSecret} ${basicAuthUrl}`
+  ].join(' ')
+  assert.ok(Buffer.byteLength(adversarial120Kb, 'utf8') > 122_880)
+  const t0 = performance.now()
+  const redacted120Kb = redactSecretsLinear(adversarial120Kb)
+  const elapsedMs = performance.now() - t0
+  assert.ok(elapsedMs < 50, `Expected 120KB redaction < 50ms, got ${elapsedMs.toFixed(2)}ms`)
+  assert.equal(redacted120Kb.includes(skProjSecret), false)
+  assert.equal(redacted120Kb.includes(basicPass), false)
+
+  const auditPayload = {
+    misalignedClicks: 1,
+    sliderDriftPx: 8,
+    clickCropChecksVerified: true,
+    evidenceFindings: syntheticFindings
+  }
+
+  const responses = await runStdioMcpRequests(
+    [
+      {
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'initialize',
+        params: { protocolVersion: '2024-11-05', capabilities: {}, clientInfo: { name: 'akina-21-r2', version: '1.0' } }
+      },
+      {
+        jsonrpc: '2.0',
+        id: 2,
+        method: 'tools/call',
+        params: {
+          name: 'ovs_evaluate_virality_and_attention',
+          arguments: {
+            projectPath: projPath,
+            targetPlatforms: ['tiktok', 'instagram_reels'],
+            exportHeatmapArtifact: true,
+            interactionAudit: auditPayload
+          }
+        }
+      },
+      {
+        jsonrpc: '2.0',
+        id: 3,
+        method: 'tools/call',
+        params: {
+          name: 'ovs_manage_aesthetic_sim',
+          arguments: {
+            action: 'query',
+            scopeTag: 'global',
+            interactionAudit: auditPayload
+          }
+        }
+      },
+      {
+        jsonrpc: '2.0',
+        id: 4,
+        method: 'tools/call',
+        params: {
+          name: 'ovs_manage_aesthetic_sim',
+          arguments: {
+            action: 'query',
+            scopeTag: 'global',
+            interactionAudit: {
+              misalignedClicks: 0,
+              acausalTransitions: 0,
+              sliderDriftPx: 0,
+              evidenceFindings: syntheticFindings
+            }
+          }
+        }
+      }
+    ],
+    { HOME: homeDir, OVS_STATE_DIR: stateDir, OVS_WORKSPACE_ROOT: projDir }
+  )
+
+  const w7Text = responses[1]?.result?.content?.[0]?.text ?? '{}'
+  const simVetoText = responses[2]?.result?.content?.[0]?.text ?? '{}'
+  const simCleanText = responses[3]?.result?.content?.[0]?.text ?? '{}'
+  const reportPath = path.join(projDir, 'assets', 'virality', 'attention-report-tl_main.json')
+  assert.equal(fs.existsSync(reportPath), true, `Expected ${reportPath} to exist`)
+  const reportDiskText = fs.readFileSync(reportPath, 'utf8')
+
+  for (const secret of forbiddenSecrets) {
+    assert.equal(w7Text.includes(secret), false, 'Secret leaked in virality Live Stdio MCP response')
+    assert.equal(simVetoText.includes(secret), false, 'Secret leaked in aesthetic_sim veto Live Stdio MCP response')
+    assert.equal(simCleanText.includes(secret), false, 'Secret leaked in aesthetic_sim clean Live Stdio MCP response')
+    assert.equal(reportDiskText.includes(secret), false, 'Secret leaked in on-disk attention-report-tl_main.json')
+  }
+  assert.ok(w7Text.includes('[REDACTED]'))
+  assert.ok(simVetoText.includes('[REDACTED]'))
+  assert.ok(simCleanText.includes('[REDACTED]'))
+  assert.ok(reportDiskText.includes('[REDACTED]'))
+})
+
+test('Item #1467 R2 (1467-R1-P1-02): resolveHealthyTmpDir heals nested /oacp-*/sub, symlinks to /oacp-*/sub, and relative TMPDIR', (t) => {
+  const prevTmpdir = process.env.TMPDIR
+  const prevTmp = process.env.TMP
+  const prevTemp = process.env.TEMP
+
+  try {
+    const baseTmp = makeTempDir(t, 'ovs-1467-r2-p102-')
+    const nestedOacpSub = path.join(baseTmp, 'oacp-501', 'a511ef6b', 'run-geX21e', 'sub')
+    fs.mkdirSync(nestedOacpSub, { recursive: true })
+
+    // 1. Existing nested /oacp-501/a511ef6b/run-geX21e/sub (and canonical literal pattern)
+    const canonicalNestedPattern = '/tmp/oacp-501/a511ef6b/run-geX21e/sub'
+    assert.equal(isTransientOrcaTmpDir(canonicalNestedPattern), true)
+    assert.equal(isTransientOrcaTmpDir(nestedOacpSub), true)
+
+    for (const candidate of [canonicalNestedPattern, nestedOacpSub]) {
+      process.env.TMPDIR = candidate
+      process.env.TMP = candidate
+      process.env.TEMP = candidate
+      const healed = resolveHealthyTmpDir()
+      assert.equal(isTransientOrcaTmpDir(healed), false)
+      assert.equal(path.isAbsolute(healed), true)
+      assert.equal(fs.existsSync(healed), true)
+      assert.notEqual(healed, candidate)
+    }
+
+    // 2. Symlink pointing to nested /oacp-501/a511ef6b/run-geX21e/sub
+    const symlinkToNested = path.join(baseTmp, 'link-to-nested-oacp')
+    fs.symlinkSync(nestedOacpSub, symlinkToNested, 'dir')
+    process.env.TMPDIR = symlinkToNested
+    process.env.TMP = symlinkToNested
+    process.env.TEMP = symlinkToNested
+    const healedFromSymlink = resolveHealthyTmpDir()
+    assert.equal(isTransientOrcaTmpDir(healedFromSymlink), false)
+    assert.equal(path.isAbsolute(healedFromSymlink), true)
+    assert.equal(fs.existsSync(healedFromSymlink), true)
+    assert.notEqual(healedFromSymlink, symlinkToNested)
+
+    // 3. Relative TMPDIR=TMP=TEMP='.' and 'tmp' -> healed to absolute system temp dir
+    for (const relTmp of ['.', 'tmp']) {
+      process.env.TMPDIR = relTmp
+      process.env.TMP = relTmp
+      process.env.TEMP = relTmp
+      const healedFromRel = resolveHealthyTmpDir()
+      assert.equal(path.isAbsolute(healedFromRel), true)
+      assert.equal(isTransientOrcaTmpDir(healedFromRel), false)
+      assert.equal(fs.existsSync(healedFromRel), true)
+      assert.notEqual(healedFromRel, relTmp)
+    }
+  } finally {
+    restoreEnvVar('TMPDIR', prevTmpdir)
+    restoreEnvVar('TMP', prevTmp)
+    restoreEnvVar('TEMP', prevTemp)
+  }
+})
+
+test('Item #1467 Pillar 1 & Stage 2 Parity: clean-canvas CSS/component markers, 13/13 shared SHA-256, 78/78 skills, 11/11 vendor < 512,000 B (d2f5689e), 0 B protected diff', () => {
   // 1. Pillar 1 vendored UI clean-canvas auto-fade markers
   const css = fs.readFileSync(path.join(VENDOR_DIR, 'workbench-ui.css'), 'utf8')
   const stylesJs = fs.readFileSync(path.join(VENDOR_DIR, 'workbench-ui-styles.js'), 'utf8')
@@ -750,7 +935,7 @@ test('Item #1467 Pillar 1 & Stage 2 Parity: clean-canvas CSS/component markers, 
     )
   }
 
-  // 3. 11/11 vendor files pinned to 6d3078a1d2ccf23a561e557298abc6f3e18d885b, 10/10 < 512,000 B, W3C SVG NS intact
+  // 3. 11/11 vendor files pinned to d2f5689e6dd2b6089d2662cf987a103b18648c6e, 10/10 < 512,000 B, W3C SVG NS intact
   const provenance = JSON.parse(fs.readFileSync(path.join(VENDOR_DIR, 'provenance.json'), 'utf8'))
   assert.equal(provenance.sourceCommit, PINNED_CORE_SHA)
   assert.equal(provenance.pinnedCommit, PINNED_CORE_SHA)

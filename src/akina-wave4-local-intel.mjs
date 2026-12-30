@@ -58,7 +58,7 @@ const DEFAULT_TRUSTED_BIN_DIRS = Object.freeze([
 ])
 
 const PNG_SIG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
-const TRANSIENT_ORCA_TMPDIR_RE = /\/oacp-\d+\/[0-9a-f]+\/run-[A-Za-z0-9_-]+\/?$/
+const TRANSIENT_ORCA_TMPDIR_RE = /\/oacp-\d+\/[0-9a-f]+\/run-[A-Za-z0-9_-]+(?:\/|$)/
 
 export function isTransientOrcaTmpDir(rawPath) {
   if (typeof rawPath !== 'string' || !rawPath.trim()) return false
@@ -68,10 +68,10 @@ export function isTransientOrcaTmpDir(rawPath) {
 function validateHealthyTmpCandidate(candidate) {
   if (typeof candidate !== 'string') return null
   const trimmed = candidate.trim()
-  if (!trimmed || isTransientOrcaTmpDir(trimmed)) return null
+  if (!trimmed || !path.isAbsolute(trimmed) || isTransientOrcaTmpDir(trimmed)) return null
   try {
     const real = fs.realpathSync(trimmed)
-    if (isTransientOrcaTmpDir(real)) return null
+    if (!path.isAbsolute(real) || isTransientOrcaTmpDir(real)) return null
     const st = fs.statSync(real)
     if (!st.isDirectory()) return null
     fs.accessSync(real, fs.constants.R_OK | fs.constants.W_OK | fs.constants.X_OK)

@@ -13,6 +13,7 @@ import {
   evaluateAestheticRubric,
   evaluateInteractionAudit,
   evaluatePurityHardGate,
+  redactSecretsLinear,
   UI_CURSOR_ACTIONABLE_FIX,
   UI_CURSOR_MAX_SCORE_WHEN_VETOED,
   UI_CURSOR_VETO_CODE,
@@ -1496,6 +1497,7 @@ export async function evaluateViralityAndAttention(rawArgs = {}, context = {}) {
     normalizedInteractionAudit !== undefined
       ? evaluateInteractionAudit(normalizedInteractionAudit, 90)
       : null
+  const redactedInteractionAudit = interactionAuditEval?.interactionAudit ?? normalizedInteractionAudit
 
   const telemetry = {
     testsrc2Detected,
@@ -1507,7 +1509,7 @@ export async function evaluateViralityAndAttention(rawArgs = {}, context = {}) {
     primitiveCgDetected,
     plasticAiLookDetected,
     collageStyleMismatchDetected,
-    ...(normalizedInteractionAudit !== undefined ? { interactionAudit: normalizedInteractionAudit } : {}),
+    ...(redactedInteractionAudit !== undefined ? { interactionAudit: redactedInteractionAudit } : {}),
     audioStats: {
       midFilmSilenceGapCount: midFilmSilenceSeconds,
       maxMidFilmSilenceGapSec: midFilmSilenceSeconds
@@ -1577,8 +1579,8 @@ export async function evaluateViralityAndAttention(rawArgs = {}, context = {}) {
   if (interactionAuditEval?.vetoTriggered) {
     blockers.push(UI_CURSOR_VETO_CODE)
     actionableFixes.push(UI_CURSOR_ACTIONABLE_FIX)
-    for (const finding of normalizedInteractionAudit?.evidenceFindings ?? []) {
-      actionableFixes.push(`Interaction audit finding: ${finding}`)
+    for (const finding of redactedInteractionAudit?.evidenceFindings ?? []) {
+      actionableFixes.push(redactSecretsLinear(`Interaction audit finding: ${finding}`))
     }
   }
 

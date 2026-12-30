@@ -21,6 +21,79 @@ export const UI_CURSOR_MAX_SCORE_WHEN_VETOED = 74
 export const UI_CURSOR_ACTIONABLE_FIX =
   'Resolve UI_CURSOR_MISALIGNMENT_OR_ACAUSAL_STATE: verify every simulated click/drag target via getBoundingClientRect() + elementFromPoint() and inspect 1:1 360×360 click crops at t_click - 0.12s, t_click, and t_click + 0.25s.'
 const INTERACTION_AUDIT_CONTROL_CHAR_RE = /[\u0000-\u001f\u007f]/
+const REDACT_URL_USERINFO_RE = /([a-zA-Z][a-zA-Z0-9+.-]{0,15}:\/\/)([^\s/@:]+:[^\s/@]+)@/g
+const REDACT_BEARER_TOKEN_RE = /\b(Bearer\s+)[A-Za-z0-9._~+/=-]{6,}/gi
+const REDACT_PROVIDER_KEY_RE =
+  /\b(?:sk-[A-Za-z0-9_-]{4,}|(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9_]{4,}|github_pat_[A-Za-z0-9_]{4,}|xox[baprs]-[A-Za-z0-9_-]{4,}|AIza[0-9A-Za-z_-]{4,}|AKIA[0-9A-Z]{6,}|glpat-[A-Za-z0-9_-]{4,}|hf_[A-Za-z0-9_-]{4,})/g
+const REDACT_KV_HEADER_RE =
+  /(["'](?:api[_-]?key|apikey|client[_-]?secret|access[_-]?key|private[_-]?key|access[_-]?token|refresh[_-]?token|secret|token|password|passwd|credential|authorization)["']\s*[:=]\s*|\b(?:api[_-]?key|apikey|client[_-]?secret|access[_-]?key|private[_-]?key|access[_-]?token|refresh[_-]?token|secret|token|password|passwd|credential|authorization)\s*=\s*)/gi
+
+/**
+ * Linear-time (`O(N)`) secret redactor covering URL Basic-Auth userinfo,
+ * Bearer tokens, provider/PAT key prefixes, JSON quoted secret fields, and
+ * unquoted `key=value` secret assignments without backtracking quantifiers.
+ */
+export function redactSecretsLinear(input) {
+  if (typeof input !== 'string' || !input) return typeof input === 'string' ? input : ''
+  const text = input
+    .replace(REDACT_URL_USERINFO_RE, '$1[REDACTED]@')
+    .replace(REDACT_BEARER_TOKEN_RE, '$1[REDACTED]')
+    .replace(REDACT_PROVIDER_KEY_RE, '[REDACTED]')
+
+  REDACT_KV_HEADER_RE.lastIndex = 0
+  const parts = []
+  let pos = 0
+  let match
+  while ((match = REDACT_KV_HEADER_RE.exec(text)) !== null) {
+    const prefixEnd = match.index + match[0].length
+    let cursor = prefixEnd
+    let replacement = '[REDACTED]'
+    if (cursor < text.length) {
+      const first = text[cursor]
+      if (first === '"' || first === "'") {
+        const quoteStart = cursor
+        cursor += 1
+        let closed = false
+        while (cursor < text.length) {
+          const ch = text[cursor]
+          if (ch === '\r' || ch === '\n') break
+          if (ch === '\\') {
+            cursor += cursor + 1 < text.length && text[cursor + 1] !== '\r' && text[cursor + 1] !== '\n' ? 2 : 1
+            continue
+          }
+          cursor += 1
+          if (ch === first) {
+            closed = true
+            break
+          }
+        }
+        replacement = closed ? `${first}[REDACTED]${first}` : `${first}[REDACTED]`
+        if (cursor === quoteStart) cursor += 1
+      } else {
+        while (cursor < text.length) {
+          const ch = text[cursor]
+          if (/[\s,;}\]"']/.test(ch)) break
+          cursor += 1
+        }
+      }
+    }
+    if (cursor > prefixEnd) {
+      if (prefixEnd > pos) parts.push(text.slice(pos, prefixEnd))
+      parts.push(replacement)
+      pos = cursor
+    }
+    REDACT_KV_HEADER_RE.lastIndex = cursor
+  }
+  if (pos === 0) return text
+  if (pos < text.length) parts.push(text.slice(pos))
+  return parts.join('')
+}
+
+function normalizeEvidenceFindingText(item) {
+  const redacted = redactSecretsLinear(item)
+  return redacted.length > 240 ? `${redacted.slice(0, 239)}…` : redacted
+}
+
 const INTERACTION_AUDIT_ALLOWED_KEYS = new Set([
   'misalignedClicks',
   'acausalTransitions',
@@ -78,6 +151,7 @@ export function validateInteractionAudit(rawAudit, label = 'interactionAudit') {
     )
   }
   const evidenceFindings = rawAudit.evidenceFindings
+  let normalizedEvidenceFindings
   if (evidenceFindings !== undefined) {
     if (!Array.isArray(evidenceFindings) || evidenceFindings.length > 32) {
       throw new AestheticMcpError(
@@ -86,6 +160,7 @@ export function validateInteractionAudit(rawAudit, label = 'interactionAudit') {
         400
       )
     }
+    normalizedEvidenceFindings = []
     for (let i = 0; i < evidenceFindings.length; i += 1) {
       const item = evidenceFindings[i]
       if (
@@ -99,6 +174,7 @@ export function validateInteractionAudit(rawAudit, label = 'interactionAudit') {
           400
         )
       }
+      normalizedEvidenceFindings.push(normalizeEvidenceFindingText(item))
     }
   }
   return {
@@ -106,15 +182,22 @@ export function validateInteractionAudit(rawAudit, label = 'interactionAudit') {
     ...(acausalTransitions !== undefined ? { acausalTransitions } : {}),
     ...(sliderDriftPx !== undefined ? { sliderDriftPx } : {}),
     ...(clickCropChecksVerified !== undefined ? { clickCropChecksVerified } : {}),
-    ...(evidenceFindings !== undefined ? { evidenceFindings: [...evidenceFindings] } : {})
+    ...(normalizedEvidenceFindings !== undefined ? { evidenceFindings: normalizedEvidenceFindings } : {})
   }
 }
 
 export function evaluateInteractionAudit(rawAudit, baseScore = 90) {
   const audit = validateInteractionAudit(rawAudit)
-  const misalignedClicks = audit.misalignedClicks ?? 0
-  const acausalTransitions = audit.acausalTransitions ?? 0
-  const sliderDriftPx = audit.sliderDriftPx ?? 0
+  const normalizedAudit =
+    audit.evidenceFindings !== undefined
+      ? {
+          ...audit,
+          evidenceFindings: audit.evidenceFindings.map((finding) => normalizeEvidenceFindingText(finding))
+        }
+      : audit
+  const misalignedClicks = normalizedAudit.misalignedClicks ?? 0
+  const acausalTransitions = normalizedAudit.acausalTransitions ?? 0
+  const sliderDriftPx = normalizedAudit.sliderDriftPx ?? 0
   const vetoTriggered =
     misalignedClicks > 0 ||
     acausalTransitions > 0 ||
@@ -140,11 +223,13 @@ export function evaluateInteractionAudit(rawAudit, baseScore = 90) {
   const actionableFixes = vetoTriggered
     ? [
         UI_CURSOR_ACTIONABLE_FIX,
-        ...(audit.evidenceFindings ?? []).map((finding) => `Interaction audit finding: ${finding}`)
+        ...(normalizedAudit.evidenceFindings ?? []).map((finding) =>
+          redactSecretsLinear(`Interaction audit finding: ${finding}`)
+        )
       ]
     : []
   return {
-    interactionAudit: audit,
+    interactionAudit: normalizedAudit,
     vetoTriggered,
     hardVetoes,
     violationCodes,
@@ -253,16 +338,20 @@ function buildRubricDimScore(key, rawEarned, notesZh) {
 export function evaluateAestheticRubric(input) {
   const round = input?.round ?? 0
   const rawTelemetry = input?.telemetry ?? {}
-  if (input?.interactionAudit !== undefined) {
-    validateInteractionAudit(input.interactionAudit, 'evaluateAestheticRubric.interactionAudit')
-  }
-  if (rawTelemetry?.interactionAudit !== undefined) {
-    validateInteractionAudit(rawTelemetry.interactionAudit, 'evaluateAestheticRubric.telemetry.interactionAudit')
-  }
-  const telemetry =
+  const normalizedInputAudit =
     input?.interactionAudit !== undefined
-      ? { ...rawTelemetry, interactionAudit: input.interactionAudit }
-      : rawTelemetry
+      ? validateInteractionAudit(input.interactionAudit, 'evaluateAestheticRubric.interactionAudit')
+      : undefined
+  const normalizedTelemetryAudit =
+    rawTelemetry?.interactionAudit !== undefined
+      ? validateInteractionAudit(rawTelemetry.interactionAudit, 'evaluateAestheticRubric.telemetry.interactionAudit')
+      : undefined
+  const telemetry =
+    normalizedInputAudit !== undefined
+      ? { ...rawTelemetry, interactionAudit: normalizedInputAudit }
+      : normalizedTelemetryAudit !== undefined
+        ? { ...rawTelemetry, interactionAudit: normalizedTelemetryAudit }
+        : rawTelemetry
   if (
     telemetry.crossShotLuminanceJumpMax !== undefined &&
     (typeof telemetry.crossShotLuminanceJumpMax !== 'number' ||

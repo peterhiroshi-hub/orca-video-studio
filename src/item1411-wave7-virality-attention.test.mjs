@@ -10,7 +10,7 @@
 // - cloud_brain_activity without valid costEstimateToken -> 402 COST_ESTIMATE_REQUIRED;
 //   with valid token & unconfigured credentials -> 424 PROVIDER_REQUIRED;
 // - Invalid/duplicate targetPlatforms & out-of-range hookFloor/aestheticFloor -> 400 INVALID_SCHEMA (live stdio -32602/toolError);
-// - 13/13 shared Core SHA-256 parity (6d3078a1), 78/78 Core skills, 11/11 vendor < 512,000 B (workbench-modals.js < 470,000 B),
+// - 13/13 shared Core SHA-256 parity (d2f5689e), 78/78 Core skills, 11/11 vendor < 512,000 B (workbench-modals.js < 470,000 B),
 //   worker/editor isolation, and 0 B protected file diff.
 
 import assert from 'node:assert/strict'
@@ -41,18 +41,18 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(__dirname, '..')
 const SERVER_PATH = path.join(REPO_ROOT, 'src', 'mcp-server.mjs')
 const VENDOR_DIR = path.join(REPO_ROOT, 'src', 'editor', 'vendor')
-const CORE_ROOT = '/Users/mahao/orca/workspaces/video-studio-core/item-1467-akina-v21-core'
-const PINNED_CORE_SHA = '6d3078a1d2ccf23a561e557298abc6f3e18d885b'
+const CORE_ROOT = '/Users/mahao/orca/workspaces/video-studio-core/item-1467-r2-core'
+const PINNED_CORE_SHA = 'd2f5689e6dd2b6089d2662cf987a103b18648c6e'
 
 const EXPECTED_SHARED_13_SHA256 = {
-  'src/akina-wave7-virality-attention.mjs': 'b3e2e6d0b3e6a41af0d43edf40cfccc020dc173d02e946adbd2e545476bea9ef',
+  'src/akina-wave7-virality-attention.mjs': 'cbb4f53d835b48910eb3721c5996c710a41f63ab438af0562baf46f8d65444b6',
   'src/akina-wave6-creative-memory-brandkit.mjs': 'ebeca1dbe82eed0691292e59aa006b98c1001929cef025b62b6f0eb51adee0da',
   'src/akina-wave5-editing-workflows.mjs': '5785ec2579a39e2dd3661fdc4528f1fac89fd77e2bb91b3f91305cfa5d77de5c',
-  'src/akina-wave4-local-intel.mjs': 'b5a12085c1c0ddef62716c473700f5b51296235bbbdf3d0b162449f0018254f9',
+  'src/akina-wave4-local-intel.mjs': 'adebd65388b607498f73e2588e5e20eab927c13d53eb0ffec739db2ab512f5f5',
   'src/mcp-server.mjs': '4eb3dcbbee12f5211ce4ea76a6d9c4ce2a78db10b1115a7a9059f9faf5ec9f5e',
   'src/wave3-bridge-core.mjs': '56352ea024ec05a54233f9a226d6b9bd06a02623e5d1a5ca71ef9d31797bad0c',
   'src/dual-carrier-runtime.mjs': '60606491b4a91b41deba13aa09cbb70956dcc56ca063ffc87e3f7b2ad936175c',
-  'src/aesthetic-mcp-core.mjs': '0fda1e789a2008154b42e4882bf58bb4bdbbcdb47d4e6fb628b6211d3e4ce0ab',
+  'src/aesthetic-mcp-core.mjs': '7c740fd8f5d74a1e446fc0a627dc9a372b135fb1921e827e3b90d49dae99d7eb',
   'skills/ovs-cinematic-taste/SKILL.md': '0a467d11dcb03784ac302deefa602f946910fc7db15f0516528a0a01c6de2d06',
   'skills/ovs-studio-operator/SKILL.md': 'd149a43c57c93030bcf546e4c5ab33013efdf2d60900daf3c0cf4cf7c800abab',
   'skills/ovs-studio-operator/references/mcp-workflow.md':
@@ -756,7 +756,7 @@ test('Item #1411 Wave 7 (4): Live Stdio MCP (62 tools, -32602/INVALID_SCHEMA, 0 
     )
   }
 
-  // Verify 11/11 vendor files pinned to 6d3078a1 & < 512,000 B (workbench-modals.js < 470,000 B) & W3C SVG NS preserved
+  // Verify 11/11 vendor files pinned to d2f5689e & < 512,000 B (workbench-modals.js < 470,000 B) & W3C SVG NS preserved
   const provenance = JSON.parse(fs.readFileSync(path.join(VENDOR_DIR, 'provenance.json'), 'utf8'))
   assert.equal(provenance.sourceCommit, PINNED_CORE_SHA)
   assert.equal(provenance.pinnedCommit, PINNED_CORE_SHA)
