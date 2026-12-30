@@ -33,6 +33,7 @@ import {
   resolveAuthorizedContextRoots,
   resolveAuthorizedExistingFile,
   resolveAuthorizedOutputPath,
+  resolveHealthyTmpDir,
   resolveProjectFileForTool,
   secondsToRational,
   strictlyInside,
@@ -2343,7 +2344,7 @@ export async function generateCoverVariants(args = {}, context = {}) {
             `drawbox=x=${safeX}:y=${safeY}:w=${safeW}:h=4:color=${ffmpegAccent}@0.38:t=fill`
           ]
           if (drawtextFont) {
-            const osTmp = os.tmpdir()
+            const osTmp = resolveHealthyTmpDir()
             const baseTmpDir = /[':\\\r\n\0]/.test(osTmp) ? '/tmp' : osTmp
             drawtextTmpDir = fs.mkdtempSync(path.join(baseTmpDir, 'ovs-drawtext-'), { mode: 0o700 })
             fs.chmodSync(drawtextTmpDir, 0o700)

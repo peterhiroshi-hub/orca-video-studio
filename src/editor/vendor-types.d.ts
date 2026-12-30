@@ -1830,6 +1830,13 @@ declare module "*/vendor/workbench-ui.js" {
       readonly aestheticFloor?: number
       readonly exportHeatmapArtifact?: boolean
       readonly costEstimateToken?: string
+      readonly interactionAudit?: {
+        readonly misalignedClicks?: number
+        readonly acausalTransitions?: number
+        readonly sliderDriftPx?: number
+        readonly clickCropChecksVerified?: boolean
+        readonly evidenceFindings?: readonly string[]
+      }
     }) => Promise<Readonly<Record<string, unknown>> & { readonly ok: boolean; readonly updatedProject?: CoreProjectDocument }>
     listProjectResources?: (input?: { readonly projectId?: string }) => Promise<ListProjectResourcesResult>
     revealProjectResource?: (filePath: string) => Promise<RevealProjectResourceResult>

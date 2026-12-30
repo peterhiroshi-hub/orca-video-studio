@@ -58,6 +58,61 @@ const DEFAULT_TRUSTED_BIN_DIRS = Object.freeze([
 ])
 
 const PNG_SIG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+const TRANSIENT_ORCA_TMPDIR_RE = /\/oacp-\d+\/[0-9a-f]+\/run-[A-Za-z0-9_-]+\/?$/
+
+export function isTransientOrcaTmpDir(rawPath) {
+  if (typeof rawPath !== 'string' || !rawPath.trim()) return false
+  return TRANSIENT_ORCA_TMPDIR_RE.test(rawPath.trim().replace(/\\/g, '/'))
+}
+
+function validateHealthyTmpCandidate(candidate) {
+  if (typeof candidate !== 'string') return null
+  const trimmed = candidate.trim()
+  if (!trimmed || isTransientOrcaTmpDir(trimmed)) return null
+  try {
+    const real = fs.realpathSync(trimmed)
+    if (isTransientOrcaTmpDir(real)) return null
+    const st = fs.statSync(real)
+    if (!st.isDirectory()) return null
+    fs.accessSync(real, fs.constants.R_OK | fs.constants.W_OK | fs.constants.X_OK)
+    return trimmed
+  } catch {
+    return null
+  }
+}
+
+export function resolveHealthyTmpDir() {
+  for (const cand of [process.env.TMPDIR, process.env.TMP, process.env.TEMP, os.tmpdir()]) {
+    const valid = validateHealthyTmpCandidate(cand)
+    if (valid) return valid
+  }
+  if (process.platform === 'darwin') {
+    try {
+      const rawDarwinTmp = execFileSync('/usr/bin/getconf', ['DARWIN_USER_TEMP_DIR'], {
+        encoding: 'utf8',
+        timeout: 2000
+      }).trim()
+      const cleaned =
+        rawDarwinTmp.length > 1 && rawDarwinTmp.endsWith('/')
+          ? rawDarwinTmp.slice(0, -1)
+          : rawDarwinTmp
+      const validDarwin = validateHealthyTmpCandidate(cleaned)
+      if (validDarwin) return validDarwin
+    } catch {
+      // Fall through to /tmp fallback
+    }
+  }
+  try {
+    const canonicalSlashTmp = fs.realpathSync('/tmp')
+    const validCanonical = validateHealthyTmpCandidate(canonicalSlashTmp)
+    if (validCanonical) return validCanonical
+  } catch {
+    // Ignore and test /tmp directly
+  }
+  const validSlashTmp = validateHealthyTmpCandidate('/tmp')
+  if (validSlashTmp) return validSlashTmp
+  return os.tmpdir()
+}
 const CRC_TABLE = (() => {
   const table = new Uint32Array(256)
   for (let n = 0; n < 256; n += 1) {
@@ -300,6 +355,7 @@ export function isBroadSystemRoot(dirPath) {
   }
   const homeDir = os.homedir()
   const exactProtected = [
+    resolveHealthyTmpDir(),
     os.tmpdir(),
     '/tmp',
     '/private',
@@ -1309,7 +1365,7 @@ export async function transcribeWordTimestamps(args, context = {}) {
     ? { binary: testMlxBin, dirs: safePathDirs(roots) }
     : findTrustedExecutable('mlx_whisper', roots)
   if (mlxBin) {
-    const tmpOut = fs.mkdtempSync(path.join(os.tmpdir(), 'ovs-mlx-whisper-'))
+    const tmpOut = fs.mkdtempSync(path.join(resolveHealthyTmpDir(), 'ovs-mlx-whisper-'))
     try {
       const cliArgs = [
         mediaRes.filePath,
@@ -1353,7 +1409,7 @@ export async function transcribeWordTimestamps(args, context = {}) {
   // Tier 2: whisper-cli / whisper
   const whisperBin = findTrustedExecutable('whisper-cli', roots) ?? findTrustedExecutable('whisper', roots)
   if (whisperBin) {
-    const tmpOut = fs.mkdtempSync(path.join(os.tmpdir(), 'ovs-whisper-cli-'))
+    const tmpOut = fs.mkdtempSync(path.join(resolveHealthyTmpDir(), 'ovs-whisper-cli-'))
     try {
       const isWhisperCpp = path.basename(whisperBin.binary).includes('whisper-cli')
       const outBase = path.join(tmpOut, baseName)

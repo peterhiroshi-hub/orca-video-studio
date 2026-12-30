@@ -9,8 +9,14 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { promisify } from 'node:util'
 import {
+  AestheticMcpError,
   evaluateAestheticRubric,
-  evaluatePurityHardGate
+  evaluateInteractionAudit,
+  evaluatePurityHardGate,
+  UI_CURSOR_ACTIONABLE_FIX,
+  UI_CURSOR_MAX_SCORE_WHEN_VETOED,
+  UI_CURSOR_VETO_CODE,
+  validateInteractionAudit
 } from './aesthetic-mcp-core.mjs'
 import {
   buildExecOptions,
@@ -885,7 +891,22 @@ export const WAVE7_TOOLS = [
         hookFloor: { type: 'number', minimum: 0, maximum: 100, default: 85 },
         aestheticFloor: { type: 'number', minimum: 0, maximum: 100, default: 90 },
         exportHeatmapArtifact: { type: 'boolean', default: true },
-        costEstimateToken: { type: 'string' }
+        costEstimateToken: { type: 'string' },
+        interactionAudit: {
+          type: 'object',
+          additionalProperties: false,
+          properties: {
+            misalignedClicks: { type: 'integer', minimum: 0 },
+            acausalTransitions: { type: 'integer', minimum: 0 },
+            sliderDriftPx: { type: 'number', minimum: 0 },
+            clickCropChecksVerified: { type: 'boolean' },
+            evidenceFindings: {
+              type: 'array',
+              maxItems: 32,
+              items: { type: 'string', maxLength: 240 }
+            }
+          }
+        }
       },
       additionalProperties: false
     }
@@ -945,6 +966,16 @@ export function validateWave7ToolArgs(toolName, args) {
   }
   if (args.costEstimateToken !== undefined && typeof args.costEstimateToken !== 'string') {
     return invalidSchema('costEstimateToken 必须为字符串。')
+  }
+  if (args.interactionAudit !== undefined) {
+    try {
+      validateInteractionAudit(args.interactionAudit, 'interactionAudit')
+    } catch (err) {
+      if (err instanceof AestheticMcpError) {
+        return invalidSchema(err.message)
+      }
+      return invalidSchema('interactionAudit 格式无效。')
+    }
   }
   return null
 }
@@ -1457,6 +1488,15 @@ export async function evaluateViralityAndAttention(rawArgs = {}, context = {}) {
     }
   }
 
+  const normalizedInteractionAudit =
+    args.interactionAudit !== undefined
+      ? validateInteractionAudit(args.interactionAudit, 'interactionAudit')
+      : undefined
+  const interactionAuditEval =
+    normalizedInteractionAudit !== undefined
+      ? evaluateInteractionAudit(normalizedInteractionAudit, 90)
+      : null
+
   const telemetry = {
     testsrc2Detected,
     colorbarOrSyntheticDetected,
@@ -1467,6 +1507,7 @@ export async function evaluateViralityAndAttention(rawArgs = {}, context = {}) {
     primitiveCgDetected,
     plasticAiLookDetected,
     collageStyleMismatchDetected,
+    ...(normalizedInteractionAudit !== undefined ? { interactionAudit: normalizedInteractionAudit } : {}),
     audioStats: {
       midFilmSilenceGapCount: midFilmSilenceSeconds,
       maxMidFilmSilenceGapSec: midFilmSilenceSeconds
@@ -1503,11 +1544,18 @@ export async function evaluateViralityAndAttention(rawArgs = {}, context = {}) {
     }
   })
 
+  const cappedBrainAScore = interactionAuditEval?.vetoTriggered
+    ? Math.min(rubric.totalScore, UI_CURSOR_MAX_SCORE_WHEN_VETOED)
+    : rubric.totalScore
   const brainA = {
-    score: rubric.totalScore,
+    score: cappedBrainAScore,
     floor: aestheticFloor,
-    passed: rubric.purityHardGatePassed && rubric.totalScore >= aestheticFloor && purityCheck.violationCodes.length === 0,
-    gradeTier: rubric.gradeTier,
+    passed:
+      rubric.purityHardGatePassed &&
+      cappedBrainAScore >= aestheticFloor &&
+      purityCheck.violationCodes.length === 0 &&
+      !interactionAuditEval?.vetoTriggered,
+    gradeTier: interactionAuditEval?.vetoTriggered ? 'REJECT' : rubric.gradeTier,
     hardVetoes: purityCheck.violationCodes.length,
     violationCodes: purityCheck.violationCodes,
     reasonsZh: rubric.purityViolationReasonsZh,
@@ -1525,6 +1573,14 @@ export async function evaluateViralityAndAttention(rawArgs = {}, context = {}) {
 
   const blockers = []
   const actionableFixes = []
+
+  if (interactionAuditEval?.vetoTriggered) {
+    blockers.push(UI_CURSOR_VETO_CODE)
+    actionableFixes.push(UI_CURSOR_ACTIONABLE_FIX)
+    for (const finding of normalizedInteractionAudit?.evidenceFindings ?? []) {
+      actionableFixes.push(`Interaction audit finding: ${finding}`)
+    }
+  }
 
   if (!brainA.passed) {
     if (brainA.hardVetoes > 0) {

@@ -8,7 +8,7 @@
 //   ovs_score_timeline_sfx (duckingDb bounds [-24, -3], <= 1/fps onset cues, non-silent WAVs);
 // - #1217 multi-timeline isolation + outside-root args.projectPath 403 + symlink/hardlink (nlink !== 1) rejection;
 // - Live stdio src/mcp-server.mjs tools/list = exact 57 tools, 0 unregistered ovs_* in ovs://manuals/* & skills/;
-// - 11/11 shared Core SHA-256 parity (d13734ab), 78/78 skills, 11/11 vendor < 512,000 B, akina-wave5 isolated from worker/editor.
+// - 11/11 shared Core SHA-256 parity (2da52131), 78/78 skills, 11/11 vendor < 512,000 B, akina-wave5 isolated from worker/editor.
 
 import assert from 'node:assert/strict'
 import { execFileSync, spawn, spawnSync } from 'node:child_process'
@@ -36,20 +36,20 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(__dirname, '..')
 const SERVER_PATH = path.join(REPO_ROOT, 'src', 'mcp-server.mjs')
 const VENDOR_DIR = path.join(REPO_ROOT, 'src', 'editor', 'vendor')
-const CORE_ROOT = '/Users/mahao/orca/workspaces/video-studio-core/item-1411-w7-r2-core'
-const PINNED_CORE_SHA = 'd13734abe191e6130486c6ff836dbd4cc509ed3c'
+const CORE_ROOT = '/Users/mahao/orca/workspaces/video-studio-core/item-1467-akina-v21-core'
+const PINNED_CORE_SHA = '2da52131853fb3e9396e927d2233e538dff97cf9'
 
 const EXPECTED_SHARED_11_SHA256 = {
   'src/akina-wave5-editing-workflows.mjs': '5785ec2579a39e2dd3661fdc4528f1fac89fd77e2bb91b3f91305cfa5d77de5c',
-  'src/akina-wave4-local-intel.mjs': 'dd29c04c8fa7d4ee98a52b5b34b6b1679475a79b8406deef6a140022304e1507',
-  'src/mcp-server.mjs': '91b062d96428d51d2bf6f37153bc15e099a2b878cb9bb2dd6021c70d4986345f',
+  'src/akina-wave4-local-intel.mjs': 'b5a12085c1c0ddef62716c473700f5b51296235bbbdf3d0b162449f0018254f9',
+  'src/mcp-server.mjs': '4eb3dcbbee12f5211ce4ea76a6d9c4ce2a78db10b1115a7a9059f9faf5ec9f5e',
   'src/wave3-bridge-core.mjs': '56352ea024ec05a54233f9a226d6b9bd06a02623e5d1a5ca71ef9d31797bad0c',
   'src/dual-carrier-runtime.mjs': '60606491b4a91b41deba13aa09cbb70956dcc56ca063ffc87e3f7b2ad936175c',
-  'src/aesthetic-mcp-core.mjs': 'b8aab4e5d1e0b4fcd5501ee62e1e2335ed8fc0fef5533aa0a16c1771b5729a25',
-  'skills/ovs-cinematic-taste/SKILL.md': 'e101fd9e8bbe7c9db1ab39dae35d62e08398c16dda5abb24eb0fc830c3156369',
+  'src/aesthetic-mcp-core.mjs': '0fda1e789a2008154b42e4882bf58bb4bdbbcdb47d4e6fb628b6211d3e4ce0ab',
+  'skills/ovs-cinematic-taste/SKILL.md': '0a467d11dcb03784ac302deefa602f946910fc7db15f0516528a0a01c6de2d06',
   'skills/ovs-studio-operator/SKILL.md': 'd149a43c57c93030bcf546e4c5ab33013efdf2d60900daf3c0cf4cf7c800abab',
   'skills/ovs-studio-operator/references/mcp-workflow.md':
-    'f5398022e08483c3842f22fa892af3db7afdbdba290ee2fbc038981fdf029d33',
+    'dc5fcf7d4a1a9389af81d73718ae98386ac96d32515e49c1f5949d2051d090c4',
   'skills/ovs-studio-operator/references/multi-timeline.md':
     '078429eab22f28f478cdd4b538c5c916fcdb673075a459a9c3769384fede490f',
   'skills/ovs-studio-operator/references/media-library.md':
@@ -1039,7 +1039,7 @@ test('Item #1411 Wave 5 Security, Live Stdio MCP (61 tools) & Parity (11/11 Core
     assert.equal(src.includes('akina-wave5-editing-workflows'), false, `${editorFile} must not reference akina-wave5`)
   }
 
-  // 6. Verify 11/11 vendor files pinned to d13734ab & < 512,000 B & W3C SVG NS preserved
+  // 6. Verify 11/11 vendor files pinned to 2da52131 & < 512,000 B & W3C SVG NS preserved
   const provenance = JSON.parse(fs.readFileSync(path.join(VENDOR_DIR, 'provenance.json'), 'utf8'))
   assert.equal(provenance.sourceCommit, PINNED_CORE_SHA)
   assert.equal(provenance.pinnedCommit, PINNED_CORE_SHA)

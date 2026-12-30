@@ -9,11 +9,154 @@ import fs, { existsSync } from 'node:fs'
 import { lstat, mkdir, readFile, realpath } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
+import { resolveHealthyTmpDir } from './akina-wave4-local-intel.mjs'
 
 export const AESTHETIC_RELEASE_GATE_SCORE = 85
 export const MAX_AESTHETIC_REFINEMENT_ROUNDS = 2
 export const CROSS_SHOT_LUMINANCE_JUMP_WARN_THRESHOLD = 45
 export const CROSS_SHOT_CHROMA_JUMP_WARN_THRESHOLD = 35
+export const UI_CURSOR_VETO_CODE = 'UI_CURSOR_MISALIGNMENT_OR_ACAUSAL_STATE'
+export const UI_CURSOR_SLIDER_DRIFT_MAX_PX = 4
+export const UI_CURSOR_MAX_SCORE_WHEN_VETOED = 74
+export const UI_CURSOR_ACTIONABLE_FIX =
+  'Resolve UI_CURSOR_MISALIGNMENT_OR_ACAUSAL_STATE: verify every simulated click/drag target via getBoundingClientRect() + elementFromPoint() and inspect 1:1 360×360 click crops at t_click - 0.12s, t_click, and t_click + 0.25s.'
+const INTERACTION_AUDIT_CONTROL_CHAR_RE = /[\u0000-\u001f\u007f]/
+const INTERACTION_AUDIT_ALLOWED_KEYS = new Set([
+  'misalignedClicks',
+  'acausalTransitions',
+  'sliderDriftPx',
+  'clickCropChecksVerified',
+  'evidenceFindings'
+])
+
+export function validateInteractionAudit(rawAudit, label = 'interactionAudit') {
+  if (!isPlainObjectStrict(rawAudit)) {
+    throw new AestheticMcpError('INVALID_SCHEMA', `${label} must be a plain JSON object`, 400)
+  }
+  assertNoForbiddenKeys(rawAudit, label)
+  for (const key of Object.getOwnPropertyNames(rawAudit)) {
+    if (!INTERACTION_AUDIT_ALLOWED_KEYS.has(key)) {
+      throw new AestheticMcpError('INVALID_SCHEMA', `${label} rejects unknown field "${key}"`, 400)
+    }
+  }
+  const misalignedClicks = rawAudit.misalignedClicks
+  if (misalignedClicks !== undefined) {
+    if (typeof misalignedClicks !== 'number' || !Number.isInteger(misalignedClicks) || misalignedClicks < 0) {
+      throw new AestheticMcpError(
+        'INVALID_SCHEMA',
+        `${label}.misalignedClicks must be a finite integer >= 0`,
+        400
+      )
+    }
+  }
+  const acausalTransitions = rawAudit.acausalTransitions
+  if (acausalTransitions !== undefined) {
+    if (typeof acausalTransitions !== 'number' || !Number.isInteger(acausalTransitions) || acausalTransitions < 0) {
+      throw new AestheticMcpError(
+        'INVALID_SCHEMA',
+        `${label}.acausalTransitions must be a finite integer >= 0`,
+        400
+      )
+    }
+  }
+  const sliderDriftPx = rawAudit.sliderDriftPx
+  if (sliderDriftPx !== undefined) {
+    if (typeof sliderDriftPx !== 'number' || !Number.isFinite(sliderDriftPx) || sliderDriftPx < 0) {
+      throw new AestheticMcpError(
+        'INVALID_SCHEMA',
+        `${label}.sliderDriftPx must be a finite number >= 0`,
+        400
+      )
+    }
+  }
+  const clickCropChecksVerified = rawAudit.clickCropChecksVerified
+  if (clickCropChecksVerified !== undefined && typeof clickCropChecksVerified !== 'boolean') {
+    throw new AestheticMcpError(
+      'INVALID_SCHEMA',
+      `${label}.clickCropChecksVerified must be a boolean`,
+      400
+    )
+  }
+  const evidenceFindings = rawAudit.evidenceFindings
+  if (evidenceFindings !== undefined) {
+    if (!Array.isArray(evidenceFindings) || evidenceFindings.length > 32) {
+      throw new AestheticMcpError(
+        'INVALID_SCHEMA',
+        `${label}.evidenceFindings must be an array with at most 32 entries`,
+        400
+      )
+    }
+    for (let i = 0; i < evidenceFindings.length; i += 1) {
+      const item = evidenceFindings[i]
+      if (
+        typeof item !== 'string' ||
+        item.length > 240 ||
+        INTERACTION_AUDIT_CONTROL_CHAR_RE.test(item)
+      ) {
+        throw new AestheticMcpError(
+          'INVALID_SCHEMA',
+          `${label}.evidenceFindings[${i}] must be a string <= 240 chars without control characters`,
+          400
+        )
+      }
+    }
+  }
+  return {
+    ...(misalignedClicks !== undefined ? { misalignedClicks } : {}),
+    ...(acausalTransitions !== undefined ? { acausalTransitions } : {}),
+    ...(sliderDriftPx !== undefined ? { sliderDriftPx } : {}),
+    ...(clickCropChecksVerified !== undefined ? { clickCropChecksVerified } : {}),
+    ...(evidenceFindings !== undefined ? { evidenceFindings: [...evidenceFindings] } : {})
+  }
+}
+
+export function evaluateInteractionAudit(rawAudit, baseScore = 90) {
+  const audit = validateInteractionAudit(rawAudit)
+  const misalignedClicks = audit.misalignedClicks ?? 0
+  const acausalTransitions = audit.acausalTransitions ?? 0
+  const sliderDriftPx = audit.sliderDriftPx ?? 0
+  const vetoTriggered =
+    misalignedClicks > 0 ||
+    acausalTransitions > 0 ||
+    sliderDriftPx > UI_CURSOR_SLIDER_DRIFT_MAX_PX
+  const safeBase =
+    typeof baseScore === 'number' && Number.isFinite(baseScore)
+      ? Math.max(0, Math.min(100, Math.round(baseScore * 100) / 100))
+      : 90
+  const cappedScore = vetoTriggered
+    ? Math.min(safeBase, UI_CURSOR_MAX_SCORE_WHEN_VETOED)
+    : safeBase
+  const hardVetoes = vetoTriggered ? [UI_CURSOR_VETO_CODE] : []
+  const violationCodes = vetoTriggered ? [UI_CURSOR_VETO_CODE] : []
+  const gradeTier = vetoTriggered
+    ? 'REJECT'
+    : cappedScore >= 90
+      ? 'S'
+      : cappedScore >= 85
+        ? 'A'
+        : cappedScore >= 75
+          ? 'B'
+          : 'REJECT'
+  const actionableFixes = vetoTriggered
+    ? [
+        UI_CURSOR_ACTIONABLE_FIX,
+        ...(audit.evidenceFindings ?? []).map((finding) => `Interaction audit finding: ${finding}`)
+      ]
+    : []
+  return {
+    interactionAudit: audit,
+    vetoTriggered,
+    hardVetoes,
+    violationCodes,
+    aestheticScore: cappedScore,
+    score: cappedScore,
+    gradeTier,
+    verdict: vetoTriggered ? 'REJECT' : 'PASS',
+    passed: !vetoTriggered,
+    passedReleaseGate: !vetoTriggered && cappedScore >= AESTHETIC_RELEASE_GATE_SCORE,
+    actionableFixes
+  }
+}
 export const AESTHETIC_DIMENSION_SPECS = Object.freeze({
   D1_composition: Object.freeze({ key: 'D1_composition', maxPoints: 20, floorPoints: 14 }),
   D2_color_lut: Object.freeze({ key: 'D2_color_lut', maxPoints: 15, floorPoints: 10.5 }),
@@ -75,6 +218,16 @@ export function evaluatePurityHardGate(telemetry) {
     violationCodes.push('AUDIO_MIDFILM_SILENCE_GAP')
     reasonsZh.push(`检测到 ${audio.midFilmSilenceGapCount} 处片中异常静音断层（最长 ${(audio.maxMidFilmSilenceGapSec ?? 0).toFixed(2)}s），严禁无声 3D/AI 片段直接打断主音轨。`)
   }
+  const interactionAuditVeto =
+    telemetry?.interactionAudit !== undefined
+      ? evaluateInteractionAudit(telemetry.interactionAudit).vetoTriggered
+      : false
+  if (telemetry?.cursorMisalignmentOrAcausalDetected || interactionAuditVeto) {
+    violationCodes.push(UI_CURSOR_VETO_CODE)
+    reasonsZh.push(
+      '检测到 UI 指针偏位、滑块漂移 (> 4px) 或非因果状态跃迁，触发 UI_CURSOR_MISALIGNMENT_OR_ACAUSAL_STATE 硬否决（美学评分上限 <= 74），必须通过 getBoundingClientRect() + elementFromPoint() 校准并在 t_click - 0.12s、t_click、t_click + 0.25s 检查 1:1 360×360 点击裁切。'
+    )
+  }
   return {
     passed: violationCodes.length === 0,
     violationCodes,
@@ -99,7 +252,17 @@ function buildRubricDimScore(key, rawEarned, notesZh) {
 
 export function evaluateAestheticRubric(input) {
   const round = input?.round ?? 0
-  const telemetry = input?.telemetry ?? {}
+  const rawTelemetry = input?.telemetry ?? {}
+  if (input?.interactionAudit !== undefined) {
+    validateInteractionAudit(input.interactionAudit, 'evaluateAestheticRubric.interactionAudit')
+  }
+  if (rawTelemetry?.interactionAudit !== undefined) {
+    validateInteractionAudit(rawTelemetry.interactionAudit, 'evaluateAestheticRubric.telemetry.interactionAudit')
+  }
+  const telemetry =
+    input?.interactionAudit !== undefined
+      ? { ...rawTelemetry, interactionAudit: input.interactionAudit }
+      : rawTelemetry
   if (
     telemetry.crossShotLuminanceJumpMax !== undefined &&
     (typeof telemetry.crossShotLuminanceJumpMax !== 'number' ||
@@ -168,10 +331,13 @@ export function evaluateAestheticRubric(input) {
     D5_hook_arc: d5,
     D6_visual_purity: d6
   }
-  const totalScore =
+  let totalScore =
     Math.round(
       (d1.earnedPoints + d2.earnedPoints + d3.earnedPoints + d4.earnedPoints + d5.earnedPoints + d6.earnedPoints) * 100
     ) / 100
+  if (purity.violationCodes.includes(UI_CURSOR_VETO_CODE)) {
+    totalScore = Math.min(totalScore, UI_CURSOR_MAX_SCORE_WHEN_VETOED)
+  }
   const allFloorsPassed = Object.values(dimensions).every((d) => d.passedFloor)
   const passedReleaseGate = purity.passed && totalScore >= AESTHETIC_RELEASE_GATE_SCORE && allFloorsPassed
   let gradeTier = 'B'
@@ -236,6 +402,12 @@ export function evaluateAestheticRubric(input) {
     purityHardGatePassed: purity.passed,
     passedReleaseGate,
     purityViolationReasonsZh: [...purity.reasonsZh],
+    ...(purity.violationCodes.includes(UI_CURSOR_VETO_CODE)
+      ? {
+          hardVetoes: [...purity.violationCodes],
+          violationCodes: [...purity.violationCodes]
+        }
+      : {}),
     ...(continuityWarningsZh.length > 0 ? { continuityWarningsZh } : {}),
     dimensions,
     telemetry,
@@ -1080,7 +1252,7 @@ export async function extractAestheticContactSheet(input) {
     .slice(0, 12)
   const rawOutputPngPath =
     input.outputPngPath ??
-    path.join(os.tmpdir(), 'ovs-mcp-contact-sheets', `run_${sheetSlug}`, `sheet_${sheetSlug}.png`)
+    path.join(resolveHealthyTmpDir(), 'ovs-mcp-contact-sheets', `run_${sheetSlug}`, `sheet_${sheetSlug}.png`)
   const outputPngPath = await assertSafeOutputPngPath(rawOutputPngPath)
 
   const info = await probeMediaWithFfprobe(canonicalVideo, ffprobeBin, timeoutMs)
@@ -2119,11 +2291,31 @@ export function manageAestheticSim(rawPayload, options = {}) {
     throw new AestheticMcpError('INVALID_SCHEMA', 'ovs_manage_aesthetic_sim input must be a plain object', 400)
   }
   assertNoForbiddenKeys(rawPayload, 'ovs_manage_aesthetic_sim')
+  const validatedAudit =
+    rawPayload.interactionAudit !== undefined
+      ? validateInteractionAudit(rawPayload.interactionAudit, 'ovs_manage_aesthetic_sim.interactionAudit')
+      : undefined
+  const buildAuditFields = (baseScore = 90) => {
+    if (validatedAudit === undefined) return {}
+    const evalRes = evaluateInteractionAudit(validatedAudit, baseScore)
+    return {
+      interactionAudit: evalRes.interactionAudit,
+      hardVetoes: evalRes.hardVetoes,
+      violationCodes: evalRes.violationCodes,
+      aestheticScore: evalRes.aestheticScore,
+      score: evalRes.score,
+      gradeTier: evalRes.gradeTier,
+      verdict: evalRes.verdict,
+      passed: evalRes.passed,
+      passedReleaseGate: evalRes.passedReleaseGate,
+      actionableFixes: evalRes.actionableFixes
+    }
+  }
 
   const action = rawPayload.action
   if (action === 'query') {
     for (const key of Object.keys(rawPayload)) {
-      if (!['action', 'scopeTag', 'limit'].includes(key)) {
+      if (!['action', 'scopeTag', 'limit', 'interactionAudit'].includes(key)) {
         throw new AestheticMcpError('INVALID_SCHEMA', `query action rejects unknown field "${key}"`, 400)
       }
     }
@@ -2145,13 +2337,14 @@ export function manageAestheticSim(rawPayload, options = {}) {
       action: 'query',
       rules,
       snapshotHash: snapshot.snapshotHash,
-      activeCount: snapshot.rules.filter((r) => r.status === 'ADOPTED').length
+      activeCount: snapshot.rules.filter((r) => r.status === 'ADOPTED').length,
+      ...buildAuditFields(90)
     }
   }
 
   if (action === 'adopt') {
     for (const key of Object.keys(rawPayload)) {
-      if (!['action', 'rules'].includes(key)) {
+      if (!['action', 'rules', 'interactionAudit'].includes(key)) {
         throw new AestheticMcpError('INVALID_SCHEMA', `adopt action rejects unknown field "${key}"`, 400)
       }
     }
@@ -2159,6 +2352,10 @@ export function manageAestheticSim(rawPayload, options = {}) {
     const addedIdSet = new Set(appended.addedOrUpdatedRuleIds)
     const adoptedRules = appended.snapshot.rules.filter(
       (r) => r.status === 'ADOPTED' && addedIdSet.has(r.ruleId)
+    )
+    const maxAfter = adoptedRules.reduce(
+      (acc, r) => (typeof r.afterScore === 'number' && Number.isFinite(r.afterScore) ? Math.max(acc, r.afterScore) : acc),
+      90
     )
     return {
       ok: true,
@@ -2169,13 +2366,14 @@ export function manageAestheticSim(rawPayload, options = {}) {
       rollbackSnapshotHash: appended.previousSnapshotHash,
       activeCount: appended.snapshot.rules.filter((r) => r.status === 'ADOPTED').length,
       prunedRuleIds: appended.prunedRuleIds,
-      mergedDuplicateCount: appended.mergedDuplicateCount
+      mergedDuplicateCount: appended.mergedDuplicateCount,
+      ...buildAuditFields(maxAfter)
     }
   }
 
   if (action === 'rollback') {
     for (const key of Object.keys(rawPayload)) {
-      if (!['action', 'rollbackSnapshotHash', 'ruleId'].includes(key)) {
+      if (!['action', 'rollbackSnapshotHash', 'ruleId', 'interactionAudit'].includes(key)) {
         throw new AestheticMcpError('INVALID_SCHEMA', `rollback action rejects unknown field "${key}"`, 400)
       }
     }
@@ -2208,7 +2406,8 @@ export function manageAestheticSim(rawPayload, options = {}) {
           restored: false,
           rules: current.rules.filter((r) => r.status === 'ADOPTED'),
           snapshotHash: current.snapshotHash,
-          rolledBackRuleIds: []
+          rolledBackRuleIds: [],
+          ...buildAuditFields(90)
         }
       }
       targetHash = matched.rollbackSnapshotHash
@@ -2221,7 +2420,8 @@ export function manageAestheticSim(rawPayload, options = {}) {
       restored: rolledBack.restored,
       rules: rolledBack.snapshot.rules.filter((r) => r.status === 'ADOPTED'),
       snapshotHash: rolledBack.snapshot.snapshotHash,
-      rolledBackRuleIds: rolledBack.rolledBackRuleIds
+      rolledBackRuleIds: rolledBack.rolledBackRuleIds,
+      ...buildAuditFields(90)
     }
   }
 
