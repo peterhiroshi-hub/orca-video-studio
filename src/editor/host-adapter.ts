@@ -254,7 +254,10 @@ export function createWorkbenchUiHostAdapter(options: {
       )
     },
 
-    async inspectGitHubBinding(projectFilePath: string): Promise<GitHubBindingState> {
+    async inspectGitHubBinding(
+      projectFilePath: string,
+      fetchOptions?: { readonly fetchRemote?: boolean }
+    ): Promise<GitHubBindingState> {
       try {
         const res = await hostBridge.panelMessaging.request<
           Record<string, unknown>,
@@ -262,6 +265,7 @@ export function createWorkbenchUiHostAdapter(options: {
         >('studio.github_sync_action', {
           action: 'inspect_binding',
           projectFilePath,
+          ...(fetchOptions?.fetchRemote ? { fetchRemote: true } : {}),
           actor: LOCKED_HOST_ACTOR
         })
         if (res?.binding) {
@@ -295,8 +299,12 @@ export function createWorkbenchUiHostAdapter(options: {
         },
         ...(res.commitSha ? { commitSha: res.commitSha } : {}),
         ...(res.prUrl || res.openPrUrl ? { prUrl: res.prUrl ?? res.openPrUrl } : {}),
+        ...(res.repoUrl ? { repoUrl: res.repoUrl } : {}),
+        ...(res.createdRepo !== undefined ? { createdRepo: res.createdRepo } : {}),
         ...(res.errorCode || res.code ? { errorCode: res.errorCode ?? res.code } : {}),
-        ...(res.message ? { message: res.message } : {})
+        ...(res.message ? { message: res.message } : {}),
+        ...(res.mergedProject ? { mergedProject: res.mergedProject } : {}),
+        ...(res.smartMergeSummary ? { smartMergeSummary: res.smartMergeSummary } : {})
       }
     },
 

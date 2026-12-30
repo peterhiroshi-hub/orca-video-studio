@@ -1056,6 +1056,10 @@ declare module "*/vendor/workbench-ui.js" {
     authGuidanceText?: string
     managedByBot: boolean
     lastSyncedAtIso?: string
+    aheadCount?: number
+    behindCount?: number
+    diverged?: boolean
+    remoteHeadSha?: string
   }
 
   export type GitHubBotActionKind =
@@ -1064,16 +1068,21 @@ declare module "*/vendor/workbench-ui.js" {
     | 'commit_version'
     | 'create_variant_branch'
     | 'open_review_pr'
+    | 'pull_remote'
+    | 'sync_smart'
 
   export interface GitHubBotActionRequestInput {
     action: GitHubBotActionKind
     projectFilePath: string
     repoFullName?: string
+    visibility?: 'private' | 'public'
     branchName?: string
     commitMessage?: string
     prTitle?: string
     prBody?: string
     includeExports?: boolean
+    conflictPreference?: 'prefer_local' | 'prefer_remote'
+    keepConflictCopyTimeline?: boolean
   }
 
   export interface SaveExportArtifactRequest {
@@ -1145,6 +1154,8 @@ declare module "*/vendor/workbench-ui.js" {
     readonly createdRepo?: boolean
     readonly errorCode?: string
     readonly message?: string
+    readonly mergedProject?: CoreProjectDocument
+    readonly smartMergeSummary?: string
   }
 
   export interface WorkbenchSystemDiagnostics {
@@ -1478,7 +1489,10 @@ declare module "*/vendor/workbench-ui.js" {
       listener: (event: ProjectFileSyncEvent) => void
     ) => () => void
     applyBotPatch?: (rawRequest: unknown) => Promise<ApplyBotPatchHostResult>
-    inspectGitHubBinding?: (projectFilePath: string) => Promise<GitHubBindingState>
+    inspectGitHubBinding?: (
+      projectFilePath: string,
+      options?: { readonly fetchRemote?: boolean }
+    ) => Promise<GitHubBindingState>
     runGitHubAction?: (request: GitHubBotActionRequestInput) => Promise<GitHubActionHostResult>
     getSystemDiagnostics?: () => Promise<WorkbenchSystemDiagnostics>
     copyToClipboard?: (text: string) => Promise<boolean>
@@ -2953,6 +2967,35 @@ declare module "*/vendor/core-schema.js" {
   export const renameTimelineInProject: typeof import("*/vendor/workbench-ui.js").renameTimelineInProject
   export const deleteTimelineInProject: typeof import("*/vendor/workbench-ui.js").deleteTimelineInProject
   export const importTimelinesIntoProject: typeof import("*/vendor/workbench-ui.js").importTimelinesIntoProject
+
+  export type SmartMergeConflictPreference = 'prefer_local' | 'prefer_remote'
+  export interface SmartMergeConflictEntry {
+    readonly scope: string
+    readonly field: string
+    readonly localValue: unknown
+    readonly remoteValue: unknown
+    readonly resolution: 'local' | 'remote'
+    readonly reason: string
+  }
+  export interface SmartMergeProjectDocumentsInput {
+    readonly base?: import("*/vendor/workbench-ui.js").CoreProjectDocument | null
+    readonly local: import("*/vendor/workbench-ui.js").CoreProjectDocument
+    readonly remote: import("*/vendor/workbench-ui.js").CoreProjectDocument
+    readonly prefer?: SmartMergeConflictPreference
+    readonly importConflictingRemoteTimelinesAsCopy?: boolean
+    readonly nowIso?: string
+  }
+  export interface SmartMergeProjectDocumentsResult {
+    readonly merged: import("*/vendor/workbench-ui.js").CoreProjectDocument
+    readonly mode: 'shared_history_3way' | 'same_project_2way' | 'unrelated_projects'
+    readonly conflicts: readonly SmartMergeConflictEntry[]
+    readonly backupTimelineIds: readonly string[]
+    readonly summaryZh: string
+    readonly summaryEn: string
+  }
+  export function smartMergeProjectDocuments(
+    input: SmartMergeProjectDocumentsInput
+  ): SmartMergeProjectDocumentsResult
 
   export type ProjectVisualBible = import("*/vendor/workbench-ui.js").ProjectVisualBible
   export const ProjectVisualBibleSchema: typeof import("*/vendor/workbench-ui.js").ProjectVisualBibleSchema
