@@ -10,7 +10,7 @@
 // 3. ProjectVisualBibleSchema, WorkbenchStore.updateVisualBible, formatOvsChatContext, buildOvsContextHeader.
 // 4. Byte-exact Core parity for all 5 synced files, 78/78 Core skills + THIRD_PARTY_NOTICES.md,
 //    zero unregistered `ovs_*` tools across skills/, 11/11 vendor files (< 512,000 B),
-//    Core SHA d13734abe191e6130486c6ff836dbd4cc509ed3c pin, 0 ghost exports / 0 duplicates,
+//    Core SHA d2f5689e6dd2b6089d2662cf987a103b18648c6e pin, 0 ghost exports / 0 duplicates,
 //    and 0 B diff on all protected baseline files.
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
@@ -37,16 +37,16 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(__dirname, '..')
 const SERVER_PATH = path.join(REPO_ROOT, 'src', 'mcp-server.mjs')
 const VENDOR_DIR = path.join(REPO_ROOT, 'src', 'editor', 'vendor')
-const CORE_ROOT = '/Users/mahao/orca/workspaces/video-studio-core/item-1411-w7-r2-core'
+const CORE_ROOT = '/Users/mahao/orca/workspaces/video-studio-core/item-1467-r2-core'
 
-const PINNED_CORE_SHA = 'd13734abe191e6130486c6ff836dbd4cc509ed3c'
+const PINNED_CORE_SHA = 'd2f5689e6dd2b6089d2662cf987a103b18648c6e'
 const STRICT_512K_BYTES = 512_000
 
 const EXPECTED_SYNCED_SHA256 = {
-  'src/mcp-server.mjs': '91b062d96428d51d2bf6f37153bc15e099a2b878cb9bb2dd6021c70d4986345f',
+  'src/mcp-server.mjs': '4eb3dcbbee12f5211ce4ea76a6d9c4ce2a78db10b1115a7a9059f9faf5ec9f5e',
   'src/dual-carrier-runtime.mjs': '60606491b4a91b41deba13aa09cbb70956dcc56ca063ffc87e3f7b2ad936175c',
-  'src/aesthetic-mcp-core.mjs': 'b8aab4e5d1e0b4fcd5501ee62e1e2335ed8fc0fef5533aa0a16c1771b5729a25',
-  'skills/ovs-cinematic-taste/SKILL.md': 'e101fd9e8bbe7c9db1ab39dae35d62e08398c16dda5abb24eb0fc830c3156369',
+  'src/aesthetic-mcp-core.mjs': '7c740fd8f5d74a1e446fc0a627dc9a372b135fb1921e827e3b90d49dae99d7eb',
+  'skills/ovs-cinematic-taste/SKILL.md': '0a467d11dcb03784ac302deefa602f946910fc7db15f0516528a0a01c6de2d06',
   'skills/ovs-studio-operator/references/media-library.md':
     'c0ce3605aa0122bbcb85084dbfd43315c80646e6fa435f4a52674682f9a236d7'
 }

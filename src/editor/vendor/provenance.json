@@ -1,59 +1,59 @@
 {
   "sourceRepo": "IcestoneTech/video-studio-core",
-  "sourceCommit": "d13734abe191e6130486c6ff836dbd4cc509ed3c",
-  "pinnedCommit": "d13734abe191e6130486c6ff836dbd4cc509ed3c",
+  "sourceCommit": "d2f5689e6dd2b6089d2662cf987a103b18648c6e",
+  "pinnedCommit": "d2f5689e6dd2b6089d2662cf987a103b18648c6e",
   "packageName": "@ovs/workbench-ui",
   "maxChunkBudgetBytes": 524288,
   "files": [
     {
       "file": "anime-vendor.js",
       "bytes": 65249,
-      "sha256": "4389f0dae8dc53246a451e583bf4eaa5c9167d904ef3456cf5fdf3dc6f4b7a04"
+      "sha256": "9a48924f2421de4d80d463b712083034e3a2b13a39e47acdefcad5f312c59c05"
     },
     {
       "file": "core-schema.js",
       "bytes": 422622,
-      "sha256": "a513b2645e0d4e1bdc842e42d8a8109de8ecc60425f13dd83cae7cb12a9b0298"
+      "sha256": "5c32a9ae7175b7dac99d3720975a6e87a64e6a02852a34f11de7963f9c6af15b"
     },
     {
       "file": "ovs-engines.js",
       "bytes": 489593,
-      "sha256": "da0be9180b39c444b6418cd9b6eb687a83873349448b602d55e16df253af62dd"
+      "sha256": "9ad3a4706fe7414b143394905f4e982d82b7507582d48f6afa0cc66262a7a4a8"
     },
     {
       "file": "react-vendor.js",
       "bytes": 213522,
-      "sha256": "36213d1f4c4b80c86b2b817fd654e9e6790f822b484d77cafe412d00fc8af519"
+      "sha256": "b435664194938d466f3d364b665e0a5333d0b6fd9f091b6aca2f3b1b767bb9c7"
     },
     {
       "file": "workbench-components.js",
-      "bytes": 459829,
-      "sha256": "7b00639075293ea2634584724cee8b7dad92f1b4c4c46d36749bc5e675b065ea"
+      "bytes": 459910,
+      "sha256": "599bbbec4f3e79b35a288237e81768d137196dc5cfcef847b7912975222958f1"
     },
     {
       "file": "workbench-modals.js",
       "bytes": 436378,
-      "sha256": "479928393bf670edc2d4c1833a1c82660c4999815c7e04c7eb70c9002323b36c"
+      "sha256": "3a7e9f13ebca8274dc9dd3cce696daeed703694c4b44814a60e852c7796466e9"
     },
     {
       "file": "workbench-ui.js",
       "bytes": 377738,
-      "sha256": "4e1d89507d13fb3247028d017d731d3c9193e9d6f07fbea6f4c5eb8b0cf99ff7"
+      "sha256": "60dbd2fd117fdbf60b533a9d7084aac4fa3c8d1f18541dc4b32109e2a432bac7"
     },
     {
       "file": "zod-vendor.js",
       "bytes": 79131,
-      "sha256": "be5e28aa1446342169395ada5922b6d9483417b4c04ac7bc7efc6ab7355dca81"
+      "sha256": "4e008ddde3755323d98e5a40180ae18a605c32dfb8396ae4c68bc7d5e0336426"
     },
     {
       "file": "workbench-ui.css",
-      "bytes": 156216,
-      "sha256": "5e02237754ecf22bd304329574304cf8801040036676e4b9468fb0a47179eeea"
+      "bytes": 157029,
+      "sha256": "9e0bc3a742395894f5d1a83d5acb0eee3f4316c08dd54465bc285d8b13f289e7"
     },
     {
       "file": "workbench-ui-styles.js",
-      "bytes": 164912,
-      "sha256": "5602cee1dacb7867e2a2be30a4ba6975a6fa542ab5b2b932a4cd478e8224501d"
+      "bytes": 165749,
+      "sha256": "6486c977cbe619d93a98b8fc7ce68d9241ec9976c26d7b13253e9e609533b1e7"
     }
   ]
 }

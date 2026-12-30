@@ -1,4 +1,4 @@
-/* Bundled offline from IcestoneTech/video-studio-core@d13734abe191e6130486c6ff836dbd4cc509ed3c (@ovs/workbench-ui) */
+/* Bundled offline from IcestoneTech/video-studio-core@d2f5689e6dd2b6089d2662cf987a103b18648c6e (@ovs/workbench-ui) */
 :root {
   color-scheme: dark;
   --bg-app: #0c0e13;
@@ -6917,6 +6917,30 @@ body,
   display: flex;
   align-items: center;
   gap: 6px;
+  opacity: 1;
+  pointer-events: auto;
+  transition: opacity 180ms ease;
+}
+
+.aio-virality-pill {
+  opacity: 1;
+  pointer-events: auto;
+  transition: opacity 180ms ease;
+}
+
+.aio-viewport-stage-box.aio-viewport-stage-playing-clean .aio-preview-top-left-pills,
+.aio-viewport-stage-box.aio-viewport-stage-playing-clean .aio-virality-pill {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 180ms ease;
+}
+
+.aio-viewport-stage-box.aio-viewport-stage-playing-clean:hover .aio-preview-top-left-pills,
+.aio-viewport-stage-box.aio-viewport-stage-playing-clean:hover .aio-virality-pill,
+.aio-viewport-stage-box.aio-viewport-stage-playing-clean:focus-within .aio-preview-top-left-pills,
+.aio-viewport-stage-box.aio-viewport-stage-playing-clean:focus-within .aio-virality-pill {
+  opacity: 1;
+  pointer-events: auto;
 }
 
 .aio-layer-mask-pill {

@@ -114,6 +114,7 @@ import {
 } from './motion-transitions-core.mjs'
 import {
   handleWave4ToolCall,
+  resolveHealthyTmpDir,
   WAVE4_TOOL_NAMES,
   WAVE4_TOOLS
 } from './akina-wave4-local-intel.mjs'
@@ -370,6 +371,7 @@ function isBroadSystemRoot(dirPath) {
 
   const homeDir = os.homedir()
   const exactProtectedRoots = [
+    resolveHealthyTmpDir(),
     os.tmpdir(),
     '/tmp',
     '/private',
@@ -1963,7 +1965,7 @@ export const TOOLS = [
   },
   {
     name: 'ovs_manage_aesthetic_sim',
-    description: 'Query, adopt (<= 3 rules/cycle, RRSI soft 20 / hard 50, secret-rejected), or deterministically rollback bounded creative taste rules in ~/.orca/video-studio/aesthetic-sim.json.',
+    description: 'Query, adopt (<= 3 rules/cycle, RRSI soft 20 / hard 50, secret-rejected), or deterministically rollback bounded creative taste rules in ~/.orca/video-studio/aesthetic-sim.json. Supports optional interactionAudit to enforce UI_CURSOR_MISALIGNMENT_OR_ACAUSAL_STATE hard veto (score <= 74, REJECT).',
     inputSchema: {
       type: 'object',
       required: ['action'],
@@ -2000,7 +2002,22 @@ export const TOOLS = [
           }
         },
         rollbackSnapshotHash: { type: 'string', pattern: '^[a-f0-9]{64}$' },
-        ruleId: { type: 'string' }
+        ruleId: { type: 'string' },
+        interactionAudit: {
+          type: 'object',
+          additionalProperties: false,
+          properties: {
+            misalignedClicks: { type: 'integer', minimum: 0 },
+            acausalTransitions: { type: 'integer', minimum: 0 },
+            sliderDriftPx: { type: 'number', minimum: 0 },
+            clickCropChecksVerified: { type: 'boolean' },
+            evidenceFindings: {
+              type: 'array',
+              maxItems: 32,
+              items: { type: 'string', maxLength: 240 }
+            }
+          }
+        }
       },
       additionalProperties: false
     }
@@ -2315,7 +2332,7 @@ const universalProviderRuntime = createUniversalProviderRuntime({
   resolveDefaultOutputRoot: () =>
     process.env.OVS_WORKSPACE_ROOT?.trim()
       ? resolveAuthorizedWorkspaceProjectRoots()[0]
-      : path.join(os.tmpdir(), 'ovs-provider-outputs'),
+      : path.join(resolveHealthyTmpDir(), 'ovs-provider-outputs'),
   resolveAuthorizedProjectRoots: () => resolveAuthorizedWorkspaceProjectRoots(),
   getBudgetGuard: () => readActiveStudioBudgetState().budgetGuard,
   getModelPoolConfig: () => readActiveStudioBudgetState().modelPoolConfig,
@@ -4257,11 +4274,15 @@ async function handleToolCall(name, args) {
   }
   if (name === 'ovs_manage_aesthetic_sim') {
     try {
-      const result = manageAestheticSim(args)
+      const result = redactSensitiveValue(scrubProviderValue(manageAestheticSim(args)))
       return { ok: true, result }
     } catch (err) {
       if (err instanceof AestheticMcpError) {
-        return { ok: true, isToolError: true, result: err.toPayload() }
+        return {
+          ok: true,
+          isToolError: true,
+          result: redactSensitiveValue(scrubProviderValue(err.toPayload()))
+        }
       }
       throw err
     }
