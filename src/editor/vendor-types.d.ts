@@ -899,6 +899,7 @@ declare module "*/vendor/workbench-ui.js" {
       uriOrPath: string
     }>
     orcaChatId?: string
+    orcaChatTitle?: string
     orcaChatEnvironment?: string
     activitySteps?: HarnessActivityStep[]
     intermediateMedia?: CollaborationIntermediateMedia[]
@@ -1854,7 +1855,30 @@ declare module "*/vendor/workbench-ui.js" {
     }) => Promise<Readonly<Record<string, unknown>> & { readonly ok: boolean; readonly updatedProject?: CoreProjectDocument }>
     listProjectResources?: (input?: { readonly projectId?: string }) => Promise<ListProjectResourcesResult>
     revealProjectResource?: (filePath: string) => Promise<RevealProjectResourceResult>
+    listMemberSessions?: (input: {
+      readonly environmentId: string
+      readonly memberId: string
+    }) => Promise<import("*/vendor/core-schema.js").MemberSessionSummary[]>
+    ensureMemberSession?: (
+      input: import("*/vendor/core-schema.js").EnsureSessionInput
+    ) => Promise<import("*/vendor/core-schema.js").EnsureSessionResult>
+    renameMemberSession?: (input: {
+      readonly environmentId: string
+      readonly sessionId: string
+      readonly title: string
+    }) => Promise<import("*/vendor/core-schema.js").RenameSessionResult>
+    readMemberSessionHistory?: (
+      input: import("*/vendor/core-schema.js").ReadMemberSessionHistoryInput
+    ) => Promise<import("*/vendor/core-schema.js").ReadMemberSessionHistoryResult>
   }
+
+  export type MemberSessionState = import("*/vendor/core-schema.js").MemberSessionState
+  export type MemberSessionSummary = import("*/vendor/core-schema.js").MemberSessionSummary
+  export type EnsureSessionInput = import("*/vendor/core-schema.js").EnsureSessionInput
+  export type EnsureSessionResult = import("*/vendor/core-schema.js").EnsureSessionResult
+  export type RenameSessionResult = import("*/vendor/core-schema.js").RenameSessionResult
+  export type ReadMemberSessionHistoryInput = import("*/vendor/core-schema.js").ReadMemberSessionHistoryInput
+  export type ReadMemberSessionHistoryResult = import("*/vendor/core-schema.js").ReadMemberSessionHistoryResult
 
   export interface CoreRationalTime {
     value: number
@@ -2823,6 +2847,7 @@ declare module "*/vendor/core-schema.js" {
     defaultEffort?: ReasoningEffortLevel
     effortsKnown?: boolean
   }
+  export type MemberSessionState = 'working' | 'waiting' | 'blocked' | 'idle' | 'done' | 'closed'
   export interface MemberSessionSummary {
     sessionId: string
     title: string
@@ -2831,8 +2856,70 @@ declare module "*/vendor/core-schema.js" {
     agentId?: string
     modelId?: string
     effort?: ReasoningEffortLevel
-    state: 'working' | 'waiting' | 'blocked' | 'idle' | 'done' | 'closed'
+    state: MemberSessionState
     lastActivityAtIso: string
+  }
+  export interface EnsureSessionInput {
+    environmentId: string
+    memberId: string
+    preferredSessionId?: string
+    agentId?: string
+    modelId?: string
+    effort?: ReasoningEffortLevel
+    rotateOnModelChange?: boolean
+    forceNewSession?: boolean
+    sessionTitle?: string
+    projectContextHeader?: string
+  }
+  export type EnsureSessionResult =
+    | {
+        ok: true
+        session: MemberSessionSummary
+        coldStarted: boolean
+        rotatedForModelChange: boolean
+        contextHeaderToInject?: string
+      }
+    | {
+        ok: false
+        errorCode: string
+        error: string
+        recoverableActions?: Array<{
+          kind: 'retry' | 'cold_launch' | 'switch_fallback_model'
+          labelZh: string
+          agentId?: string
+          modelId?: string
+          effort?: ReasoningEffortLevel
+        }>
+      }
+  export interface RenameSessionResult {
+    ok: boolean
+    sessionId: string
+    title: string
+    error?: string
+  }
+  export interface ReadMemberSessionHistoryInput {
+    environmentId?: string
+    memberId: string
+    sessionId: string
+    limit?: number
+  }
+  export interface ReadMemberSessionHistoryResult {
+    ok: boolean
+    environmentId: string
+    memberId: string
+    sessionId: string
+    sessionTitle?: string
+    sessionState?: MemberSessionState
+    messages: import("*/vendor/workbench-ui.js").CollaborationRoomMessage[]
+    error?: string
+  }
+  export const ReadMemberSessionHistoryInputSchema: {
+    parse(input: unknown): ReadMemberSessionHistoryInput
+    safeParse(input: unknown): { success: true; data: ReadMemberSessionHistoryInput } | { success: false; error: unknown }
+  }
+  export const ReadMemberSessionHistoryResultSchema: {
+    parse(input: unknown): ReadMemberSessionHistoryResult
+    safeParse(input: unknown): { success: true; data: ReadMemberSessionHistoryResult } | { success: false; error: unknown }
   }
   export interface HostSkillDescriptor {
     skillId: string
@@ -2848,6 +2935,7 @@ declare module "*/vendor/core-schema.js" {
     listMemberSessions(environmentId: string, memberId: string): Promise<MemberSessionSummary[]>
     ensureMemberSession(input: Record<string, unknown>): Promise<Record<string, unknown>>
     renameSession(environmentId: string, sessionId: string, title: string): Promise<Record<string, unknown>>
+    readMemberSessionHistory?(input: ReadMemberSessionHistoryInput): Promise<ReadMemberSessionHistoryResult>
     sendTurn(input: Record<string, unknown>): Promise<Record<string, unknown>>
     resolveRuntimeApproval(input: Record<string, unknown>): Promise<Record<string, unknown>>
     listSkills(environmentId: string): Promise<HostSkillDescriptor[]>
