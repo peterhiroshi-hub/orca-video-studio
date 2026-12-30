@@ -2,7 +2,7 @@
 // 1. Exact per_second billing multiplier parity (`estimateInvocationCostUsd`, `fitsRemainingBudget`, `402`, `actualCostUsd`)
 // 2. Clear 1093SBP-R2-PLG-P2-01: Malformed truncated-quote RFC 7616 `Authorization: Digest` tail redaction (< 5 ms 50 KB O(n))
 // 3. Anti-AI-Slop MG Rules in MCP tool descriptions, verbatim `SKILL.md` sync, and `fullResInspectionFrames`
-// 4. Core SHA `2da52131853fb3e9396e927d2233e538dff97cf9` pin, 10/10 chunks < 500 KiB, and 0 B protected diff
+// 4. Core SHA `6d3078a1d2ccf23a561e557298abc6f3e18d885b` pin, 10/10 chunks < 500 KiB, and 0 B protected diff
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -26,7 +26,7 @@ import {
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(__dirname, '..')
 const VENDOR_DIR = path.join(REPO_ROOT, 'src', 'editor', 'vendor')
-const PINNED_CORE_SHA = '2da52131853fb3e9396e927d2233e538dff97cf9'
+const PINNED_CORE_SHA = '6d3078a1d2ccf23a561e557298abc6f3e18d885b'
 const CHUNK_LIMIT_500_KIB = 500 * 1024
 
 function makeSyntheticFalKey() {
@@ -605,7 +605,7 @@ test('Item #1127 (3): Anti-AI-Slop MG Rules in MCP descriptions, SKILL.md parity
   assert.equal(mcpSheetRes.structuredContent.fullResInspectionFrames.length, 3)
 })
 
-test('Item #1127 (4): provenance pins 2da52131853fb3e9396e927d2233e538dff97cf9, 10/10 chunks < 500 KiB, and 0 B protected diff', () => {
+test('Item #1127 (4): provenance pins 6d3078a1d2ccf23a561e557298abc6f3e18d885b, 10/10 chunks < 500 KiB, and 0 B protected diff', () => {
   const provenance = JSON.parse(fs.readFileSync(path.join(VENDOR_DIR, 'provenance.json'), 'utf8'))
   assert.equal(provenance.sourceCommit, PINNED_CORE_SHA)
   assert.equal(provenance.pinnedCommit, PINNED_CORE_SHA)
