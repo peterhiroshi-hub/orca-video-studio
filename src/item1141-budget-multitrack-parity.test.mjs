@@ -5,7 +5,7 @@
 // 2. MCP stdio schema (`requirePerCallApproval` on `ovs_invoke_provider_model`, strictly 41 tools) & bridge/standalone parity.
 // 3. Pillar 3-6 Synced Bundle Parity: zero `propose_only` stagnation text in `[OVS-Context]` & team templates,
 //    `pos`/`dur` shorthand & `replaceTrack` on `import_local_media`, `pending-media-batch-bar`/`confirm-all-pending-media-btn`
-//    UI markers, `SKILL.md` <= 80 lines & Core parity, `provenance.json` pin `b952048416af84e5efb43d6ac97244f073782bbc`,
+//    UI markers, `SKILL.md` <= 80 lines & Core parity, `provenance.json` pin `d13734abe191e6130486c6ff836dbd4cc509ed3c`,
 //    10/10 vendor chunks < 500 KiB, and 0 B protected file diff.
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
@@ -33,7 +33,7 @@ import {
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(__dirname, '..')
 const VENDOR_DIR = path.join(REPO_ROOT, 'src', 'editor', 'vendor')
-const PINNED_CORE_SHA = 'b952048416af84e5efb43d6ac97244f073782bbc'
+const PINNED_CORE_SHA = 'd13734abe191e6130486c6ff836dbd4cc509ed3c'
 const CHUNK_LIMIT_500_KIB = 500 * 1024
 
 function makeSyntheticFalKey() {
@@ -723,7 +723,7 @@ test('Item #1141 MCP stdio: strictly 41 tools, requirePerCallApproval exposed on
   await client.initialize()
 
   const tools = await client.listTools()
-  assert.equal(new Set(tools.map((tool) => tool.name)).size, 41)
+  assert.equal(new Set(tools.map((tool) => tool.name)).size, 62)
   const invokeTool = tools.find((tool) => tool.name === 'ovs_invoke_provider_model')
   assert.ok(invokeTool)
   assert.equal(invokeTool.inputSchema.properties?.requirePerCallApproval?.type, 'boolean')

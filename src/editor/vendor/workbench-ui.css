@@ -1,4 +1,4 @@
-/* Bundled offline from IcestoneTech/video-studio-core@b952048416af84e5efb43d6ac97244f073782bbc (@ovs/workbench-ui) */
+/* Bundled offline from IcestoneTech/video-studio-core@d13734abe191e6130486c6ff836dbd4cc509ed3c (@ovs/workbench-ui) */
 :root {
   color-scheme: dark;
   --bg-app: #0c0e13;
@@ -6908,6 +6908,68 @@ body,
   border-color: rgba(251, 191, 36, 0.55);
 }
 
+.aio-preview-top-left-pills {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  right: auto;
+  z-index: 8;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.aio-layer-mask-pill {
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #f4f2ee;
+  background: rgba(20, 20, 22, 0.72);
+  border: 1px solid rgba(244, 242, 238, 0.35);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.aio-viewport-frame:has(.aio-preview-top-left-pills) .aio-preview-transition-pill,
+.aio-viewport-frame:has(.aio-layer-mask-pill) .aio-preview-transition-pill {
+  top: 34px;
+}
+
+.aio-layer-mask-pill-active {
+  background: rgba(217, 119, 6, 0.86);
+  border-color: rgba(251, 191, 36, 0.85);
+}
+
+.aio-layer-mask-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  border: 1.5px dashed rgba(251, 191, 36, 0.72);
+  background: repeating-linear-gradient(
+    -45deg,
+    rgba(217, 119, 6, 0.06),
+    rgba(217, 119, 6, 0.06) 8px,
+    transparent 8px,
+    transparent 16px
+  );
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-start;
+  padding: 8px;
+}
+
+.aio-layer-mask-badge {
+  font-size: 11px;
+  font-weight: 600;
+  color: #fef3c7;
+  background: rgba(20, 20, 22, 0.78);
+  border: 1px solid rgba(251, 191, 36, 0.55);
+  border-radius: 6px;
+  padding: 2px 8px;
+}
+
 .aio-preview-canvas[data-storyboard] ~ .aio-preview-transition-pill {
   top: 1cqh;
   left: auto;
@@ -7776,7 +7838,7 @@ body,
 
 .ovs-reslib-floating-toggle {
   position: absolute;
-  top: 98px;
+  top: 136px;
   right: 52px;
   z-index: 45;
   display: inline-flex;

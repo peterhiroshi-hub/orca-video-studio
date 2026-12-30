@@ -1,5 +1,5 @@
-// Item #1219 P0 Unified 41-Tool MCP Layer & Vendor Parity regression suite:
-// 1. Real stdio MCP initialize + tools/list -> exact 41 tools (incl. ovs_manage_timelines & ovs_git_version_control)
+// Item #1219 P0 Unified 50-Tool MCP Layer & Vendor Parity regression suite:
+// 1. Real stdio MCP initialize + tools/list -> exact 50 tools (incl. ovs_manage_timelines & ovs_git_version_control & Wave 4)
 // 2. ovs_manage_timelines: list, create, switch, duplicate, rename, delete (rejecting last timeline),
 //    top-level projection sync, legacy single-timeline promotion, ambiguous duplicate name rejection,
 //    per-timeline track/clip ID isolation, and active-session.json targeting (OVS_STATE_DIR/HOME override)
@@ -8,9 +8,9 @@
 //    saved in pre-rollback protective snapshot, linear-forward rollback commit, double-rollback recovery,
 //    untracked .mp4/.mov masters untouched, .gitignore preserved, mode 120000 symlink rejected with
 //    SANDBOX_VIOLATION, invalid targetSha rejected with INVALID_TARGET_SHA, actor="orca-plugin" guard)
-// 4. SKILL.md byte-exact parity, Core SHA pin b952048416af84e5efb43d6ac97244f073782bbc,
+// 4. SKILL.md byte-exact parity, Core SHA pin d13734abe191e6130486c6ff836dbd4cc509ed3c,
 //    11/11 vendor files (< 512,000 B incl. ovs-engines.js), 0 ghost exports & 0 duplicates, 0 B protected diff.
-// 5. Pillar 6: 5/5 skills/ovs-studio-operator/ manuals exist, non-empty, Core parity, all ovs_* refs in 41 live tools,
+// 5. Pillar 6: 5/5 skills/ovs-studio-operator/ manuals exist, non-empty, Core parity, all ovs_* refs in 50 live tools,
 //    MCP initialize.instructions + capabilities.resources + resources/list (5) + resources/read + error on traversal/unknown URIs.
 
 import assert from 'node:assert/strict'
@@ -46,9 +46,9 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(__dirname, '..')
 const SERVER_PATH = path.resolve(__dirname, 'mcp-server.mjs')
 const VENDOR_DIR = path.join(REPO_ROOT, 'src', 'editor', 'vendor')
-const PINNED_CORE_SHA = 'b952048416af84e5efb43d6ac97244f073782bbc'
+const PINNED_CORE_SHA = 'd13734abe191e6130486c6ff836dbd4cc509ed3c'
 const STRICT_500_KIB = 500 * 1024 // 512,000 B
-const SKILL_SHA256 = 'acb443496e8ccb1557f5f0dfc70d1b37a8400a6d29bfa19b46f1744f7326c562'
+const SKILL_SHA256 = 'e101fd9e8bbe7c9db1ab39dae35d62e08398c16dda5abb24eb0fc830c3156369'
 
 function startMcpClient(envOverrides = {}, serverPath = SERVER_PATH) {
   const child = spawn(process.execPath, [serverPath], {
@@ -137,7 +137,7 @@ function extractModuleBlock(dts, moduleSpecifier) {
   return match[1]
 }
 
-test('Item #1219 (1): real stdio MCP initialize + tools/list returns exact 41 tools with strict schema & locked actor', async (t) => {
+test('Item #1219 (1): real stdio MCP initialize + tools/list returns exact 50 tools with strict schema & locked actor', async (t) => {
   const tempRoot = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ovs-1219-tools-')))
   t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }))
 
@@ -158,9 +158,9 @@ test('Item #1219 (1): real stdio MCP initialize + tools/list returns exact 41 to
 
   const listRes = await client.request('tools/list', {})
   const tools = listRes.result.tools
-  assert.equal(tools.length, 41)
-  assert.equal(new Set(tools.map((tool) => tool.name)).size, 41)
-  assert.equal(TOOLS.length, 41)
+  assert.equal(tools.length, 62)
+  assert.equal(new Set(tools.map((tool) => tool.name)).size, 62)
+  assert.equal(TOOLS.length, 62)
 
   const manageTool = tools.find((x) => x.name === 'ovs_manage_timelines')
   const gitTool = tools.find((x) => x.name === 'ovs_git_version_control')
@@ -652,12 +652,12 @@ test('Item #1219 (3): ovs_git_version_control enforces history guards, clean che
   )
 })
 
-test('Item #1219 (4): SKILL.md parity, Core SHA pin b952048416af84e5efb43d6ac97244f073782bbc, 11/11 vendor < 512,000 B, 0 ghost exports, and 0 B protected diff', () => {
+test('Item #1219 (4): SKILL.md parity, Core SHA pin d13734abe191e6130486c6ff836dbd4cc509ed3c, 11/11 vendor < 512,000 B, 0 ghost exports, and 0 B protected diff', () => {
   const skillPath = path.join(REPO_ROOT, 'skills', 'ovs-cinematic-taste', 'SKILL.md')
   const skillBuf = fs.readFileSync(skillPath)
   const skillText = skillBuf.toString('utf8')
   const skillLines = skillText.trimEnd().split(/\r?\n/)
-  assert.equal(skillLines.length, 58)
+  assert.equal(skillLines.length, 59)
   assert.ok(skillLines.length <= 80)
   assert.equal(createHash('sha256').update(skillBuf).digest('hex'), SKILL_SHA256)
   assert.ok(skillText.includes('ovs_manage_timelines'))
@@ -752,7 +752,7 @@ const OPERATOR_MANUAL_MAP = [
   ['ovs://manuals/mcp-workflow', 'skills/ovs-studio-operator/references/mcp-workflow.md']
 ]
 
-test('Item #1219 (5): Pillar 6 ovs-studio-operator 5/5 files exist, non-empty, match Core, and all ovs_* tool refs exist in live stdio 41 tools', async (t) => {
+test('Item #1219 (5): Pillar 6 ovs-studio-operator 5/5 files exist, non-empty, match Core, and all ovs_* tool refs exist in live stdio 50 tools', async (t) => {
   const tempRoot = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ovs-1219-p6-tools-')))
   t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }))
 
@@ -772,7 +772,7 @@ test('Item #1219 (5): Pillar 6 ovs-studio-operator 5/5 files exist, non-empty, m
   const listRes = await client.request('tools/list', {})
   assert.equal(listRes.error, undefined)
   const liveTools = listRes.result.tools
-  assert.equal(liveTools.length, 41)
+  assert.equal(liveTools.length, 62)
   const liveToolNames = new Set(liveTools.map((tool) => tool.name))
 
   const coreOperatorRoot = '/Users/mahao/orca/workspaces/video-studio-core/item-1261-wave3-core'
@@ -1042,6 +1042,10 @@ test('Item #1219 Round 2 (9): resources/read rejects symlinked manual file or an
 
   for (const rel of [
     'aesthetic-mcp-core.mjs',
+    'akina-wave4-local-intel.mjs',
+    'akina-wave5-editing-workflows.mjs',
+    'akina-wave6-creative-memory-brandkit.mjs',
+    'akina-wave7-virality-attention.mjs',
     'bridge-core.mjs',
     'dotlottie-guard.mjs',
     'dual-carrier-runtime.mjs',

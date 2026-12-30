@@ -6,7 +6,7 @@ Use this manual when inspecting project media, registering reusable character/pr
 1. Call `ovs_get_active_session` to resolve `activeProjectPath`.
 2. Call `ovs_timeline_inspect` to read `availableMedia` and current `tracks` (`V1`/`V2`/`A1`/`A2`/`S1`) on the active timeline, and `ovs_manage_timelines` (`action: "list"`) when auditing cross-cut media usage across timelines.
 3. Call `ovs_get_state` to inspect `assetLocks`, `saved_clips`, `candidate_takes`, `voiceProfiles`, and `syncAnchors`.
-4. To pin a consistency lock explicitly on an existing asset, call `ovs_upsert_asset_lock` (and `ovs_upsert_voice_profile` for voice consistency).
+4. To pin a consistency lock explicitly on an existing asset, call `ovs_upsert_asset_lock` (and `ovs_upsert_voice_profile` for voice consistency). For cross-project Soul/SKU/BrandKit inheritance without re-uploading, use `ovs_manage_shared_creative_memory`, `ovs_manage_brandkit`, `ovs_generate_cover_variants`, and `ovs_import_product_url`. For pre-publish virality heatmaps (`assets/virality/attention-heatmap-*.png`) and Dual-Brain Gate reports registered in `assetReferences` without mutating `tl_main`, call `ovs_evaluate_virality_and_attention`.
 
 ### Workbench Zero-Reflow Overlay Resource Library (Human UI)
 - In the Studio desktop workbench, creators inspect the unified deduplicated project index (`assetReferences`, `<project>/assets/`, `<project>/renders/`, `<project>/previews/`, all `project.timelines`, and authorized local imports) inside the default-collapsed zero-reflow overlay drawer via the floating edge toggle or **`Cmd+Shift+L`** (`Ctrl+Shift+L`), and press **`Esc`** to close Lightbox previews or the drawer (click outside auto-closes unless pinned).
@@ -39,7 +39,8 @@ Pass `placeOnTrack` on `ovs_invoke_provider_model`:
 - `title`: optional clip label
 - `replaceTrack`: set `true` only when intentionally replacing an entire track's content
 
-### Local Renders & Manual Timeline Placement
+### Local Renders, Layer/Mask Assets & Manual Timeline Placement
 1. Verify workspace-local external engine outputs (HyperFrames / Remotion / Blender / Manim) with `ovs_probe_external_video_engines` and import via `ovs_import_rendered_clip` (`filePath`, `engineId`, `expectedRevision`, `targetTrack: "T1" | "V1"`).
-2. Promote approved candidate takes via `ovs_promote_take` (host-locked `applyMode: "propose_only"` when human confirmation is required).
-3. Perform frame-exact placement, trims, splits, beat snapping, or subtitles with `ovs_propose_timeline_edit` (`insert_clip`, `move_clip`, `split_clip`, `trim_clip`, `snap_to_beats`, `upsert_subtitle_cue`) using the latest `expectedRevision` from `ovs_timeline_inspect`.
+2. Decompose stills into `2..9` RGBA layers under `assets/layers/` via `ovs_decompose_image_layers` and track video masks under `assets/masks/` via `ovs_track_object_mask` (auto-registered in `assetReferences` for depth-occluded `V1`/`V2`/`V3` compositing).
+3. Promote approved candidate takes via `ovs_promote_take` (host-locked `applyMode: "propose_only"` when human confirmation is required), or append non-destructive Editing Room takes (`0 B` master media mutation) via `ovs_surgical_edit_shot`.
+4. Perform frame-exact placement, trims, splits, beat snapping, `1.0x` dead-air removal (`ovs_cut_dead_air` + `ovs_analyze_audio_waveform` + `ovs_transcribe_word_timestamps`), frame-locked foley/SFX (`ovs_score_timeline_sfx` on `A_SFX`/`A_BGM`), or subtitles with `ovs_propose_timeline_edit` (`insert_clip`, `move_clip`, `split_clip`, `trim_clip`, `snap_to_beats`, `upsert_subtitle_cue`) using the latest `expectedRevision` from `ovs_timeline_inspect`.

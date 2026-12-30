@@ -113,6 +113,30 @@ import {
   validateLottieDocumentStrict
 } from './motion-transitions-core.mjs'
 import {
+  handleWave4ToolCall,
+  WAVE4_TOOL_NAMES,
+  WAVE4_TOOLS
+} from './akina-wave4-local-intel.mjs'
+import {
+  handleWave5ToolCall,
+  WAVE5_TOOL_NAMES,
+  WAVE5_TOOLS
+} from './akina-wave5-editing-workflows.mjs'
+import {
+  getHiggsfieldModelSchema,
+  getHiggsfieldProviderStatus,
+  handleWave6ToolCall,
+  invokeHiggsfieldModel,
+  searchHiggsfieldModels,
+  WAVE6_TOOL_NAMES,
+  WAVE6_TOOLS
+} from './akina-wave6-creative-memory-brandkit.mjs'
+import {
+  handleWave7ToolCall,
+  WAVE7_TOOL_NAMES,
+  WAVE7_TOOLS
+} from './akina-wave7-virality-attention.mjs'
+import {
   discoverStudioCapableBots,
   emitLiveMcpEvent,
   readActiveRenderedClipProject,
@@ -206,7 +230,7 @@ const MANUAL_RESOURCES = Object.freeze([
 const MANUAL_BY_URI = new Map(MANUAL_RESOURCES.map((entry) => [entry.uri, entry]))
 
 const SERVER_INSTRUCTIONS =
-  'Orca Video Studio MCP server (ovs-studio-operator). Read the 5 read-only ovs://manuals/* resources (bundled from skills/ovs-studio-operator) via resources/list and resources/read before operating on projects (ovs://manuals/studio-operator, ovs://manuals/media-library, ovs://manuals/multi-timeline, ovs://manuals/git-version-control, ovs://manuals/mcp-workflow). Core workflows: target active-session.json via ovs_get_active_session and ovs_timeline_inspect; manage CN/INTL/variant timelines via ovs_manage_timelines; checkpoint and losslessly roll back via ovs_git_version_control; discover and invoke AI models via ovs_search_provider_models -> ovs_get_provider_model_schema -> ovs_invoke_provider_model. Mandatory Aesthetic DNA: (1) Visual Bible First — lock unified palette, optical lighting/lens/film grain, master 3D LUT, max 2 font weights + 4-zone safe grid, and assetReferences reuse anchors before generating shots; (2) Anti-Plastic — reject waxy skin, cheap cyan/magenta neon glare, shadowless plastic materials, over-saturated AI highlights, and linear easing; (3) Anti-Collage — enforce cross-shot luminance/chroma/motion/eyeline continuity + J/L-cut/room-tone audio stitching (zero blank gaps); (4) 12-panel 4x3 Contact-Sheet Gate — always inspect ovs_extract_aesthetic_contact_sheet before delivery and only locally remake failing clipIds (preserving passing shots).'
+  'Orca Video Studio MCP server (ovs-studio-operator). Read the 5 read-only ovs://manuals/* resources (bundled from skills/ovs-studio-operator) via resources/list and resources/read before operating on projects (ovs://manuals/studio-operator, ovs://manuals/media-library, ovs://manuals/multi-timeline, ovs://manuals/git-version-control, ovs://manuals/mcp-workflow). Core workflows: target active-session.json via ovs_get_active_session and ovs_timeline_inspect; manage CN/INTL/variant timelines via ovs_manage_timelines; checkpoint and losslessly roll back via ovs_git_version_control; discover and invoke AI models via ovs_search_provider_models -> ovs_get_provider_model_schema -> ovs_invoke_provider_model; run $0.00 Wave 4 local intel via ovs_doctor, ovs_analyze_audio_waveform, ovs_transcribe_word_timestamps, ovs_cut_dead_air, ovs_decompose_image_layers, ovs_track_object_mask, ovs_outline_motion_scene, ovs_patch_motion_element, and ovs_verify_motion_determinism; run Wave 5 Editing Room & first-class workflows via ovs_surgical_edit_shot, ovs_list_workflows, ovs_get_workflow_schema, ovs_estimate_workflow_cost, ovs_run_workflow, ovs_reframe_timeline, and ovs_score_timeline_sfx; run Wave 6 Shared Creative Memory, SVG BrandKit DAG, 4K/1080p Cover Variants & SSRF-hardened URL-to-Campaign via ovs_manage_shared_creative_memory, ovs_manage_brandkit, ovs_generate_cover_variants, and ovs_import_product_url; run Wave 7 Dual-Brain Pre-Publish Virality & Attention Gate via ovs_evaluate_virality_and_attention (Brain A 6D Aesthetic x Brain B 0-3s Hook, Retention Curve, Attention Heatmap & TikTok/Reels/Shorts/YouTube Safe-Zone Collision Gate). Mandatory Aesthetic DNA: (1) Visual Bible First — lock unified palette, optical lighting/lens/film grain, master 3D LUT, max 2 font weights + 4-zone safe grid, and assetReferences reuse anchors before generating shots; (2) Anti-Plastic — reject waxy skin, cheap cyan/magenta neon glare, shadowless plastic materials, over-saturated AI highlights, and linear easing; (3) Anti-Collage — enforce cross-shot luminance/chroma/motion/eyeline continuity + J/L-cut/room-tone audio stitching (zero blank gaps); (4) 12-panel 4x3 Contact-Sheet Gate — always inspect ovs_extract_aesthetic_contact_sheet before delivery and only locally remake failing clipIds (preserving passing shots).'
 
 function isStrictlyInsideDir(candidate, rootDir) {
   const rel = path.relative(rootDir, candidate)
@@ -1988,7 +2012,7 @@ export const TOOLS = [
     inputSchema: {
       type: 'object',
       properties: {
-        providerId: { type: 'string', enum: ['fal', 'comfyui'], default: 'fal' },
+        providerId: { type: 'string', enum: ['fal', 'comfyui', 'higgsfield'], default: 'fal' },
         q: { type: 'string', maxLength: 256 },
         modality: { type: 'string', enum: UNIVERSAL_ASSET_MODALITIES },
         category: { type: 'string', maxLength: 80 },
@@ -2010,7 +2034,7 @@ export const TOOLS = [
       type: 'object',
       required: ['providerId', 'modelId'],
       properties: {
-        providerId: { type: 'string', enum: ['fal', 'comfyui'] },
+        providerId: { type: 'string', enum: ['fal', 'comfyui', 'higgsfield'] },
         modelId: { type: 'string', minLength: 1, maxLength: 200 },
         durationSeconds: { type: 'number', exclusiveMinimum: 0, maximum: 3600 },
         projectDir: { type: 'string' },
@@ -2028,7 +2052,7 @@ export const TOOLS = [
       type: 'object',
       required: ['providerId', 'modelId', 'input'],
       properties: {
-        providerId: { type: 'string', enum: ['fal', 'comfyui'] },
+        providerId: { type: 'string', enum: ['fal', 'comfyui', 'higgsfield'] },
         modelId: { type: 'string', minLength: 1, maxLength: 200 },
         input: { type: 'object' },
         expectedModality: { type: 'string', enum: UNIVERSAL_ASSET_MODALITIES },
@@ -2145,8 +2169,17 @@ export const TOOLS = [
       },
       additionalProperties: false
     }
-  }
+  },
+  ...WAVE4_TOOLS,
+  ...WAVE5_TOOLS,
+  ...WAVE6_TOOLS,
+  ...WAVE7_TOOLS
 ]
+
+const WAVE4_TOOL_SET = new Set(WAVE4_TOOL_NAMES)
+const WAVE5_TOOL_SET = new Set(WAVE5_TOOL_NAMES)
+const WAVE6_TOOL_SET = new Set(WAVE6_TOOL_NAMES)
+const WAVE7_TOOL_SET = new Set(WAVE7_TOOL_NAMES)
 
 const MATH_TOOL_NAMES = new Set(['ovs_probe_manim_connector', 'ovs_list_math_explainer_templates', 'ovs_apply_math_explainer'])
 const MATH_TOOLS = new Map(TOOLS.filter((tool) => MATH_TOOL_NAMES.has(tool.name)).map((tool) => [
@@ -4151,6 +4184,64 @@ async function handleToolCall(name, args) {
     { actor: LOCKED_HOST_ACTOR, applyMode: args?.applyMode },
     { surface: 'MCP' }
   )
+  if (WAVE4_TOOL_SET.has(name) || WAVE5_TOOL_SET.has(name) || WAVE6_TOOL_SET.has(name) || WAVE7_TOOL_SET.has(name)) {
+    let activeProjPath = null
+    try {
+      const pointer = readActiveStudioSessionPointer()
+      if (typeof pointer?.activeProjectPath === 'string' && pointer.activeProjectPath.trim()) {
+        const cand = pointer.activeProjectPath.trim()
+        if (fs.existsSync(cand)) {
+          const st = fs.lstatSync(cand)
+          if (!st.isSymbolicLink() && st.isFile() && st.nlink === 1) {
+            activeProjPath = cand
+          }
+        }
+      }
+    } catch {
+      // Let Wave 4/5/6/7 tool use explicit projectPath or return structured error
+    }
+    const waveContext = {
+      workspaceRoot: resolveWorkspaceRoot(),
+      projectPath: activeProjPath,
+      readActiveSessionPointer: readActiveStudioSessionPointer,
+      emitEvent: emitSafeLiveMcpEvent,
+      syncSessionRevision: syncActiveSessionRevisionIfMatch
+    }
+    const outcome = WAVE7_TOOL_SET.has(name)
+      ? await handleWave7ToolCall(name, args, waveContext)
+      : WAVE6_TOOL_SET.has(name)
+        ? await handleWave6ToolCall(name, args, waveContext)
+        : WAVE5_TOOL_SET.has(name)
+          ? await handleWave5ToolCall(name, args, waveContext)
+          : await handleWave4ToolCall(name, args, waveContext)
+    if (outcome.unknownTool) return outcome
+    if (name === 'ovs_doctor' && outcome.result && typeof outcome.result === 'object') {
+      outcome.result = {
+        ...outcome.result,
+        checks: {
+          ...(outcome.result.checks ?? {}),
+          optionalProviders: {
+            higgsfield: getHiggsfieldProviderStatus()
+          }
+        }
+      }
+    }
+    const sanitized = redactSensitiveValue(scrubProviderValue(outcome.result))
+    if (
+      name === 'ovs_estimate_workflow_cost' &&
+      sanitized &&
+      typeof sanitized === 'object' &&
+      typeof outcome.result?.costEstimateToken === 'string' &&
+      /^ovsw5\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(outcome.result.costEstimateToken)
+    ) {
+      sanitized.costEstimateToken = outcome.result.costEstimateToken
+    }
+    return {
+      ok: true,
+      isToolError: Boolean(outcome.isToolError),
+      result: sanitized
+    }
+  }
   if (name === 'ovs_extract_aesthetic_contact_sheet') {
     const schemaErr = validateAestheticContactSheetArgs(args)
     if (schemaErr) return { ok: true, isToolError: true, result: schemaErr }
@@ -4176,6 +4267,41 @@ async function handleToolCall(name, args) {
     }
   }
   if (UNIVERSAL_PROVIDER_SCHEMAS.has(name)) {
+    if (args && typeof args === 'object' && args.providerId === 'higgsfield') {
+      const reservedErr = assertNoReservedKeysRecursive(args, name, 'INVALID_SCHEMA')
+      if (reservedErr) return { ok: true, isToolError: true, result: reservedErr }
+      let hfResult
+      if (name === UNIVERSAL_PROVIDER_TOOL_NAMES.SEARCH_PROVIDER_MODELS) {
+        hfResult = searchHiggsfieldModels(args)
+      } else if (name === UNIVERSAL_PROVIDER_TOOL_NAMES.GET_PROVIDER_MODEL_SCHEMA) {
+        hfResult = getHiggsfieldModelSchema(args)
+      } else {
+        const baseFromInput =
+          args.input && typeof args.input === 'object' && typeof args.input.baseUrl === 'string'
+            ? args.input.baseUrl
+            : undefined
+        hfResult = await invokeHiggsfieldModel({
+          ...args,
+          ...(typeof args.baseUrl === 'string' ? { baseUrl: args.baseUrl } : baseFromInput ? { baseUrl: baseFromInput } : {})
+        })
+      }
+      const safeHf = redactSensitiveValue(scrubProviderValue(hfResult))
+      if (safeHf && typeof safeHf === 'object') {
+        const w6TokenRe = /^ovsw6hf\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/
+        if (typeof hfResult?.costEstimateToken === 'string' && w6TokenRe.test(hfResult.costEstimateToken)) {
+          safeHf.costEstimateToken = hfResult.costEstimateToken
+        }
+        if (
+          safeHf.quote &&
+          typeof safeHf.quote === 'object' &&
+          typeof hfResult?.quote?.costEstimateToken === 'string' &&
+          w6TokenRe.test(hfResult.quote.costEstimateToken)
+        ) {
+          safeHf.quote.costEstimateToken = hfResult.quote.costEstimateToken
+        }
+      }
+      return { ok: true, isToolError: safeHf?.ok === false, result: safeHf }
+    }
     const schemaErr = validateUniversalProviderArgs(name, args)
     if (schemaErr) return { ok: true, isToolError: true, result: schemaErr }
     try {

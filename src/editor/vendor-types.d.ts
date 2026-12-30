@@ -1679,6 +1679,158 @@ declare module "*/vendor/workbench-ui.js" {
       input: ResolveOrcaBotItemNeedsYouInput
     ) => Promise<ResolveOrcaBotItemNeedsYouResult>
     onLiveMcpEvent?: (listener: (event: LiveMcpIntermediateEvent) => void) => () => void
+    // Item #1411 Akina 2.0 Wave 4 Local Intel IPC hooks ($0.00 local)
+    cutDeadAir?: (input: {
+      readonly projectPath?: string | null
+      readonly timelineId?: string
+      readonly clipId?: string
+      readonly silenceDb?: number
+      readonly minSilenceDurationSec?: number
+      readonly padBeforeSec?: number
+      readonly padAfterSec?: number
+      readonly attachWordCaptions?: boolean
+    }) => Promise<{
+      readonly ok: boolean
+      readonly code?: string
+      readonly messageZh?: string
+      readonly summaryZh?: string
+      readonly removedDeadAirSec?: number
+      readonly resultingClipIds?: readonly string[]
+      readonly playbackRate?: number
+      readonly updatedProject?: CoreProjectDocument
+    }>
+    patchMotionElement?: (input: {
+      readonly projectPath?: string | null
+      readonly sourceFilePath?: string
+      readonly clipId?: string
+      readonly targetId: string
+      readonly operation: 'set-text' | 'set-prop' | 'retime' | 'insert' | 'move' | 'remove' | 'set-const'
+      readonly payload: Readonly<Record<string, unknown>>
+    }) => Promise<{
+      readonly ok: boolean
+      readonly code?: string
+      readonly messageZh?: string
+      readonly elapsedMs?: number
+      readonly targetId?: string
+    }>
+    runWave4Doctor?: (input?: {
+      readonly projectPath?: string | null
+    }) => Promise<{
+      readonly ok: boolean
+      readonly elapsedMs?: number
+      readonly summaryZh?: string
+      readonly checks?: Readonly<Record<string, unknown>>
+    }>
+    // Item #1411 Akina 2.0 Wave 5 Editing Room, Multi-Aspect Reframe & Cut-Locked SFX hooks
+    surgicalEditShot?: (input: {
+      readonly projectPath?: string | null
+      readonly timelineId?: string
+      readonly clipId: string
+      readonly timestampSec: number
+      readonly durationSec?: number
+      readonly mode: 'prompt_brush' | 'relight' | 'camera_move' | 'change_angle' | 'clean_plate_bg' | 'swap_subject'
+      readonly prompt: string
+      readonly maskPath?: string
+      readonly sketchImagePath?: string
+      readonly regionBox?: { readonly x0: number; readonly y0: number; readonly x1: number; readonly y1: number }
+      readonly provider?: 'local_ffmpeg' | 'cloud_provider'
+      readonly costEstimateToken?: string
+      readonly lightingPreset?: string
+      readonly cameraMotionPreset?: string
+    }) => Promise<{
+      readonly ok: boolean
+      readonly code?: string
+      readonly messageZh?: string
+      readonly summaryZh?: string
+      readonly takeId?: string
+      readonly outputPath?: string
+      readonly takeCount?: number
+      readonly updatedProject?: CoreProjectDocument
+    }>
+    reframeTimeline?: (input?: {
+      readonly projectPath?: string | null
+      readonly sourceTimelineId?: string
+      readonly targetAspectRatios?: readonly ('9:16' | '1:1' | '4:5' | '16:9' | '21:9')[]
+      readonly trackingMode?: 'subject_center' | 'rule_of_thirds' | 'safe_pad'
+      readonly renderReframedMedia?: boolean
+    }) => Promise<{
+      readonly ok: boolean
+      readonly code?: string
+      readonly messageZh?: string
+      readonly summaryZh?: string
+      readonly createdTimelines?: readonly { readonly timelineId: string; readonly aspectRatio: string }[]
+      readonly updatedProject?: CoreProjectDocument
+    }>
+    scoreTimelineSfx?: (input?: {
+      readonly projectPath?: string | null
+      readonly timelineId?: string
+      readonly includeTransitions?: boolean
+      readonly includeHardCuts?: boolean
+      readonly includeMotionPeaks?: boolean
+      readonly generateBgmBed?: boolean
+      readonly duckingDb?: number
+      readonly style?: 'cinematic_obsidian' | 'tech_precision' | 'commercial_punch'
+    }) => Promise<{
+      readonly ok: boolean
+      readonly code?: string
+      readonly messageZh?: string
+      readonly summaryZh?: string
+      readonly cuesMounted?: number
+      readonly maxOnsetErrorSec?: number
+      readonly updatedProject?: CoreProjectDocument
+    }>
+    // Item #1411 Akina 2.0 Wave 6 Shared Creative Memory, BrandKit DAG, 4K Covers & SSRF URL Import hooks
+    manageCreativeMemory?: (input: {
+      readonly action: 'list' | 'get' | 'upsert_soul_character' | 'upsert_product_sku' | 'delete' | 'inherit_into_project'
+      readonly entityType?: 'soul_character' | 'product_sku' | 'brandkit'
+      readonly id?: string
+      readonly payload?: Readonly<Record<string, unknown>>
+      readonly projectPath?: string | null
+      readonly timelineId?: string
+    }) => Promise<Readonly<Record<string, unknown>> & { readonly ok: boolean; readonly updatedProject?: CoreProjectDocument }>
+    manageBrandkit?: (input: {
+      readonly action: 'get_status' | 'init_or_update' | 'approve_slot' | 'generate_svg_logo_candidates' | 'export_brand_assets'
+      readonly projectPath?: string | null
+      readonly mode?: 'apply-existing' | 'extend-partial' | 'create-identity'
+      readonly brandkitId?: string
+      readonly paletteHex?: readonly string[]
+      readonly typography?: Readonly<Record<string, unknown>>
+      readonly logoSvg?: string
+      readonly slotName?: string
+      readonly persistToSharedMemory?: boolean
+    }) => Promise<Readonly<Record<string, unknown>> & { readonly ok: boolean; readonly updatedProject?: CoreProjectDocument }>
+    generateCoverVariants?: (input: {
+      readonly projectPath?: string | null
+      readonly timelineId?: string
+      readonly variantCount?: number
+      readonly aspectRatios?: readonly ('16:9' | '9:16' | '1:1' | '4:5')[]
+      readonly resolution?: '1080p' | '4k'
+      readonly titleText: string
+      readonly subtitleText?: string
+      readonly timestampSec?: number
+      readonly brandkitId?: string
+      readonly characterIds?: readonly string[]
+      readonly safeZoneCheck?: boolean
+    }) => Promise<Readonly<Record<string, unknown>> & { readonly ok: boolean; readonly updatedProject?: CoreProjectDocument }>
+    importProductUrl?: (input: {
+      readonly url: string
+      readonly offlineHtmlFixture?: string
+      readonly projectPath?: string | null
+      readonly persistSku?: boolean
+      readonly createTimelines?: boolean
+      readonly timelineModes?: readonly ('tv_spot' | 'product_showcase' | 'ugc_review' | 'explainer')[]
+    }) => Promise<Readonly<Record<string, unknown>> & { readonly ok: boolean; readonly updatedProject?: CoreProjectDocument }>
+    // Item #1411 Akina 2.0 Wave 7 Dual-Brain Pre-Publish Virality & Attention Gate hook
+    evaluateViralityAndAttention?: (input: {
+      readonly projectPath?: string | null
+      readonly timelineId?: string
+      readonly targetPlatforms?: readonly ('tiktok' | 'instagram_reels' | 'youtube_shorts' | 'youtube_16_9')[]
+      readonly analysisMode?: 'local_zero_cost' | 'cloud_brain_activity'
+      readonly hookFloor?: number
+      readonly aestheticFloor?: number
+      readonly exportHeatmapArtifact?: boolean
+      readonly costEstimateToken?: string
+    }) => Promise<Readonly<Record<string, unknown>> & { readonly ok: boolean; readonly updatedProject?: CoreProjectDocument }>
     listProjectResources?: (input?: { readonly projectId?: string }) => Promise<ListProjectResourcesResult>
     revealProjectResource?: (filePath: string) => Promise<RevealProjectResourceResult>
   }
@@ -1717,6 +1869,10 @@ declare module "*/vendor/workbench-ui.js" {
       [key: string]: unknown
     }
     prompt?: string
+    mode?: string
+    timestampSec?: number
+    outputPath?: string
+    createdAtIso?: string
     seed?: number
     score?: number
     createdAt: string
@@ -1987,6 +2143,12 @@ declare module "*/vendor/workbench-ui.js" {
       selectedSummary: string,
       resolvedAtIso: string
     ): void
+    updateClipInspectParam(
+      clipId: string,
+      paramName: string,
+      nextValue: string | number | boolean
+    ): boolean
+    applyWave4Project(nextProject: CoreProjectDocument, label?: string): void
     dispose?(): void
   }
 
