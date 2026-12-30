@@ -13,7 +13,7 @@
 // - Remote tree security pre-audit rejecting `120000` symlink, `160000` gitlink, dangerous `.gitattributes` (`SANDBOX_VIOLATION`),
 //   and `> 5 MiB` blob (`MEDIA_BINARY_TOO_LARGE`) BEFORE touching local worktree;
 // - Stage 2 parity: `14/14` shared files + `git-version-control.md` + `78/78` Core skills + `THIRD_PARTY_NOTICES.md`,
-//   `11/11` vendor files pinned to `72afcd23` (`10/10 < 512,000 B`), `0 B` protected diff vs `origin/main`.
+//   `11/11` vendor files pinned to `bf36c002` (`10/10 < 512,000 B`), `0 B` protected diff vs `origin/main`.
 
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
@@ -52,14 +52,14 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(__dirname, '..')
 const SERVER_PATH = path.join(REPO_ROOT, 'src', 'mcp-server.mjs')
 const VENDOR_DIR = path.join(REPO_ROOT, 'src', 'editor', 'vendor')
-const CORE_ROOT = '/Users/mahao/orca/workspaces/video-studio-core/item-1477-akina-v22-core'
-const PINNED_CORE_SHA = '72afcd23e0ebf07c20297ab6a487bcb167c11287'
+const CORE_ROOT = '/Users/mahao/orca/workspaces/video-studio-core/item-1477-r2-core'
+const PINNED_CORE_SHA = 'bf36c0021b58f2396e1f3abe7a5cd36c85209193'
 
 const REAL_GIT_BINARY = execFileSync('which', ['git'], { encoding: 'utf8' }).trim()
 
 const EXPECTED_SHARED_14_SHA256 = {
   'src/mcp-server.mjs': 'b9288fb09f17e9cae56b0a4d48fb92226077f51ae2750b9eca58919fb5b2aa4e',
-  'src/github-sync.mjs': '8f5bc98fabb7fd75c6566c4eb5ef2b59aba63c2f28dfc656d3f2d9c694b039e3',
+  'src/github-sync.mjs': 'be46f6c07b88b19d3e79a145c697ce312837b01c10a8ad9ef93b63f27bc0570c',
   'src/aesthetic-mcp-core.mjs': '7c740fd8f5d74a1e446fc0a627dc9a372b135fb1921e827e3b90d49dae99d7eb',
   'src/wave3-bridge-core.mjs': '56352ea024ec05a54233f9a226d6b9bd06a02623e5d1a5ca71ef9d31797bad0c',
   'src/dual-carrier-runtime.mjs': '60606491b4a91b41deba13aa09cbb70956dcc56ca063ffc87e3f7b2ad936175c',
@@ -261,7 +261,11 @@ function makeBaseDoc(id = 'proj_shared') {
   })
 }
 
-function setupSharedBarePair(root, repoFullName = 'IcestoneTech/limfx-promo-video') {
+function setupSharedBarePair(
+  root,
+  repoFullName = 'IcestoneTech/limfx-promo-video',
+  { includeGitignore = true } = {}
+) {
   const bareDir = path.join(root, 'remote.git')
   const localDir = path.join(root, 'local-ws')
   const peerDir = path.join(root, 'peer-ws')
@@ -280,9 +284,11 @@ function setupSharedBarePair(root, repoFullName = 'IcestoneTech/limfx-promo-vide
   runRealGit(localDir, ['remote', 'add', 'origin', `https://github.com/${repoFullName}.git`])
 
   const localProjectFile = path.join(localDir, 'project.ovs.json')
-  fs.writeFileSync(path.join(localDir, '.gitignore'), buildMergedGitignoreContent(), 'utf8')
+  if (includeGitignore) {
+    fs.writeFileSync(path.join(localDir, '.gitignore'), buildMergedGitignoreContent(), 'utf8')
+  }
   fs.writeFileSync(localProjectFile, `${JSON.stringify(baseProject, null, 2)}\n`, 'utf8')
-  runRealGit(localDir, ['add', '.gitignore', 'project.ovs.json'])
+  runRealGit(localDir, ['add', ...(includeGitignore ? ['.gitignore', 'project.ovs.json'] : ['project.ovs.json'])])
   runRealGit(localDir, ['commit', '-m', 'initial commit'])
   runRealGit(localDir, ['push', bareDir, 'main:refs/heads/main'])
   runRealGit(localDir, ['fetch', bareDir, 'refs/heads/main:refs/remotes/origin/main'])
@@ -930,7 +936,7 @@ test('Item #1477 (5): remote tree security pre-audit blocks 120000 symlink, 1600
   }
 })
 
-test('Item #1477 (6): Stage 2 parity (14/14 shared + git-version-control.md + 78/78 skills + 11/11 vendor < 512,000 B pinned to 72afcd23 + 0 B protected diff)', () => {
+test('Item #1477 (6): Stage 2 parity (14/14 shared + git-version-control.md + 78/78 skills + 11/11 vendor < 512,000 B pinned to bf36c002 + 0 B protected diff)', () => {
   // 1. 14/14 shared files + git-version-control.md
   for (const [relPath, expectedSha] of Object.entries(EXPECTED_SHARED_14_SHA256)) {
     const pluginPath = path.join(REPO_ROOT, relPath)
@@ -965,7 +971,7 @@ test('Item #1477 (6): Stage 2 parity (14/14 shared + git-version-control.md + 78
     )
   }
 
-  // 2. 11/11 vendor files pinned to 72afcd23, 10/10 < 512,000 B, core-schema exports smartMergeProjectDocuments, W3C SVG NS intact
+  // 2. 11/11 vendor files pinned to bf36c002, 10/10 < 512,000 B, core-schema exports smartMergeProjectDocuments, W3C SVG NS intact
   const provenance = JSON.parse(fs.readFileSync(path.join(VENDOR_DIR, 'provenance.json'), 'utf8'))
   assert.equal(provenance.sourceCommit, PINNED_CORE_SHA)
   assert.equal(provenance.pinnedCommit, PINNED_CORE_SHA)
@@ -1005,5 +1011,295 @@ test('Item #1477 (6): Stage 2 parity (14/14 shared + git-version-control.md + 78
       encoding: 'utf8'
     })
     assert.equal(diffOut, '', 'Protected files must have 0 B diff vs origin/main')
+  }
+})
+
+test('Item #1477 R2 (PLUGIN-P0-01): remote invalid JSON, schema-invalid, and __proto__ polluted project.ovs.json rejected fail-closed on FF & diverged paths', async (t) => {
+  const homeDir = makeTempDir(t, 'ovs-1477-p0-01-home-')
+  const stateDir = makeTempDir(t, 'ovs-1477-p0-01-state-')
+  withIsolatedEnv(t, homeDir, stateDir)
+
+  const makeProtoPollutingProjectText = (doc) => {
+    const cloned = structuredClone(doc)
+    cloned.tracks[0].metadata = { placeholder: '__PROTO_SLOT__' }
+    return `${JSON.stringify(cloned, null, 2).replace(
+      '"placeholder": "__PROTO_SLOT__"',
+      '"__proto__": { "polluted": true }'
+    )}\n`
+  }
+
+  const badPayloads = [
+    {
+      label: 'invalid JSON',
+      expectedCode: 'INVALID_REMOTE_PROJECT',
+      render: () => '{not valid json!!!'
+    },
+    {
+      label: 'schema-invalid',
+      expectedCode: 'INVALID_REMOTE_PROJECT',
+      render: () => JSON.stringify({ schemaVersion: 'evil', id: 123 })
+    },
+    {
+      label: '__proto__ polluted tracks[0].metadata',
+      expectedCode: 'SANDBOX_VIOLATION',
+      render: makeProtoPollutingProjectText
+    }
+  ]
+
+  for (const mode of ['fast_forward', 'diverged']) {
+    for (const payload of badPayloads) {
+      const root = makeTempDir(t, `ovs-1477-p0-01-${mode}-`)
+      const { bareDir, localDir, peerDir, localProjectFile, peerProjectFile, baseProject, wrappers } =
+        setupSharedBarePair(root, 'IcestoneTech/limfx-promo-video', { includeGitignore: false })
+
+      if (mode === 'diverged') {
+        const localAhead = createTimelineInProject(baseProject, {
+          id: 'tl_local_p0',
+          name: 'Local P0 Cut',
+          switchTo: false
+        })
+        fs.writeFileSync(
+          localProjectFile,
+          `${JSON.stringify({ ...localAhead, revision: 4 }, null, 2)}\n`,
+          'utf8'
+        )
+        runRealGit(localDir, ['add', 'project.ovs.json'])
+        runRealGit(localDir, ['commit', '-m', 'local ahead before bad remote'])
+      }
+
+      const headBefore = runRealGit(localDir, ['rev-parse', 'HEAD']).trim()
+      const sentinelText = fs.readFileSync(localProjectFile, 'utf8')
+
+      fs.writeFileSync(peerProjectFile, payload.render(baseProject), 'utf8')
+      runRealGit(peerDir, ['add', 'project.ovs.json'])
+      runRealGit(peerDir, ['commit', '-m', `remote ${payload.label}`])
+      runRealGit(peerDir, ['push', bareDir, 'main:refs/heads/main'])
+
+      const preBinding = await inspectGitHubBinding({
+        projectFilePath: localProjectFile,
+        allowedRoots: [localDir],
+        fetchRemote: true,
+        gitBinary: wrappers.gitBinary,
+        ghBinary: wrappers.ghBinary
+      })
+      if (mode === 'fast_forward') {
+        assert.equal(preBinding.aheadCount, 0)
+        assert.equal(preBinding.behindCount, 1)
+      } else {
+        assert.equal(preBinding.aheadCount, 1)
+        assert.equal(preBinding.behindCount, 1)
+        assert.equal(preBinding.diverged, true)
+      }
+
+      for (const action of mode === 'fast_forward' ? ['pull_remote'] : ['pull_remote', 'sync_smart']) {
+        const res = await executeGitHubSyncAction(
+          { action, projectFilePath: localProjectFile },
+          {
+            allowedRoots: [localDir],
+            allowNetworkPush: true,
+            gitBinary: wrappers.gitBinary,
+            ghBinary: wrappers.ghBinary
+          }
+        )
+        assert.equal(res.ok, false, `${mode}/${action}/${payload.label} must fail closed`)
+        assert.equal(res.code, payload.expectedCode)
+        assert.equal(runRealGit(localDir, ['rev-parse', 'HEAD']).trim(), headBefore)
+        assert.equal(fs.readFileSync(localProjectFile, 'utf8'), sentinelText)
+        assert.equal(fs.existsSync(path.join(localDir, '.gitignore')), false)
+        assert.equal(Object.prototype.polluted, undefined)
+      }
+    }
+  }
+})
+
+test('Item #1477 R2 (PLUGIN-P1-01): remote .gitmodules and uppercase .GITATTRIBUTES rejected BEFORE checkout, leaving local HEAD intact', async (t) => {
+  const homeDir = makeTempDir(t, 'ovs-1477-p1-01-home-')
+  const stateDir = makeTempDir(t, 'ovs-1477-p1-01-state-')
+  withIsolatedEnv(t, homeDir, stateDir)
+
+  const cases = [
+    {
+      label: '.gitmodules (100644)',
+      fileName: '.gitmodules',
+      content: '[submodule "evil"]\n\tpath = evil\n\turl = https://evil.example/evil.git\n'
+    },
+    {
+      label: 'uppercase .GITATTRIBUTES',
+      fileName: '.GITATTRIBUTES',
+      content: '*.json filter=evil\n'
+    }
+  ]
+
+  for (const tc of cases) {
+    const root = makeTempDir(t, 'ovs-1477-p1-01-')
+    const { bareDir, localDir, peerDir, localProjectFile, peerProjectFile, baseProject, wrappers } =
+      setupSharedBarePair(root, 'IcestoneTech/limfx-promo-video', { includeGitignore: false })
+
+    // Dirty local edit without .gitignore proves pre-audit runs BEFORE auto-commit & checkout
+    const dirtyLocal = `${JSON.stringify({ ...baseProject, revision: 4, name: 'Dirty Uncommitted' }, null, 2)}\n`
+    fs.writeFileSync(localProjectFile, dirtyLocal, 'utf8')
+    const headBefore = runRealGit(localDir, ['rev-parse', 'HEAD']).trim()
+
+    fs.writeFileSync(path.join(peerDir, tc.fileName), tc.content, 'utf8')
+    fs.writeFileSync(
+      peerProjectFile,
+      `${JSON.stringify({ ...baseProject, revision: 5 }, null, 2)}\n`,
+      'utf8'
+    )
+    runRealGit(peerDir, ['add', tc.fileName, 'project.ovs.json'])
+    runRealGit(peerDir, ['commit', '-m', `add ${tc.label}`])
+    runRealGit(peerDir, ['push', bareDir, 'main:refs/heads/main'])
+
+    await assert.rejects(
+      () =>
+        executeGitHubSyncAction(
+          { action: 'pull_remote', projectFilePath: localProjectFile },
+          {
+            allowedRoots: [localDir],
+            allowNetworkPush: true,
+            gitBinary: wrappers.gitBinary,
+            ghBinary: wrappers.ghBinary
+          }
+        ),
+      (err) => err?.code === 'SANDBOX_VIOLATION'
+    )
+
+    assert.equal(runRealGit(localDir, ['rev-parse', 'HEAD']).trim(), headBefore)
+    assert.equal(fs.readFileSync(localProjectFile, 'utf8'), dirtyLocal)
+    assert.equal(fs.existsSync(path.join(localDir, '.gitmodules')), false)
+    assert.equal(fs.existsSync(path.join(localDir, '.GITATTRIBUTES')), false)
+    assert.equal(fs.existsSync(path.join(localDir, '.gitattributes')), false)
+    assert.equal(fs.existsSync(path.join(localDir, '.gitignore')), false)
+  }
+})
+
+test('Item #1477 R2 (PLUGIN-P1-02): clean repo without .gitignore rejects malicious pull_remote with HEAD unchanged & no .gitignore, and FF-pulls clean remote with 1 parent', async (t) => {
+  const homeDir = makeTempDir(t, 'ovs-1477-p1-02-home-')
+  const stateDir = makeTempDir(t, 'ovs-1477-p1-02-state-')
+  withIsolatedEnv(t, homeDir, stateDir)
+
+  const maliciousCases = [
+    {
+      label: '120000 symlink',
+      throwsSandbox: true,
+      mutate: (peerDir) => {
+        fs.symlinkSync('/etc/passwd', path.join(peerDir, 'bad-symlink'))
+        runRealGit(peerDir, ['add', 'bad-symlink'])
+      }
+    },
+    {
+      label: '.GITATTRIBUTES',
+      throwsSandbox: true,
+      mutate: (peerDir) => {
+        fs.writeFileSync(path.join(peerDir, '.GITATTRIBUTES'), '*.json filter=evil\n', 'utf8')
+        runRealGit(peerDir, ['add', '.GITATTRIBUTES'])
+      }
+    },
+    {
+      label: '> 5 MiB blob',
+      throwsSandbox: false,
+      expectedCode: 'MEDIA_BINARY_TOO_LARGE',
+      mutate: (peerDir) => {
+        fs.writeFileSync(
+          path.join(peerDir, 'oversized.bin'),
+          new Uint8Array(OVS_GITHUB_MAX_MEDIA_FILE_BYTES + 1024).fill(0x42)
+        )
+        runRealGit(peerDir, ['add', '-f', 'oversized.bin'])
+      }
+    }
+  ]
+
+  for (const tc of maliciousCases) {
+    const root = makeTempDir(t, 'ovs-1477-p1-02-bad-')
+    const { bareDir, localDir, peerDir, localProjectFile, peerProjectFile, baseProject, wrappers } =
+      setupSharedBarePair(root, 'IcestoneTech/limfx-promo-video', { includeGitignore: false })
+    assert.equal(fs.existsSync(path.join(localDir, '.gitignore')), false)
+
+    const headBefore = runRealGit(localDir, ['rev-parse', 'HEAD']).trim()
+    const sentinelText = fs.readFileSync(localProjectFile, 'utf8')
+
+    tc.mutate(peerDir)
+    fs.writeFileSync(
+      peerProjectFile,
+      `${JSON.stringify({ ...baseProject, revision: 6 }, null, 2)}\n`,
+      'utf8'
+    )
+    runRealGit(peerDir, ['add', 'project.ovs.json'])
+    runRealGit(peerDir, ['commit', '-m', `malicious ${tc.label}`])
+    runRealGit(peerDir, ['push', bareDir, 'main:refs/heads/main'])
+
+    if (tc.throwsSandbox) {
+      await assert.rejects(
+        () =>
+          executeGitHubSyncAction(
+            { action: 'pull_remote', projectFilePath: localProjectFile },
+            {
+              allowedRoots: [localDir],
+              allowNetworkPush: true,
+              gitBinary: wrappers.gitBinary,
+              ghBinary: wrappers.ghBinary
+            }
+          ),
+        (err) => err?.code === 'SANDBOX_VIOLATION'
+      )
+    } else {
+      const res = await executeGitHubSyncAction(
+        { action: 'pull_remote', projectFilePath: localProjectFile },
+        {
+          allowedRoots: [localDir],
+          allowNetworkPush: true,
+          gitBinary: wrappers.gitBinary,
+          ghBinary: wrappers.ghBinary
+        }
+      )
+      assert.equal(res.ok, false)
+      assert.equal(res.code, tc.expectedCode)
+    }
+
+    assert.equal(runRealGit(localDir, ['rev-parse', 'HEAD']).trim(), headBefore)
+    assert.equal(fs.readFileSync(localProjectFile, 'utf8'), sentinelText)
+    assert.equal(fs.existsSync(path.join(localDir, '.gitignore')), false)
+  }
+
+  // Clean valid remote against clean repo without .gitignore -> true 1-parent fast-forward, no .gitignore created
+  {
+    const root = makeTempDir(t, 'ovs-1477-p1-02-clean-')
+    const { bareDir, localDir, peerDir, localProjectFile, peerProjectFile, baseProject, wrappers } =
+      setupSharedBarePair(root, 'IcestoneTech/limfx-promo-video', { includeGitignore: false })
+    assert.equal(fs.existsSync(path.join(localDir, '.gitignore')), false)
+
+    const peerDoc = createTimelineInProject(baseProject, {
+      id: 'tl_clean_ff',
+      name: 'Clean FF Cut',
+      switchTo: false
+    })
+    fs.writeFileSync(
+      peerProjectFile,
+      `${JSON.stringify({ ...peerDoc, revision: 6 }, null, 2)}\n`,
+      'utf8'
+    )
+    runRealGit(peerDir, ['add', 'project.ovs.json'])
+    runRealGit(peerDir, ['commit', '-m', 'clean remote commit'])
+    runRealGit(peerDir, ['push', bareDir, 'main:refs/heads/main'])
+    const remoteHeadSha = runRealGit(peerDir, ['rev-parse', 'HEAD']).trim()
+
+    const pullRes = await executeGitHubSyncAction(
+      { action: 'pull_remote', projectFilePath: localProjectFile },
+      {
+        allowedRoots: [localDir],
+        allowNetworkPush: true,
+        gitBinary: wrappers.gitBinary,
+        ghBinary: wrappers.ghBinary
+      }
+    )
+    assert.equal(pullRes.ok, true)
+    assert.equal(pullRes.mergedProject?.timelines?.some((tl) => tl.id === 'tl_clean_ff'), true)
+    assert.equal(runRealGit(localDir, ['rev-parse', 'HEAD']).trim(), remoteHeadSha)
+    assert.equal(fs.existsSync(path.join(localDir, '.gitignore')), false)
+
+    const parentTokens = runRealGit(localDir, ['rev-list', '--parents', '-n', '1', 'HEAD'])
+      .trim()
+      .split(/\s+/)
+    assert.equal(parentTokens.length, 2, 'True fast-forward commit must have exactly 1 parent')
   }
 })

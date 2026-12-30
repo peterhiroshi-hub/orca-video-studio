@@ -14,7 +14,11 @@ import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { BridgeContractError, redactSensitiveText } from './bridge-core.mjs'
-import { ProjectDocumentSchema, smartMergeProjectDocuments } from './editor/vendor/core-schema.js'
+import {
+  ProjectDocumentSchema,
+  smartMergeProjectDocuments,
+  validateProjectInvariants
+} from './editor/vendor/core-schema.js'
 
 const PROXY_URL_USERINFO_PATTERN = /\b([a-z][a-z0-9+.-]{1,15}:\/\/)([^\s/@?#'"`<>\\]+)@/gi
 const SENSITIVE_KEY_NAMES_SRC =
@@ -1639,8 +1643,13 @@ function parseGitLsTreeLongZ(stdout) {
 function assertSafeRemoteTreePaths(repoRoot, paths) {
   for (const rel of paths) {
     const segments = rel.split('/')
-    if (segments.some((seg) => seg.toLowerCase() === '.git')) {
-      throw makeSandboxViolation(`Refusing remote tree path targeting .git: "${rel}"`)
+    if (
+      segments.some((seg) => {
+        const lower = seg.toLowerCase()
+        return lower === '.git' || lower === '.gitmodules'
+      })
+    ) {
+      throw makeSandboxViolation(`Refusing remote tree path targeting .git or .gitmodules: "${rel}"`)
     }
   }
   assertSafeRepoRelativePaths(repoRoot, paths)
@@ -1674,8 +1683,9 @@ async function auditRemoteTreeBeforeTouch(
   )
 
   for (const entry of entries) {
-    const base = entry.path.split('/').pop() ?? ''
-    if (base === '.gitattributes' || entry.path === '.git/info/attributes') {
+    const baseLower = (entry.path.split('/').pop() ?? '').toLowerCase()
+    const pathLower = entry.path.toLowerCase()
+    if (baseLower === '.gitattributes' || pathLower === '.git/info/attributes') {
       const attrShow = await runGitStrict(
         gitBinary,
         ['show', `${remoteHeadSha}:${entry.path}`],
@@ -1838,11 +1848,77 @@ async function inspectAheadBehindState(
   }
 }
 
+const FORBIDDEN_PROTOTYPE_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
+
+function hasForbiddenPrototypeKey(value, seen = new Set()) {
+  if (value === null || typeof value !== 'object') return false
+  if (seen.has(value)) return false
+  seen.add(value)
+  if (Array.isArray(value)) {
+    for (let i = 0; i < value.length; i += 1) {
+      if (hasForbiddenPrototypeKey(value[i], seen)) return true
+    }
+    return false
+  }
+  for (const forbidden of FORBIDDEN_PROTOTYPE_KEYS) {
+    if (Object.prototype.hasOwnProperty.call(value, forbidden)) return true
+  }
+  for (const key of Object.getOwnPropertyNames(value)) {
+    if (
+      Object.prototype.hasOwnProperty.call(value, key) &&
+      FORBIDDEN_PROTOTYPE_KEYS.has(key)
+    ) {
+      return true
+    }
+    if (hasForbiddenPrototypeKey(value[key], seen)) return true
+  }
+  return false
+}
+
+function parseAndValidateRemoteProjectDocument(rawText) {
+  let parsed
+  try {
+    parsed = JSON.parse(rawText)
+  } catch (err) {
+    return {
+      ok: false,
+      code: 'INVALID_REMOTE_PROJECT',
+      message: `Remote project.ovs.json is not valid JSON: ${err instanceof Error ? err.message : String(err)}`
+    }
+  }
+  if (hasForbiddenPrototypeKey(parsed)) {
+    return {
+      ok: false,
+      code: 'SANDBOX_VIOLATION',
+      message: 'Prototype-polluting key detected in remote project.ovs.json'
+    }
+  }
+  const safe = ProjectDocumentSchema.safeParse(parsed)
+  if (!safe.success) {
+    return {
+      ok: false,
+      code: 'INVALID_REMOTE_PROJECT',
+      message: `Remote project.ovs.json failed schema validation: ${safe.error.issues[0]?.message ?? 'invalid schema'}`
+    }
+  }
+  const inv = validateProjectInvariants(safe.data)
+  if (!inv.valid) {
+    return {
+      ok: false,
+      code: 'INVALID_REMOTE_PROJECT',
+      message: `Remote project.ovs.json failed invariant validation: ${inv.issues[0]?.message ?? inv.issues[0]?.code ?? 'invalid invariants'}`
+    }
+  }
+  return { ok: true, doc: safe.data }
+}
+
 function tryParseValidProjectDocument(rawJson) {
   try {
     const parsed = JSON.parse(rawJson)
+    if (hasForbiddenPrototypeKey(parsed)) return null
     const res = ProjectDocumentSchema.safeParse(parsed)
-    return res.success ? res.data : null
+    if (!res.success) return null
+    return validateProjectInvariants(res.data).valid ? res.data : null
   } catch {
     return null
   }
@@ -1921,6 +1997,16 @@ async function commitDirtyLightweightBeforeSync(
   env,
   timeoutMs
 ) {
+  const statusPreRes = await runGitStrict(gitBinary, ['status', '--porcelain', '-z', '--'], {
+    cwd: repoRoot,
+    env,
+    timeoutMs,
+    rawStdout: true
+  })
+  if (statusPreRes.exitCode === 0 && statusPreRes.stdout.length === 0) {
+    return { ok: true, committed: false }
+  }
+
   ensureGitignore(repoRoot)
   const stagePathSet = new Set(
     collectLightweightStagePaths(repoRoot, canonicalProjectFilePath, projectDir, includeExports)
@@ -1989,6 +2075,91 @@ async function commitDirtyLightweightBeforeSync(
   return { ok: true, committed: false }
 }
 
+async function preValidateRemoteBeforeTouch({
+  repoRoot,
+  canonicalProjectFilePath,
+  localHeadSha,
+  remoteHeadSha,
+  mergeBaseSha,
+  gitBinary,
+  env,
+  timeoutMs
+}) {
+  const auditRes = await auditRemoteTreeBeforeTouch(
+    repoRoot,
+    remoteHeadSha,
+    localHeadSha,
+    gitBinary,
+    env,
+    timeoutMs
+  )
+  if (!auditRes.ok) return auditRes
+
+  const relProjectPath = toSafeRepoRelativePath(repoRoot, canonicalProjectFilePath)
+  const readObjectText = async (sha, relPath) => {
+    const res = await runGitStrict(gitBinary, ['show', `${sha}:${relPath}`], {
+      cwd: repoRoot,
+      env,
+      timeoutMs,
+      rawStdout: true,
+      maxOutputBytes: 16 * 1024 * 1024
+    })
+    return res.exitCode === 0 ? res.stdout : null
+  }
+
+  let remoteRaw = null
+  let remoteDoc = null
+  let baseRaw = null
+
+  if (relProjectPath) {
+    const [fetchedRemoteRaw, fetchedBaseRaw] = await Promise.all([
+      readObjectText(remoteHeadSha, relProjectPath),
+      mergeBaseSha ? readObjectText(mergeBaseSha, relProjectPath) : Promise.resolve(null)
+    ])
+    remoteRaw = fetchedRemoteRaw
+    baseRaw = fetchedBaseRaw
+
+    if (remoteRaw === null) {
+      if (auditRes.entries.some((e) => e.path === relProjectPath)) {
+        return {
+          ok: false,
+          code: 'GIT_COMMAND_FAILED',
+          message: `Failed to read remote ${relProjectPath} from ${remoteHeadSha.slice(0, 7)}`
+        }
+      }
+    } else {
+      const validated = parseAndValidateRemoteProjectDocument(remoteRaw)
+      if (!validated.ok) return validated
+      remoteDoc = validated.doc
+    }
+
+    if (baseRaw !== null) {
+      try {
+        const parsedBase = JSON.parse(baseRaw)
+        if (hasForbiddenPrototypeKey(parsedBase)) {
+          return {
+            ok: false,
+            code: 'SANDBOX_VIOLATION',
+            message: 'Prototype-polluting key detected in merge-base project.ovs.json'
+          }
+        }
+      } catch {
+        // Unparseable merge-base falls back to 2-way merge safely.
+      }
+    }
+  }
+
+  return {
+    ok: true,
+    entries: auditRes.entries,
+    localShaMap: auditRes.localShaMap,
+    relProjectPath,
+    remoteRaw,
+    remoteDoc,
+    baseRaw
+  }
+}
+
 async function reconcileRemoteWithSmartMerge({
   repoRoot,
   canonicalProjectFilePath,
@@ -2004,15 +2175,17 @@ async function reconcileRemoteWithSmartMerge({
   env,
   timeoutMs
 }) {
-  const auditRes = await auditRemoteTreeBeforeTouch(
+  const preCheck = await preValidateRemoteBeforeTouch({
     repoRoot,
-    remoteHeadSha,
+    canonicalProjectFilePath,
     localHeadSha,
+    remoteHeadSha,
+    ...(mergeBaseSha ? { mergeBaseSha } : {}),
     gitBinary,
     env,
     timeoutMs
-  )
-  if (!auditRes.ok) return auditRes
+  })
+  if (!preCheck.ok) return preCheck
 
   if (aheadCount === 0 && behindCount > 0 && !diverged) {
     const ffRes = await runGitStrict(gitBinary, ['merge', '--ff-only', '--', remoteHeadSha], {
@@ -2041,7 +2214,7 @@ async function reconcileRemoteWithSmartMerge({
     }
   }
 
-  const relProjectPath = toSafeRepoRelativePath(repoRoot, canonicalProjectFilePath)
+  const { relProjectPath, remoteDoc, baseRaw } = preCheck
   const readObjectText = async (sha, relPath) => {
     const res = await runGitStrict(gitBinary, ['show', `${sha}:${relPath}`], {
       cwd: repoRoot,
@@ -2057,11 +2230,7 @@ async function reconcileRemoteWithSmartMerge({
   let smartMergeSummary = '已智能合并云端与本机版本树。'
 
   if (relProjectPath) {
-    const [baseRaw, localRaw, remoteRaw] = await Promise.all([
-      mergeBaseSha ? readObjectText(mergeBaseSha, relProjectPath) : Promise.resolve(null),
-      readObjectText(localHeadSha, relProjectPath),
-      readObjectText(remoteHeadSha, relProjectPath)
-    ])
+    const localRaw = await readObjectText(localHeadSha, relProjectPath)
     const diskRaw = readRegularFileNoFollowUtf8(
       canonicalProjectFilePath,
       repoRoot,
@@ -2070,8 +2239,7 @@ async function reconcileRemoteWithSmartMerge({
     const localDoc =
       (localRaw ? tryParseValidProjectDocument(localRaw) : null) ??
       (diskRaw ? tryParseValidProjectDocument(diskRaw) : null)
-    const remoteDoc = remoteRaw ? tryParseValidProjectDocument(remoteRaw) : null
-    const baseDoc = baseRaw ? tryParseValidProjectDocument(baseRaw) : null
+    const baseDoc = baseRaw !== null ? tryParseValidProjectDocument(baseRaw) : null
 
     if (localDoc && remoteDoc) {
       const mergeRes = smartMergeProjectDocuments({
@@ -2110,9 +2278,9 @@ async function reconcileRemoteWithSmartMerge({
     pathsToStage.add(relProjectPath)
   }
   const newRemotePaths = []
-  for (const entry of auditRes.entries) {
+  for (const entry of preCheck.entries) {
     if (entry.path === relProjectPath || entry.path === '.gitignore') continue
-    if (!auditRes.localShaMap.has(entry.path)) {
+    if (!preCheck.localShaMap.has(entry.path)) {
       const absTarget = path.resolve(repoRoot, entry.path)
       if (!fs.existsSync(absTarget)) {
         newRemotePaths.push(entry.path)
@@ -2135,7 +2303,7 @@ async function reconcileRemoteWithSmartMerge({
     for (const p of newRemotePaths) pathsToStage.add(p)
   }
 
-  const remoteGitignoreEntry = auditRes.entries.find((e) => e.path === '.gitignore')
+  const remoteGitignoreEntry = preCheck.entries.find((e) => e.path === '.gitignore')
   if (remoteGitignoreEntry) {
     const remoteGiRaw = await readObjectText(remoteHeadSha, '.gitignore')
     const gitignorePath = ensureGitignore(repoRoot)
@@ -3037,6 +3205,95 @@ export async function executeGitHubSyncAction(rawRequest, options) {
         })
       }
 
+      let gitState = await inspectRepoGitState(repoRoot, gitBinary, env, timeoutMs)
+      const currentBranch = gitState.branch ?? 'main'
+      if (!isValidGitBranchName(currentBranch)) {
+        const binding = await inspectGitHubBinding({
+          projectFilePath: canonicalProjectFilePath,
+          allowedRoots: options.allowedRoots,
+          gitBinary,
+          ghBinary,
+          env: options.env,
+          timeoutMs
+        })
+        return sanitizeSyncActionResult({
+          ok: false,
+          action: request.action,
+          code: 'INVALID_BRANCH_NAME',
+          binding: { ...binding, status: 'error' },
+          message: `Invalid current branch "${currentBranch}"`
+        })
+      }
+
+      const fetchRes = await fetchOriginBranchBounded(
+        repoRoot,
+        currentBranch,
+        gitBinary,
+        ghBinary,
+        env,
+        timeoutMs
+      )
+      let ab = await inspectAheadBehindState(
+        repoRoot,
+        currentBranch,
+        gitState.lastCommitSha,
+        gitBinary,
+        env,
+        timeoutMs
+      )
+
+      if (!ab.remoteHeadSha && !fetchRes.ok && !isSyncSmart) {
+        const binding = await inspectGitHubBinding({
+          projectFilePath: canonicalProjectFilePath,
+          allowedRoots: options.allowedRoots,
+          gitBinary,
+          ghBinary,
+          env: options.env,
+          timeoutMs
+        })
+        return sanitizeSyncActionResult({
+          ok: false,
+          action: request.action,
+          code: 'GIT_COMMAND_FAILED',
+          binding: { ...binding, status: 'error' },
+          message: `拉取云端更新失败：${fetchRes.detail || 'remote branch unavailable'}`
+        })
+      }
+
+      if (ab.remoteHeadSha && ((ab.behindCount ?? 0) > 0 || Boolean(ab.diverged))) {
+        const preAudit = await preValidateRemoteBeforeTouch({
+          repoRoot,
+          canonicalProjectFilePath,
+          localHeadSha: gitState.lastCommitSha,
+          remoteHeadSha: ab.remoteHeadSha,
+          ...(ab.mergeBaseSha ? { mergeBaseSha: ab.mergeBaseSha } : {}),
+          gitBinary,
+          env,
+          timeoutMs
+        })
+        if (!preAudit.ok) {
+          const binding = await inspectGitHubBinding({
+            projectFilePath: canonicalProjectFilePath,
+            allowedRoots: options.allowedRoots,
+            gitBinary,
+            ghBinary,
+            env: options.env,
+            timeoutMs
+          })
+          return sanitizeSyncActionResult({
+            ok: false,
+            action: request.action,
+            code: preAudit.code,
+            binding:
+              preAudit.code === 'MEDIA_BINARY_TOO_LARGE'
+                ? binding
+                : { ...binding, status: 'error' },
+            ...(preAudit.blockedFiles ? { blockedFiles: preAudit.blockedFiles } : {}),
+            message: preAudit.message
+          })
+        }
+      }
+
       const preCommit = await commitDirtyLightweightBeforeSync(
         repoRoot,
         canonicalProjectFilePath,
@@ -3069,61 +3326,19 @@ export async function executeGitHubSyncAction(rawRequest, options) {
         })
       }
 
-      const gitState = await inspectRepoGitState(repoRoot, gitBinary, env, timeoutMs)
-      const currentBranch = gitState.branch ?? 'main'
-      if (!isValidGitBranchName(currentBranch)) {
-        const binding = await inspectGitHubBinding({
-          projectFilePath: canonicalProjectFilePath,
-          allowedRoots: options.allowedRoots,
+      if (preCommit.committed) {
+        gitState = await inspectRepoGitState(repoRoot, gitBinary, env, timeoutMs)
+        ab = await inspectAheadBehindState(
+          repoRoot,
+          currentBranch,
+          gitState.lastCommitSha,
           gitBinary,
-          ghBinary,
-          env: options.env,
+          env,
           timeoutMs
-        })
-        return sanitizeSyncActionResult({
-          ok: false,
-          action: request.action,
-          code: 'INVALID_BRANCH_NAME',
-          binding: { ...binding, status: 'error' },
-          message: `Invalid current branch "${currentBranch}"`
-        })
+        )
       }
 
-      const fetchRes = await fetchOriginBranchBounded(
-        repoRoot,
-        currentBranch,
-        gitBinary,
-        ghBinary,
-        env,
-        timeoutMs
-      )
-      const ab = await inspectAheadBehindState(
-        repoRoot,
-        currentBranch,
-        gitState.lastCommitSha,
-        gitBinary,
-        env,
-        timeoutMs
-      )
-
       if (!ab.remoteHeadSha) {
-        if (!fetchRes.ok && !isSyncSmart) {
-          const binding = await inspectGitHubBinding({
-            projectFilePath: canonicalProjectFilePath,
-            allowedRoots: options.allowedRoots,
-            gitBinary,
-            ghBinary,
-            env: options.env,
-            timeoutMs
-          })
-          return sanitizeSyncActionResult({
-            ok: false,
-            action: request.action,
-            code: 'GIT_COMMAND_FAILED',
-            binding: { ...binding, status: 'error' },
-            message: `拉取云端更新失败：${fetchRes.detail || 'remote branch unavailable'}`
-          })
-        }
         if (isSyncSmart && shouldPush && gitState.lastCommitSha) {
           const pushRes = await pushCurrentBranchStrict(
             repoRoot,
