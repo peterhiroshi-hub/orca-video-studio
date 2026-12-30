@@ -1,4 +1,4 @@
-/* Bundled offline from IcestoneTech/video-studio-core@b3485592924978b22f55eb1578503c07cb3d5268 (@ovs/workbench-ui) */
+/* Bundled offline from IcestoneTech/video-studio-core@6e3634dc9a5997d8257893d203a83b42d22a78c0 (@ovs/workbench-ui) */
 import { r as c, j as e } from "./react-vendor.js";
 import { X as qa, z as xe, x as Ws, Y as Is, o as fo, u as bo, createRationalTime as un, B as Ir, v as us, getProjectTimelines as Us, getActiveTimelineId as Zs, Z as ha, _ as go, $ as vo, createTimeRange as wi, a0 as ms, a1 as Mi, a2 as ji, a3 as xo, AESTHETIC_DIMENSION_KEYS as yo, AESTHETIC_DIMENSION_SPECS as ko, a4 as No, a5 as Ti, a6 as Co, BROADCAST_MENTION_ALIASES as Io, a7 as So, a8 as wo, a9 as Mo, isBuiltinDirectorSkillId as _i, aa as jo, y as Yt, ab as To, ac as _o, ad as Ro, D as Ri, getMathExplainerTemplate as $i, e as $o, d as Eo, ae as Ao, af as Do, H as Ei, i as Ai } from "./core-schema.js";
 import { A as Fo, s as Oo, C as Bo, a as Po, b as zo, c as Lo, M as Ho } from "./workbench-modals.js";
@@ -1250,15 +1250,15 @@ function dd(t, n) {
           (L?.subtitleCues ?? []).map((ve) => [ve.id, ve])
         );
         for (const ve of E.subtitleCues) {
-          const Ee = Ce.get(ve.id);
-          !L || !Ee ? (a[ve.id] = i++, s.push({
+          const Re = Ce.get(ve.id);
+          !L || !Re ? (a[ve.id] = i++, s.push({
             targetId: ve.id,
             maskTargetId: ve.id,
             targetAnchor: `clip:${ve.id}`,
             role: "edit-export-bot",
             kind: "add",
             actionBubbleZh: "写入字幕"
-          })) : (ve.text !== Ee.text || JSON.stringify(ve.range) !== JSON.stringify(Ee.range)) && s.push({
+          })) : (ve.text !== Re.text || JSON.stringify(ve.range) !== JSON.stringify(Re.range)) && s.push({
             targetId: ve.id,
             targetAnchor: `clip:${ve.id}`,
             role: "edit-export-bot",
@@ -3996,7 +3996,7 @@ const hl = c.memo(function({
   onEndTimelineTransaction: Me,
   trackDensity: Ce,
   onChangeTrackDensity: ve,
-  isExpanded: Ee = !1,
+  isExpanded: Re = !1,
   onToggleExpand: Wt,
   onSwitchTimeline: mn,
   onCreateTimeline: Mn,
@@ -5000,12 +5000,12 @@ const hl = c.memo(function({
               "button",
               {
                 type: "button",
-                className: `btn btn-secondary btn-compact ${Ee ? "aio-btn-active" : ""}`,
+                className: `btn btn-secondary btn-compact ${Re ? "aio-btn-active" : ""}`,
                 "data-testid": "timeline-expand-toggle",
-                "aria-pressed": Ee,
-                title: Ee ? a === "zh-CN" ? "还原布局 (Esc)" : "Restore Layout (Esc)" : a === "zh-CN" ? "放大时间轴" : "Expand Timeline",
+                "aria-pressed": Re,
+                title: Re ? a === "zh-CN" ? "还原布局 (Esc)" : "Restore Layout (Esc)" : a === "zh-CN" ? "放大时间轴" : "Expand Timeline",
                 onClick: () => Wt?.(),
-                children: Ee ? a === "zh-CN" ? "还原布局" : "Restore Layout" : a === "zh-CN" ? "放大时间轴" : "Expand Timeline"
+                children: Re ? a === "zh-CN" ? "还原布局" : "Restore Layout" : a === "zh-CN" ? "放大时间轴" : "Expand Timeline"
               }
             )
           ] })
@@ -7156,7 +7156,7 @@ const gd = c.memo(function({
   onSelectModel: Me,
   onSelectEffort: Ce,
   memberSessions: ve = [],
-  memberSessionsByBot: Ee,
+  memberSessionsByBot: Re,
   inspectedSessionBotId: Wt = null,
   activeSessionId: mn = null,
   loadingSessions: Mn = !1,
@@ -7353,10 +7353,10 @@ const gd = c.memo(function({
     });
     return j.observe(d), () => j.disconnect();
   }, []);
-  const Fa = B?.filter((d) => d.origin === "orca_real_bot") ?? [], Kn = y === "orca_linked_group" ? Fa.filter(Ti) : [], u = Kn.length > 0 ? Kn : Co(J), _ = je?.query ?? "", W = Kn.filter(({ displayName: d }) => d.toLowerCase().includes(_)), ee = /* @__PURE__ */ new Set([...xa, ...[...S].reverse().flatMap((d) => d.senderType === "bot" ? [d.senderId] : d.mentions)]), Re = [
+  const Fa = B?.filter((d) => d.origin === "orca_real_bot") ?? [], Kn = y === "orca_linked_group" ? Fa.filter(Ti) : [], u = Kn.length > 0 ? Kn : Co(J), _ = je?.query ?? "", W = Kn.filter(({ displayName: d }) => d.toLowerCase().includes(_)), ee = /* @__PURE__ */ new Set([...xa, ...[...S].reverse().flatMap((d) => d.senderType === "bot" ? [d.senderId] : d.mentions)]), $e = [
     ...Io.some((d) => d.includes(_)) ? [{ botId: "everyone", displayName: "everyone", paused: !1 }] : [],
     ...Array.from(ee).flatMap((d) => W.filter(({ botId: j }) => j === d))
-  ], Ie = W.filter(({ botId: d }) => !ee.has(d)), Ne = [...Re, ...Ie], $e = !!(je && Ne.length);
+  ], Ie = W.filter(({ botId: d }) => !ee.has(d)), Ne = [...$e, ...Ie], Ee = !!(je && Ne.length);
   c.useEffect(() => {
     if (ht.current === void 0 || !$t.current) return;
     const d = ht.current;
@@ -7372,12 +7372,12 @@ const gd = c.memo(function({
     orcaConnected: z,
     linkedBotCount: yt
   }), Ia = [...S].reverse().find(
-    (d) => d.turnTrace && (d.turnTrace.state === "working" || d.turnTrace.state === "thinking" || d.turnTrace.state === "queued")
+    (d) => !d.readOnlySideChat && d.turnTrace && (d.turnTrace.state === "working" || d.turnTrace.state === "thinking" || d.turnTrace.state === "queued")
   ), ca = () => {
     H(!1), zt(!1), yn(!1);
   }, ut = () => {
     Le(void 0), he(!1), de(!1), Be(!1), on(!1), lt(!1), cn(!1), m(!1);
-  }, hi = gt || Ze || Un || $e || st || oe || rn || Lt || Ke || vt || ke;
+  }, hi = gt || Ze || Un || Ee || st || oe || rn || Lt || Ke || vt || ke;
   c.useEffect(() => {
     if (!hi) return;
     const d = (U) => {
@@ -7460,7 +7460,7 @@ const gd = c.memo(function({
     d.preventDefault(), Qa(Ia ? "queue" : "idle");
   }, to = (d) => {
     if (!d.nativeEvent.isComposing) {
-      if ($e) {
+      if (Ee) {
         if (d.key === "Escape") {
           d.preventDefault(), Le(void 0);
           return;
@@ -7505,12 +7505,12 @@ const gd = c.memo(function({
     const d = /* @__PURE__ */ new Map();
     for (const j of ve)
       j.title && d.set(j.sessionId, j.title);
-    if (Ee)
-      for (const j of Object.values(Ee))
+    if (Re)
+      for (const j of Object.values(Re))
         for (const U of j)
           U.title && d.set(U.sessionId, U.title);
     return d;
-  }, [ve, Ee]), xs = M ? P[M] ?? null : null, ro = M ? Ee?.[M] ?? (Wt === M ? ve : []) : [], vi = () => {
+  }, [ve, Re]), xs = M ? P[M] ?? null : null, ro = M ? Re?.[M] ?? (Wt === M ? ve : []) : [], vi = () => {
     R(null), X(null);
   }, xi = (d) => {
     R(d), Pn?.(d), et?.(d);
@@ -7525,7 +7525,7 @@ const gd = c.memo(function({
       X(null);
       return;
     }
-    const U = ++me.current, ue = Ee?.[d]?.find(($) => $.sessionId === j)?.title ?? gi.get(j);
+    const U = ++me.current, ue = Re?.[d]?.find(($) => $.sessionId === j)?.title ?? gi.get(j);
     X({
       botId: d,
       sessionId: j,
@@ -8817,7 +8817,7 @@ const gd = c.memo(function({
                   },
                   environments: E,
                   activeEnvironmentId: L,
-                  sessions: Wt && Ee?.[Wt] || ve,
+                  sessions: Wt && Re ? Re[Wt] ?? [] : ve,
                   activeSessionId: mn,
                   loading: Mn,
                   onClose: () => m(!1),
@@ -8853,7 +8853,7 @@ const gd = c.memo(function({
                 "无法添加附件：",
                 Gt
               ] }),
-              $e && /* @__PURE__ */ e.jsx(
+              Ee && /* @__PURE__ */ e.jsx(
                 "div",
                 {
                   className: "ovs-harness-menu-popover ovs-composer-upward-popover ovs-mention-popover",
@@ -8861,7 +8861,7 @@ const gd = c.memo(function({
                   id: "mention-autocomplete-popover",
                   role: "listbox",
                   "aria-label": "点名成员列表",
-                  children: [["RECENT", Re], ["BOTS", Ie]].map(([d, j]) => j.length > 0 && /* @__PURE__ */ e.jsxs("div", { role: "group", "aria-label": d, children: [
+                  children: [["RECENT", $e], ["BOTS", Ie]].map(([d, j]) => j.length > 0 && /* @__PURE__ */ e.jsxs("div", { role: "group", "aria-label": d, children: [
                     /* @__PURE__ */ e.jsx("div", { className: "ovs-mention-heading", children: d }),
                     j.map((U, ue) => /* @__PURE__ */ e.jsxs(
                       "button",
@@ -9084,8 +9084,8 @@ const gd = c.memo(function({
                     placeholder: n === "zh-CN" ? "发消息给团队…（@ 点名成员，/ 使用技能）" : "Message the team... (@ mention, / skill)",
                     value: jt,
                     "aria-autocomplete": "list",
-                    "aria-controls": $e ? "mention-autocomplete-popover" : void 0,
-                    "aria-activedescendant": $e && Qe >= 0 ? `mention-option-${Ne[Qe]?.botId}` : void 0,
+                    "aria-controls": Ee ? "mention-autocomplete-popover" : void 0,
+                    "aria-activedescendant": Ee && Qe >= 0 ? `mention-option-${Ne[Qe]?.botId}` : void 0,
                     onChange: (d) => {
                       Yr(d.target.value, d.target.selectionStart), Jr(d.target);
                     },
@@ -9865,7 +9865,7 @@ const vd = c.memo(function({
   viralityOverlayOpen: ne,
   onToggleViralityOverlay: Q
 }) {
-  const te = i?.enabled && !a.tracks.some((u) => !Yt(u) && u.clips.some((_) => _.id === i.id)) ? i : null, [fe, K] = c.useState("16:9"), [be, Me] = c.useState(!1), [Ce, ve] = c.useState("fit"), [Ee, Wt] = c.useState(1), [mn, Mn] = c.useState({
+  const te = i?.enabled && !a.tracks.some((u) => !Yt(u) && u.clips.some((_) => _.id === i.id)) ? i : null, [fe, K] = c.useState("16:9"), [be, Me] = c.useState(!1), [Ce, ve] = c.useState("fit"), [Re, Wt] = c.useState(1), [mn, Mn] = c.useState({
     x: 0,
     y: 0
   }), [pa, Pn] = c.useState(!1), [et, zn] = c.useState({ width: 0, height: 0 }), Qn = c.useRef(null), ea = c.useRef(null), jn = c.useRef(null), hn = c.useRef(null), Ln = c.useRef(null), pn = c.useRef(null), fn = c.useRef(null), ze = c.useRef(null), kt = c.useRef(null), mt = c.useRef(null), Qt = c.useRef(null), [Xe, Tn] = c.useState(!1), [Dt, Ra] = c.useState(!1), [en, fa] = c.useState({ status: "idle" }), [tn, bn] = c.useState(0), [$a, Ut] = c.useState(0), [nn, Nt] = c.useState({}), [Zt, We] = c.useState({}), [Ve, Vt] = c.useState({ clipId: "", uri: "", phase: "idle", attempt: 0 }), qe = c.useRef(null), Ft = c.useRef(0), Oe = c.useMemo(() => {
@@ -9884,10 +9884,10 @@ const vd = c.memo(function({
   }, []), bt = c.useCallback(() => {
     const u = C ? C() : k;
     if (!I) {
-      const $e = `paused:${u.value}:${u.rate}`;
-      return Ct.current.key !== $e && (Ct.current = { key: $e, time: u }), Ct.current.time;
+      const Ee = `paused:${u.value}:${u.rate}`;
+      return Ct.current.key !== Ee && (Ct.current = { key: Ee, time: u }), Ct.current.time;
     }
-    const _ = Math.max(0, xe(u)), W = fr(a, u).map(($e) => `${$e.track.id}:${$e.clip.id}`).join(","), ee = br(a.tracks, u).map(($e) => `${$e.track.id}:${$e.clip.id}`).join(","), le = pr(a.tracks, u, a.settings.fps).map(($e) => $e.id).join(","), Re = gr(a, te, u), Ie = !!(xr(a, te, u, !0) || Nr(a, te, u, !0) || kr(a, te, u, !0) || Cr(a, te, u, !0)), Ne = Re || Ie ? `dyn:${u.value}:${u.rate}` : `play:${W}|${ee}|${le}|${Math.floor(_)}`;
+    const _ = Math.max(0, xe(u)), W = fr(a, u).map((Ee) => `${Ee.track.id}:${Ee.clip.id}`).join(","), ee = br(a.tracks, u).map((Ee) => `${Ee.track.id}:${Ee.clip.id}`).join(","), le = pr(a.tracks, u, a.settings.fps).map((Ee) => Ee.id).join(","), $e = gr(a, te, u), Ie = !!(xr(a, te, u, !0) || Nr(a, te, u, !0) || kr(a, te, u, !0) || Cr(a, te, u, !0)), Ne = $e || Ie ? `dyn:${u.value}:${u.rate}` : `play:${W}|${ee}|${le}|${Math.floor(_)}`;
     return Ct.current.key !== Ne && (Ct.current = { key: Ne, time: u }), Ct.current.time;
   }, [C, k, I, a, te]), we = c.useSyncExternalStore(
     N ?? ta,
@@ -9915,9 +9915,9 @@ const vd = c.memo(function({
     (() => {
       const ee = u.getBoundingClientRect();
       if (ee.width > 0 && ee.height > 0) {
-        const le = Math.floor(ee.width), Re = Math.floor(ee.height);
+        const le = Math.floor(ee.width), $e = Math.floor(ee.height);
         zn(
-          (Ie) => Ie.width === le && Ie.height === Re ? Ie : { width: le, height: Re }
+          (Ie) => Ie.width === le && Ie.height === $e ? Ie : { width: le, height: $e }
         );
       }
     })();
@@ -9925,9 +9925,9 @@ const vd = c.memo(function({
     return typeof ResizeObserver < "u" && (W = new ResizeObserver((ee) => {
       const le = ee[0];
       if (!le) return;
-      const Re = Math.floor(le.contentRect.width), Ie = Math.floor(le.contentRect.height);
-      Re > 0 && Ie > 0 && zn(
-        (Ne) => Ne.width === Re && Ne.height === Ie ? Ne : { width: Re, height: Ie }
+      const $e = Math.floor(le.contentRect.width), Ie = Math.floor(le.contentRect.height);
+      $e > 0 && Ie > 0 && zn(
+        (Ne) => Ne.width === $e && Ne.height === Ie ? Ne : { width: $e, height: Ie }
       );
     }), W.observe(u)), () => {
       W?.disconnect();
@@ -9937,14 +9937,14 @@ const vd = c.memo(function({
     if (et.width <= 0 || et.height <= 0) return null;
     const u = Gl(fe), _ = Math.max(1, et.width - 4), W = Math.max(1, et.height - 4), ee = Math.max(1, Math.floor(Math.min(_, W * u))), le = Math.max(1, Math.floor(ee / u));
     return { width: ee, height: le };
-  }, [et.width, et.height, fe]), Hn = Ce === "fit" ? 1 : Ee, qt = Ce === "custom" && Ee > 1, Pt = c.useMemo(() => {
+  }, [et.width, et.height, fe]), Hn = Ce === "fit" ? 1 : Re, qt = Ce === "custom" && Re > 1, Pt = c.useMemo(() => {
     if (!qt) return { maxX: 0, maxY: 0 };
     const u = sn?.width ?? dr, _ = sn?.height ?? ur, W = et.width > 0 ? et.width : u, ee = et.height > 0 ? et.height : _;
     return {
-      maxX: Math.max(0, Math.round((u * Ee - W) / 2)),
-      maxY: Math.max(0, Math.round((_ * Ee - ee) / 2))
+      maxX: Math.max(0, Math.round((u * Re - W) / 2)),
+      maxY: Math.max(0, Math.round((_ * Re - ee) / 2))
     };
-  }, [qt, sn, et.width, et.height, Ee]), Wn = c.useCallback(
+  }, [qt, sn, et.width, et.height, Re]), Wn = c.useCallback(
     (u, _) => ({
       x: Math.max(-Pt.maxX, Math.min(Pt.maxX, Math.round(u))),
       y: Math.max(-Pt.maxY, Math.min(Pt.maxY, Math.round(_)))
@@ -9967,8 +9967,8 @@ const vd = c.memo(function({
       W.preventDefault();
       const ee = W.deltaY < 0 ? 1.2 : 1 / 1.2;
       ve("custom"), Wt((le) => {
-        const Re = mr(le * ee);
-        return Re <= 1 && Mn({ x: 0, y: 0 }), Re;
+        const $e = mr(le * ee);
+        return $e <= 1 && Mn({ x: 0, y: 0 }), $e;
       });
     };
     return u.addEventListener("wheel", _, { passive: !1 }), () => {
@@ -10111,12 +10111,12 @@ const vd = c.memo(function({
         return;
       }
       X();
-      const le = Ft.current, Re = W + 1;
+      const le = Ft.current, $e = W + 1;
       me({
         clipId: u.id,
         uri: _,
         phase: "retrying",
-        attempt: Re,
+        attempt: $e,
         cause: ee
       });
       const Ie = Vr[W];
@@ -10124,14 +10124,14 @@ const vd = c.memo(function({
         qe.current = null, Ft.current === le && (pe.current = { clipId: u.id, uri: _, gen: le }, _e(_, !0).then((Ne) => {
           if (Ft.current === le) {
             if (Ne.playbackUrl && /^ovs-media:\/\/local\/[a-f0-9]+$/.test(Ne.playbackUrl)) {
-              pe.current?.gen === le && (pe.current.resolvedUrl = Ne.playbackUrl), p || Nt(($e) => ({
-                ...$e,
+              pe.current?.gen === le && (pe.current.resolvedUrl = Ne.playbackUrl), p || Nt((Ee) => ({
+                ...Ee,
                 [_]: { url: Ne.playbackUrl, baseUrl: l?.[_] }
-              })), Ue(null), Ut(($e) => $e + 1);
+              })), Ue(null), Ut((Ee) => Ee + 1);
               return;
             }
             if (pe.current = null, Ne.cause === "transcoding") {
-              We(($e) => ({ ...$e, [_]: !0 })), me({
+              We((Ee) => ({ ...Ee, [_]: !0 })), me({
                 clipId: u.id,
                 uri: _,
                 phase: "idle",
@@ -10144,12 +10144,12 @@ const vd = c.memo(function({
                 clipId: u.id,
                 uri: _,
                 phase: "failed",
-                attempt: Re,
+                attempt: $e,
                 cause: "unauthorized"
               });
               return;
             }
-            Ye(u, _, Re, Ne.cause ?? ee);
+            Ye(u, _, $e, Ne.cause ?? ee);
           }
         }));
       }, Ie);
@@ -10192,8 +10192,8 @@ const vd = c.memo(function({
       if (le.clipId === H.id && le.uri === _ && le.phase === "retrying" && qe.current !== null)
         return;
       pe.current = null;
-      const Re = le.clipId === H.id && le.uri === _ ? le.attempt : 0;
-      Ye(H, _, Re, u?.cause ?? "decode_failed");
+      const $e = le.clipId === H.id && le.uri === _ ? le.attempt : 0;
+      Ye(H, _, $e, u?.cause ?? "decode_failed");
     },
     [
       H,
@@ -10332,8 +10332,8 @@ const vd = c.memo(function({
         for (const ee of W.clips) {
           const le = Oe[ee.mediaRef.uri];
           le && u.add(le);
-          for (const Re of ee.takes) {
-            const Ie = Oe[Re.mediaRef.uri];
+          for (const $e of ee.takes) {
+            const Ie = Oe[$e.mediaRef.uri];
             Ie && u.add(Ie);
           }
         }
@@ -10484,7 +10484,7 @@ const vd = c.memo(function({
               if (!(le.ready && (le.kind === "image" || le.element.readyState >= 2 && !le.element.seeking))) continue;
               const Ie = le.kind === "video" ? le.element.videoWidth : le.element.naturalWidth, Ne = le.kind === "video" ? le.element.videoHeight : le.element.naturalHeight;
               if (!Ie || !Ne) continue;
-              const $e = Math.min(M / Ie, R / Ne), yt = Ie * $e, pt = Ne * $e;
+              const Ee = Math.min(M / Ie, R / Ne), yt = Ie * Ee, pt = Ne * Ee;
               _.drawImage(
                 le.element,
                 (M - yt) / 2,
@@ -10582,7 +10582,7 @@ const vd = c.memo(function({
       _.clearRect(0, 0, M, R);
       return;
     }
-    const W = ct.map((Re) => je[Re.clip.id]), ee = Yl(M, R, W);
+    const W = ct.map(($e) => je[$e.clip.id]), ee = Yl(M, R, W);
     if (_.clearRect(0, 0, M, R), !ee) return;
     const le = typeof _.createImageData == "function" ? _.createImageData(M, R) : new ImageData(M, R);
     le.data.set(ee.data), _.putImageData(le, 0, 0);
@@ -10669,23 +10669,23 @@ const vd = c.memo(function({
         _.setPointerCapture(W);
       } catch {
       }
-    const ee = u.clientX, le = u.clientY, Re = wt.x, Ie = wt.y, Ne = (pt) => {
+    const ee = u.clientX, le = u.clientY, $e = wt.x, Ie = wt.y, Ne = (pt) => {
       const Bn = pt;
       if (mt.current !== null && typeof Bn.pointerId == "number" && Bn.pointerId !== mt.current || !Number.isFinite(Bn.clientX) || !Number.isFinite(Bn.clientY))
         return;
       const Cn = Bn.clientX - ee, oa = Bn.clientY - le;
-      Mn(Wn(Re + Cn, Ie + oa));
-    }, $e = () => {
+      Mn(Wn($e + Cn, Ie + oa));
+    }, Ee = () => {
       if (mt.current = null, typeof window < "u" && (window.removeEventListener("pointermove", Ne), window.removeEventListener("pointerup", yt), window.removeEventListener("pointercancel", yt), window.removeEventListener("blur", yt)), typeof _.releasePointerCapture == "function")
         try {
           _.releasePointerCapture(W);
         } catch {
         }
     }, yt = (pt) => {
-      pt.type !== "blur" && mt.current !== null && typeof pt.pointerId == "number" && pt.pointerId !== mt.current || (kt.current = null, $e(), Pn(!1));
+      pt.type !== "blur" && mt.current !== null && typeof pt.pointerId == "number" && pt.pointerId !== mt.current || (kt.current = null, Ee(), Pn(!1));
     };
-    typeof window < "u" && (window.addEventListener("pointermove", Ne), window.addEventListener("pointerup", yt), window.addEventListener("pointercancel", yt), window.addEventListener("blur", yt)), kt.current = $e, Pn(!0);
-  }, On = Math.max(0, Math.min(100, y)), Da = Mr(a).length, Ga = Ce === "custom" && lr.some((u) => Math.abs(u - Ee) < 1e-4), Xa = Ce === "fit" ? "fit" : String(Ee), [qn, Ca] = c.useState(!1), [Ja, $t] = c.useState(!1), ra = ne ?? Ja, Ya = I === !0 && !qn && !ra, Fa = () => {
+    typeof window < "u" && (window.addEventListener("pointermove", Ne), window.addEventListener("pointerup", yt), window.addEventListener("pointercancel", yt), window.addEventListener("blur", yt)), kt.current = Ee, Pn(!0);
+  }, On = Math.max(0, Math.min(100, y)), Da = Mr(a).length, Ga = Ce === "custom" && lr.some((u) => Math.abs(u - Re) < 1e-4), Xa = Ce === "fit" ? "fit" : String(Re), [qn, Ca] = c.useState(!1), [Ja, $t] = c.useState(!1), ra = ne ?? Ja, Ya = I === !0 && !qn && !ra, Fa = () => {
     Q ? Q() : $t((u) => !u);
   }, Kn = {
     ...sn ? {
@@ -10715,7 +10715,7 @@ const vd = c.memo(function({
                   "data-testid": "preview-zoom-out-btn",
                   "aria-label": n === "zh-CN" ? "缩小预览" : "Zoom out preview",
                   title: n === "zh-CN" ? "缩小预览 (Ctrl/Cmd+滚轮)" : "Zoom out (Ctrl/Cmd+Wheel)",
-                  disabled: Ce === "custom" && Ee <= ui,
+                  disabled: Ce === "custom" && Re <= ui,
                   onClick: () => En(hr(Hn, "out")),
                   children: "-"
                 }
@@ -10733,8 +10733,8 @@ const vd = c.memo(function({
                   },
                   children: [
                     /* @__PURE__ */ e.jsx("option", { value: "fit", children: n === "zh-CN" ? "适应" : "Fit" }),
-                    Ce === "custom" && !Ga && /* @__PURE__ */ e.jsxs("option", { value: String(Ee), children: [
-                      Math.round(Ee * 100),
+                    Ce === "custom" && !Ga && /* @__PURE__ */ e.jsxs("option", { value: String(Re), children: [
+                      Math.round(Re * 100),
                       "%"
                     ] }),
                     lr.map((u) => /* @__PURE__ */ e.jsxs("option", { value: String(u), children: [
@@ -10752,7 +10752,7 @@ const vd = c.memo(function({
                   "data-testid": "preview-zoom-in-btn",
                   "aria-label": n === "zh-CN" ? "放大画面" : "Zoom in preview",
                   title: n === "zh-CN" ? "放大画面 (Ctrl/Cmd+滚轮)" : "Zoom in (Ctrl/Cmd+Wheel)",
-                  disabled: Ce === "custom" && Ee >= mi,
+                  disabled: Ce === "custom" && Re >= mi,
                   onClick: () => En(hr(Hn, "in")),
                   children: "+"
                 }

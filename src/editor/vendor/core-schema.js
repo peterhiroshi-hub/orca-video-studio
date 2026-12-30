@@ -1,4 +1,4 @@
-/* Bundled offline from IcestoneTech/video-studio-core@b3485592924978b22f55eb1578503c07cb3d5268 (@ovs/workbench-ui) */
+/* Bundled offline from IcestoneTech/video-studio-core@6e3634dc9a5997d8257893d203a83b42d22a78c0 (@ovs/workbench-ui) */
 import { s as n, e as T, o as g, n as h, b as k, a as y, c as sr, Z as j, r as q, u as fe, d as Ee, l as M, t as rr, f as De } from "./zod-vendor.js";
 const Ao = n().trim().regex(/^#[0-9a-fA-F]{6}$/, "Color must be a 6-digit hex color like #38BDF8"), dr = [
   "hero_kinetic_3d_bloom",
@@ -7197,7 +7197,9 @@ function un(e) {
 }
 function aa(e, t = {}) {
   if (!e || /\s/.test(e)) return !1;
-  const o = t.allowSessionPrefix ? rt(e) : e, a = Et(o);
+  const o = t.allowSessionPrefix ? rt(e) : e;
+  if (t.allowSessionPrefix && o.includes(":")) return !1;
+  const a = Et(o);
   return a.ok && a.value === o;
 }
 const z = (e = "identifier", t = 128) => n().min(1).max(t).refine((o) => aa(o), `Invalid ${e}`), zo = (e = "sessionId") => n().min(1).max(144).refine(

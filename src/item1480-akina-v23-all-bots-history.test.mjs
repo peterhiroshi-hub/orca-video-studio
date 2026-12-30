@@ -7,6 +7,7 @@ import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import {
   createStandaloneProvider,
+  isStrictCliIdentifier,
   ReadMemberSessionHistoryInputSchema,
   ReadMemberSessionHistoryResultSchema
 } from './editor/vendor/core-schema.js'
@@ -15,8 +16,8 @@ import { VENDOR_PROVENANCE, WorkbenchStore, createInitialProject } from './edito
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(__dirname, '..')
 const VENDOR_DIR = path.join(REPO_ROOT, 'src', 'editor', 'vendor')
-const CORE_ROOT = '/Users/mahao/orca/workspaces/video-studio-core/item-1480-akina-v23-core'
-const PINNED_CORE_SHA = 'b3485592924978b22f55eb1578503c07cb3d5268'
+const CORE_ROOT = '/Users/mahao/orca/workspaces/video-studio-core/item-1480-r2-core'
+const PINNED_CORE_SHA = '6e3634dc9a5997d8257893d203a83b42d22a78c0'
 
 const SHARED_CORE_PATH_MAP = {
   'src/mcp-server.mjs': 'apps/desktop/resources/mcp/mcp-server.mjs',
@@ -45,7 +46,7 @@ function collectFilesRecursive(dir) {
   return out.sort()
 }
 
-test('Item #1480 Akina 2.3 (1): vendor bundles expose all-bots filter bar, session switcher markers, Core b3485592 pin & < 512,000 B budgets', () => {
+test('Item #1480 Akina 2.3 (1): vendor bundles expose all-bots filter bar, session switcher markers, Core 6e3634dc pin & < 512,000 B budgets', () => {
   const provenance = JSON.parse(fs.readFileSync(path.join(VENDOR_DIR, 'provenance.json'), 'utf8'))
   assert.equal(provenance.sourceRepo, 'IcestoneTech/video-studio-core')
   assert.equal(provenance.sourceCommit, PINNED_CORE_SHA)
@@ -135,6 +136,31 @@ test('Item #1480 Akina 2.3 (2): StandaloneProvider readMemberSessionHistory enfo
   assert.equal(validated.sessionTitle, '分镜审片会话')
   assert.equal(validated.messages.length, 1)
   assert.equal(validated.messages[0].readOnlySideChat, true)
+
+  // CORE-P2-01 regression: single orca_session_id: prefix is accepted when allowed,
+  // while double-prefixed orca_session_id:orca_session_id:sess-1 must be rejected.
+  assert.equal(isStrictCliIdentifier('sess-1'), true)
+  assert.equal(isStrictCliIdentifier('orca_session_id:sess-1', { allowSessionPrefix: true }), true)
+  assert.equal(
+    isStrictCliIdentifier('orca_session_id:orca_session_id:sess-1', { allowSessionPrefix: true }),
+    false
+  )
+  assert.equal(
+    ReadMemberSessionHistoryInputSchema.safeParse({
+      environmentId: 'local',
+      memberId: 'director-bot',
+      sessionId: 'orca_session_id:sess-1'
+    }).success,
+    true
+  )
+  assert.equal(
+    ReadMemberSessionHistoryInputSchema.safeParse({
+      environmentId: 'local',
+      memberId: 'director-bot',
+      sessionId: 'orca_session_id:orca_session_id:sess-1'
+    }).success,
+    false
+  )
 
   const store = new WorkbenchStore(createInitialProject('Akina 2.3 Test'))
   try {
