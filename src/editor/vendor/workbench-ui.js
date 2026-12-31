@@ -1,4 +1,4 @@
-/* Bundled offline from IcestoneTech/video-studio-core@ab7c70970dbef4d90a68ebcf34ae83ac0dc6039b (@ovs/workbench-ui) */
+/* Bundled offline from IcestoneTech/video-studio-core@40df313b2c9d13acc59dd3f1945e1c963bfa718f (@ovs/workbench-ui) */
 import { r as v, j as fe, c as Bd, R as Qi } from "./react-vendor.js";
 import { getActiveTimelineId as Ct, aB as fo, B as En, syncActiveTimelineSnapshot as Je, createTimelineInProject as Sa, getProjectTimelines as Es, duplicateTimelineInProject as ka, switchTimelineInProject as Ca, renameTimelineInProject as Pa, deleteTimelineInProject as Ta, createTimeRange as ze, ClipSchema as gs, S as _d, z as kt, aC as wd, M as Ma, createRationalTime as ce, aD as Ra, aE as xa, validateProjectInvariants as It, aF as St, o as Ba, t as Ad, aG as Ed, createBlankStudioProject as jd, ProjectDocumentSchema as ds, AssetReferenceSchema as hn, l as Od, aH as Nd, aI as $d, importTimelinesIntoProject as Dd, aJ as Ud, MathExplainerSceneSchema as Ld, e as Fd, d as Hd, aK as Kd, Z as Ye, ac as Gd, aL as zd, aM as Vd, aN as Zd, aO as Wd, a as qd, aP as Qd, aQ as Jd, aR as Xd, aS as Yd, a4 as Ji, az as eu, a8 as tu, aT as su, ae as xn, aU as ou, aV as nu, a3 as iu, aW as au, aX as Xi, aY as ru, aZ as mn, a_ as cu, a$ as lu, b0 as du, b1 as uu, b2 as pu, a6 as Et, parseOvsActionsFromReply as ro, orcaHistoryFingerprint as co, b3 as bt, b4 as fn, extractFallbackLocalMediaActionsFromReply as gn, b5 as hu, b6 as Bn, routeRoomMessage as mu, a9 as fu, b7 as go, b8 as gu, a5 as Yi, am as yu, a7 as vu, b9 as bu, ba as Iu, bb as Su, bc as ku, bd as Cu, be as ea, af as Pu, bf as lo, extractRawMentionHandles as Tu, O as Mu } from "./core-schema.js";
 import { bg as Mh, bh as Rh, bi as xh, BUILTIN_DIRECTOR_SKILL_IDS as Bh, bj as _h, bk as wh, BuiltinDirectorSkillIdSchema as Ah, U as Eh, bl as jh, bm as Oh, as as Nh, bn as $h, DIRECTOR_SKILLS_CATALOG as Dh, DIRECTOR_SKILLS_UPSTREAM_SOURCE as Uh, DirectorSkillCatalogEntrySchema as Lh, DirectorSkillUpstreamSourceSchema as Fh, bo as Hh, MATH_EXPLAINER_TEMPLATES as Kh, MATH_EXPLAINER_TEMPLATE_IDS as Gh, w as zh, bp as Vh, bq as Zh, br as Wh, bs as qh, aA as Qh, bt as Jh, bu as Xh, c as Yh, bv as em, ProjectVisualBibleSchema as tm, bw as sm, ReadMemberSessionHistoryInputSchema as om, ReadMemberSessionHistoryResultSchema as nm, bx as im, by as am, bz as rm, bA as cm, bB as lm, TimelineSequenceSchema as dm, bC as um, an as pm, bD as hm, bE as mm, createInitialProject as fm, bF as gm, getDirectorSkillById as ym, getDirectorSkillsForRole as vm, D as bm, isBuiltinDirectorSkillId as Im, bG as Sm, matchExplicitDirectorSkillIdInText as km, bH as Cm, ar as Pm, ah as Tm } from "./core-schema.js";
@@ -5913,11 +5913,11 @@ function Ia({
     () => l.getSnapshot().project.orcaConnection?.boundProjectPath ?? null
   ), be = v.useRef(W);
   be.current = W;
-  const Me = `${O.project.id}\0${W ?? ""}`, Ie = v.useRef(Me);
-  Ie.current = Me;
-  const [hi, rt] = v.useState(() => ({ scopeKey: Me, urls: {} })), Ps = hi.scopeKey === Me ? hi.urls : {}, ge = v.useRef(Ps);
+  const Te = `${O.project.id}\0${W ?? ""}`, Ie = v.useRef(Te);
+  Ie.current = Te;
+  const [hi, rt] = v.useState(() => ({ scopeKey: Te, urls: {} })), Ps = hi.scopeKey === Te ? hi.urls : {}, ge = v.useRef(Ps);
   ge.current = Ps;
-  const [mi, Wo] = v.useState(() => ({ scopeKey: Me, statuses: {} })), Lr = mi.scopeKey === Me ? mi.statuses : {}, Xs = v.useCallback((t) => {
+  const [mi, Wo] = v.useState(() => ({ scopeKey: Te, statuses: {} })), Lr = mi.scopeKey === Te ? mi.statuses : {}, Xs = v.useCallback((t) => {
     if (t.length === 0) return;
     const i = Ie.current;
     ge.current = { ...ge.current, ...Object.fromEntries(t) }, rt((p) => {
@@ -5993,11 +5993,11 @@ function Ia({
   ), eo = v.useRef(Ys);
   eo.current = Ys, v.useEffect(() => {
     ge.current = {}, rt(
-      (t) => t.scopeKey === Me ? t : { scopeKey: Me, urls: {} }
+      (t) => t.scopeKey === Te ? t : { scopeKey: Te, urls: {} }
     ), Wo(
-      (t) => t.scopeKey === Me ? t : { scopeKey: Me, statuses: {} }
+      (t) => t.scopeKey === Te ? t : { scopeKey: Te, statuses: {} }
     );
-  }, [Me]), v.useEffect(() => {
+  }, [Te]), v.useEffect(() => {
     if (e?.onPreviewProxyReady)
       return e.onPreviewProxyReady((t) => {
         if (t.projectScope && t.projectScope !== Ie.current || !eo.current.has(t.originalUri)) return;
@@ -6070,7 +6070,7 @@ function Ia({
     const i = qo.split("\0").filter(Boolean).filter((I) => !ge.current[I]);
     if (i.length === 0) return;
     let p = !0;
-    const y = Me, g = (I) => {
+    const y = Te, g = (I) => {
       !p || I.length === 0 || rt((P) => {
         if (Ie.current !== y) return P;
         const R = P.scopeKey === y ? P.urls : {};
@@ -6108,7 +6108,7 @@ function Ia({
     return () => {
       p = !1;
     };
-  }, [e, qo, Me]), v.useEffect(() => {
+  }, [e, qo, Te]), v.useEffect(() => {
     if (Yt) return;
     let t = !0;
     return e?.hasConfiguredFalKey?.().then((i) => {
@@ -6464,10 +6464,10 @@ function Ia({
     A.defaultResponderBotId,
     Se,
     C
-  ]), De = tn.defaultResponderBotId ?? A.defaultResponderBotId ?? Se.find((t) => t.isDefaultLead)?.botId ?? Se[0]?.botId ?? null, oc = Se.find((t) => t.botId === De) ?? null, Te = v.useMemo(
+  ]), De = tn.defaultResponderBotId ?? A.defaultResponderBotId ?? Se.find((t) => t.isDefaultLead)?.botId ?? Se[0]?.botId ?? null, oc = Se.find((t) => t.botId === De) ?? null, Me = v.useMemo(
     () => Se.filter(Yi),
     [Se]
-  ), sn = De ?? Te[0]?.botId ?? null, Qe = yr ?? sn, os = Qe ? vr[Qe] ?? null : null;
+  ), sn = De ?? Me[0]?.botId ?? null, Qe = yr ?? sn, os = Qe ? vr[Qe] ?? null : null;
   v.useEffect(() => {
     if (!e?.syncGroupHistory) return;
     const t = e.syncGroupHistory, i = A.id;
@@ -6504,7 +6504,7 @@ function Ia({
       staleThresholdMs: 15 * 6e4
     });
   }, [l, O.project.id, O.projectLoadEpoch]);
-  const so = Te.length > 0;
+  const so = Me.length > 0;
   v.useEffect(() => {
     l.setTeamLiveStatus([]);
     const t = e?.getTeamLiveStatus;
@@ -6816,7 +6816,7 @@ function Ia({
       ns((g) => g.length === 0 ? g : []);
       return;
     }
-    const i = A.id, p = O.projectChatEpoch, y = Te.map((g) => g.botId);
+    const i = A.id, p = O.projectChatEpoch, y = Me.map((g) => g.botId);
     return Tn(async (g) => {
       const I = await t({
         environmentId: Re,
@@ -6834,7 +6834,7 @@ function Ia({
     A.id,
     O.projectChatEpoch,
     so,
-    Te,
+    Me,
     Re,
     Ti
   ]);
@@ -7059,11 +7059,11 @@ function Ia({
     [e, l, W]
   ), uc = v.useMemo(
     () => vu({
-      roomMode: Te.length > 0 ? "orca_linked_group" : "local_builtin_studio",
+      roomMode: Me.length > 0 ? "orca_linked_group" : "local_builtin_studio",
       orcaConnected: !!Ne?.runtimeReachable,
-      linkedBotCount: Te.length
+      linkedBotCount: Me.length
     }),
-    [Te.length, Ne?.runtimeReachable]
+    [Me.length, Ne?.runtimeReachable]
   );
   v.useEffect(() => {
     e?.syncActiveSession && e.syncActiveSession({
@@ -7072,7 +7072,7 @@ function Ia({
       activeProjectRevision: A.revision,
       carrier: s === "orca-plugin" ? "orca_custom_editor" : "desktop_app",
       defaultResponderBotId: De,
-      linkedStudioBots: Te.map((t) => t.botId),
+      linkedStudioBots: Me.map((t) => t.botId),
       permissionMode: A.permissionMode ?? "ask_before_generating",
       pendingNeedsMeIds: [
         ...Ft.map((t) => t.decisionId),
@@ -7087,7 +7087,7 @@ function Ia({
     A.revision,
     s,
     De,
-    Te,
+    Me,
     A.permissionMode,
     Ft
   ]);
@@ -7466,8 +7466,8 @@ function Ia({
     }
   }, _i = (t) => {
     l.setDefaultResponderBotId(t, {
-      roomMode: Te.length > 0 ? "orca_linked_group" : "local_builtin_studio",
-      linkedBotIds: Te.map((p) => p.botId)
+      roomMode: Me.length > 0 ? "orca_linked_group" : "local_builtin_studio",
+      linkedBotIds: Me.map((p) => p.botId)
     }), Zs(
       (p) => p.map((y) => ({ ...y, isDefaultLead: y.botId === t }))
     );
@@ -7659,7 +7659,7 @@ ${I}`);
         }
       } catch {
       }
-    if (!go(i) && Te.length > 0) {
+    if (!go(i) && Me.length > 0) {
       const R = `msg_u_${crypto.randomUUID()}`;
       l.appendCollaborationMessages([{
         messageId: R,
@@ -7961,7 +7961,7 @@ ${I}`);
             l.removePendingNeedsMeCard(t.decisionId), Y(
               G === "zh-CN" ? `已授权 ${y.modelId} 单次上限 $${P.maxBudgetCeilingUsd.toFixed(2)}（授权凭证已签发）。` : `Approved ${y.modelId} up to $${P.maxBudgetCeilingUsd.toFixed(2)} (token issued).`
             );
-            const R = Te.find((N) => N.botId === De) ?? Te[0], M = Gs && R ? `@${R.displayName} ` : "";
+            const R = Me.find((N) => N.botId === De) ?? Me[0], M = Gs && R ? `@${R.displayName} ` : "";
             rs({
               content: `${M}已批准 ${y.modelId} 单次预算上限 $${P.maxBudgetCeilingUsd.toFixed(2)}，请使用 approvalToken=${P.approvalToken} 继续执行。`,
               deliveryMode: "steer_now"
@@ -8190,7 +8190,7 @@ ${I}`);
       error: "当前宿主暂不支持读取成员历史会话。"
     }
   ), zc = J(() => {
-    const t = Qe ?? De ?? Te[0]?.botId;
+    const t = Qe ?? De ?? Me[0]?.botId;
     t && (qn(t), Hi(t));
   }), Vc = J((t) => {
     Qe && Ks((i) => ({
@@ -8583,7 +8583,7 @@ ${I}`);
     if (!e?.listProjectResources) return;
     const i = Ie.current, p = l.getSnapshot().project.id, y = ++Zo.current;
     Js((g) => {
-      const I = g.scopeKey === i, P = I ? g.items : Fe, R = I ? g.truncated : !1, M = t || !I || g.items.length === 0;
+      const I = g.scopeKey === i, P = I ? g.items : Fe, R = I ? g.truncated : !1, M = t || g.loading || !I || g.items.length === 0;
       return I && g.items === P && g.truncated === R && g.loading === M && g.error === null ? g : {
         scopeKey: i,
         items: P,
@@ -8631,11 +8631,11 @@ ${I}`);
   const Zi = v.useRef(null);
   v.useEffect(() => {
     if (!e?.listProjectResources) return;
-    const t = Zi.current !== Me;
-    if (Zi.current = Me, t) {
+    const t = Zi.current !== Te;
+    if (Zi.current = Te, t) {
       Js(
-        (i) => i.scopeKey === Me ? i : {
-          scopeKey: Me,
+        (i) => i.scopeKey === Te ? i : {
+          scopeKey: Te,
           items: Fe,
           truncated: !1,
           loading: !1,
@@ -8647,7 +8647,7 @@ ${I}`);
     Bt(!1);
   }, [
     e,
-    Me,
+    Te,
     md,
     Bt
   ]);
@@ -8713,7 +8713,7 @@ ${I}`);
         }
     }
     return [...t.values()];
-  }, [e, A.assetReferences, A.timelines, A.tracks, A.activeTimelineId, A.updatedAt, Ps]), yd = e?.listProjectResources ? Cs.scopeKey === Me ? Cs.items : Fe : gd, vd = v.useCallback(
+  }, [e, A.assetReferences, A.timelines, A.tracks, A.activeTimelineId, A.updatedAt, Ps]), yd = e?.listProjectResources ? Cs.scopeKey === Te ? Cs.items : Fe : gd, vd = v.useCallback(
     () => Vo((t) => !t),
     []
   ), bd = v.useCallback(
@@ -8829,7 +8829,7 @@ ${I}`);
             projectName: A.name,
             locale: G,
             carrierMode: s,
-            linkedGroupLabel: Hn ?? (Te.length > 0 ? `Orca 协作群 · ${Te.length} 位 Bot` : "Orca 原生协作群"),
+            linkedGroupLabel: Hn ?? (Me.length > 0 ? `Orca 协作群 · ${Me.length} 位 Bot` : "Orca 原生协作群"),
             defaultResponderName: oc?.displayName ?? null,
             splitCompareOpen: at,
             pluginProposalsOpen: Us,
@@ -9012,7 +9012,7 @@ ${I}`);
                   rolledBackAuditIds: Xr,
                   roomTitle: Hn,
                   orcaGroupTitle: Kn,
-                  roomMode: Te.length > 0 ? "orca_linked_group" : "local_builtin_studio",
+                  roomMode: Me.length > 0 ? "orca_linked_group" : "local_builtin_studio",
                   orcaConnected: !!Ne?.runtimeReachable,
                   discoveredBots: Se,
                   defaultResponderBotId: De,
@@ -9053,7 +9053,7 @@ ${I}`);
                   onRecoverFailedMessage: Xc,
                   onOpenRoleSoulEditor: Yc,
                   queuedFollowUps: Pr,
-                  nativeFollowUp: Te.length > 0 && !!e?.sendRoomMessage,
+                  nativeFollowUp: Me.length > 0 && !!e?.sendRoomMessage,
                   onSetDefaultResponderBotId: el,
                   onOpenManageBotsDrawer: tl,
                   onOpenImportOrcaGroupWizard: sl,
@@ -9210,7 +9210,7 @@ ${I}`);
                     }
                   ),
                   locale: G,
-                  connectedMemberCount: Te.filter((t) => !t.paused).length,
+                  connectedMemberCount: Me.filter((t) => !t.paused).length,
                   open: re,
                   project: A,
                   activeClip: gt,
@@ -9380,6 +9380,7 @@ ${I}`);
           Nu,
           {
             open: zo,
+            scopeKey: Te,
             locale: G,
             items: yd,
             loading: Cs.loading,
@@ -9565,7 +9566,7 @@ ${I}`);
 }
 const kh = Object.freeze({
   coreRepo: "IcestoneTech/video-studio-core",
-  coreCommit: "ab7c70970dbef4d90a68ebcf34ae83ac0dc6039b",
+  coreCommit: "40df313b2c9d13acc59dd3f1945e1c963bfa718f",
   packageName: "@ovs/workbench-ui",
   coreSchemaVersion: Mu
 });
