@@ -10,7 +10,7 @@
 // - cloud_brain_activity without valid costEstimateToken -> 402 COST_ESTIMATE_REQUIRED;
 //   with valid token & unconfigured credentials -> 424 PROVIDER_REQUIRED;
 // - Invalid/duplicate targetPlatforms & out-of-range hookFloor/aestheticFloor -> 400 INVALID_SCHEMA (live stdio -32602/toolError);
-// - 13/13 shared Core SHA-256 parity (3181c2fd), 78/78 Core skills, 11/11 vendor < 512,000 B (workbench-modals.js < 470,000 B),
+// - 13/13 shared Core SHA-256 parity (dbb6451a), 78/78 Core skills, 11/11 vendor < 512,000 B (workbench-modals.js < 470,000 B),
 //   worker/editor isolation, and 0 B protected file diff.
 
 import assert from 'node:assert/strict'
@@ -42,7 +42,7 @@ const REPO_ROOT = path.resolve(__dirname, '..')
 const SERVER_PATH = path.join(REPO_ROOT, 'src', 'mcp-server.mjs')
 const VENDOR_DIR = path.join(REPO_ROOT, 'src', 'editor', 'vendor')
 const CORE_ROOT = '/Users/mahao/orca/workspaces/video-studio-core/item-1477-akina-v22-core'
-const PINNED_CORE_SHA = '3181c2fd6df22a1ea0cf92929156ab5f5e793ac1'
+const PINNED_CORE_SHA = 'dbb6451a1917b8a95235d883d67fcd4cd4a276af'
 
 const EXPECTED_SHARED_13_SHA256 = {
   'src/akina-wave7-virality-attention.mjs': 'cbb4f53d835b48910eb3721c5996c710a41f63ab438af0562baf46f8d65444b6',
@@ -756,7 +756,7 @@ test('Item #1411 Wave 7 (4): Live Stdio MCP (62 tools, -32602/INVALID_SCHEMA, 0 
     )
   }
 
-  // Verify 11/11 vendor files pinned to 3181c2fd & < 512,000 B (workbench-modals.js < 470,000 B) & W3C SVG NS preserved
+  // Verify 11/11 vendor files pinned to dbb6451a & < 512,000 B (workbench-modals.js < 470,000 B) & W3C SVG NS preserved
   const provenance = JSON.parse(fs.readFileSync(path.join(VENDOR_DIR, 'provenance.json'), 'utf8'))
   assert.equal(provenance.sourceCommit, PINNED_CORE_SHA)
   assert.equal(provenance.pinnedCommit, PINNED_CORE_SHA)

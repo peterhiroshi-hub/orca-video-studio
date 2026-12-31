@@ -15,7 +15,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(__dirname, '..')
 const VENDOR_DIR = path.join(REPO_ROOT, 'src', 'editor', 'vendor')
 const CORE_ROOT = '/Users/mahao/orca/workspaces/video-studio-core/item-1532-akina-v27-core'
-const PINNED_CORE_SHA = '3181c2fd6df22a1ea0cf92929156ab5f5e793ac1'
+const PINNED_CORE_SHA = 'dbb6451a1917b8a95235d883d67fcd4cd4a276af'
 
 const SHARED_CORE_PATH_MAP = {
   'src/mcp-server.mjs': 'apps/desktop/resources/mcp/mcp-server.mjs',
@@ -44,7 +44,7 @@ function collectFilesRecursive(dir) {
   return out.sort()
 }
 
-test('Item #1532 Akina 2.7 (1): provenance pins Core 3181c2fd, all vendor chunks < 512,000 B, and offline purity holds', () => {
+test('Item #1532 Akina 2.7 (1): provenance pins Core dbb6451a, all vendor chunks < 512,000 B, and offline purity holds', () => {
   const provenance = JSON.parse(fs.readFileSync(path.join(VENDOR_DIR, 'provenance.json'), 'utf8'))
   assert.equal(provenance.sourceRepo, 'IcestoneTech/video-studio-core')
   assert.equal(provenance.sourceCommit, PINNED_CORE_SHA)
