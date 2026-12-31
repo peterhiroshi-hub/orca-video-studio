@@ -9,7 +9,7 @@ import {
 } from './editor/vendor/workbench-ui.js'
 
 const VENDOR_DIR = new URL('./editor/vendor/', import.meta.url)
-const PINNED_CORE_SHA = '40df313b2c9d13acc59dd3f1945e1c963bfa718f'
+const PINNED_CORE_SHA = '750caf8987c2e138a02ca478928b9b264d376f3b'
 const PROACTIVE_CHUNK_LIMIT = 505 * 1024
 const COMPONENT_MODAL_LIMIT = 500 * 1024
 

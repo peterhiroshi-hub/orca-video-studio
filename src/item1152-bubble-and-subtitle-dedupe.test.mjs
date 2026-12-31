@@ -1,5 +1,5 @@
 // Item #1152 P2 plugin vendor sync regression suite:
-// 1. Pinned Core SHA `40df313b2c9d13acc59dd3f1945e1c963bfa718f`, 10/10 chunks < 500 KiB (`< 512,000 B`), exact SHA-256 parity
+// 1. Pinned Core SHA `750caf8987c2e138a02ca478928b9b264d376f3b`, 10/10 chunks < 500 KiB (`< 512,000 B`), exact SHA-256 parity
 // 2. Synced `WorkbenchStore` `working`-bubble convergence (optimistic placeholder, side-chat, multi-bot concurrent streaming)
 // 3. Synced `WorkbenchStore` `upsert_subtitle` deduplication & converged batch idempotency with clean undo stack
 
@@ -15,7 +15,7 @@ import { VENDOR_PROVENANCE, WorkbenchStore } from './editor/vendor/workbench-ui.
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(__dirname, '..')
 const VENDOR_DIR = path.join(REPO_ROOT, 'src', 'editor', 'vendor')
-const PINNED_CORE_SHA = '40df313b2c9d13acc59dd3f1945e1c963bfa718f'
+const PINNED_CORE_SHA = '750caf8987c2e138a02ca478928b9b264d376f3b'
 const STRICT_500_KIB = 500 * 1024 // 512,000 B
 
 function getSubtitleCues(project) {
@@ -27,7 +27,7 @@ function makeActionReply(actions) {
   return `已完成字幕\n\`\`\`ovs-actions\n${JSON.stringify(actions)}\n\`\`\``
 }
 
-test('Item #1152 (1): provenance pins 40df313b2c9d13acc59dd3f1945e1c963bfa718f and all 10 vendor chunks are < 500 KiB with exact SHA-256', () => {
+test('Item #1152 (1): provenance pins 750caf8987c2e138a02ca478928b9b264d376f3b and all 10 vendor chunks are < 500 KiB with exact SHA-256', () => {
   const provenancePath = path.join(VENDOR_DIR, 'provenance.json')
   const provenance = JSON.parse(fs.readFileSync(provenancePath, 'utf8'))
 

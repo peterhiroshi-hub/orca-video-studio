@@ -1277,7 +1277,7 @@ export const TOOLS = [
               startFrame: { type: 'integer' },
               endFrame: { type: 'integer' },
               text: { type: 'string' },
-              flag: { type: 'string', enum: ['solo', 'mute', 'locked'] },
+              flag: { type: 'string', enum: ['solo', 'mute', 'locked', 'hidden'] },
               value: { type: 'boolean' }
             },
             additionalProperties: false
@@ -3600,7 +3600,7 @@ function resolveTargetTimelineFromList(timelines, args) {
   }
 }
 
-async function tryInspectActiveProjectFile(args, stateFile, state, bridgeConfig) {
+async function tryLoadActiveProjectTimelineContext(args, stateFile, state, bridgeConfig) {
   const explicit =
     typeof args?.projectFilePath === 'string' && args.projectFilePath.trim()
       ? args.projectFilePath.trim()
@@ -3677,30 +3677,47 @@ async function tryInspectActiveProjectFile(args, stateFile, state, bridgeConfig)
   }
 
   const activeSettings = targetTimeline?.settings ?? project.settings ?? { width: 1920, height: 1080, fps: 24 }
-  const snapshot = inspectTimelineState(
-    {
-      ...state,
-      revision: Number.isSafeInteger(project.revision) ? project.revision : state.revision,
-      fps: typeof activeSettings.fps === 'number' ? activeSettings.fps : 24,
-      tracks: Array.isArray(targetTimeline?.tracks) ? targetTimeline.tracks : (project.tracks ?? []),
-      playhead: targetTimeline?.playhead ?? project.playhead,
-      selectedClipId: targetTimeline?.selectedClipId ?? project.selectedClipId ?? null,
-      activeProjectPath: canonicalProjectPath
-    },
-    { projectPath: canonicalProjectPath }
-  )
+  const timelineState = {
+    ...state,
+    revision: Number.isSafeInteger(project.revision) ? project.revision : state.revision,
+    fps: typeof activeSettings.fps === 'number' ? activeSettings.fps : 24,
+    tracks: Array.isArray(targetTimeline?.tracks) ? targetTimeline.tracks : (project.tracks ?? []),
+    playhead: targetTimeline?.playhead ?? project.playhead,
+    selectedClipId: targetTimeline?.selectedClipId ?? project.selectedClipId ?? null,
+    activeProjectPath: canonicalProjectPath
+  }
+
+  return {
+    isToolError: false,
+    canonicalProjectPath,
+    project,
+    timelines,
+    activeTimelineId,
+    targetTimeline,
+    activeSettings,
+    timelineState
+  }
+}
+
+async function tryInspectActiveProjectFile(args, stateFile, state, bridgeConfig) {
+  const ctx = await tryLoadActiveProjectTimelineContext(args, stateFile, state, bridgeConfig)
+  if (!ctx || ctx.isToolError) return ctx
+
+  const snapshot = inspectTimelineState(ctx.timelineState, {
+    projectPath: ctx.canonicalProjectPath
+  })
 
   return {
     isToolError: false,
     result: {
       ok: true,
       ...snapshot,
-      projectFilePath: canonicalProjectPath,
-      projectId: project.id,
-      name: project.name,
-      activeTimelineId: targetTimeline?.id ?? activeTimelineId,
-      timelineCount: timelines.length,
-      settings: activeSettings
+      projectFilePath: ctx.canonicalProjectPath,
+      projectId: ctx.project.id,
+      name: ctx.project.name,
+      activeTimelineId: ctx.targetTimeline?.id ?? ctx.activeTimelineId,
+      timelineCount: ctx.timelines.length,
+      settings: ctx.activeSettings
     }
   }
 }
@@ -4654,17 +4671,31 @@ async function handleToolCall(name, args) {
       }
 
       case 'ovs_propose_timeline_edit': {
-        const outcome = proposeTimelineEditState(state, args, {
-          projectPath: args?.projectPath
+        const diskCtx = await tryLoadActiveProjectTimelineContext(args, filePath, state, bridgeConfig)
+        if (diskCtx?.isToolError) {
+          return { ok: true, isToolError: true, result: diskCtx.result }
+        }
+        const proposeState = diskCtx ? diskCtx.timelineState : state
+        const outcome = proposeTimelineEditState(proposeState, args, {
+          projectPath: diskCtx?.canonicalProjectPath ?? args?.projectPath
         })
         if (!outcome.ok) {
           return { ok: true, isToolError: true, result: outcome }
         }
+        const persistedState = diskCtx
+          ? {
+              ...state,
+              botPresence: outcome.state.botPresence,
+              botActions: outcome.state.botActions,
+              pendingTimelineProposals: outcome.state.pendingTimelineProposals,
+              pendingNeedsMeCards: outcome.state.pendingNeedsMeCards
+            }
+          : outcome.state
         // Persist proposal, 4-color presence & NeedsMe card WITHOUT mutating committed tracks or revision.
-        await writeStateAtomic(filePath, outcome.state, lockContext)
+        await writeStateAtomic(filePath, persistedState, lockContext)
         if (outcome.requiresNeedsMe) {
-          const pointer = buildActiveSessionPointerFromState(outcome.state, {
-            activeProjectPath: args?.projectPath ?? outcome.state.activeProjectPath ?? null,
+          const pointer = buildActiveSessionPointerFromState(persistedState, {
+            activeProjectPath: diskCtx?.canonicalProjectPath ?? args?.projectPath ?? persistedState.activeProjectPath ?? null,
             carrier: 'orca_custom_editor'
           })
           writeActiveStudioSessionPointer(pointer)

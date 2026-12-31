@@ -2,7 +2,7 @@
 // Zero `node:*` imports and zero host runtime globals so both `src/mcp-server.mjs`,
 // `src/worker.ts`, and `src/panel.tsx` share a single authoritative implementation.
 
-import { BROADCAST_MENTION_ALIASES } from './editor/vendor/core-schema.js'
+import { BROADCAST_MENTION_ALIASES, isTrackHidden } from './editor/vendor/core-schema.js'
 
 const broadcastMentionAliases = new Set(BROADCAST_MENTION_ALIASES)
 
@@ -540,17 +540,35 @@ function resolveTrack(tracks, rawTrackId) {
   )
 }
 
+function rationalTimeToFrames(rt, fps) {
+  if (!rt || typeof rt !== 'object') return null
+  if (typeof rt.value !== 'number' || !Number.isFinite(rt.value)) return null
+  if (typeof rt.rate !== 'number' || !Number.isFinite(rt.rate) || rt.rate <= 0) return null
+  return Math.round((rt.value / rt.rate) * fps)
+}
+
 function getClipFrames(clip, fps) {
+  const rtStart = rationalTimeToFrames(clip.timelineStart, fps)
+  const rtDur = rationalTimeToFrames(clip.sourceRange?.duration, fps)
+  const rtSourceIn = rationalTimeToFrames(clip.sourceRange?.startTime, fps)
   const startFrame =
     Number.isInteger(clip.startFrame) && clip.startFrame >= 0
       ? clip.startFrame
-      : Math.max(0, Math.round((Number(clip.startSec) || 0) * fps))
+      : rtStart !== null
+        ? Math.max(0, rtStart)
+        : Math.max(0, Math.round((Number(clip.startSec) || 0) * fps))
   const durFrames =
     Number.isInteger(clip.durationFrames) && clip.durationFrames > 0
       ? clip.durationFrames
-      : Math.max(1, Math.round(Math.max(0.1, Number(clip.durationSec) || 1) * fps))
+      : rtDur !== null
+        ? Math.max(1, rtDur)
+        : Math.max(1, Math.round(Math.max(0.1, Number(clip.durationSec) || 1) * fps))
   const sourceInFrame =
-    Number.isInteger(clip.sourceInFrame) && clip.sourceInFrame >= 0 ? clip.sourceInFrame : 0
+    Number.isInteger(clip.sourceInFrame) && clip.sourceInFrame >= 0
+      ? clip.sourceInFrame
+      : rtSourceIn !== null
+        ? Math.max(0, rtSourceIn)
+        : 0
   const sourceOutFrame =
     Number.isInteger(clip.sourceOutFrame) && clip.sourceOutFrame > sourceInFrame
       ? clip.sourceOutFrame
@@ -739,6 +757,7 @@ export function inspectTimelineState(state, options = {}) {
       solo: Boolean(track.solo),
       mute: Boolean(track.muted ?? track.mute),
       locked: Boolean(track.locked),
+      hidden: isTrackHidden(track),
       clips
     }
   })
@@ -1293,7 +1312,7 @@ function applySingleTimelineOp(working, op, opIdx, fps, minDurFrames, beatMarker
         )
       }
       if (
-        (op.flag !== 'solo' && op.flag !== 'mute' && op.flag !== 'locked') ||
+        (op.flag !== 'solo' && op.flag !== 'mute' && op.flag !== 'locked' && op.flag !== 'hidden') ||
         typeof op.value !== 'boolean'
       ) {
         return makeTimelineFailure(400, 'INVALID_REQUEST', '轨道开关参数无效，整批修改已原子回滚。', {
@@ -1303,7 +1322,17 @@ function applySingleTimelineOp(working, op, opIdx, fps, minDurFrames, beatMarker
       }
       if (op.flag === 'solo') track.solo = op.value
       else if (op.flag === 'mute') track.muted = op.value
-      else track.locked = op.value
+      else if (op.flag === 'hidden') {
+        track.hidden = op.value
+        if (!op.value) {
+          if (track.enabled === false) track.enabled = true
+          if (track.metadata && 'hidden' in track.metadata) {
+            const nextMeta = { ...track.metadata }
+            delete nextMeta.hidden
+            track.metadata = nextMeta
+          }
+        }
+      } else track.locked = op.value
       return null
     }
 

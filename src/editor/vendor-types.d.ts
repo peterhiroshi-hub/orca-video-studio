@@ -2194,6 +2194,10 @@ declare module "*/vendor/workbench-ui.js" {
       nextValue: string | number | boolean
     ): boolean
     applyWave4Project(nextProject: CoreProjectDocument, label?: string): void
+    toggleTrackHidden(trackId: string): boolean
+    isolateTrackVisibility(trackId: string): boolean
+    showAllHiddenTracks(): boolean
+    toggleClipEnabled(clipId: string): boolean
     dispose?(): void
   }
 
@@ -3353,4 +3357,13 @@ declare module "*/vendor/core-schema.js" {
     scopeTag: string,
     topK?: number
   ): readonly CreativeSimRule[]
+
+  export const TrackSchema: {
+    parse(input: unknown): import("*/vendor/workbench-ui.js").CoreTrack
+    safeParse(input: unknown): { success: true; data: import("*/vendor/workbench-ui.js").CoreTrack } | { success: false; error: unknown }
+  }
+  export function isTrackHidden(
+    track: Pick<import("*/vendor/workbench-ui.js").CoreTrack, 'hidden' | 'enabled' | 'metadata'>
+  ): boolean
+  export function trackParticipates(track: import("*/vendor/workbench-ui.js").CoreTrack): boolean
 }

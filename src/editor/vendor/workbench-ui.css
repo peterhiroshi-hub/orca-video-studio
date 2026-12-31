@@ -1,4 +1,4 @@
-/* Bundled offline from IcestoneTech/video-studio-core@40df313b2c9d13acc59dd3f1945e1c963bfa718f (@ovs/workbench-ui) */
+/* Bundled offline from IcestoneTech/video-studio-core@750caf8987c2e138a02ca478928b9b264d376f3b (@ovs/workbench-ui) */
 :root {
   color-scheme: dark;
   --bg-app: #0c0e13;
@@ -2555,7 +2555,7 @@ body,
 
 .aio-ruler-row {
   display: grid;
-  grid-template-columns: 184px 1fr;
+  grid-template-columns: 212px 1fr;
   height: 24px;
   border-bottom: 1px solid #222d44;
   background: #0f1523;
@@ -2750,7 +2750,7 @@ body,
 
 .aio-track-row {
   display: grid;
-  grid-template-columns: 184px 1fr;
+  grid-template-columns: 212px 1fr;
   min-height: var(--aio-track-row-height, 52px);
   height: var(--aio-track-row-height, 52px);
   border-bottom: 1px solid #192133;
@@ -2825,6 +2825,56 @@ body,
   background: rgba(56, 189, 248, 0.2) !important;
   color: #7dd3fc !important;
   border-color: #38bdf8 !important;
+}
+
+.aio-eye-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 4px;
+  min-width: 20px;
+  height: 18px;
+}
+
+.aio-hidden-active {
+  background: rgba(245, 158, 11, 0.22) !important;
+  color: #fbbf24 !important;
+  border-color: rgba(245, 158, 11, 0.6) !important;
+}
+
+.aio-track-hidden-badge {
+  font-size: 9px;
+  font-weight: 600;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: rgba(245, 158, 11, 0.16);
+  border: 1px solid rgba(245, 158, 11, 0.4);
+  color: #fcd34d;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.aio-track-row.aio-track-hidden .aio-track-lane,
+.track-row.aio-track-hidden .track-lane {
+  opacity: 0.44;
+  filter: saturate(0.22);
+}
+
+.aio-unhide-all-btn {
+  background: rgba(245, 158, 11, 0.16) !important;
+  border-color: rgba(245, 158, 11, 0.45) !important;
+  color: #fde68a !important;
+}
+
+.aio-unhide-all-btn:hover {
+  background: rgba(245, 158, 11, 0.26) !important;
+  color: #ffffff !important;
+}
+
+.timeline-clip.aio-clip-disabled {
+  opacity: 0.38;
+  filter: grayscale(0.7);
+  border-style: dashed;
 }
 
 .aio-track-lane {
