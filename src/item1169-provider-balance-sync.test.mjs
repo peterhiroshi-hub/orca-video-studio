@@ -1,5 +1,5 @@
 // Item #1169 P1 plugin vendor sync regression suite:
-// 1. Pinned Core SHA `dbb6451a1917b8a95235d883d67fcd4cd4a276af`, 10/10 chunks < 500 KiB (`< 512,000 B`), exact SHA-256 parity
+// 1. Pinned Core SHA `67b01f20c76cf274c23323147a417d6a654deed4`, 10/10 chunks < 500 KiB (`< 512,000 B`), exact SHA-256 parity
 // 2. Synced `core-schema.js` exports `ProviderBalanceSnapshotSchema` & `ProviderBalanceStatusSchema` (rejecting extra secret keys)
 // 3. Synced `workbench-modals.js` includes `vault-provider-balance`, `vault-refresh-balance-btn`, `guardrail-provider-balance`, and `guardrail-refresh-balance-btn`
 
@@ -18,10 +18,10 @@ import { VENDOR_PROVENANCE } from './editor/vendor/workbench-ui.js'
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(__dirname, '..')
 const VENDOR_DIR = path.join(REPO_ROOT, 'src', 'editor', 'vendor')
-const PINNED_CORE_SHA = 'dbb6451a1917b8a95235d883d67fcd4cd4a276af'
+const PINNED_CORE_SHA = '67b01f20c76cf274c23323147a417d6a654deed4'
 const STRICT_500_KIB = 500 * 1024 // 512,000 B
 
-test('Item #1169 (1): provenance pins dbb6451a1917b8a95235d883d67fcd4cd4a276af and all 10 vendor chunks are < 500 KiB with exact SHA-256', () => {
+test('Item #1169 (1): provenance pins 67b01f20c76cf274c23323147a417d6a654deed4 and all 10 vendor chunks are < 500 KiB with exact SHA-256', () => {
   const provenancePath = path.join(VENDOR_DIR, 'provenance.json')
   const provenance = JSON.parse(fs.readFileSync(provenancePath, 'utf8'))
 

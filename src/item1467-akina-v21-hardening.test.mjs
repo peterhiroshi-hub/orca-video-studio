@@ -12,7 +12,7 @@
 //     `ovs_generate_cover_variants` (`drawtextTmpDir`) & `ovs_extract_aesthetic_contact_sheet` pass cleanly without `ENOENT`;
 //   * Valid custom `TMPDIR` (e.g. `/tmp` and temp test dir) is preserved unchanged;
 // - Pillar 1 UI clean-canvas auto-fade CSS/component markers & Stage 2 parity (`13/13` shared files,
-//   `78/78` Core skills, `THIRD_PARTY_NOTICES.md`, `11/11` vendor files `< 512,000 B`, Core SHA `dbb6451a`, `0 B` protected diff).
+//   `78/78` Core skills, `THIRD_PARTY_NOTICES.md`, `11/11` vendor files `< 512,000 B`, Core SHA `67b01f20`, `0 B` protected diff).
 
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
@@ -44,7 +44,7 @@ const REPO_ROOT = path.resolve(__dirname, '..')
 const SERVER_PATH = path.join(REPO_ROOT, 'src', 'mcp-server.mjs')
 const VENDOR_DIR = path.join(REPO_ROOT, 'src', 'editor', 'vendor')
 const CORE_ROOT = '/Users/mahao/orca/workspaces/video-studio-core/item-1477-akina-v22-core'
-const PINNED_CORE_SHA = 'dbb6451a1917b8a95235d883d67fcd4cd4a276af'
+const PINNED_CORE_SHA = '67b01f20c76cf274c23323147a417d6a654deed4'
 const TRANSIENT_DELETED_TMPDIR = '/private/tmp/oacp-501/a511ef6b/run-geX21e-deleted'
 
 const EXPECTED_SHARED_13_SHA256 = {
@@ -886,7 +886,7 @@ test('Item #1467 R2 (1467-R1-P1-02): resolveHealthyTmpDir heals nested /oacp-*/s
   }
 })
 
-test('Item #1467 Pillar 1 & Stage 2 Parity: clean-canvas CSS/component markers, 13/13 shared SHA-256, 78/78 skills, 11/11 vendor < 512,000 B (dbb6451a), 0 B protected diff', () => {
+test('Item #1467 Pillar 1 & Stage 2 Parity: clean-canvas CSS/component markers, 13/13 shared SHA-256, 78/78 skills, 11/11 vendor < 512,000 B (67b01f20), 0 B protected diff', () => {
   // 1. Pillar 1 vendored UI clean-canvas auto-fade markers
   const css = fs.readFileSync(path.join(VENDOR_DIR, 'workbench-ui.css'), 'utf8')
   const stylesJs = fs.readFileSync(path.join(VENDOR_DIR, 'workbench-ui-styles.js'), 'utf8')
@@ -935,7 +935,7 @@ test('Item #1467 Pillar 1 & Stage 2 Parity: clean-canvas CSS/component markers, 
     )
   }
 
-  // 3. 11/11 vendor files pinned to dbb6451a1917b8a95235d883d67fcd4cd4a276af, 10/10 < 512,000 B, W3C SVG NS intact
+  // 3. 11/11 vendor files pinned to 67b01f20c76cf274c23323147a417d6a654deed4, 10/10 < 512,000 B, W3C SVG NS intact
   const provenance = JSON.parse(fs.readFileSync(path.join(VENDOR_DIR, 'provenance.json'), 'utf8'))
   assert.equal(provenance.sourceCommit, PINNED_CORE_SHA)
   assert.equal(provenance.pinnedCommit, PINNED_CORE_SHA)
