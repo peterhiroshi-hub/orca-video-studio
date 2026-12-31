@@ -3,7 +3,7 @@
  * Reproducible offline bundler for `@ovs/workbench-ui` (`IcestoneTech/video-studio-core`).
  *
  * Reads `video-studio-core` strictly read-only at pinned commit
- * `d2f5689e6dd2b6089d2662cf987a103b18648c6e`, bundles `@ovs/workbench-ui` and its
+ * `8c4bec6beb2e55b50112e6093a7c1cd97cdab3ae`, bundles `@ovs/workbench-ui` and its
  * pure browser dependencies into chunked production ESM files under `src/editor/vendor/`
  * with every single file strictly < 505 KiB (target < 500 KiB for UI component/modal chunks,
  * comfortably below the 512 KiB strict cap and Orca's 1 MiB hard limit),
@@ -23,8 +23,8 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { findForbiddenVendorPackage, forbiddenPackageModulePath, forbiddenPackageSpecifier } from './offline-vendor-license.mjs'
 
-const PINNED_CORE_SHA = 'd2f5689e6dd2b6089d2662cf987a103b18648c6e'
-const DEFAULT_CORE_DIR = '/Users/mahao/orca/workspaces/video-studio-core/item-1467-r2-core'
+const PINNED_CORE_SHA = '8c4bec6beb2e55b50112e6093a7c1cd97cdab3ae'
+const DEFAULT_CORE_DIR = '/Users/mahao/orca/workspaces/video-studio-core/item-1480-r3-core'
 const MAX_CHUNK_BYTES = 512 * 1024 // 512 KiB strict budget (< 1 MiB Orca hard limit)
 const PROACTIVE_CHUNK_BYTES = 505 * 1024 // 517,120 B proactive safety ceiling for every vendor file
 const COMPONENT_CHUNK_TARGET_BYTES = 500 * 1024 // 512,000 B target for workbench-components & workbench-modals
@@ -104,7 +104,11 @@ const REQUIRED_HEADLESS_EXPORTS = [
   'evaluateAestheticReport',
   'evaluateAestheticRubric',
   'CROSS_SHOT_LUMINANCE_JUMP_WARN_THRESHOLD',
-  'CROSS_SHOT_CHROMA_JUMP_WARN_THRESHOLD'
+  'CROSS_SHOT_CHROMA_JUMP_WARN_THRESHOLD',
+  'smartMergeProjectDocuments',
+  'validateProjectInvariants',
+  'ReadMemberSessionHistoryInputSchema',
+  'ReadMemberSessionHistoryResultSchema'
 ]
 
 const __filename = fileURLToPath(import.meta.url)
@@ -324,6 +328,8 @@ import {
   ProjectDocumentSchema,
   ProposeNewStudioBotResultSchema,
   ProjectVisualBibleSchema,
+  ReadMemberSessionHistoryInputSchema,
+  ReadMemberSessionHistoryResultSchema,
   TimelineSequenceSchema,
   StudioBotCapabilityRecordSchema,
   StudioCarrierModeSchema,
@@ -386,6 +392,8 @@ import {
   type DirectorSkillCatalogEntry,
   type EnsureBotVideoStudioMcpInput,
   type EnsureBotVideoStudioMcpResult,
+  type EnsureSessionInput,
+  type EnsureSessionResult,
   type GitHubAccountContextResult,
   type GitHubAccountRepoSummary,
   type GitHubBindingState,
@@ -395,6 +403,8 @@ import {
   type GitVersionCommitSummary,
   type GitVersionHistoryResult,
   type LocalProjectSummary,
+  type MemberSessionState,
+  type MemberSessionSummary,
   type MitGlTransitionManifestEntry,
   type ModelGatewayProviderId,
   type ModelPoolSelectionConfig,
@@ -421,6 +431,9 @@ import {
   type ProviderBalanceSnapshot,
   type ProviderBalanceStatus,
   type PublicSecretVaultRecord,
+  type ReadMemberSessionHistoryInput,
+  type ReadMemberSessionHistoryResult,
+  type RenameSessionResult,
   type SecretVaultStorageBackend,
   type SecretVerifyStatus,
   type StudioBotCapabilityRecord,
@@ -530,6 +543,8 @@ export {
   ProjectDocumentSchema,
   ProposeNewStudioBotResultSchema,
   ProjectVisualBibleSchema,
+  ReadMemberSessionHistoryInputSchema,
+  ReadMemberSessionHistoryResultSchema,
   TimelineSequenceSchema,
   StudioBotCapabilityRecordSchema,
   StudioCarrierModeSchema,
@@ -614,6 +629,8 @@ export type {
   DirectorSkillCatalogEntry,
   EnsureBotVideoStudioMcpInput,
   EnsureBotVideoStudioMcpResult,
+  EnsureSessionInput,
+  EnsureSessionResult,
   GitHubAccountContextResult,
   GitHubAccountRepoSummary,
   GitHubBindingState,
@@ -623,6 +640,8 @@ export type {
   GitVersionCommitSummary,
   GitVersionHistoryResult,
   LocalProjectSummary,
+  MemberSessionState,
+  MemberSessionSummary,
   MitGlTransitionManifestEntry,
   ModelGatewayProviderId,
   ModelPoolSelectionConfig,
@@ -651,6 +670,9 @@ export type {
   ProviderBalanceSnapshot,
   ProviderBalanceStatus,
   PublicSecretVaultRecord,
+  ReadMemberSessionHistoryInput,
+  ReadMemberSessionHistoryResult,
+  RenameSessionResult,
   SecretVaultStorageBackend,
   SecretVerifyStatus,
   StudioBotCapabilityRecord,
@@ -705,6 +727,8 @@ export type {
               export { ProviderBalanceStatusSchema, ProviderBalanceSnapshotSchema } from "./modelGatewayContracts.js";
               export * from "./multiTimeline.js";
               export * from "./aestheticRubric.js";
+              export * from "./projectSmartMerge.js";
+              export { validateProjectInvariants } from "./invariants.js";
             `
           }
         },

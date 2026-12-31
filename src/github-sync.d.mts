@@ -17,6 +17,10 @@ export interface GitHubBindingState {
   authGuidanceText?: string
   managedByBot: boolean
   lastSyncedAtIso?: string
+  aheadCount?: number
+  behindCount?: number
+  diverged?: boolean
+  remoteHeadSha?: string
 }
 
 export type GitHubBotActionKind =
@@ -25,6 +29,8 @@ export type GitHubBotActionKind =
   | 'commit_version'
   | 'create_variant_branch'
   | 'open_review_pr'
+  | 'pull_remote'
+  | 'sync_smart'
   | 'inspect_binding'
 
 export interface GitHubSyncActionInput {
@@ -35,11 +41,15 @@ export interface GitHubSyncActionInput {
   action: GitHubBotActionKind
   projectFilePath: string
   repoFullName?: string
+  visibility?: 'private' | 'public'
   branchName?: string
   commitMessage?: string
   prTitle?: string
   prBody?: string
   includeExports?: boolean
+  conflictPreference?: 'prefer_local' | 'prefer_remote'
+  keepConflictCopyTimeline?: boolean
+  fetchRemote?: boolean
   actor?: string
   applyMode?: string
   reason?: string
@@ -54,6 +64,10 @@ export interface GitHubSyncActionResult {
   commitSha?: string
   branch?: string
   openPrUrl?: string
+  repoUrl?: string
+  createdRepo?: boolean
+  mergedProject?: Record<string, unknown>
+  smartMergeSummary?: string
   blockedFiles?: Array<{ path: string; sizeBytes: number }>
 }
 
@@ -97,6 +111,7 @@ export declare function inspectGitHubBinding(options: {
   ghBinary?: string
   env?: Readonly<Record<string, string | undefined>>
   requireGitHubAuth?: boolean
+  fetchRemote?: boolean
   timeoutMs?: number
 }): Promise<GitHubBindingState>
 

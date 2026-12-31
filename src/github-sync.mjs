@@ -14,7 +14,11 @@ import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { BridgeContractError, redactSensitiveText } from './bridge-core.mjs'
-import { ProjectDocumentSchema } from './editor/vendor/core-schema.js'
+import {
+  ProjectDocumentSchema,
+  smartMergeProjectDocuments,
+  validateProjectInvariants
+} from './editor/vendor/core-schema.js'
 
 const PROXY_URL_USERINFO_PATTERN = /\b([a-z][a-z0-9+.-]{1,15}:\/\/)([^\s/@?#'"`<>\\]+)@/gi
 const SENSITIVE_KEY_NAMES_SRC =
@@ -221,7 +225,8 @@ const SAFE_LOCAL_GIT_CONFIG_KEY_PATTERNS = [
   /^color\..+$/
 ]
 
-const DANGEROUS_GITATTRIBUTES_LINE_RE = /(?:^|\s)(?:filter|diff|merge)=/i
+const DANGEROUS_GITATTRIBUTES_LINE_RE =
+  /(?:^|\s)(?:filter|diff|merge|textconv|working-tree-encoding)=/i
 const GITHUB_REPO_SLUG_REGEX = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/
 const SAFE_GIT_BRANCH_CHAR_REGEX = /^[A-Za-z0-9._/-]+$/
 const GITHUB_PR_URL_REGEX =
@@ -235,11 +240,15 @@ const ALLOWED_ACTION_KEYS = new Set([
   'action',
   'projectFilePath',
   'repoFullName',
+  'visibility',
   'branchName',
   'commitMessage',
   'prTitle',
   'prBody',
   'includeExports',
+  'conflictPreference',
+  'keepConflictCopyTimeline',
+  'fetchRemote',
   'actor',
   'applyMode',
   'reason'
@@ -251,7 +260,9 @@ const VALID_ACTIONS = new Set([
   'commit_version',
   'create_variant_branch',
   'open_review_pr',
-  'inspect_binding'
+  'inspect_binding',
+  'pull_remote',
+  'sync_smart'
 ])
 
 function makeSandboxViolation(message, details = {}) {
@@ -988,9 +999,11 @@ export async function inspectGitHubBinding(options) {
   const gitState = await inspectRepoGitState(repoRoot, gitBinary, env, timeoutMs)
   const pendingChangeSummary = formatPendingChangeSummary(gitState.porcelainEntries)
   const needsGitHubAuth = Boolean(gitState.repoFullName) || options.requireGitHubAuth === true
+  let ghAuthenticated = true
   if (needsGitHubAuth) {
     const ghAuth = await checkGhAuthStatus(ghBinary, repoRoot, env, timeoutMs)
     if (!ghAuth.authenticated) {
+      ghAuthenticated = false
       return {
         status: 'auth_required',
         ...(gitState.repoFullName ? { repoFullName: gitState.repoFullName } : {}),
@@ -1005,13 +1018,53 @@ export async function inspectGitHubBinding(options) {
     }
   }
 
+  if (
+    options.fetchRemote === true &&
+    ghAuthenticated &&
+    gitState.originUrl &&
+    gitState.branch &&
+    isValidGitBranchName(gitState.branch)
+  ) {
+    await fetchOriginBranchBounded(
+      repoRoot,
+      gitState.branch,
+      gitBinary,
+      ghBinary,
+      env,
+      timeoutMs
+    ).catch(() => ({ ok: false, detail: '' }))
+  }
+
+  const aheadBehind =
+    gitState.branch && isValidGitBranchName(gitState.branch)
+      ? await inspectAheadBehindState(
+          repoRoot,
+          gitState.branch,
+          gitState.lastCommitSha,
+          gitBinary,
+          env,
+          timeoutMs
+        )
+      : {}
+
+  const hasDirtyOrAhead =
+    pendingChangeSummary.length > 0 || (aheadBehind.aheadCount ?? 0) > 0
+
   return {
-    status: pendingChangeSummary.length > 0 ? 'dirty_changes' : 'bound_clean',
+    status: hasDirtyOrAhead ? 'dirty_changes' : 'bound_clean',
     ...(gitState.repoFullName ? { repoFullName: gitState.repoFullName } : {}),
     ...(gitState.branch ? { branch: gitState.branch } : {}),
     ...(gitState.lastCommitSha ? { lastCommitSha: gitState.lastCommitSha } : {}),
     ...(gitState.lastCommitSummary ? { lastCommitSummary: gitState.lastCommitSummary } : {}),
     ...(pendingChangeSummary.length > 0 ? { pendingChangeSummary } : {}),
+    ...(aheadBehind.remoteHeadSha
+      ? {
+          aheadCount: aheadBehind.aheadCount ?? 0,
+          behindCount: aheadBehind.behindCount ?? 0,
+          diverged: aheadBehind.diverged ?? false,
+          remoteHeadSha: aheadBehind.remoteHeadSha
+        }
+      : {}),
     managedByBot: true,
     lastSyncedAtIso: nowIso
   }
@@ -1251,12 +1304,42 @@ function validateStrictRequest(rawRequest) {
       'projectFilePath must be a non-empty string.'
     )
   }
+  if (
+    rawRequest.visibility !== undefined &&
+    rawRequest.visibility !== 'private' &&
+    rawRequest.visibility !== 'public'
+  ) {
+    throw new BridgeContractError('INVARIANT_VIOLATION', 'visibility must be "private" or "public".')
+  }
+  if (
+    rawRequest.conflictPreference !== undefined &&
+    rawRequest.conflictPreference !== 'prefer_local' &&
+    rawRequest.conflictPreference !== 'prefer_remote'
+  ) {
+    throw new BridgeContractError(
+      'INVARIANT_VIOLATION',
+      'conflictPreference must be "prefer_local" or "prefer_remote".'
+    )
+  }
+  if (
+    rawRequest.keepConflictCopyTimeline !== undefined &&
+    typeof rawRequest.keepConflictCopyTimeline !== 'boolean'
+  ) {
+    throw new BridgeContractError(
+      'INVARIANT_VIOLATION',
+      'keepConflictCopyTimeline must be a boolean.'
+    )
+  }
+  if (rawRequest.fetchRemote !== undefined && typeof rawRequest.fetchRemote !== 'boolean') {
+    throw new BridgeContractError('INVARIANT_VIOLATION', 'fetchRemote must be a boolean.')
+  }
   return {
     action,
     projectFilePath: projectFilePath.trim(),
     ...(typeof rawRequest.repoFullName === 'string'
       ? { repoFullName: rawRequest.repoFullName.trim() }
       : {}),
+    ...(rawRequest.visibility !== undefined ? { visibility: rawRequest.visibility } : {}),
     ...(typeof rawRequest.branchName === 'string'
       ? { branchName: rawRequest.branchName.trim() }
       : {}),
@@ -1265,7 +1348,14 @@ function validateStrictRequest(rawRequest) {
       : {}),
     ...(typeof rawRequest.prTitle === 'string' ? { prTitle: rawRequest.prTitle } : {}),
     ...(typeof rawRequest.prBody === 'string' ? { prBody: rawRequest.prBody } : {}),
-    includeExports: rawRequest.includeExports !== false
+    includeExports: rawRequest.includeExports !== false,
+    ...(rawRequest.conflictPreference !== undefined
+      ? { conflictPreference: rawRequest.conflictPreference }
+      : {}),
+    ...(rawRequest.keepConflictCopyTimeline !== undefined
+      ? { keepConflictCopyTimeline: rawRequest.keepConflictCopyTimeline }
+      : {}),
+    ...(rawRequest.fetchRemote !== undefined ? { fetchRemote: rawRequest.fetchRemote } : {})
   }
 }
 
@@ -1436,6 +1526,990 @@ async function initializeLocalBackupRepo(
   })
 }
 
+function buildGitCredentialHelperArgs(ghBinary) {
+  return path.isAbsolute(ghBinary) && !/[^A-Za-z0-9_./+-]/.test(ghBinary)
+    ? ['-c', `credential.https://github.com.helper=!${ghBinary} auth git-credential`]
+    : []
+}
+
+function isNonFastForwardPushFailure(text) {
+  return /non-fast-forward|fetch first|updates were rejected|failed to push some refs|cannot lock ref/i.test(
+    text
+  )
+}
+
+function writeRegularFileAtomicNoFollow(targetPath, repoRoot, content, label) {
+  const canonicalPath = resolveSandboxPathStrict(targetPath, [repoRoot], label)
+  try {
+    const existingStats = fs.lstatSync(canonicalPath)
+    if (existingStats.isSymbolicLink() || !existingStats.isFile()) {
+      throw makeSandboxViolation(`Refusing atomic write to symlinked or non-regular ${label}`)
+    }
+    if (existingStats.nlink !== 1) {
+      throw makeSandboxViolation(
+        `Refusing atomic write to hardlinked ${label} (nlink=${existingStats.nlink})`
+      )
+    }
+  } catch (err) {
+    if (err instanceof BridgeContractError) throw err
+    if (getErrnoCode(err) !== 'ENOENT') {
+      throw makeSandboxViolation(
+        `Failed to inspect ${label} before write (${getErrnoCode(err) ?? 'lstat_error'})`
+      )
+    }
+  }
+
+  const parentDir = path.dirname(canonicalPath)
+  if (!fs.existsSync(parentDir)) {
+    fs.mkdirSync(parentDir, { recursive: true })
+  }
+  const tmpName = `.ovs-merge-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.tmp`
+  const tmpPath = path.join(parentDir, tmpName)
+  const noFollowFlag = typeof fs.constants?.O_NOFOLLOW === 'number' ? fs.constants.O_NOFOLLOW : 0
+  const exclusiveFlags =
+    (fs.constants?.O_WRONLY ?? 1) |
+    (fs.constants?.O_CREAT ?? 64) |
+    (fs.constants?.O_EXCL ?? 128) |
+    noFollowFlag
+
+  let fd
+  try {
+    fd = fs.openSync(tmpPath, exclusiveFlags, 0o644)
+  } catch (err) {
+    throw makeSandboxViolation(
+      `Refusing to create temp file for ${label} (${getErrnoCode(err) ?? 'open_error'})`
+    )
+  }
+  try {
+    fs.writeFileSync(fd, content, 'utf8')
+  } finally {
+    fs.closeSync(fd)
+  }
+
+  try {
+    const tmpStats = fs.lstatSync(tmpPath)
+    if (tmpStats.isSymbolicLink() || !tmpStats.isFile() || tmpStats.nlink !== 1) {
+      throw makeSandboxViolation(`Temp file safety check failed for ${label}`)
+    }
+    fs.renameSync(tmpPath, canonicalPath)
+  } catch (err) {
+    try {
+      fs.rmSync(tmpPath, { force: true })
+    } catch {
+      // ignore cleanup error
+    }
+    throw err
+  }
+  return canonicalPath
+}
+
+function parseGitLsTreeLongZ(stdout) {
+  const entries = []
+  for (const record of stdout.split('\0')) {
+    if (!record) continue
+    const tabIdx = record.indexOf('\t')
+    if (tabIdx <= 0) {
+      throw makeSandboxViolation(`Malformed git ls-tree entry: "${record}"`)
+    }
+    const meta = record.slice(0, tabIdx).trim()
+    const relPath = record.slice(tabIdx + 1)
+    const parts = meta.split(/\s+/)
+    const mode = parts[0] ?? ''
+    const objType = parts[1] ?? ''
+    const sha = parts[2] ?? ''
+    const sizeStr = parts[3] ?? '0'
+    if (
+      mode === '120000' ||
+      mode === '160000' ||
+      objType !== 'blob' ||
+      (mode !== '100644' && mode !== '100755')
+    ) {
+      throw makeSandboxViolation(
+        `Refusing unsafe Git tree entry (mode=${mode || '?'}, type=${objType || '?'}): "${relPath}"`
+      )
+    }
+    const sizeBytes = Number.parseInt(sizeStr, 10)
+    entries.push({
+      mode,
+      objType,
+      sha,
+      sizeBytes: Number.isFinite(sizeBytes) && sizeBytes >= 0 ? sizeBytes : 0,
+      path: relPath
+    })
+  }
+  return entries
+}
+
+function assertSafeRemoteTreePaths(repoRoot, paths) {
+  for (const rel of paths) {
+    const segments = rel.split('/')
+    if (
+      segments.some((seg) => {
+        const lower = seg.toLowerCase()
+        return lower === '.git' || lower === '.gitmodules'
+      })
+    ) {
+      throw makeSandboxViolation(`Refusing remote tree path targeting .git or .gitmodules: "${rel}"`)
+    }
+  }
+  assertSafeRepoRelativePaths(repoRoot, paths)
+}
+
+async function auditRemoteTreeBeforeTouch(
+  repoRoot,
+  remoteHeadSha,
+  localHeadSha,
+  gitBinary,
+  env,
+  timeoutMs
+) {
+  const remoteTreeRes = await runGitStrict(
+    gitBinary,
+    ['ls-tree', '-r', '-l', '-z', remoteHeadSha, '--'],
+    { cwd: repoRoot, env, timeoutMs, rawStdout: true, maxOutputBytes: 8 * 1024 * 1024 }
+  )
+  if (remoteTreeRes.exitCode !== 0) {
+    return {
+      ok: false,
+      code: 'GIT_COMMAND_FAILED',
+      message: `Failed to inspect remote tree ${remoteHeadSha.slice(0, 7)}: ${remoteTreeRes.stderr || remoteTreeRes.stdout || 'unknown error'}`
+    }
+  }
+
+  const entries = parseGitLsTreeLongZ(remoteTreeRes.stdout)
+  assertSafeRemoteTreePaths(
+    repoRoot,
+    entries.map((e) => e.path)
+  )
+
+  for (const entry of entries) {
+    const baseLower = (entry.path.split('/').pop() ?? '').toLowerCase()
+    const pathLower = entry.path.toLowerCase()
+    if (baseLower === '.gitattributes' || pathLower === '.git/info/attributes') {
+      const attrShow = await runGitStrict(
+        gitBinary,
+        ['show', `${remoteHeadSha}:${entry.path}`],
+        { cwd: repoRoot, env, timeoutMs, rawStdout: true }
+      )
+      if (attrShow.exitCode === 0) {
+        for (const rawLine of attrShow.stdout.split(/\r?\n/)) {
+          const trimmed = rawLine.trim()
+          if (!trimmed || trimmed.startsWith('#')) continue
+          if (DANGEROUS_GITATTRIBUTES_LINE_RE.test(trimmed)) {
+            throw makeSandboxViolation(
+              `Untrusted remote Git repository: ${entry.path} configures forbidden external filter/diff/merge driver`
+            )
+          }
+        }
+      }
+    }
+  }
+
+  const localShaMap = new Map()
+  if (localHeadSha) {
+    const localTreeRes = await runGitStrict(
+      gitBinary,
+      ['ls-tree', '-r', '-l', '-z', localHeadSha, '--'],
+      { cwd: repoRoot, env, timeoutMs, rawStdout: true, maxOutputBytes: 8 * 1024 * 1024 }
+    )
+    if (localTreeRes.exitCode === 0 && localTreeRes.stdout.length > 0) {
+      for (const localEntry of parseGitLsTreeLongZ(localTreeRes.stdout)) {
+        localShaMap.set(localEntry.path, localEntry.sha)
+      }
+    }
+  }
+
+  const blockedFiles = []
+  for (const entry of entries) {
+    const unchangedFromLocal = localShaMap.get(entry.path) === entry.sha
+    if (!unchangedFromLocal && entry.sizeBytes > OVS_GITHUB_MAX_MEDIA_FILE_BYTES) {
+      blockedFiles.push({ path: entry.path, sizeBytes: entry.sizeBytes })
+    }
+  }
+  if (blockedFiles.length > 0) {
+    return {
+      ok: false,
+      code: 'MEDIA_BINARY_TOO_LARGE',
+      blockedFiles,
+      message: `Blocked remote sync: ${blockedFiles.length} remote file(s) exceed the 5 MiB guard (${blockedFiles.map((f) => `${f.path} (${f.sizeBytes} bytes)`).join(', ')})`
+    }
+  }
+
+  return { ok: true, entries, localShaMap }
+}
+
+async function fetchOriginBranchBounded(repoRoot, branch, gitBinary, ghBinary, env, timeoutMs) {
+  if (!branch || !isValidGitBranchName(branch)) {
+    return { ok: false, detail: 'Invalid branch name for fetch' }
+  }
+  const liveOriginUrl = await readLiveOriginRemoteUrl(repoRoot, gitBinary, env, timeoutMs)
+  if (liveOriginUrl === undefined) {
+    return { ok: false, detail: 'No origin remote configured' }
+  }
+  assertAllowedGitHubHttpsRemoteUrl(liveOriginUrl, 'remote.origin.url')
+
+  const helperArgs = buildGitCredentialHelperArgs(ghBinary)
+  const fetchRes = await runGitStrict(
+    gitBinary,
+    [
+      ...helperArgs,
+      'fetch',
+      '--no-tags',
+      '--quiet',
+      'origin',
+      '--',
+      `refs/heads/${branch}:refs/remotes/origin/${branch}`
+    ],
+    { cwd: repoRoot, env, timeoutMs: Math.min(timeoutMs, 8000) }
+  )
+  if (fetchRes.exitCode !== 0) {
+    return {
+      ok: false,
+      detail: redactGitSensitiveText(
+        fetchRes.stderr || fetchRes.stdout || fetchRes.spawnErrorMessage || 'git fetch failed'
+      )
+    }
+  }
+  return { ok: true, detail: '' }
+}
+
+async function inspectAheadBehindState(
+  repoRoot,
+  branch,
+  lastCommitSha,
+  gitBinary,
+  env,
+  timeoutMs
+) {
+  if (!branch || !isValidGitBranchName(branch)) return {}
+  const remoteRef = `refs/remotes/origin/${branch}`
+  if (remoteRef.startsWith('-')) return {}
+  const remoteRevRes = await runGitStrict(
+    gitBinary,
+    ['rev-parse', '--verify', '--quiet', remoteRef],
+    { cwd: repoRoot, env, timeoutMs }
+  )
+  const remoteHeadSha =
+    remoteRevRes.exitCode === 0 && /^[0-9a-f]{40}$/i.test(remoteRevRes.stdout.trim())
+      ? remoteRevRes.stdout.trim()
+      : undefined
+  if (!remoteHeadSha) return {}
+
+  if (!lastCommitSha) {
+    return {
+      aheadCount: 0,
+      behindCount: 1,
+      diverged: false,
+      remoteHeadSha
+    }
+  }
+
+  const [countRes, mergeBaseRes] = await Promise.all([
+    runGitStrict(
+      gitBinary,
+      ['rev-list', '--left-right', '--count', `HEAD...${remoteRef}`, '--'],
+      { cwd: repoRoot, env, timeoutMs }
+    ),
+    runGitStrict(gitBinary, ['merge-base', 'HEAD', remoteRef, '--'], {
+      cwd: repoRoot,
+      env,
+      timeoutMs
+    })
+  ])
+
+  let aheadCount = 0
+  let behindCount = 0
+  if (countRes.exitCode === 0) {
+    const parts = countRes.stdout.trim().split(/\s+/)
+    const left = Number.parseInt(parts[0] ?? '0', 10)
+    const right = Number.parseInt(parts[1] ?? '0', 10)
+    aheadCount = Number.isFinite(left) && left >= 0 ? left : 0
+    behindCount = Number.isFinite(right) && right >= 0 ? right : 0
+  }
+
+  const mergeBaseSha =
+    mergeBaseRes.exitCode === 0 && /^[0-9a-f]{40}$/i.test(mergeBaseRes.stdout.trim())
+      ? mergeBaseRes.stdout.trim()
+      : undefined
+
+  let diverged = aheadCount > 0 && behindCount > 0
+  if (!mergeBaseSha && lastCommitSha !== remoteHeadSha) {
+    diverged = true
+    aheadCount = Math.max(aheadCount, 1)
+    behindCount = Math.max(behindCount, 1)
+  }
+
+  return {
+    aheadCount,
+    behindCount,
+    diverged,
+    remoteHeadSha,
+    ...(mergeBaseSha ? { mergeBaseSha } : {})
+  }
+}
+
+const FORBIDDEN_PROTOTYPE_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
+
+function hasForbiddenPrototypeKey(value, seen = new Set()) {
+  if (value === null || typeof value !== 'object') return false
+  if (seen.has(value)) return false
+  seen.add(value)
+  if (Array.isArray(value)) {
+    for (let i = 0; i < value.length; i += 1) {
+      if (hasForbiddenPrototypeKey(value[i], seen)) return true
+    }
+    return false
+  }
+  for (const forbidden of FORBIDDEN_PROTOTYPE_KEYS) {
+    if (Object.prototype.hasOwnProperty.call(value, forbidden)) return true
+  }
+  for (const key of Object.getOwnPropertyNames(value)) {
+    if (
+      Object.prototype.hasOwnProperty.call(value, key) &&
+      FORBIDDEN_PROTOTYPE_KEYS.has(key)
+    ) {
+      return true
+    }
+    if (hasForbiddenPrototypeKey(value[key], seen)) return true
+  }
+  return false
+}
+
+function parseAndValidateRemoteProjectDocument(rawText) {
+  let parsed
+  try {
+    parsed = JSON.parse(rawText)
+  } catch (err) {
+    return {
+      ok: false,
+      code: 'INVALID_REMOTE_PROJECT',
+      message: `Remote project.ovs.json is not valid JSON: ${err instanceof Error ? err.message : String(err)}`
+    }
+  }
+  if (hasForbiddenPrototypeKey(parsed)) {
+    return {
+      ok: false,
+      code: 'SANDBOX_VIOLATION',
+      message: 'Prototype-polluting key detected in remote project.ovs.json'
+    }
+  }
+  const safe = ProjectDocumentSchema.safeParse(parsed)
+  if (!safe.success) {
+    return {
+      ok: false,
+      code: 'INVALID_REMOTE_PROJECT',
+      message: `Remote project.ovs.json failed schema validation: ${safe.error.issues[0]?.message ?? 'invalid schema'}`
+    }
+  }
+  const inv = validateProjectInvariants(safe.data)
+  if (!inv.valid) {
+    return {
+      ok: false,
+      code: 'INVALID_REMOTE_PROJECT',
+      message: `Remote project.ovs.json failed invariant validation: ${inv.issues[0]?.message ?? inv.issues[0]?.code ?? 'invalid invariants'}`
+    }
+  }
+  return { ok: true, doc: safe.data }
+}
+
+function tryParseValidProjectDocument(rawJson) {
+  try {
+    const parsed = JSON.parse(rawJson)
+    if (hasForbiddenPrototypeKey(parsed)) return null
+    const res = ProjectDocumentSchema.safeParse(parsed)
+    if (!res.success) return null
+    return validateProjectInvariants(res.data).valid ? res.data : null
+  } catch {
+    return null
+  }
+}
+
+async function runGitCommitTree2Parent(
+  repoRoot,
+  treeSha,
+  parentLocal,
+  parentRemote,
+  message,
+  gitBinary,
+  env,
+  timeoutMs
+) {
+  const [nameRes, emailRes] = await Promise.all([
+    runGitStrict(gitBinary, ['config', '--get', '--', 'user.name'], {
+      cwd: repoRoot,
+      env,
+      timeoutMs
+    }),
+    runGitStrict(gitBinary, ['config', '--get', '--', 'user.email'], {
+      cwd: repoRoot,
+      env,
+      timeoutMs
+    })
+  ])
+  const authorName =
+    nameRes.exitCode === 0 && nameRes.stdout.trim().length > 0
+      ? nameRes.stdout.trim()
+      : 'Orca Video Studio Bot'
+  const authorEmail =
+    emailRes.exitCode === 0 && emailRes.stdout.trim().length > 0
+      ? emailRes.stdout.trim()
+      : 'bot@orca-video-studio.local'
+  const commitEnv = {
+    ...env,
+    GIT_AUTHOR_NAME: authorName,
+    GIT_AUTHOR_EMAIL: authorEmail,
+    GIT_COMMITTER_NAME: authorName,
+    GIT_COMMITTER_EMAIL: authorEmail
+  }
+  const commitTreeRes = await runGitStrict(
+    gitBinary,
+    ['commit-tree', treeSha, '-p', parentLocal, '-p', parentRemote, '-m', message],
+    { cwd: repoRoot, env: commitEnv, timeoutMs }
+  )
+  if (commitTreeRes.exitCode !== 0 || !/^[0-9a-f]{40}$/i.test(commitTreeRes.stdout.trim())) {
+    return {
+      ok: false,
+      error: commitTreeRes.stderr || commitTreeRes.stdout || 'git commit-tree failed'
+    }
+  }
+  const mergeSha = commitTreeRes.stdout.trim()
+  const updateRefRes = await runGitStrict(
+    gitBinary,
+    ['update-ref', 'HEAD', mergeSha, parentLocal],
+    { cwd: repoRoot, env, timeoutMs }
+  )
+  if (updateRefRes.exitCode !== 0) {
+    return {
+      ok: false,
+      error: updateRefRes.stderr || updateRefRes.stdout || 'git update-ref failed'
+    }
+  }
+  return { ok: true, mergeSha }
+}
+
+async function commitDirtyLightweightBeforeSync(
+  repoRoot,
+  canonicalProjectFilePath,
+  projectDir,
+  includeExports,
+  commitMessage,
+  gitBinary,
+  env,
+  timeoutMs
+) {
+  const statusPreRes = await runGitStrict(gitBinary, ['status', '--porcelain', '-z', '--'], {
+    cwd: repoRoot,
+    env,
+    timeoutMs,
+    rawStdout: true
+  })
+  if (statusPreRes.exitCode === 0 && statusPreRes.stdout.length === 0) {
+    return { ok: true, committed: false }
+  }
+
+  ensureGitignore(repoRoot)
+  const stagePathSet = new Set(
+    collectLightweightStagePaths(repoRoot, canonicalProjectFilePath, projectDir, includeExports)
+  )
+  const dirtyTrackedRes = await runGitStrict(gitBinary, ['diff', '--name-only', '-z', '--'], {
+    cwd: repoRoot,
+    env,
+    timeoutMs,
+    rawStdout: true
+  })
+  if (dirtyTrackedRes.exitCode === 0 && dirtyTrackedRes.stdout.length > 0) {
+    const dirtyTracked = dirtyTrackedRes.stdout.split('\0').filter(Boolean)
+    assertSafeRepoRelativePaths(repoRoot, dirtyTracked)
+    for (const rel of dirtyTracked) stagePathSet.add(rel)
+  }
+  const stagePaths = [...stagePathSet].sort()
+
+  const blockedFiles = await detectOversizedCommitCandidates(
+    repoRoot,
+    gitBinary,
+    env,
+    timeoutMs,
+    stagePaths
+  )
+  if (blockedFiles.length > 0) {
+    await unstageBlockedFiles(repoRoot, blockedFiles, gitBinary, env, timeoutMs)
+    return {
+      ok: false,
+      code: 'MEDIA_BINARY_TOO_LARGE',
+      blockedFiles,
+      message: `Blocked commit: ${blockedFiles.length} binary/media file(s) exceed 5 MiB`
+    }
+  }
+
+  if (stagePaths.length > 0) {
+    const addRes = await runGitStrict(gitBinary, ['add', '-A', '--', ...stagePaths], {
+      cwd: repoRoot,
+      env,
+      timeoutMs
+    })
+    if (addRes.exitCode !== 0) {
+      return {
+        ok: false,
+        code: 'GIT_COMMAND_FAILED',
+        message: `git add failed: ${addRes.stderr || addRes.stdout || 'unknown error'}`
+      }
+    }
+  }
+
+  const stagedDiff = await runGitStrict(gitBinary, ['diff', '--cached', '--quiet', '--'], {
+    cwd: repoRoot,
+    env,
+    timeoutMs
+  })
+  if (stagedDiff.exitCode !== 0) {
+    const commitRes = await runGitCommitStrict(repoRoot, commitMessage, gitBinary, env, timeoutMs)
+    if (commitRes.exitCode !== 0) {
+      return {
+        ok: false,
+        code: 'GIT_COMMAND_FAILED',
+        message: `git commit failed: ${commitRes.stderr || commitRes.stdout || 'unknown error'}`
+      }
+    }
+    return { ok: true, committed: true }
+  }
+  return { ok: true, committed: false }
+}
+
+async function preValidateRemoteBeforeTouch({
+  repoRoot,
+  canonicalProjectFilePath,
+  localHeadSha,
+  remoteHeadSha,
+  mergeBaseSha,
+  gitBinary,
+  env,
+  timeoutMs
+}) {
+  const auditRes = await auditRemoteTreeBeforeTouch(
+    repoRoot,
+    remoteHeadSha,
+    localHeadSha,
+    gitBinary,
+    env,
+    timeoutMs
+  )
+  if (!auditRes.ok) return auditRes
+
+  const relProjectPath = toSafeRepoRelativePath(repoRoot, canonicalProjectFilePath)
+  const readObjectText = async (sha, relPath) => {
+    const res = await runGitStrict(gitBinary, ['show', `${sha}:${relPath}`], {
+      cwd: repoRoot,
+      env,
+      timeoutMs,
+      rawStdout: true,
+      maxOutputBytes: 16 * 1024 * 1024
+    })
+    return res.exitCode === 0 ? res.stdout : null
+  }
+
+  let remoteRaw = null
+  let remoteDoc = null
+  let baseRaw = null
+
+  if (relProjectPath) {
+    const [fetchedRemoteRaw, fetchedBaseRaw] = await Promise.all([
+      readObjectText(remoteHeadSha, relProjectPath),
+      mergeBaseSha ? readObjectText(mergeBaseSha, relProjectPath) : Promise.resolve(null)
+    ])
+    remoteRaw = fetchedRemoteRaw
+    baseRaw = fetchedBaseRaw
+
+    if (remoteRaw === null) {
+      if (auditRes.entries.some((e) => e.path === relProjectPath)) {
+        return {
+          ok: false,
+          code: 'GIT_COMMAND_FAILED',
+          message: `Failed to read remote ${relProjectPath} from ${remoteHeadSha.slice(0, 7)}`
+        }
+      }
+    } else {
+      const validated = parseAndValidateRemoteProjectDocument(remoteRaw)
+      if (!validated.ok) return validated
+      remoteDoc = validated.doc
+    }
+
+    if (baseRaw !== null) {
+      try {
+        const parsedBase = JSON.parse(baseRaw)
+        if (hasForbiddenPrototypeKey(parsedBase)) {
+          return {
+            ok: false,
+            code: 'SANDBOX_VIOLATION',
+            message: 'Prototype-polluting key detected in merge-base project.ovs.json'
+          }
+        }
+      } catch {
+        // Unparseable merge-base falls back to 2-way merge safely.
+      }
+    }
+  }
+
+  return {
+    ok: true,
+    entries: auditRes.entries,
+    localShaMap: auditRes.localShaMap,
+    relProjectPath,
+    remoteRaw,
+    remoteDoc,
+    baseRaw
+  }
+}
+
+async function reconcileRemoteWithSmartMerge({
+  repoRoot,
+  canonicalProjectFilePath,
+  localHeadSha,
+  remoteHeadSha,
+  mergeBaseSha,
+  aheadCount,
+  behindCount,
+  diverged,
+  conflictPreference,
+  keepConflictCopyTimeline,
+  gitBinary,
+  env,
+  timeoutMs
+}) {
+  const preCheck = await preValidateRemoteBeforeTouch({
+    repoRoot,
+    canonicalProjectFilePath,
+    localHeadSha,
+    remoteHeadSha,
+    ...(mergeBaseSha ? { mergeBaseSha } : {}),
+    gitBinary,
+    env,
+    timeoutMs
+  })
+  if (!preCheck.ok) return preCheck
+
+  if (aheadCount === 0 && behindCount > 0 && !diverged) {
+    const ffRes = await runGitStrict(gitBinary, ['merge', '--ff-only', '--', remoteHeadSha], {
+      cwd: repoRoot,
+      env,
+      timeoutMs
+    })
+    if (ffRes.exitCode !== 0) {
+      return {
+        ok: false,
+        code: 'GIT_COMMAND_FAILED',
+        message: `git merge --ff-only failed: ${ffRes.stderr || ffRes.stdout || 'unknown error'}`
+      }
+    }
+    const rawDisk = readRegularFileNoFollowUtf8(
+      canonicalProjectFilePath,
+      repoRoot,
+      'pulled project file'
+    )
+    const mergedProject = rawDisk ? tryParseValidProjectDocument(rawDisk) : null
+    return {
+      ok: true,
+      ...(mergedProject ? { mergedProject } : {}),
+      smartMergeSummary: '已拉取云端最新工程版本。',
+      mergeCommitCreated: false
+    }
+  }
+
+  const { relProjectPath, remoteDoc, baseRaw } = preCheck
+  const readObjectText = async (sha, relPath) => {
+    const res = await runGitStrict(gitBinary, ['show', `${sha}:${relPath}`], {
+      cwd: repoRoot,
+      env,
+      timeoutMs,
+      rawStdout: true,
+      maxOutputBytes: 16 * 1024 * 1024
+    })
+    return res.exitCode === 0 ? res.stdout : null
+  }
+
+  let mergedProject
+  let smartMergeSummary = '已智能合并云端与本机版本树。'
+
+  if (relProjectPath) {
+    const localRaw = await readObjectText(localHeadSha, relProjectPath)
+    const diskRaw = readRegularFileNoFollowUtf8(
+      canonicalProjectFilePath,
+      repoRoot,
+      'local project file'
+    )
+    const localDoc =
+      (localRaw ? tryParseValidProjectDocument(localRaw) : null) ??
+      (diskRaw ? tryParseValidProjectDocument(diskRaw) : null)
+    const baseDoc = baseRaw !== null ? tryParseValidProjectDocument(baseRaw) : null
+
+    if (localDoc && remoteDoc) {
+      const mergeRes = smartMergeProjectDocuments({
+        base: baseDoc,
+        local: localDoc,
+        remote: remoteDoc,
+        prefer: conflictPreference,
+        importConflictingRemoteTimelinesAsCopy: Boolean(keepConflictCopyTimeline),
+        nowIso: new Date().toISOString()
+      })
+      mergedProject = mergeRes.merged
+      smartMergeSummary = mergeRes.summaryZh
+      writeRegularFileAtomicNoFollow(
+        canonicalProjectFilePath,
+        repoRoot,
+        `${JSON.stringify(mergeRes.merged, null, 2)}\n`,
+        'smart-merged project file'
+      )
+    } else if (localDoc) {
+      mergedProject = localDoc
+      smartMergeSummary = '已保留本机工程并将云端历史接入版本树。'
+    } else if (remoteDoc) {
+      mergedProject = remoteDoc
+      smartMergeSummary = '已导入云端工程并保留本机版本历史。'
+      writeRegularFileAtomicNoFollow(
+        canonicalProjectFilePath,
+        repoRoot,
+        `${JSON.stringify(remoteDoc, null, 2)}\n`,
+        'remote project file'
+      )
+    }
+  }
+
+  const pathsToStage = new Set()
+  if (relProjectPath && fs.existsSync(canonicalProjectFilePath)) {
+    pathsToStage.add(relProjectPath)
+  }
+  const newRemotePaths = []
+  for (const entry of preCheck.entries) {
+    if (entry.path === relProjectPath || entry.path === '.gitignore') continue
+    if (!preCheck.localShaMap.has(entry.path)) {
+      const absTarget = path.resolve(repoRoot, entry.path)
+      if (!fs.existsSync(absTarget)) {
+        newRemotePaths.push(entry.path)
+      }
+    }
+  }
+  if (newRemotePaths.length > 0) {
+    const checkoutRes = await runGitStrict(
+      gitBinary,
+      ['checkout', remoteHeadSha, '--', ...newRemotePaths],
+      { cwd: repoRoot, env, timeoutMs }
+    )
+    if (checkoutRes.exitCode !== 0) {
+      return {
+        ok: false,
+        code: 'GIT_COMMAND_FAILED',
+        message: `Failed to materialize remote files: ${checkoutRes.stderr || checkoutRes.stdout || 'unknown error'}`
+      }
+    }
+    for (const p of newRemotePaths) pathsToStage.add(p)
+  }
+
+  const remoteGitignoreEntry = preCheck.entries.find((e) => e.path === '.gitignore')
+  if (remoteGitignoreEntry) {
+    const remoteGiRaw = await readObjectText(remoteHeadSha, '.gitignore')
+    const gitignorePath = ensureGitignore(repoRoot)
+    const localGiRaw = readRegularFileNoFollowUtf8(gitignorePath, repoRoot, '.gitignore') ?? ''
+    if (remoteGiRaw) {
+      const combinedGi = buildMergedGitignoreContent(`${localGiRaw}\n${remoteGiRaw}`)
+      if (combinedGi !== localGiRaw) {
+        writeRegularFileAtomicNoFollow(gitignorePath, repoRoot, combinedGi, '.gitignore')
+      }
+    }
+  } else {
+    ensureGitignore(repoRoot)
+  }
+  if (fs.existsSync(path.join(repoRoot, '.gitignore'))) {
+    pathsToStage.add('.gitignore')
+  }
+
+  if (pathsToStage.size > 0) {
+    const addRes = await runGitStrict(
+      gitBinary,
+      ['add', '--', ...[...pathsToStage].sort()],
+      { cwd: repoRoot, env, timeoutMs }
+    )
+    if (addRes.exitCode !== 0) {
+      return {
+        ok: false,
+        code: 'GIT_COMMAND_FAILED',
+        message: `git add failed after smart merge: ${addRes.stderr || addRes.stdout || 'unknown error'}`
+      }
+    }
+  }
+
+  const writeTreeRes = await runGitStrict(gitBinary, ['write-tree'], {
+    cwd: repoRoot,
+    env,
+    timeoutMs
+  })
+  if (writeTreeRes.exitCode !== 0 || !/^[0-9a-f]{40}$/i.test(writeTreeRes.stdout.trim())) {
+    return {
+      ok: false,
+      code: 'GIT_COMMAND_FAILED',
+      message: `git write-tree failed: ${writeTreeRes.stderr || writeTreeRes.stdout || 'unknown error'}`
+    }
+  }
+
+  const mergeRes = await runGitCommitTree2Parent(
+    repoRoot,
+    writeTreeRes.stdout.trim(),
+    localHeadSha,
+    remoteHeadSha,
+    `merge(ovs): 智能合并云端更新 (${smartMergeSummary})`,
+    gitBinary,
+    env,
+    timeoutMs
+  )
+  if (!mergeRes.ok) {
+    return {
+      ok: false,
+      code: 'GIT_COMMAND_FAILED',
+      message: mergeRes.error ?? 'Failed to record 2-parent merge commit'
+    }
+  }
+
+  return {
+    ok: true,
+    ...(mergedProject ? { mergedProject } : {}),
+    smartMergeSummary,
+    mergeCommitCreated: true
+  }
+}
+
+async function pushCurrentBranchStrict(repoRoot, branchName, gitBinary, ghBinary, env, timeoutMs) {
+  if (!branchName || !isValidGitBranchName(branchName)) {
+    return {
+      pushed: false,
+      errorCode: 'GIT_COMMAND_FAILED',
+      errorMessage: `Invalid branch name for push: "${branchName}"`
+    }
+  }
+  const liveOriginUrl = await readLiveOriginRemoteUrl(repoRoot, gitBinary, env, timeoutMs)
+  if (liveOriginUrl === undefined) {
+    return { pushed: false, skippedNoOrigin: true }
+  }
+  assertAllowedGitHubHttpsRemoteUrl(liveOriginUrl, 'remote.origin.url')
+
+  const headCheck = await runGitStrict(gitBinary, ['rev-parse', '--verify', '--quiet', 'HEAD'], {
+    cwd: repoRoot,
+    env,
+    timeoutMs
+  })
+  if (headCheck.exitCode !== 0) {
+    return { pushed: false, skippedNoCommits: true }
+  }
+
+  const helperArgs = buildGitCredentialHelperArgs(ghBinary)
+  const pushRes = await runGitStrict(
+    gitBinary,
+    [...helperArgs, 'push', '-u', 'origin', '--', branchName],
+    { cwd: repoRoot, env, timeoutMs }
+  )
+  if (pushRes.exitCode !== 0) {
+    const rawErr = `${pushRes.stderr || ''}\n${pushRes.stdout || ''}`.trim()
+    if (isNonFastForwardPushFailure(rawErr)) {
+      return {
+        pushed: false,
+        errorCode: 'REMOTE_CONFLICT',
+        errorMessage:
+          '远程仓库已有冲突提交，已安全中止推送（严禁 force-push）。请先拉取合并远端更新，或新建变体分支后再推送。'
+      }
+    }
+    return {
+      pushed: false,
+      errorCode: 'GIT_COMMAND_FAILED',
+      errorMessage: `git push failed: ${pushRes.stderr || pushRes.stdout || pushRes.spawnErrorMessage || 'unknown error'}`
+    }
+  }
+  return { pushed: true }
+}
+
+async function tryAutoSmartMergeAndPush({
+  repoRoot,
+  canonicalProjectFilePath,
+  currentBranch,
+  conflictPreference,
+  keepConflictCopyTimeline,
+  gitBinary,
+  ghBinary,
+  env,
+  timeoutMs
+}) {
+  const fetchRes = await fetchOriginBranchBounded(
+    repoRoot,
+    currentBranch,
+    gitBinary,
+    ghBinary,
+    env,
+    timeoutMs
+  )
+  if (!fetchRes.ok) return { handled: false }
+
+  const headRes = await runGitStrict(gitBinary, ['rev-parse', '--verify', '--quiet', 'HEAD'], {
+    cwd: repoRoot,
+    env,
+    timeoutMs
+  })
+  const localHeadSha = headRes.exitCode === 0 ? headRes.stdout.trim() : undefined
+  const ab = await inspectAheadBehindState(
+    repoRoot,
+    currentBranch,
+    localHeadSha,
+    gitBinary,
+    env,
+    timeoutMs
+  )
+  if (!ab.remoteHeadSha || !localHeadSha || ab.remoteHeadSha === localHeadSha) {
+    return { handled: false }
+  }
+
+  const reconcileRes = await reconcileRemoteWithSmartMerge({
+    repoRoot,
+    canonicalProjectFilePath,
+    localHeadSha,
+    remoteHeadSha: ab.remoteHeadSha,
+    ...(ab.mergeBaseSha ? { mergeBaseSha: ab.mergeBaseSha } : {}),
+    aheadCount: ab.aheadCount ?? 1,
+    behindCount: ab.behindCount ?? 1,
+    diverged: Boolean(ab.diverged || ((ab.aheadCount ?? 0) > 0 && (ab.behindCount ?? 0) > 0)),
+    conflictPreference,
+    keepConflictCopyTimeline,
+    gitBinary,
+    env,
+    timeoutMs
+  })
+  if (!reconcileRes.ok) {
+    return {
+      handled: true,
+      ok: false,
+      code: reconcileRes.code,
+      ...(reconcileRes.blockedFiles ? { blockedFiles: reconcileRes.blockedFiles } : {}),
+      message: reconcileRes.message
+    }
+  }
+  const retryPush = await pushCurrentBranchStrict(
+    repoRoot,
+    currentBranch,
+    gitBinary,
+    ghBinary,
+    env,
+    timeoutMs
+  )
+  if (retryPush.errorCode) {
+    return {
+      handled: true,
+      ok: false,
+      code: retryPush.errorCode,
+      message: retryPush.errorMessage ?? 'git push failed after smart merge'
+    }
+  }
+  return {
+    handled: true,
+    ok: true,
+    ...(reconcileRes.mergedProject ? { mergedProject: reconcileRes.mergedProject } : {}),
+    smartMergeSummary: reconcileRes.smartMergeSummary
+  }
+}
+
 export async function executeGitHubSyncAction(rawRequest, options) {
   const request = validateStrictRequest(rawRequest)
   const { canonicalProjectFilePath, projectDir } = resolveAuthorizedProjectPaths(
@@ -1455,6 +2529,7 @@ export async function executeGitHubSyncAction(rawRequest, options) {
       gitBinary,
       ghBinary,
       env: options.env,
+      fetchRemote: Boolean(request.fetchRemote),
       timeoutMs
     })
     return sanitizeSyncActionResult({
@@ -1563,6 +2638,9 @@ export async function executeGitHubSyncAction(rawRequest, options) {
         })
       }
 
+      const shouldPush = options.allowNetworkPush === true
+      let connectMergedProject
+      let connectSmartMergeSummary
       if (request.repoFullName) {
         const remoteUrl = assertAllowedGitHubHttpsRemoteUrl(
           `https://github.com/${request.repoFullName}.git`,
@@ -1595,6 +2673,101 @@ export async function executeGitHubSyncAction(rawRequest, options) {
             message: `Failed to configure origin remote: ${remoteRes.stderr || remoteRes.stdout || 'unknown error'}`
           })
         }
+
+        if (shouldPush) {
+          const branchRes = await runGitStrict(gitBinary, ['rev-parse', '--abbrev-ref', 'HEAD'], {
+            cwd: repoRoot,
+            env,
+            timeoutMs
+          })
+          const currentBranch = branchRes.stdout.trim()
+          if (currentBranch && isValidGitBranchName(currentBranch)) {
+            const pushResult = await pushCurrentBranchStrict(
+              repoRoot,
+              currentBranch,
+              gitBinary,
+              ghBinary,
+              env,
+              timeoutMs
+            )
+            if (pushResult.errorCode === 'REMOTE_CONFLICT') {
+              const autoMerge = await tryAutoSmartMergeAndPush({
+                repoRoot,
+                canonicalProjectFilePath,
+                currentBranch,
+                conflictPreference: request.conflictPreference ?? 'prefer_local',
+                keepConflictCopyTimeline: Boolean(request.keepConflictCopyTimeline),
+                gitBinary,
+                ghBinary,
+                env,
+                timeoutMs
+              })
+              if (autoMerge.handled) {
+                if (!autoMerge.ok) {
+                  const errBinding = await inspectGitHubBinding({
+                    projectFilePath: canonicalProjectFilePath,
+                    allowedRoots: options.allowedRoots,
+                    gitBinary,
+                    ghBinary,
+                    env: options.env,
+                    timeoutMs
+                  })
+                  return sanitizeSyncActionResult({
+                    ok: false,
+                    action: 'connect_repo',
+                    code: autoMerge.code,
+                    binding:
+                      autoMerge.code === 'MEDIA_BINARY_TOO_LARGE'
+                        ? errBinding
+                        : { ...errBinding, status: 'error' },
+                    ...(autoMerge.blockedFiles ? { blockedFiles: autoMerge.blockedFiles } : {}),
+                    ...(errBinding.lastCommitSha ? { commitSha: errBinding.lastCommitSha } : {}),
+                    ...(errBinding.branch ? { branch: errBinding.branch } : {}),
+                    message: autoMerge.message
+                  })
+                }
+                connectMergedProject = autoMerge.mergedProject
+                connectSmartMergeSummary = autoMerge.smartMergeSummary
+              } else {
+                const errBinding = await inspectGitHubBinding({
+                  projectFilePath: canonicalProjectFilePath,
+                  allowedRoots: options.allowedRoots,
+                  gitBinary,
+                  ghBinary,
+                  env: options.env,
+                  timeoutMs
+                })
+                return sanitizeSyncActionResult({
+                  ok: false,
+                  action: 'connect_repo',
+                  code: pushResult.errorCode,
+                  binding: { ...errBinding, status: 'error' },
+                  ...(errBinding.lastCommitSha ? { commitSha: errBinding.lastCommitSha } : {}),
+                  ...(errBinding.branch ? { branch: errBinding.branch } : {}),
+                  message: pushResult.errorMessage ?? 'git push failed'
+                })
+              }
+            } else if (pushResult.errorCode) {
+              const errBinding = await inspectGitHubBinding({
+                projectFilePath: canonicalProjectFilePath,
+                allowedRoots: options.allowedRoots,
+                gitBinary,
+                ghBinary,
+                env: options.env,
+                timeoutMs
+              })
+              return sanitizeSyncActionResult({
+                ok: false,
+                action: 'connect_repo',
+                code: pushResult.errorCode,
+                binding: { ...errBinding, status: 'error' },
+                ...(errBinding.lastCommitSha ? { commitSha: errBinding.lastCommitSha } : {}),
+                ...(errBinding.branch ? { branch: errBinding.branch } : {}),
+                message: pushResult.errorMessage ?? 'git push failed'
+              })
+            }
+          }
+        }
       }
 
       const binding = await inspectGitHubBinding({
@@ -1611,6 +2784,8 @@ export async function executeGitHubSyncAction(rawRequest, options) {
         binding,
         ...(binding.lastCommitSha ? { commitSha: binding.lastCommitSha } : {}),
         ...(binding.branch ? { branch: binding.branch } : {}),
+        ...(connectMergedProject ? { mergedProject: connectMergedProject } : {}),
+        ...(connectSmartMergeSummary ? { smartMergeSummary: connectSmartMergeSummary } : {}),
         message: request.repoFullName
           ? `Connected project repository to GitHub (${request.repoFullName})`
           : 'Connected local project repository'
@@ -1736,7 +2911,28 @@ export async function executeGitHubSyncAction(rawRequest, options) {
         env,
         timeoutMs
       })
-      if (stagedDiff.exitCode === 0) {
+      let committedLocally = false
+      if (stagedDiff.exitCode !== 0) {
+        const commitRes = await runGitCommitStrict(repoRoot, msg.trim(), gitBinary, env, timeoutMs)
+        if (commitRes.exitCode !== 0) {
+          const binding = await inspectGitHubBinding({
+            projectFilePath: canonicalProjectFilePath,
+            allowedRoots: options.allowedRoots,
+            gitBinary,
+            ghBinary,
+            env: options.env,
+            timeoutMs
+          })
+          return sanitizeSyncActionResult({
+            ok: false,
+            action: 'commit_version',
+            code: 'GIT_COMMAND_FAILED',
+            binding: { ...binding, status: 'error' },
+            message: `git commit failed: ${commitRes.stderr || commitRes.stdout || 'unknown error'}`
+          })
+        }
+        committedLocally = true
+      } else if (!shouldPush) {
         const binding = await inspectGitHubBinding({
           projectFilePath: canonicalProjectFilePath,
           allowedRoots: options.allowedRoots,
@@ -1756,25 +2952,8 @@ export async function executeGitHubSyncAction(rawRequest, options) {
         })
       }
 
-      const commitRes = await runGitCommitStrict(repoRoot, msg.trim(), gitBinary, env, timeoutMs)
-      if (commitRes.exitCode !== 0) {
-        const binding = await inspectGitHubBinding({
-          projectFilePath: canonicalProjectFilePath,
-          allowedRoots: options.allowedRoots,
-          gitBinary,
-          ghBinary,
-          env: options.env,
-          timeoutMs
-        })
-        return sanitizeSyncActionResult({
-          ok: false,
-          action: 'commit_version',
-          code: 'GIT_COMMAND_FAILED',
-          binding: { ...binding, status: 'error' },
-          message: `git commit failed: ${commitRes.stderr || commitRes.stdout || 'unknown error'}`
-        })
-      }
-
+      let autoMergedProject
+      let autoSmartMergeSummary
       if (shouldPush) {
         const liveOriginUrl = await readLiveOriginRemoteUrl(repoRoot, gitBinary, env, timeoutMs)
         if (liveOriginUrl !== undefined) {
@@ -1785,13 +2964,110 @@ export async function executeGitHubSyncAction(rawRequest, options) {
             timeoutMs
           })
           const currentBranch = branchRes.stdout.trim()
-          if (currentBranch && isValidGitBranchName(currentBranch)) {
-            const pushRes = await runGitStrict(
+          let hasAheadOrRemoteWork = committedLocally
+          if (!hasAheadOrRemoteWork && currentBranch && isValidGitBranchName(currentBranch)) {
+            const headShaRes = await runGitStrict(
               gitBinary,
-              ['push', '-u', 'origin', '--', currentBranch],
+              ['rev-parse', '--verify', '--quiet', 'HEAD'],
               { cwd: repoRoot, env, timeoutMs }
             )
-            if (pushRes.exitCode !== 0) {
+            const ab = await inspectAheadBehindState(
+              repoRoot,
+              currentBranch,
+              headShaRes.exitCode === 0 ? headShaRes.stdout.trim() : undefined,
+              gitBinary,
+              env,
+              timeoutMs
+            )
+            hasAheadOrRemoteWork =
+              (ab.aheadCount ?? 0) > 0 || (ab.behindCount ?? 0) > 0 || Boolean(ab.diverged)
+          }
+          if (!hasAheadOrRemoteWork && !committedLocally) {
+            const binding = await inspectGitHubBinding({
+              projectFilePath: canonicalProjectFilePath,
+              allowedRoots: options.allowedRoots,
+              gitBinary,
+              ghBinary,
+              env: options.env,
+              timeoutMs
+            })
+            return sanitizeSyncActionResult({
+              ok: false,
+              action: 'commit_version',
+              code: 'NOTHING_TO_COMMIT',
+              binding,
+              ...(binding.lastCommitSha ? { commitSha: binding.lastCommitSha } : {}),
+              ...(binding.branch ? { branch: binding.branch } : {}),
+              message: 'No staged lightweight project changes to commit'
+            })
+          }
+          if (currentBranch && isValidGitBranchName(currentBranch)) {
+            const pushResult = await pushCurrentBranchStrict(
+              repoRoot,
+              currentBranch,
+              gitBinary,
+              ghBinary,
+              env,
+              timeoutMs
+            )
+            if (pushResult.errorCode === 'REMOTE_CONFLICT') {
+              const autoMerge = await tryAutoSmartMergeAndPush({
+                repoRoot,
+                canonicalProjectFilePath,
+                currentBranch,
+                conflictPreference: request.conflictPreference ?? 'prefer_local',
+                keepConflictCopyTimeline: Boolean(request.keepConflictCopyTimeline),
+                gitBinary,
+                ghBinary,
+                env,
+                timeoutMs
+              })
+              if (autoMerge.handled) {
+                if (!autoMerge.ok) {
+                  const binding = await inspectGitHubBinding({
+                    projectFilePath: canonicalProjectFilePath,
+                    allowedRoots: options.allowedRoots,
+                    gitBinary,
+                    ghBinary,
+                    env: options.env,
+                    timeoutMs
+                  })
+                  return sanitizeSyncActionResult({
+                    ok: false,
+                    action: 'commit_version',
+                    code: autoMerge.code,
+                    binding:
+                      autoMerge.code === 'MEDIA_BINARY_TOO_LARGE'
+                        ? binding
+                        : { ...binding, status: 'error' },
+                    ...(autoMerge.blockedFiles ? { blockedFiles: autoMerge.blockedFiles } : {}),
+                    ...(binding.lastCommitSha ? { commitSha: binding.lastCommitSha } : {}),
+                    ...(binding.branch ? { branch: binding.branch } : {}),
+                    message: autoMerge.message
+                  })
+                }
+                autoMergedProject = autoMerge.mergedProject
+                autoSmartMergeSummary = autoMerge.smartMergeSummary
+              } else {
+                const binding = await inspectGitHubBinding({
+                  projectFilePath: canonicalProjectFilePath,
+                  allowedRoots: options.allowedRoots,
+                  gitBinary,
+                  ghBinary,
+                  env: options.env,
+                  timeoutMs
+                })
+                return sanitizeSyncActionResult({
+                  ok: false,
+                  action: 'commit_version',
+                  code: pushResult.errorCode,
+                  binding: { ...binding, status: 'error' },
+                  ...(binding.lastCommitSha ? { commitSha: binding.lastCommitSha } : {}),
+                  ...(binding.branch ? { branch: binding.branch } : {}),
+                  message: pushResult.errorMessage
+                })
+              }
+            } else if (pushResult.errorCode) {
               const binding = await inspectGitHubBinding({
                 projectFilePath: canonicalProjectFilePath,
                 allowedRoots: options.allowedRoots,
@@ -1803,14 +3079,32 @@ export async function executeGitHubSyncAction(rawRequest, options) {
               return sanitizeSyncActionResult({
                 ok: false,
                 action: 'commit_version',
-                code: 'GIT_COMMAND_FAILED',
+                code: pushResult.errorCode,
                 binding: { ...binding, status: 'error' },
                 ...(binding.lastCommitSha ? { commitSha: binding.lastCommitSha } : {}),
                 ...(binding.branch ? { branch: binding.branch } : {}),
-                message: `Committed locally (${binding.lastCommitSha ?? 'HEAD'}) but git push failed: ${pushRes.stderr || pushRes.stdout || 'unknown error'}`
+                message: `Committed locally (${binding.lastCommitSha ?? 'HEAD'}) but ${pushResult.errorMessage ?? 'git push failed'}`
               })
             }
           }
+        } else if (!committedLocally) {
+          const binding = await inspectGitHubBinding({
+            projectFilePath: canonicalProjectFilePath,
+            allowedRoots: options.allowedRoots,
+            gitBinary,
+            ghBinary,
+            env: options.env,
+            timeoutMs
+          })
+          return sanitizeSyncActionResult({
+            ok: false,
+            action: 'commit_version',
+            code: 'NOTHING_TO_COMMIT',
+            binding,
+            ...(binding.lastCommitSha ? { commitSha: binding.lastCommitSha } : {}),
+            ...(binding.branch ? { branch: binding.branch } : {}),
+            message: 'No staged lightweight project changes to commit'
+          })
         }
       }
 
@@ -1828,7 +3122,398 @@ export async function executeGitHubSyncAction(rawRequest, options) {
         binding,
         ...(binding.lastCommitSha ? { commitSha: binding.lastCommitSha } : {}),
         ...(binding.branch ? { branch: binding.branch } : {}),
-        message: `Committed version ${binding.lastCommitSha ?? ''} (${msg.trim()})`
+        ...(autoMergedProject ? { mergedProject: autoMergedProject } : {}),
+        ...(autoSmartMergeSummary ? { smartMergeSummary: autoSmartMergeSummary } : {}),
+        message: autoSmartMergeSummary
+          ? `${autoSmartMergeSummary} (${binding.lastCommitSha?.slice(0, 7) ?? ''})`
+          : `Committed version ${binding.lastCommitSha ?? ''} (${msg.trim()})`
+      })
+    }
+
+    case 'pull_remote':
+    case 'sync_smart': {
+      const isSyncSmart = request.action === 'sync_smart'
+      const shouldPush = options.allowNetworkPush === true
+      const repoRoot = await findAuthorizedRepoRoot(
+        projectDir,
+        options.allowedRoots,
+        gitBinary,
+        env,
+        timeoutMs
+      )
+      if (!repoRoot) {
+        const binding = await inspectGitHubBinding({
+          projectFilePath: canonicalProjectFilePath,
+          allowedRoots: options.allowedRoots,
+          gitBinary,
+          ghBinary,
+          env: options.env,
+          timeoutMs
+        })
+        return sanitizeSyncActionResult({
+          ok: false,
+          action: request.action,
+          code: 'NOT_A_GIT_REPO',
+          binding,
+          message: 'Project directory is not initialized as a Git repository; run init_backup first'
+        })
+      }
+
+      const liveOriginUrl = await readLiveOriginRemoteUrl(repoRoot, gitBinary, env, timeoutMs)
+      if (liveOriginUrl === undefined) {
+        const binding = await inspectGitHubBinding({
+          projectFilePath: canonicalProjectFilePath,
+          allowedRoots: options.allowedRoots,
+          gitBinary,
+          ghBinary,
+          env: options.env,
+          timeoutMs
+        })
+        return sanitizeSyncActionResult({
+          ok: false,
+          action: request.action,
+          code: 'GIT_COMMAND_FAILED',
+          binding: { ...binding, status: 'error' },
+          message: '尚未绑定 GitHub 远程仓库，请先关联远程仓库后再拉取或同步。'
+        })
+      }
+      assertAllowedGitHubHttpsRemoteUrl(liveOriginUrl, 'remote.origin.url')
+
+      const ghAuth = await checkGhAuthStatus(ghBinary, repoRoot, env, timeoutMs)
+      if (!ghAuth.authenticated) {
+        const baseBinding = await inspectGitHubBinding({
+          projectFilePath: canonicalProjectFilePath,
+          allowedRoots: options.allowedRoots,
+          gitBinary,
+          ghBinary,
+          env: options.env,
+          requireGitHubAuth: true,
+          timeoutMs
+        })
+        return sanitizeSyncActionResult({
+          ok: false,
+          action: request.action,
+          code: 'AUTH_REQUIRED',
+          binding: {
+            ...baseBinding,
+            status: 'auth_required',
+            authGuidanceText: GITHUB_AUTH_REQUIRED_GUIDANCE,
+            managedByBot: true,
+            lastSyncedAtIso: new Date().toISOString()
+          },
+          message: `${GITHUB_AUTH_REQUIRED_GUIDANCE}${ghAuth.detail ? ` (${ghAuth.detail})` : ''}`
+        })
+      }
+
+      let gitState = await inspectRepoGitState(repoRoot, gitBinary, env, timeoutMs)
+      const currentBranch = gitState.branch ?? 'main'
+      if (!isValidGitBranchName(currentBranch)) {
+        const binding = await inspectGitHubBinding({
+          projectFilePath: canonicalProjectFilePath,
+          allowedRoots: options.allowedRoots,
+          gitBinary,
+          ghBinary,
+          env: options.env,
+          timeoutMs
+        })
+        return sanitizeSyncActionResult({
+          ok: false,
+          action: request.action,
+          code: 'INVALID_BRANCH_NAME',
+          binding: { ...binding, status: 'error' },
+          message: `Invalid current branch "${currentBranch}"`
+        })
+      }
+
+      const fetchRes = await fetchOriginBranchBounded(
+        repoRoot,
+        currentBranch,
+        gitBinary,
+        ghBinary,
+        env,
+        timeoutMs
+      )
+      let ab = await inspectAheadBehindState(
+        repoRoot,
+        currentBranch,
+        gitState.lastCommitSha,
+        gitBinary,
+        env,
+        timeoutMs
+      )
+
+      if (!ab.remoteHeadSha && !fetchRes.ok && !isSyncSmart) {
+        const binding = await inspectGitHubBinding({
+          projectFilePath: canonicalProjectFilePath,
+          allowedRoots: options.allowedRoots,
+          gitBinary,
+          ghBinary,
+          env: options.env,
+          timeoutMs
+        })
+        return sanitizeSyncActionResult({
+          ok: false,
+          action: request.action,
+          code: 'GIT_COMMAND_FAILED',
+          binding: { ...binding, status: 'error' },
+          message: `拉取云端更新失败：${fetchRes.detail || 'remote branch unavailable'}`
+        })
+      }
+
+      if (ab.remoteHeadSha && ((ab.behindCount ?? 0) > 0 || Boolean(ab.diverged))) {
+        const preAudit = await preValidateRemoteBeforeTouch({
+          repoRoot,
+          canonicalProjectFilePath,
+          localHeadSha: gitState.lastCommitSha,
+          remoteHeadSha: ab.remoteHeadSha,
+          ...(ab.mergeBaseSha ? { mergeBaseSha: ab.mergeBaseSha } : {}),
+          gitBinary,
+          env,
+          timeoutMs
+        })
+        if (!preAudit.ok) {
+          const binding = await inspectGitHubBinding({
+            projectFilePath: canonicalProjectFilePath,
+            allowedRoots: options.allowedRoots,
+            gitBinary,
+            ghBinary,
+            env: options.env,
+            timeoutMs
+          })
+          return sanitizeSyncActionResult({
+            ok: false,
+            action: request.action,
+            code: preAudit.code,
+            binding:
+              preAudit.code === 'MEDIA_BINARY_TOO_LARGE'
+                ? binding
+                : { ...binding, status: 'error' },
+            ...(preAudit.blockedFiles ? { blockedFiles: preAudit.blockedFiles } : {}),
+            message: preAudit.message
+          })
+        }
+      }
+
+      const preCommit = await commitDirtyLightweightBeforeSync(
+        repoRoot,
+        canonicalProjectFilePath,
+        projectDir,
+        request.includeExports,
+        request.commitMessage?.trim() || 'chore(ovs): save local changes before sync',
+        gitBinary,
+        env,
+        timeoutMs
+      )
+      if (!preCommit.ok) {
+        const binding = await inspectGitHubBinding({
+          projectFilePath: canonicalProjectFilePath,
+          allowedRoots: options.allowedRoots,
+          gitBinary,
+          ghBinary,
+          env: options.env,
+          timeoutMs
+        })
+        return sanitizeSyncActionResult({
+          ok: false,
+          action: request.action,
+          code: preCommit.code,
+          binding:
+            preCommit.code === 'MEDIA_BINARY_TOO_LARGE'
+              ? binding
+              : { ...binding, status: 'error' },
+          ...(preCommit.blockedFiles ? { blockedFiles: preCommit.blockedFiles } : {}),
+          message: preCommit.message
+        })
+      }
+
+      if (preCommit.committed) {
+        gitState = await inspectRepoGitState(repoRoot, gitBinary, env, timeoutMs)
+        ab = await inspectAheadBehindState(
+          repoRoot,
+          currentBranch,
+          gitState.lastCommitSha,
+          gitBinary,
+          env,
+          timeoutMs
+        )
+      }
+
+      if (!ab.remoteHeadSha) {
+        if (isSyncSmart && shouldPush && gitState.lastCommitSha) {
+          const pushRes = await pushCurrentBranchStrict(
+            repoRoot,
+            currentBranch,
+            gitBinary,
+            ghBinary,
+            env,
+            timeoutMs
+          )
+          if (pushRes.errorCode) {
+            const binding = await inspectGitHubBinding({
+              projectFilePath: canonicalProjectFilePath,
+              allowedRoots: options.allowedRoots,
+              gitBinary,
+              ghBinary,
+              env: options.env,
+              timeoutMs
+            })
+            return sanitizeSyncActionResult({
+              ok: false,
+              action: request.action,
+              code: pushRes.errorCode,
+              binding: { ...binding, status: 'error' },
+              ...(binding.lastCommitSha ? { commitSha: binding.lastCommitSha } : {}),
+              ...(binding.branch ? { branch: binding.branch } : {}),
+              message: pushRes.errorMessage ?? 'git push failed'
+            })
+          }
+        }
+        const binding = await inspectGitHubBinding({
+          projectFilePath: canonicalProjectFilePath,
+          allowedRoots: options.allowedRoots,
+          gitBinary,
+          ghBinary,
+          env: options.env,
+          timeoutMs
+        })
+        const rawDisk = readRegularFileNoFollowUtf8(
+          canonicalProjectFilePath,
+          repoRoot,
+          'project file'
+        )
+        const currentDoc = rawDisk ? tryParseValidProjectDocument(rawDisk) : null
+        return sanitizeSyncActionResult({
+          ok: true,
+          action: request.action,
+          binding,
+          ...(binding.lastCommitSha ? { commitSha: binding.lastCommitSha } : {}),
+          ...(binding.branch ? { branch: binding.branch } : {}),
+          ...(currentDoc ? { mergedProject: currentDoc } : {}),
+          smartMergeSummary: isSyncSmart ? '已同步当前工程到云端。' : '云端暂无更新提交。',
+          message: isSyncSmart ? '已同步当前工程到云端。' : '当前已是最新版本。'
+        })
+      }
+
+      let mergedProject
+      let smartMergeSummary
+      const needsReconcile = (ab.behindCount ?? 0) > 0 || Boolean(ab.diverged)
+      if (needsReconcile && gitState.lastCommitSha) {
+        const reconcileRes = await reconcileRemoteWithSmartMerge({
+          repoRoot,
+          canonicalProjectFilePath,
+          localHeadSha: gitState.lastCommitSha,
+          remoteHeadSha: ab.remoteHeadSha,
+          ...(ab.mergeBaseSha ? { mergeBaseSha: ab.mergeBaseSha } : {}),
+          aheadCount: ab.aheadCount ?? 0,
+          behindCount: ab.behindCount ?? 0,
+          diverged: Boolean(ab.diverged),
+          conflictPreference: request.conflictPreference ?? 'prefer_local',
+          keepConflictCopyTimeline: Boolean(request.keepConflictCopyTimeline),
+          gitBinary,
+          env,
+          timeoutMs
+        })
+        if (!reconcileRes.ok) {
+          const binding = await inspectGitHubBinding({
+            projectFilePath: canonicalProjectFilePath,
+            allowedRoots: options.allowedRoots,
+            gitBinary,
+            ghBinary,
+            env: options.env,
+            timeoutMs
+          })
+          return sanitizeSyncActionResult({
+            ok: false,
+            action: request.action,
+            code: reconcileRes.code,
+            binding:
+              reconcileRes.code === 'MEDIA_BINARY_TOO_LARGE'
+                ? binding
+                : { ...binding, status: 'error' },
+            ...(reconcileRes.blockedFiles ? { blockedFiles: reconcileRes.blockedFiles } : {}),
+            message: reconcileRes.message
+          })
+        }
+        mergedProject = reconcileRes.mergedProject
+        smartMergeSummary = reconcileRes.smartMergeSummary
+      } else {
+        const rawDisk = readRegularFileNoFollowUtf8(
+          canonicalProjectFilePath,
+          repoRoot,
+          'project file'
+        )
+        const currentDoc = rawDisk ? tryParseValidProjectDocument(rawDisk) : null
+        if (currentDoc) mergedProject = currentDoc
+        smartMergeSummary =
+          (ab.aheadCount ?? 0) > 0
+            ? '云端无新改动，待推送本机提交。'
+            : '当前已与云端保持一致。'
+      }
+
+      if (isSyncSmart && shouldPush) {
+        const headAfter = await runGitStrict(gitBinary, ['rev-parse', '--verify', '--quiet', 'HEAD'], {
+          cwd: repoRoot,
+          env,
+          timeoutMs
+        })
+        const postMergeAb = await inspectAheadBehindState(
+          repoRoot,
+          currentBranch,
+          headAfter.exitCode === 0 ? headAfter.stdout.trim() : undefined,
+          gitBinary,
+          env,
+          timeoutMs
+        )
+        if ((postMergeAb.aheadCount ?? 0) > 0) {
+          const pushRes = await pushCurrentBranchStrict(
+            repoRoot,
+            currentBranch,
+            gitBinary,
+            ghBinary,
+            env,
+            timeoutMs
+          )
+          if (pushRes.errorCode) {
+            const binding = await inspectGitHubBinding({
+              projectFilePath: canonicalProjectFilePath,
+              allowedRoots: options.allowedRoots,
+              gitBinary,
+              ghBinary,
+              env: options.env,
+              timeoutMs
+            })
+            return sanitizeSyncActionResult({
+              ok: false,
+              action: request.action,
+              code: pushRes.errorCode,
+              binding: { ...binding, status: 'error' },
+              ...(binding.lastCommitSha ? { commitSha: binding.lastCommitSha } : {}),
+              ...(binding.branch ? { branch: binding.branch } : {}),
+              ...(mergedProject ? { mergedProject } : {}),
+              ...(smartMergeSummary ? { smartMergeSummary } : {}),
+              message: pushRes.errorMessage ?? 'git push failed'
+            })
+          }
+        }
+      }
+
+      const binding = await inspectGitHubBinding({
+        projectFilePath: canonicalProjectFilePath,
+        allowedRoots: options.allowedRoots,
+        gitBinary,
+        ghBinary,
+        env: options.env,
+        timeoutMs
+      })
+      return sanitizeSyncActionResult({
+        ok: true,
+        action: request.action,
+        binding,
+        ...(binding.lastCommitSha ? { commitSha: binding.lastCommitSha } : {}),
+        ...(binding.branch ? { branch: binding.branch } : {}),
+        ...(mergedProject ? { mergedProject } : {}),
+        ...(smartMergeSummary ? { smartMergeSummary } : {}),
+        message: smartMergeSummary ?? '同步完成。'
       })
     }
 

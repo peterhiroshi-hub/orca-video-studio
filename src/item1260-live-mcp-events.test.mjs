@@ -6,7 +6,7 @@
 //    (STATE_SYMLINK_BLOCKED / STATE_OVERSIZED without reading > 1 MiB files into heap).
 // 3. Exact 50 MCP tools + 5 ovs://manuals/* resources + byte-exact Core SHA-256 parity
 //    (mcp-server.mjs, dual-carrier-runtime.mjs, 78/78 skills files, THIRD_PARTY_NOTICES.md),
-//    11/11 vendor files (< 512,000 B), Core SHA pin d2f5689e6dd2b6089d2662cf987a103b18648c6e,
+//    11/11 vendor files (< 512,000 B), Core SHA pin 8c4bec6beb2e55b50112e6093a7c1cd97cdab3ae,
 //    0 ghost exports / 0 duplicates in vendor-types.d.ts, and 0 B protected file diff.
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
@@ -34,13 +34,13 @@ import { MCP_TOOL_NAMES, TOOLS } from './mcp-server.mjs'
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(__dirname, '..')
 const VENDOR_DIR = path.join(REPO_ROOT, 'src', 'editor', 'vendor')
-const CORE_ROOT = '/Users/mahao/orca/workspaces/video-studio-core/item-1467-r2-core'
+const CORE_ROOT = '/Users/mahao/orca/workspaces/video-studio-core/item-1477-akina-v22-core'
 
-const PINNED_CORE_SHA = 'd2f5689e6dd2b6089d2662cf987a103b18648c6e'
-const EXPECTED_MCP_SERVER_SHA256 = '4eb3dcbbee12f5211ce4ea76a6d9c4ce2a78db10b1115a7a9059f9faf5ec9f5e'
+const PINNED_CORE_SHA = '8c4bec6beb2e55b50112e6093a7c1cd97cdab3ae'
+const EXPECTED_MCP_SERVER_SHA256 = 'b9288fb09f17e9cae56b0a4d48fb92226077f51ae2750b9eca58919fb5b2aa4e'
 const EXPECTED_DUAL_CARRIER_SHA256 = '60606491b4a91b41deba13aa09cbb70956dcc56ca063ffc87e3f7b2ad936175c'
 const EXPECTED_OPERATOR_SKILL_SHA256 = 'd149a43c57c93030bcf546e4c5ab33013efdf2d60900daf3c0cf4cf7c800abab'
-const EXPECTED_MCP_WORKFLOW_SHA256 = 'dc5fcf7d4a1a9389af81d73718ae98386ac96d32515e49c1f5949d2051d090c4'
+const EXPECTED_MCP_WORKFLOW_SHA256 = 'dd67265387cf5c0eab88ac9a52eb44a19abc247833ff919b53e01a4aba681afa'
 const STRICT_512K_BYTES = 512_000
 
 function sha256File(filePath) {
@@ -384,7 +384,7 @@ test('Item #1260 (3): live stdio MCP server emits start/media/complete events wi
   assert.ok(symClient.getStderr().includes('STATE_SYMLINK_BLOCKED'))
 })
 
-test('Item #1260 (4): byte-exact Core parity, 78/78 skills, 62 MCP tools, Core SHA d2f5689e6dd2b6089d2662cf987a103b18648c6e pin, 11/11 vendor < 512,000 B, 0 ghost exports, and 0 B protected diff', () => {
+test('Item #1260 (4): byte-exact Core parity, 78/78 skills, 62 MCP tools, Core SHA 8c4bec6beb2e55b50112e6093a7c1cd97cdab3ae pin, 11/11 vendor < 512,000 B, 0 ghost exports, and 0 B protected diff', () => {
   assert.equal(TOOLS.length, 62)
   assert.equal(MCP_TOOL_NAMES.length, 62)
 

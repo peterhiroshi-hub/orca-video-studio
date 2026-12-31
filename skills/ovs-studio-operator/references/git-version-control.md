@@ -21,7 +21,8 @@ Use local Git checkpoints to make every major AI generation, timeline restructur
 ## 2. Recommended Checkpoint Cadence
 1. Before a major batch of `ovs_propose_timeline_edit` or `ovs_invoke_provider_model` (`placeOnTrack`) changes, call `ovs_git_version_control({ action: "checkpoint", message: "Before timeline restructure" })`.
 2. After reaching a passing aesthetic review (`ovs_extract_aesthetic_contact_sheet`), record a milestone checkpoint.
-3. For remote GitHub backup or PR creation (only when authorized by the creator), use `ovs_github_sync_action` (`init_backup`, `commit_version`, `create_variant_branch`, `open_review_pr`).
+3. For remote GitHub backup, cloud pull/smart-merge, or PR creation (only when authorized by the creator), use `ovs_github_sync_action` (`init_backup`, `connect_repo`, `commit_version`, `pull_remote`, `sync_smart`, `create_variant_branch`, `open_review_pr`, `inspect_binding`).
+   - `pull_remote` and `sync_smart` support optional `conflictPreference` (`"prefer_local" | "prefer_remote"`) and `keepConflictCopyTimeline` (`boolean`), perform mandatory remote tree pre-audits (rejecting symlinks `120000`, gitlinks `160000`, dangerous `.gitattributes`, and `> 5 MiB` blobs BEFORE touching the worktree), run schema-aware `smartMergeProjectDocuments` (`ProjectDocument`), and create clean 2-parent non-force merge commits without `git reset --hard` or conflict markers.
 
 ## 3. Strict Git & Media Redlines
 - **NEVER run `git reset --hard`**, **`git push --force`**, or **`git clean -fd`** — destructive history rewrites and force pushes are strictly forbidden.

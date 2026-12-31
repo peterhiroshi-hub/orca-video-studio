@@ -180,6 +180,12 @@ import {
   probeLiveBridgeHealth
 } from './live-bridge.mjs'
 
+const MCP_GITHUB_ACTION_KINDS = Object.freeze([
+  ...GITHUB_BOT_ACTION_KINDS,
+  'pull_remote',
+  'sync_smart'
+])
+
 const SERVER_INFO = { name: 'video-studio', version: '0.1.0' }
 const PROTOCOL_VERSION = '2024-11-05'
 const MODULE_DIR = path.dirname(fileURLToPath(import.meta.url))
@@ -1177,7 +1183,7 @@ export const TOOLS = [
   {
     name: 'ovs_github_sync_action',
     description:
-      'Execute a hardened bot-managed Git/GitHub version sync action (connect_repo, init_backup, commit_version, create_variant_branch, open_review_pr, inspect_binding) with shell:false, strict repo-local .git/config allowlist, >5 MiB media binary guard, and zero plaintext token collection.',
+      'Execute a hardened bot-managed Git/GitHub version sync action (connect_repo, init_backup, commit_version, pull_remote, sync_smart, create_variant_branch, open_review_pr, inspect_binding) with shell:false, strict repo-local .git/config allowlist, remote tree pre-audit, schema-aware ProjectDocument 3-way smart merge, >5 MiB media binary guard, and zero plaintext token collection.',
     inputSchema: {
       type: 'object',
       required: ['action', 'projectFilePath'],
@@ -1186,14 +1192,18 @@ export const TOOLS = [
         bridgeProtocolVersion: { type: 'string' },
         expectedRevision: { type: 'integer', minimum: 0, maximum: MAX_SAFE_REVISION_SCHEMA },
         expectedProjectId: { type: 'string' },
-        action: { type: 'string', enum: GITHUB_BOT_ACTION_KINDS },
+        action: { type: 'string', enum: MCP_GITHUB_ACTION_KINDS },
         projectFilePath: { type: 'string' },
         repoFullName: { type: 'string' },
+        visibility: { type: 'string', enum: ['private', 'public'] },
         branchName: { type: 'string' },
         commitMessage: { type: 'string' },
         prTitle: { type: 'string' },
         prBody: { type: 'string' },
         includeExports: { type: 'boolean' },
+        conflictPreference: { type: 'string', enum: ['prefer_local', 'prefer_remote'] },
+        keepConflictCopyTimeline: { type: 'boolean' },
+        fetchRemote: { type: 'boolean' },
         actor: {
           type: 'string',
           enum: [LOCKED_HOST_ACTOR],
