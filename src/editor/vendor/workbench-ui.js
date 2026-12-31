@@ -1,4 +1,4 @@
-/* Bundled offline from IcestoneTech/video-studio-core@750caf8987c2e138a02ca478928b9b264d376f3b (@ovs/workbench-ui) */
+/* Bundled offline from IcestoneTech/video-studio-core@0a64904dfa73364a971db843c2ca88d8b9468b50 (@ovs/workbench-ui) */
 import { r as b, j as fe, c as Ed, R as Qi } from "./react-vendor.js";
 import { getActiveTimelineId as Ct, aA as go, z as En, syncActiveTimelineSnapshot as Je, createTimelineInProject as ka, getProjectTimelines as js, duplicateTimelineInProject as Sa, switchTimelineInProject as Ca, renameTimelineInProject as Pa, deleteTimelineInProject as Ta, aB as jd, isTrackHidden as Od, createTimeRange as ze, ClipSchema as ys, S as Nd, y as St, aC as $d, M as Ma, createRationalTime as ce, TrackSchema as Ra, aD as xa, validateProjectInvariants as It, aE as kt, o as Ba, t as Dd, aF as Ud, createBlankStudioProject as Ld, ProjectDocumentSchema as us, AssetReferenceSchema as mn, l as Fd, aG as Hd, aH as Kd, importTimelinesIntoProject as Gd, aI as zd, MathExplainerSceneSchema as Vd, e as Zd, d as Wd, aJ as qd, Z as Ye, ac as Qd, aK as Jd, aL as Xd, aM as Yd, aN as eu, a as tu, aO as su, aP as ou, aQ as nu, aR as iu, a4 as Ji, ay as au, a8 as ru, aS as cu, ad as xn, aT as lu, aU as du, a3 as uu, aV as pu, aW as Xi, aX as hu, aY as fn, aZ as mu, a_ as fu, a$ as gu, b0 as yu, b1 as vu, a6 as Et, parseOvsActionsFromReply as co, orcaHistoryFingerprint as lo, b2 as bt, b3 as gn, extractFallbackLocalMediaActionsFromReply as yn, b4 as bu, b5 as Bn, routeRoomMessage as Iu, a9 as ku, b6 as yo, b7 as Su, a5 as Yi, al as Cu, a7 as Pu, b8 as Tu, b9 as Mu, ba as Ru, bb as xu, bc as Bu, bd as ea, ae as _u, be as uo, extractRawMentionHandles as wu, O as Au } from "./core-schema.js";
 import { bf as Nh, bg as $h, bh as Dh, BUILTIN_DIRECTOR_SKILL_IDS as Uh, bi as Lh, bj as Fh, BuiltinDirectorSkillIdSchema as Hh, Q as Kh, bk as Gh, bl as zh, ar as Vh, bm as Zh, DIRECTOR_SKILLS_CATALOG as Wh, DIRECTOR_SKILLS_UPSTREAM_SOURCE as qh, DirectorSkillCatalogEntrySchema as Qh, DirectorSkillUpstreamSourceSchema as Jh, bn as Xh, MATH_EXPLAINER_TEMPLATES as Yh, MATH_EXPLAINER_TEMPLATE_IDS as em, w as tm, bo as sm, bp as om, bq as nm, br as im, az as am, bs as rm, bt as cm, c as lm, bu as dm, ProjectVisualBibleSchema as um, bv as pm, ReadMemberSessionHistoryInputSchema as hm, ReadMemberSessionHistoryResultSchema as mm, bw as fm, bx as gm, by as ym, bz as vm, bA as bm, TimelineSequenceSchema as Im, bB as km, am as Sm, bC as Cm, bD as Pm, createInitialProject as Tm, bE as Mm, getDirectorSkillById as Rm, getDirectorSkillsForRole as xm, B as Bm, isBuiltinDirectorSkillId as _m, bF as wm, matchExplicitDirectorSkillIdInText as Am, bG as Em, aq as jm, ag as Om } from "./core-schema.js";
@@ -362,11 +362,11 @@ function oh(m, { action: e, media: s }, o) {
   if (e.type === "toggle_track") {
     const v = jd(m.tracks, e.trackId);
     if (!v) throw new Error(`未找到轨道：${e.trackId}。`);
+    if (v.locked) throw new Error("轨道已锁定。");
     if (e.flag === "locked")
       return {
         project: (e.value ?? !v.locked) === v.locked ? m : Zt(m, v.id, "locked")
       };
-    if (v.locked) throw new Error("轨道已锁定。");
     if (e.flag === "hidden") {
       const B = e.value ?? !Od(v);
       return { project: pp(m, v.id, B) };
@@ -9615,7 +9615,7 @@ ${I}`);
 }
 const Ah = Object.freeze({
   coreRepo: "IcestoneTech/video-studio-core",
-  coreCommit: "750caf8987c2e138a02ca478928b9b264d376f3b",
+  coreCommit: "0a64904dfa73364a971db843c2ca88d8b9468b50",
   packageName: "@ovs/workbench-ui",
   coreSchemaVersion: Au
 });

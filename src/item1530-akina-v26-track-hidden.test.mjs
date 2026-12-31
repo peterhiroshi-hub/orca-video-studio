@@ -29,7 +29,7 @@ const REPO_ROOT = path.resolve(__dirname, '..')
 const SERVER_PATH = path.join(REPO_ROOT, 'src', 'mcp-server.mjs')
 const VENDOR_DIR = path.join(REPO_ROOT, 'src', 'editor', 'vendor')
 const CORE_ROOT = '/Users/mahao/orca/workspaces/video-studio-core/item-1530-akina-v26-core'
-const PINNED_CORE_SHA = '750caf8987c2e138a02ca478928b9b264d376f3b'
+const PINNED_CORE_SHA = '0a64904dfa73364a971db843c2ca88d8b9468b50'
 
 const SHARED_CORE_PATH_MAP = {
   'src/mcp-server.mjs': 'apps/desktop/resources/mcp/mcp-server.mjs',
@@ -194,7 +194,7 @@ test('Item #1530 Akina 2.6 (1): core-schema exports isTrackHidden, decouples vid
   assert.deepEqual(parsed.actions, [{ type: 'toggle_track', trackId: 'trk_v2', flag: 'hidden', value: true }])
 })
 
-test('Item #1530 Akina 2.6 (2): WorkbenchStore & vendored UI expose DaVinci Track Hidden markers and provenance pins 750caf89', () => {
+test('Item #1530 Akina 2.6 (2): WorkbenchStore & vendored UI expose DaVinci Track Hidden markers and provenance pins 0a64904d', () => {
   const provenance = JSON.parse(fs.readFileSync(path.join(VENDOR_DIR, 'provenance.json'), 'utf8'))
   assert.equal(provenance.sourceRepo, 'IcestoneTech/video-studio-core')
   assert.equal(provenance.sourceCommit, PINNED_CORE_SHA)
@@ -225,14 +225,24 @@ test('Item #1530 Akina 2.6 (2): WorkbenchStore & vendored UI expose DaVinci Trac
     assert.ok(componentsJs.includes(marker), `workbench-components.js missing #1530 marker: ${marker}`)
   }
 
-  // WorkbenchStore methods work offline
-  const store = new WorkbenchStore(createInitialProject())
+  // WorkbenchStore methods work offline (3-domain isolate: video / subtitle / audio)
+  const initialProj = createInitialProject()
+  initialProj.tracks.push(
+    TrackSchema.parse({
+      id: 'trk_v2',
+      name: 'V2',
+      kind: 'video',
+      clips: []
+    })
+  )
+  const store = new WorkbenchStore(initialProj)
   assert.equal(store.toggleTrackHidden('trk_v1'), true)
   assert.equal(store.getSnapshot().project.tracks.find((t) => t.id === 'trk_v1')?.hidden, true)
   assert.equal(store.showAllHiddenTracks(), true)
   assert.equal(store.getSnapshot().project.tracks.find((t) => t.id === 'trk_v1')?.hidden, false)
   assert.equal(store.isolateTrackVisibility('trk_v1'), true)
-  assert.equal(store.getSnapshot().project.tracks.find((t) => t.id === 'trk_s1')?.hidden, true)
+  assert.equal(store.getSnapshot().project.tracks.find((t) => t.id === 'trk_v2')?.hidden, true)
+  assert.equal(store.getSnapshot().project.tracks.find((t) => t.id === 'trk_s1')?.hidden ?? false, false)
   assert.equal(store.getSnapshot().project.tracks.find((t) => t.id === 'trk_a1')?.hidden ?? false, false)
   assert.equal(store.undo(), true)
 })
