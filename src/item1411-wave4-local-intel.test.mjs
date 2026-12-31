@@ -37,7 +37,7 @@ const REPO_ROOT = path.resolve(__dirname, '..')
 const SERVER_PATH = path.join(REPO_ROOT, 'src', 'mcp-server.mjs')
 const VENDOR_DIR = path.join(REPO_ROOT, 'src', 'editor', 'vendor')
 const CORE_ROOT = '/Users/mahao/orca/workspaces/video-studio-core/item-1477-akina-v22-core'
-const PINNED_CORE_SHA = '07f5080f38efa0cab70fb66f95d59f1a5133fc11'
+const PINNED_CORE_SHA = '852fbd6fbb6992e9f943d7f053594fe3bb56889e'
 
 const EXPECTED_SHARED_9_SHA256 = {
   'src/akina-wave4-local-intel.mjs': 'adebd65388b607498f73e2588e5e20eab927c13d53eb0ffec739db2ab512f5f5',
@@ -887,7 +887,7 @@ export function Scene({ timeSec }: { timeSec: number }) {
   assert.equal(det.structured.deterministic, true)
 })
 
-test('Item #1411 Parity & Boundary: 9/9 Core SHA-256, 11/11 vendor < 512,000 B pinned to 07f5080f, and akina-wave4-local-intel isolated from worker/editor', () => {
+test('Item #1411 Parity & Boundary: 9/9 Core SHA-256, 11/11 vendor < 512,000 B pinned to 852fbd6f, and akina-wave4-local-intel isolated from worker/editor', () => {
   assert.equal(TOOLS.length, 62)
   assert.equal(MCP_TOOL_NAMES.length, 62)
 
@@ -908,7 +908,7 @@ test('Item #1411 Parity & Boundary: 9/9 Core SHA-256, 11/11 vendor < 512,000 B p
     assert.equal(src.includes('akina-wave4-local-intel'), false, `${editorFile} must not reference akina-wave4-local-intel`)
   }
 
-  // Verify 11/11 vendor files pinned to 07f5080f & W3C SVG NS preserved
+  // Verify 11/11 vendor files pinned to 852fbd6f & W3C SVG NS preserved
   const provenance = JSON.parse(fs.readFileSync(path.join(VENDOR_DIR, 'provenance.json'), 'utf8'))
   assert.equal(provenance.sourceCommit, PINNED_CORE_SHA)
   assert.equal(provenance.pinnedCommit, PINNED_CORE_SHA)

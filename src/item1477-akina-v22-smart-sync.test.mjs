@@ -13,7 +13,7 @@
 // - Remote tree security pre-audit rejecting `120000` symlink, `160000` gitlink, dangerous `.gitattributes` (`SANDBOX_VIOLATION`),
 //   and `> 5 MiB` blob (`MEDIA_BINARY_TOO_LARGE`) BEFORE touching local worktree;
 // - Stage 2 parity: `14/14` shared files + `git-version-control.md` + `78/78` Core skills + `THIRD_PARTY_NOTICES.md`,
-//   `11/11` vendor files pinned to `07f5080f` (`10/10 < 512,000 B`), `0 B` protected diff vs `origin/main`.
+//   `11/11` vendor files pinned to `852fbd6f` (`10/10 < 512,000 B`), `0 B` protected diff vs `origin/main`.
 
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
@@ -53,7 +53,7 @@ const REPO_ROOT = path.resolve(__dirname, '..')
 const SERVER_PATH = path.join(REPO_ROOT, 'src', 'mcp-server.mjs')
 const VENDOR_DIR = path.join(REPO_ROOT, 'src', 'editor', 'vendor')
 const CORE_ROOT = '/Users/mahao/orca/workspaces/video-studio-core/item-1477-r2-core'
-const PINNED_CORE_SHA = '07f5080f38efa0cab70fb66f95d59f1a5133fc11'
+const PINNED_CORE_SHA = '852fbd6fbb6992e9f943d7f053594fe3bb56889e'
 
 const REAL_GIT_BINARY = execFileSync('which', ['git'], { encoding: 'utf8' }).trim()
 
@@ -936,7 +936,7 @@ test('Item #1477 (5): remote tree security pre-audit blocks 120000 symlink, 1600
   }
 })
 
-test('Item #1477 (6): Stage 2 parity (14/14 shared + git-version-control.md + 78/78 skills + 11/11 vendor < 512,000 B pinned to 07f5080f + 0 B protected diff)', () => {
+test('Item #1477 (6): Stage 2 parity (14/14 shared + git-version-control.md + 78/78 skills + 11/11 vendor < 512,000 B pinned to 852fbd6f + 0 B protected diff)', () => {
   // 1. 14/14 shared files + git-version-control.md
   for (const [relPath, expectedSha] of Object.entries(EXPECTED_SHARED_14_SHA256)) {
     const pluginPath = path.join(REPO_ROOT, relPath)
@@ -971,7 +971,7 @@ test('Item #1477 (6): Stage 2 parity (14/14 shared + git-version-control.md + 78
     )
   }
 
-  // 2. 11/11 vendor files pinned to 07f5080f, 10/10 < 512,000 B, core-schema exports smartMergeProjectDocuments, W3C SVG NS intact
+  // 2. 11/11 vendor files pinned to 852fbd6f, 10/10 < 512,000 B, core-schema exports smartMergeProjectDocuments, W3C SVG NS intact
   const provenance = JSON.parse(fs.readFileSync(path.join(VENDOR_DIR, 'provenance.json'), 'utf8'))
   assert.equal(provenance.sourceCommit, PINNED_CORE_SHA)
   assert.equal(provenance.pinnedCommit, PINNED_CORE_SHA)
