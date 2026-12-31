@@ -29,7 +29,7 @@ const REPO_ROOT = path.resolve(__dirname, '..')
 const SERVER_PATH = path.join(REPO_ROOT, 'src', 'mcp-server.mjs')
 const VENDOR_DIR = path.join(REPO_ROOT, 'src', 'editor', 'vendor')
 const CORE_ROOT = '/Users/mahao/orca/workspaces/video-studio-core/item-1530-akina-v26-core'
-const PINNED_CORE_SHA = '67b01f20c76cf274c23323147a417d6a654deed4'
+const PINNED_CORE_SHA = '07f5080f38efa0cab70fb66f95d59f1a5133fc11'
 
 const SHARED_CORE_PATH_MAP = {
   'src/mcp-server.mjs': 'apps/desktop/resources/mcp/mcp-server.mjs',
@@ -194,7 +194,7 @@ test('Item #1530 Akina 2.6 (1): core-schema exports isTrackHidden, decouples vid
   assert.deepEqual(parsed.actions, [{ type: 'toggle_track', trackId: 'trk_v2', flag: 'hidden', value: true }])
 })
 
-test('Item #1530 Akina 2.6 (2): WorkbenchStore & vendored UI expose DaVinci Track Hidden markers and provenance pins 67b01f20', () => {
+test('Item #1530 Akina 2.6 (2): WorkbenchStore & vendored UI expose DaVinci Track Hidden markers and provenance pins 07f5080f', () => {
   const provenance = JSON.parse(fs.readFileSync(path.join(VENDOR_DIR, 'provenance.json'), 'utf8'))
   assert.equal(provenance.sourceRepo, 'IcestoneTech/video-studio-core')
   assert.equal(provenance.sourceCommit, PINNED_CORE_SHA)

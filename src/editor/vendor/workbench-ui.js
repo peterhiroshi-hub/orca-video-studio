@@ -1,4 +1,4 @@
-/* Bundled offline from IcestoneTech/video-studio-core@67b01f20c76cf274c23323147a417d6a654deed4 (@ovs/workbench-ui) */
+/* Bundled offline from IcestoneTech/video-studio-core@07f5080f38efa0cab70fb66f95d59f1a5133fc11 (@ovs/workbench-ui) */
 import { r as b, j as ge, c as Od, R as Xi } from "./react-vendor.js";
 import { getActiveTimelineId as Tt, aA as yo, z as On, syncActiveTimelineSnapshot as Je, createTimelineInProject as Ca, getProjectTimelines as Ns, duplicateTimelineInProject as Pa, switchTimelineInProject as Ta, renameTimelineInProject as Ma, deleteTimelineInProject as Ra, aB as Nd, isTrackHidden as $d, createTimeRange as Ge, ClipSchema as bs, S as Dd, y as Pt, aC as Ud, M as xa, createRationalTime as de, TrackSchema as Ba, aD as _a, validateProjectInvariants as St, aE as Ct, o as wa, t as Ld, aF as Fd, createBlankStudioProject as Hd, ProjectDocumentSchema as hs, AssetReferenceSchema as fn, l as Kd, aG as Gd, aH as zd, importTimelinesIntoProject as Vd, aI as Zd, MathExplainerSceneSchema as Wd, e as qd, d as Qd, aJ as Jd, Z as et, ac as Xd, aK as Yd, aL as eu, aM as tu, aN as su, a as ou, aO as nu, aP as iu, aQ as au, aR as ru, a4 as Yi, ay as cu, a8 as lu, aS as du, ad as _n, aT as uu, aU as pu, a3 as hu, aV as mu, aW as ea, aX as fu, aY as gn, aZ as gu, a_ as yu, a$ as vu, b0 as bu, b1 as Iu, a6 as Ot, parseOvsActionsFromReply as lo, orcaHistoryFingerprint as uo, b2 as kt, normalizeSessionChatId as tt, b3 as yn, extractFallbackLocalMediaActionsFromReply as vn, b4 as ku, b5 as wn, routeRoomMessage as Su, a9 as Cu, b6 as vo, b7 as Pu, a5 as ta, al as Tu, a7 as Mu, b8 as Ru, b9 as xu, ba as Bu, bb as _u, bc as wu, bd as sa, ae as Au, be as po, extractRawMentionHandles as Eu, O as ju } from "./core-schema.js";
 import { bf as Uh, bg as Lh, bh as Fh, BUILTIN_DIRECTOR_SKILL_IDS as Hh, bi as Kh, bj as Gh, BuiltinDirectorSkillIdSchema as zh, Q as Vh, bk as Zh, bl as Wh, ar as qh, bm as Qh, DIRECTOR_SKILLS_CATALOG as Jh, DIRECTOR_SKILLS_UPSTREAM_SOURCE as Xh, DirectorSkillCatalogEntrySchema as Yh, DirectorSkillUpstreamSourceSchema as em, bn as tm, MATH_EXPLAINER_TEMPLATES as sm, MATH_EXPLAINER_TEMPLATE_IDS as om, w as nm, bo as im, bp as am, bq as rm, br as cm, az as lm, bs as dm, bt as um, c as pm, bu as hm, ProjectVisualBibleSchema as mm, bv as fm, ReadMemberSessionHistoryInputSchema as gm, ReadMemberSessionHistoryResultSchema as ym, bw as vm, bx as bm, by as Im, bz as km, bA as Sm, TimelineSequenceSchema as Cm, bB as Pm, am as Tm, bC as Mm, bD as Rm, createInitialProject as xm, bE as Bm, getDirectorSkillById as _m, getDirectorSkillsForRole as wm, B as Am, isBuiltinDirectorSkillId as Em, bF as jm, matchExplicitDirectorSkillIdInText as Om, bG as Nm, aq as $m, ag as Dm } from "./core-schema.js";
@@ -6640,7 +6640,7 @@ function Sa({
             const F = N.activeSessionCount ?? 0;
             N.state === "idle" && F === 0 && P.add(N.botId);
             const $ = tt(N.activeChatId), W = (N.activeChatIds ?? []).map(tt).filter(Boolean), V = !!($ || W.length > 0);
-            if ((N.state === "ready" || F > 0 && (!V || N.state === "idle")) && R.add(N.botId), N.state === "working" || N.state === "waiting" || N.state === "blocked" || F > 0) {
+            if ((N.state === "ready" && N.activeSessionCount !== 0 || F > 0 && (!V || N.state === "idle")) && R.add(N.botId), N.state === "working" || N.state === "waiting" || N.state === "blocked" || F > 0) {
               $ && M.add($);
               for (const ue of W) M.add(ue);
             }
@@ -9704,7 +9704,7 @@ ${I}`);
 }
 const Oh = Object.freeze({
   coreRepo: "IcestoneTech/video-studio-core",
-  coreCommit: "67b01f20c76cf274c23323147a417d6a654deed4",
+  coreCommit: "07f5080f38efa0cab70fb66f95d59f1a5133fc11",
   packageName: "@ovs/workbench-ui",
   coreSchemaVersion: ju
 });

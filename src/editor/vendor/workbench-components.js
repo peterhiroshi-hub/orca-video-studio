@@ -1,4 +1,4 @@
-/* Bundled offline from IcestoneTech/video-studio-core@67b01f20c76cf274c23323147a417d6a654deed4 (@ovs/workbench-ui) */
+/* Bundled offline from IcestoneTech/video-studio-core@07f5080f38efa0cab70fb66f95d59f1a5133fc11 (@ovs/workbench-ui) */
 import { r as d, j as t } from "./react-vendor.js";
 import { U as xs, y as ge, x as vi, X as Ys, Y as lo, o as ec, u as tc, createRationalTime as Sn, z as uo, v as Ds, getProjectTimelines as xi, getActiveTimelineId as yi, isTrackHidden as ua, Z as Ta, _ as nc, $ as ac, createTimeRange as cr, a0 as Fs, a1 as lr, a2 as dr, a3 as sc, AESTHETIC_DIMENSION_KEYS as ic, AESTHETIC_DIMENSION_SPECS as rc, a4 as oc, a5 as ur, a6 as cc, BROADCAST_MENTION_ALIASES as lc, a7 as dc, a8 as uc, a9 as mc, isBuiltinDirectorSkillId as mr, aa as hc, trackParticipates as da, ab as fc, ac as pc, B as hr, getMathExplainerTemplate as fr, e as bc, d as gc, ad as vc, ae as xc, H as pr, i as br } from "./core-schema.js";
 import { A as yc, s as kc, C as Nc, a as Cc, b as Sc, c as Ic, M as wc } from "./workbench-modals.js";
