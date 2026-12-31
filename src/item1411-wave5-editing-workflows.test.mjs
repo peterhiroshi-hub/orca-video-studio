@@ -8,7 +8,7 @@
 //   ovs_score_timeline_sfx (duckingDb bounds [-24, -3], <= 1/fps onset cues, non-silent WAVs);
 // - #1217 multi-timeline isolation + outside-root args.projectPath 403 + symlink/hardlink (nlink !== 1) rejection;
 // - Live stdio src/mcp-server.mjs tools/list = exact 57 tools, 0 unregistered ovs_* in ovs://manuals/* & skills/;
-// - 11/11 shared Core SHA-256 parity (0aea2752), 78/78 skills, 11/11 vendor < 512,000 B, akina-wave5 isolated from worker/editor.
+// - 11/11 shared Core SHA-256 parity (e19bf72a), 78/78 skills, 11/11 vendor < 512,000 B, akina-wave5 isolated from worker/editor.
 
 import assert from 'node:assert/strict'
 import { execFileSync, spawn, spawnSync } from 'node:child_process'
@@ -37,7 +37,7 @@ const REPO_ROOT = path.resolve(__dirname, '..')
 const SERVER_PATH = path.join(REPO_ROOT, 'src', 'mcp-server.mjs')
 const VENDOR_DIR = path.join(REPO_ROOT, 'src', 'editor', 'vendor')
 const CORE_ROOT = '/Users/mahao/orca/workspaces/video-studio-core/item-1477-akina-v22-core'
-const PINNED_CORE_SHA = '0aea27525ac526634c1902172b4c0cefb8943f1b'
+const PINNED_CORE_SHA = 'e19bf72ab9d2cb752d2f48e8dd1665ee86830299'
 
 const EXPECTED_SHARED_11_SHA256 = {
   'src/akina-wave5-editing-workflows.mjs': '5785ec2579a39e2dd3661fdc4528f1fac89fd77e2bb91b3f91305cfa5d77de5c',
@@ -1039,7 +1039,7 @@ test('Item #1411 Wave 5 Security, Live Stdio MCP (61 tools) & Parity (11/11 Core
     assert.equal(src.includes('akina-wave5-editing-workflows'), false, `${editorFile} must not reference akina-wave5`)
   }
 
-  // 6. Verify 11/11 vendor files pinned to 0aea2752 & < 512,000 B & W3C SVG NS preserved
+  // 6. Verify 11/11 vendor files pinned to e19bf72a & < 512,000 B & W3C SVG NS preserved
   const provenance = JSON.parse(fs.readFileSync(path.join(VENDOR_DIR, 'provenance.json'), 'utf8'))
   assert.equal(provenance.sourceCommit, PINNED_CORE_SHA)
   assert.equal(provenance.pinnedCommit, PINNED_CORE_SHA)
