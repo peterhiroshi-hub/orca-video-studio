@@ -1,4 +1,4 @@
-/* Bundled offline from IcestoneTech/video-studio-core@750caf8987c2e138a02ca478928b9b264d376f3b (@ovs/workbench-ui) */
+/* Bundled offline from IcestoneTech/video-studio-core@3181c2fd6df22a1ea0cf92929156ab5f5e793ac1 (@ovs/workbench-ui) */
 import { s as n, e as A, o as g, n as h, b as y, a as k, c as rr, Z as j, r as q, u as fe, d as Ee, l as M, t as dr, f as De } from "./zod-vendor.js";
 const Ao = n().trim().regex(/^#[0-9a-fA-F]{6}$/, "Color must be a 6-digit hex color like #38BDF8"), cr = [
   "hero_kinetic_3d_bloom",
@@ -6461,6 +6461,13 @@ g({
   displayNameByBotId: q(n().min(1), n().min(1)).default({}),
   updatedAtIso: n().min(1).optional()
 }).passthrough();
+function qf(e) {
+  if (typeof e != "string") return "";
+  let t = e.trim();
+  for (; /^(?:chat:|orca_session_id:)/i.test(t); )
+    t = t.replace(/^(?:chat:|orca_session_id:)/i, "").trim();
+  return t.toLowerCase();
+}
 const Ga = "you are responding in the shared group", rn = "original human instruction", dn = "Original human instruction (room message ", cn = "<quoted_room_history>", ln = "</quoted_room_history", ks = 48e3, Oo = "[OVS-Turn:", Ha = /^\[OVS-Context:[^\r\n\]]*\]\s*/;
 function Fm(e) {
   return ys(e) !== void 0;
@@ -6594,15 +6601,15 @@ function Gm(e, t) {
     warnings: s?.warnings ?? []
   };
 }
-function qf(e, t) {
+function Wf(e, t) {
   const o = Gm(e, t);
   return o?.content ? { content: o.content, ...o.roomMessageId ? { roomMessageId: o.roomMessageId } : {} } : null;
 }
-function Wf(e, t, o) {
+function Yf(e, t, o) {
   const a = (r) => r.normalize("NFKC").trim().replace(/\s+/gu, " ");
   return JSON.stringify([e, a(t).toLowerCase(), a(o)]);
 }
-const Yf = Object.freeze([
+const Xf = Object.freeze([
   "--offer",
   "Mode A",
   "Mode B",
@@ -6698,7 +6705,7 @@ const oa = A([
   suggestedGroupName: n().min(1),
   memberDisplayNames: k(n().min(1)),
   starterPromptZh: n().min(1)
-}).strict(), Xf = g({
+}).strict(), Jf = g({
   ok: y(),
   mode: Hm,
   cardPoppedInOrca: y(),
@@ -6716,7 +6723,7 @@ const oa = A([
   hasVideoStudioMcp: y(),
   repaired: y().optional(),
   reason: n().optional()
-}).strict(), Jf = g({
+}).strict(), Qf = g({
   ok: y().optional(),
   mode: jm.optional(),
   cardPoppedInOrca: y().optional(),
@@ -7122,10 +7129,10 @@ const iu = [
     });
   })
 );
-function Qf(e) {
+function eh(e) {
   return su.find((t) => t.templateId === e);
 }
-function eh(e, t, o) {
+function th(e, t, o) {
   const a = e.trim() || "Video Studio 创作团队", r = Array.from(
     new Set(
       t.map((l) => l.trim()).filter((l) => l.length > 0)
@@ -7150,8 +7157,8 @@ function eh(e, t, o) {
     starterPromptZh: d
   });
 }
-const th = "已复制建队指令并打开 Orca：请粘贴发送给任意 Orca Bot（如 peter local bot），即可一次弹出全部原生创建确认卡";
-function oh(e) {
+const oh = "已复制建队指令并打开 Orca：请粘贴发送给任意 Orca Bot（如 peter local bot），即可一次弹出全部原生创建确认卡";
+function nh(e) {
   return `已复制！请粘贴发送给任意 Orca Bot，Orca 将弹出「${Ft(e)}」原生创建确认卡；确认后点击右上角「刷新发现」即可绑定`;
 }
 function ia(e) {
@@ -7170,11 +7177,11 @@ function ia(e) {
     });
   return t;
 }
-function nh(e) {
+function ah(e) {
   const t = Ft(e.name), o = ia(e.purpose), a = e.worktreeSelector && e.worktreeSelector.trim().length > 0 ? aa(e.worktreeSelector) : void 0;
   return `orca bot create --offer --name ${JSON.stringify(t)} --purpose ${JSON.stringify(o)}${a ? ` --worktree ${JSON.stringify(a)}` : ""}`;
 }
-function ah(e) {
+function ih(e) {
   const t = Ft(e.name), o = ia(e.purpose), a = e.worktreeSelector && e.worktreeSelector.trim().length > 0 ? aa(e.worktreeSelector) : void 0;
   return [
     "请帮我在 Orca 中使用原生「创建 Bot 确认卡」能力，提议新建以下 Video Studio 专属 Bot（弹出确认卡由我点击同意后再创建）：",
@@ -7186,7 +7193,7 @@ function ah(e) {
   ].join(`
 `);
 }
-function ih(e) {
+function sh(e) {
   const t = Ft(e.groupName), o = e.worktreeSelector && e.worktreeSelector.trim().length > 0 ? aa(e.worktreeSelector) : void 0;
   if (e.members.length === 0)
     throw new Ne({
@@ -7298,10 +7305,10 @@ const z = (e = "identifier", t = 128) => n().min(1).max(t).refine((o) => sa(o), 
   errorCode: n().min(1),
   error: n().min(1),
   recoverableActions: k(Ns).optional()
-}).strict(), sh = De("ok", [
+}).strict(), rh = De("ok", [
   gu,
   Iu
-]), rh = g({
+]), dh = g({
   ok: y(),
   sessionId: n().min(1),
   title: n(),
@@ -7311,7 +7318,7 @@ const z = (e = "identifier", t = 128) => n().min(1).max(t).refine((o) => sa(o), 
   memberId: z("memberId"),
   sessionId: zo("sessionId"),
   limit: h().int().min(1).max(120).optional()
-}).strict(), dh = g({
+}).strict(), ch = g({
   ok: y(),
   environmentId: n().min(1),
   memberId: n().min(1),
@@ -7350,7 +7357,7 @@ const z = (e = "identifier", t = 128) => n().min(1).max(t).refine((o) => sa(o), 
   error: n().min(1),
   requestId: n().min(1).optional(),
   recoverableActions: k(Ns)
-}).strict(), ch = De("ok", [
+}).strict(), lh = De("ok", [
   vu,
   bu
 ]), ku = De("kind", [
@@ -7377,12 +7384,12 @@ const z = (e = "identifier", t = 128) => n().min(1).max(t).refine((o) => sa(o), 
     replyText: n().min(1).max(8e3),
     retryRequestId: z("retryRequestId").optional()
   }).strict()
-]), lh = g({
+]), mh = g({
   ok: y(),
   kind: A(["decision_gate", "worker_permission", "chat_waiting_reply"]),
   messageZh: n().min(1),
   error: n().optional()
-}).strict(), mh = g({
+}).strict(), uh = g({
   skillId: n().min(1),
   name: n().min(1),
   description: n(),
@@ -7395,7 +7402,7 @@ const z = (e = "identifier", t = 128) => n().min(1).max(t).refine((o) => sa(o), 
   agentId: z("agentId", 64).optional(),
   modelId: xs(128).optional(),
   skills: k(z("skill", 80)).max(24).optional()
-}).strict(), uh = g({
+}).strict(), ph = g({
   teamId: z("teamId", 64),
   teamName: n().trim().min(1).max(100),
   environmentId: z("environmentId").default("local"),
@@ -7409,14 +7416,14 @@ const z = (e = "identifier", t = 128) => n().min(1).max(t).refine((o) => sa(o), 
   soulPath: n().min(1),
   registeredInOrca: y(),
   repoAddError: n().optional()
-}).strict(), ph = g({
+}).strict(), fh = g({
   ok: y(),
   teamId: n().min(1),
   teamName: n().min(1),
   roles: k(Cu),
   messageZh: n().min(1),
   error: n().optional()
-}).strict(), fh = g({
+}).strict(), hh = g({
   ok: y(),
   botId: n().min(1),
   soulPath: n().min(1),
@@ -7426,12 +7433,12 @@ const z = (e = "identifier", t = 128) => n().min(1).max(t).refine((o) => sa(o), 
   installedSkills: k(n()),
   hasVideoStudioMcp: y(),
   error: n().optional()
-}).strict(), hh = g({
+}).strict(), gh = g({
   botId: z("botId"),
   editableBody: n().max(48e3),
   expectedRedLinesSha256: n().regex(/^[a-f0-9]{64}$/),
   enabledSkills: k(z("skill", 80)).max(24).optional()
-}).strict(), gh = g({
+}).strict(), Ih = g({
   ok: y(),
   botId: n().min(1),
   soulPath: n().optional(),
@@ -7439,12 +7446,12 @@ const z = (e = "identifier", t = 128) => n().min(1).max(t).refine((o) => sa(o), 
   installedSkills: k(n()).optional(),
   errorCode: n().optional(),
   messageZh: n().min(1)
-}).strict(), Au = ["video-studio"], Tu = A(Au), Ih = g({
+}).strict(), Au = ["video-studio"], Tu = A(Au), _h = g({
   environmentId: z("environmentId").default("local"),
   botId: z("botId"),
   action: A(["add", "rm"]),
   toolName: Tu.default("video-studio")
-}).strict(), _h = g({
+}).strict(), Sh = g({
   ok: y(),
   botId: n().min(1),
   action: A(["add", "rm"]),
@@ -7465,7 +7472,7 @@ function vo(e) {
   const t = we(e);
   return t.length <= eo ? t : `${t.slice(0, eo - 1)}]`;
 }
-function Sh(e) {
+function vh(e) {
   const t = e.projectPath?.trim() || e.projectId?.trim() || "untitled-project", o = Ru(
     we(t).replace(/[\r\n\0"]+/g, "_")
   ), a = Number.isFinite(e.revision) ? Math.max(0, Math.trunc(e.revision)) : 0, r = (e.carrier ?? "desktop").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 32) || "desktop", s = vo(
@@ -7499,11 +7506,11 @@ function Sh(e) {
   }
   return vo(p);
 }
-const xu = /^##\s+Red\s*Lines\b[^\n]*$/im, Mu = /^##\s+/m, Nu = /^#{1,6}\s+Red\s*Lines\b/im, vh = /^#{1,6}\s+Red\s*Lines\b/gim, Ou = /^[ \t]*(`{3,}|~{3,})(.*)$/;
-function bh(e) {
+const xu = /^##\s+Red\s*Lines\b[^\n]*$/im, Mu = /^##\s+/m, Nu = /^#{1,6}\s+Red\s*Lines\b/im, bh = /^#{1,6}\s+Red\s*Lines\b/gim, Ou = /^[ \t]*(`{3,}|~{3,})(.*)$/;
+function kh(e) {
   return Nu.test(e);
 }
-function kh(e) {
+function yh(e) {
   let t = null, o = 0;
   for (const a of e.replace(/\r\n/g, `
 `).split(`
@@ -7515,7 +7522,7 @@ function kh(e) {
   }
   return t !== null;
 }
-function yh(e) {
+function Ch(e) {
   const t = e.replace(/\r\n/g, `
 `), o = xu.exec(t);
   if (!o || o.index === void 0)
@@ -7533,7 +7540,7 @@ function yh(e) {
     redLinesSha256: he(d)
   };
 }
-function Ch(e, t) {
+function Ah(e, t) {
   const o = e.replace(/\r\n/g, `
 `).trimEnd(), a = t.replace(/\r\n/g, `
 `).trim();
@@ -7587,7 +7594,7 @@ const Pu = Object.freeze([
     source: "builtin"
   }))
 ]);
-function Ah(e = {}) {
+function Th(e = {}) {
   const t = e.environments ? e.environments.map((i) => lu.parse(i)) : [
     {
       id: "local",
@@ -7878,7 +7885,7 @@ function Pt(e) {
 function xe(e) {
   return Pt(e);
 }
-class Th {
+class Eh {
   _current;
   _undoStack = [];
   _redoStack = [];
@@ -8033,7 +8040,7 @@ function Wo(e) {
   };
   return { doc: t, tls: [a], activeId: o };
 }
-function Eh(e, t) {
+function Rh(e, t) {
   const { doc: o, tls: a, activeId: r } = Wo(e), s = t.nowIso ?? (/* @__PURE__ */ new Date()).toISOString(), c = new Set(a.map((p) => p.id)), i = ra(c, t.id ?? `tl_${a.length + 1}`), d = la.parse({ ...o.settings, ...t.settings }), l = Gs.parse({
     id: i,
     name: qo(t.name),
@@ -8050,7 +8057,7 @@ function Eh(e, t) {
   }
   return gt(o, l, m);
 }
-function Rh(e, t, o) {
+function xh(e, t, o) {
   const { doc: a, tls: r, activeId: s } = Wo(e), c = r.findIndex((I) => I.id === t);
   if (c < 0) throw new Error(`Timeline not found: ${t}`);
   const i = r[c], d = o?.nowIso ?? (/* @__PURE__ */ new Date()).toISOString(), l = new Set(r.map((I) => I.id)), m = ra(l, o?.id ?? `${i.id}_copy`), p = qo((o?.name ?? `${i.name} 副本`).slice(0, 160)), u = { ...Pt(i), id: m, name: p, createdAt: d, updatedAt: d }, f = [...r.slice(0, c + 1), u, ...r.slice(c + 1)];
@@ -8060,7 +8067,7 @@ function Rh(e, t, o) {
   }
   return gt(a, u, f);
 }
-function xh(e, t) {
+function Mh(e, t) {
   const o = Qe(e);
   if (!o.timelines?.length) {
     if (t === ft(o)) return o;
@@ -8070,13 +8077,13 @@ function xh(e, t) {
   if (!a) throw new Error(`Timeline not found: ${t}`);
   return gt(o, a, o.timelines);
 }
-function Mh(e, t, o) {
+function Nh(e, t, o) {
   const a = qo(o), { doc: r, tls: s } = Wo(e), c = s.findIndex((d) => d.id === t);
   if (c < 0) throw new Error(`Timeline not found: ${t}`);
   const i = (/* @__PURE__ */ new Date()).toISOString();
   return s[c] = { ...s[c], name: a, updatedAt: i }, { ...r, timelines: s, activeTimelineId: r.activeTimelineId ?? s[0].id };
 }
-function Nh(e, t) {
+function Oh(e, t) {
   const o = e.timelines;
   if (!o || o.length <= 1) throw new Error("Cannot delete the last remaining timeline");
   const a = Qe(e), r = a.timelines, s = r.findIndex((d) => d.id === t);
@@ -8084,7 +8091,7 @@ function Nh(e, t) {
   const c = r.filter((d) => d.id !== t), i = a.activeTimelineId === t ? c[Math.min(s, c.length - 1)] : c.find((d) => d.id === a.activeTimelineId) ?? c[0];
   return gt(a, i, c);
 }
-function Oh(e, t, o) {
+function Ph(e, t, o) {
   const { doc: a, tls: r, activeId: s } = Wo(e), c = Qe(t), i = dt(c), d = o?.nowIso ?? (/* @__PURE__ */ new Date()).toISOString(), l = new Set(r.map((S) => S.id)), m = o?.namePrefix?.trim(), p = i.map((S) => {
     const R = Pt(S), x = ra(l, R.id), E = m ? `${m} ${R.name}` : R.name;
     return { ...R, id: x, name: qo(E.slice(0, 160)), updatedAt: d };
@@ -8310,7 +8317,7 @@ function Fs(e) {
     (t) => t.startsWith("/*") || t.startsWith("//") ? " " : t
   );
 }
-function Ph(e, t = "") {
+function $h(e, t = "") {
   const o = Fs(e), a = [];
   for (const [l, m] of Vu)
     m.test(o) && a.push(l);
@@ -8364,7 +8371,7 @@ const zu = [
   ],
   ["emoji_clutter", /[🚀🔥✨💥⚡🎯💡🎉🏆📈💯]/u]
 ];
-function $h(e) {
+function wh(e) {
   const t = Fs(e), o = [];
   for (const [a, r] of zu)
     r.test(t) && o.push(a);
@@ -8515,7 +8522,7 @@ function qu(e) {
     ...x ? { summaryZh: x } : {}
   });
 }
-function wh(e) {
+function Dh(e) {
   return qu({
     ...e,
     round: e.round ?? 0,
@@ -8528,7 +8535,7 @@ function wh(e) {
     }
   });
 }
-function Dh(e) {
+function Lh(e) {
   const t = Ds.parse(e);
   if (t.passedReleaseGate)
     return {
@@ -8566,7 +8573,7 @@ const Wu = 3, Yu = 20, Ya = 50, Xa = 5, Xu = A(["ADOPTED", "ROLLED_BACK"]), Us =
   afterScore: h().finite().min(0).max(100),
   rollbackSnapshotHash: n().min(1),
   status: Xu
-}).strict(), Lh = g({
+}).strict(), Fh = g({
   schemaVersion: M(1),
   updatedAtIso: n().min(1),
   snapshotHash: n().min(1),
@@ -8585,16 +8592,16 @@ function Qu(e) {
 function xt(e) {
   return (e.afterScore - e.beforeScore) * 2 + e.afterScore * 0.05;
 }
-function Fh(e) {
+function Bh(e) {
   return he(ht(e));
 }
-function Bh(e, t = Wu) {
+function Uh(e, t = Wu) {
   if (e.length > t)
     throw new Error(
       `RRSI single-cycle mutation cap exceeded: received ${e.length}, max allowed is ${t}`
     );
 }
-function Uh(e, t = {}) {
+function Zh(e, t = {}) {
   const o = Math.max(
     1,
     Math.min(
@@ -8640,7 +8647,7 @@ function Uh(e, t = {}) {
     mergedDuplicateCount: i
   };
 }
-function Zh(e, t, o = Xa) {
+function Vh(e, t, o = Xa) {
   const a = Math.max(0, Math.min(Xa, Math.floor(o)));
   if (a === 0) return [];
   const r = t.trim().toLowerCase(), s = e.filter((c) => {
@@ -9701,7 +9708,7 @@ function oi(e, t, o, a, r) {
     summaryEn: l
   };
 }
-function Vh(e) {
+function Gh(e) {
   const t = e.prefer ?? "prefer_local", o = !!e.importConflictingRemoteTimelinesAsCopy, a = e.nowIso ?? (/* @__PURE__ */ new Date()).toISOString(), r = e.base !== void 0 && e.base !== null ? fn(e.base, "base") : null, s = fn(e.local, "local"), c = fn(e.remote, "remote"), i = Qe(s), d = Qe(c), l = r ? Qe(r) : null, m = [], p = [];
   if (!l && i.id !== d.id) {
     const B = t === "prefer_remote", H = Z(B ? d : i), ee = Z(B ? i : d), le = B ? "(本机备份)" : "(云端备份)";
@@ -10088,7 +10095,7 @@ const la = g({
   // Phase 3 additive optional contract (Item #1261 Project Visual Bible Lock)
   visualBible: dp.optional()
 });
-function Gh(e = {}) {
+function Hh(e = {}) {
   const { name: t = "未命名工程", fps: o = 30, width: a = 1920, height: r = 1080, permissionMode: s } = e, c = (/* @__PURE__ */ new Date()).toISOString(), i = globalThis.crypto?.randomUUID?.(), d = Bn("lut_rec709_clean", "Rec709 Clean Identity", 2), l = (m, p, u) => ({
     id: m,
     name: p,
@@ -10135,7 +10142,7 @@ function Gh(e = {}) {
     updatedAt: c
   });
 }
-function Hh(e = {}) {
+function jh(e = {}) {
   const t = e.id ?? "proj_ovs_promo_01", o = e.name ?? "Orca Product Launch — 15s Promo", a = e.fps ?? 24, r = e.width ?? 1920, s = e.height ?? 1080, c = e.timestamp ?? "2026-11-30T00:00:00.000Z", i = Math.max(1, Math.round(a)), d = i * 4, l = i * 6, m = i * 5, p = d + l + m, u = Bn(
     "lut_rec709_clean",
     "Rec709 Clean Identity",
@@ -10700,7 +10707,7 @@ function It(e) {
   }
   return o;
 }
-const jh = "未检测到外挂引擎时，将继续使用内置 $0.00 离线动效引擎（Anime.js / Motion Canvas / Three.js）。", Kh = [
+const Kh = "未检测到外挂引擎时，将继续使用内置 $0.00 离线动效引擎（Anime.js / Motion Canvas / Three.js）。", zh = [
   {
     engineId: "hyperframes",
     displayName: "HyperFrames",
@@ -11462,7 +11469,7 @@ function kp(e, t, o = {}) {
     elapsedMs: Date.now() - a
   };
 }
-function zh(e, t, o, a = {}) {
+function qh(e, t, o, a = {}) {
   const r = Oe.parse(o), s = a.timestampIso ?? (/* @__PURE__ */ new Date()).toISOString(), c = /* @__PURE__ */ new Map();
   for (const d of t.sourcePatches)
     c.set(d.patchId, d);
@@ -11499,7 +11506,7 @@ const yp = g({
 function Cp(e, t) {
   return t.some((o) => e.has(o.clipId));
 }
-function qh(e, t) {
+function Wh(e, t) {
   const o = yp.safeParse(t);
   if (!o.success)
     return {
@@ -11850,7 +11857,7 @@ const Ap = g({
   actor: n().min(1).optional(),
   timestampIso: n().min(1).optional()
 });
-function Wh(e, t) {
+function Yh(e, t) {
   const o = Date.now(), a = Ap.safeParse(t);
   if (!a.success)
     return {
@@ -11996,7 +12003,7 @@ const ko = Object.freeze({
   clip_edge: 1,
   downbeat: 2
 });
-function Yh(e) {
+function Xh(e) {
   const t = Math.max(0, Math.round(Number.isFinite(e.rawFrame) ? e.rawFrame : 0)), o = Tp(
     e.snapTolerancePx,
     e.zoomPxPerSec,
@@ -12055,7 +12062,7 @@ function Yh(e) {
     toleranceFrames: o
   };
 }
-function Xh(e) {
+function Jh(e) {
   const t = zs(e.fps), o = Math.max(
     e.mediaDurationFrames,
     e.currentSourceOutFrame,
@@ -12917,7 +12924,7 @@ function Mp(e) {
     (t) => t === "atFrame" || t === "newStartFrame" || t === "newFrame" || t === "durationFrames" || t === "startFrame" || t === "endFrame"
   );
 }
-function Jh(e, t) {
+function Qh(e, t) {
   const o = Date.now();
   if (!t || typeof t != "object" || Array.isArray(t))
     return {
@@ -13070,7 +13077,7 @@ function Jh(e, t) {
     elapsedMs: Date.now() - o
   };
 }
-function Qh(e, t) {
+function eg(e, t) {
   if (t.actor !== "human-workbench")
     return {
       ok: !1,
@@ -13287,7 +13294,7 @@ function Co(e) {
       return "实拍感商业主镜视频";
   }
 }
-function eg(e) {
+function tg(e) {
   const t = Np.parse(e), o = t.modelPool ?? Zl, a = Lp({
     shotTitle: t.shotTitle,
     prompt: t.prompt,
@@ -13461,7 +13468,7 @@ g({
   updatedAtIso: n().min(1)
 }).strict();
 export {
-  Yh as $,
+  Xh as $,
   Si as A,
   $s as AESTHETIC_DIMENSION_KEYS,
   Do as AESTHETIC_DIMENSION_SPECS,
@@ -13488,12 +13495,12 @@ export {
   qa as CROSS_SHOT_LUMINANCE_JUMP_WARN_THRESHOLD,
   yu as ClientRoleSpecSchema,
   Hr as ClipSchema,
-  uh as CreateClientHostedTeamInputSchema,
-  ph as CreateClientHostedTeamResultSchema,
+  ph as CreateClientHostedTeamInputSchema,
+  fh as CreateClientHostedTeamResultSchema,
   Cu as CreatedClientRoleRecordSchema,
   Us as CreativeSimRuleSchema,
   Xu as CreativeSimRuleStatusSchema,
-  Lh as CreativeSimStoreSnapshotSchema,
+  Fh as CreativeSimStoreSnapshotSchema,
   gi as D,
   Pu as DEFAULT_BUILTIN_OVS_SKILLS,
   If as DEFAULT_UNKNOWN_PRICING_CEILING_USD,
@@ -13504,13 +13511,13 @@ export {
   vi as E,
   Iu as EnsureSessionFailureSchema,
   fu as EnsureSessionInputSchema,
-  sh as EnsureSessionResultSchema,
+  rh as EnsureSessionResultSchema,
   gu as EnsureSessionSuccessSchema,
   jn as F,
   wn as FramingAnchorSchema,
   of as G,
   $l as H,
-  mh as HostSkillDescriptorSchema,
+  uh as HostSkillDescriptorSchema,
   sf as I,
   Jn as ImportLocalMediaActionSchema,
   mu as InstalledAgentEngineSchema,
@@ -13519,7 +13526,7 @@ export {
   Hl as KNOWN_SELECTABLE_SKILL_IDS,
   wa as KnownSelectableSkillIdSchema,
   ol as L,
-  fh as LocalRoleSoulStateSchema,
+  hh as LocalRoleSoulStateSchema,
   Ir as M,
   Nr as MATH_EXPLAINER_TEMPLATES,
   Tr as MATH_EXPLAINER_TEMPLATE_IDS,
@@ -13532,8 +13539,8 @@ export {
   li as MathExplainerTemplateIdSchema,
   Ms as MemberSessionStateSchema,
   pu as MemberSessionSummarySchema,
-  Ih as MutateBotToolsInputSchema,
-  _h as MutateBotToolsResultSchema,
+  _h as MutateBotToolsInputSchema,
+  Sh as MutateBotToolsResultSchema,
   ep as N,
   et as O,
   fm as OVS_CINEMA_QUALITY_INVARIANT_ZH,
@@ -13560,30 +13567,30 @@ export {
   Vi as ProviderModelSourceSchema,
   Dr as Q,
   re as R,
-  vh as RED_LINES_ANY_LEVEL_GLOBAL_RE,
+  bh as RED_LINES_ANY_LEVEL_GLOBAL_RE,
   Nu as RED_LINES_ANY_LEVEL_RE,
   _u as ReadMemberSessionHistoryInputSchema,
-  dh as ReadMemberSessionHistoryResultSchema,
+  ch as ReadMemberSessionHistoryResultSchema,
   so as ReasoningEffortLevelSchema,
   hu as RecoverableActionKindSchema,
   Ns as RecoverableActionSchema,
   Ec as RegisterAsAssetInputSchema,
-  rh as RenameSessionResultSchema,
+  dh as RenameSessionResultSchema,
   ku as ResolveRuntimeApprovalInputSchema,
-  lh as ResolveRuntimeApprovalResultSchema,
+  mh as ResolveRuntimeApprovalResultSchema,
   Gr as S,
   Ya as SIM_ACTIVE_RULE_HARD_CAP,
   Yu as SIM_ACTIVE_RULE_SOFT_PRUNE_THRESHOLD,
   Xa as SIM_RETRIEVAL_TOP_K,
   wo as SafeAssetIdSchema,
   Tc as SafeAssetIdsSchema,
-  hh as SaveLocalRoleSoulInputSchema,
-  gh as SaveLocalRoleSoulResultSchema,
+  gh as SaveLocalRoleSoulInputSchema,
+  Ih as SaveLocalRoleSoulResultSchema,
   Ac as SchemaValidationIssueSchema,
   Os as SendTurnDeliveryModeSchema,
   bu as SendTurnFailureSchema,
   Su as SendTurnInputSchema,
-  ch as SendTurnResultSchema,
+  lh as SendTurnResultSchema,
   vu as SendTurnSuccessSchema,
   Zu as SurgicalCritiqueSchema,
   Vr as T,
@@ -13604,10 +13611,10 @@ export {
   lt as Z,
   Ys as _,
   ge as a,
-  qh as a$,
+  Wh as a$,
   It as a0,
   zs as a1,
-  Xh as a2,
+  Jh as a2,
   bn as a3,
   ao as a4,
   No as a5,
@@ -13620,7 +13627,7 @@ export {
   lr as aC,
   ya as aD,
   Hf as aE,
-  Th as aF,
+  Eh as aF,
   wd as aG,
   Dd as aH,
   Ln as aI,
@@ -13630,17 +13637,17 @@ export {
   gd as aM,
   _d as aN,
   Xs as aO,
-  Jh as aP,
-  Qh as aQ,
+  Qh as aP,
+  eg as aQ,
   Bt as aR,
   Kn as aS,
-  eg as aT,
+  tg as aT,
   Vo as aU,
   Wc as aV,
   Ef as aW,
   Rf as aX,
   jc as aY,
-  zh as aZ,
+  qh as aZ,
   kp as a_,
   Bf as aa,
   Ca as ab,
@@ -13661,40 +13668,40 @@ export {
   Nf as aq,
   Ho as ar,
   Fl as as,
-  Bh as assertSimCycleMutationBudget,
-  Kh as at,
-  jh as au,
+  Uh as assertSimCycleMutationBudget,
+  zh as at,
+  Kh as au,
   xf as av,
   xl as aw,
   Go as ax,
   tt as ay,
   su as az,
   Kt as b,
-  Wh as b0,
+  Yh as b0,
   Se as b1,
   ea as b2,
   Gm as b3,
-  qf as b4,
+  Wf as b4,
   Pm as b5,
   Kf as b6,
   Lf as b7,
-  ah as b8,
-  oh as b9,
-  Jf as bA,
+  ih as b8,
+  nh as b9,
+  Qf as bA,
   Ft as bB,
   Vf as bC,
   zp as bD,
   gf as bE,
   Qp as bF,
   Rs as bG,
-  Qf as ba,
-  ih as bb,
-  nh as bc,
-  eh as bd,
-  th as be,
+  eh as ba,
+  sh as bb,
+  ah as bc,
+  th as bd,
+  oh as be,
   cf as bf,
   Uf as bg,
-  Yf as bh,
+  Xf as bh,
   An as bi,
   Oe as bj,
   pi as bk,
@@ -13708,9 +13715,9 @@ export {
   _r as bs,
   Ff as bt,
   qp as bu,
-  Sh as buildOvsContextHeader,
+  vh as buildOvsContextHeader,
   Sf as buildUniversalProviderBudgetSnapshot,
-  Xf as bv,
+  Jf as bv,
   hs as bw,
   Ko as bx,
   Ua as by,
@@ -13719,24 +13726,24 @@ export {
   vf as computeFitsRemainingBudget,
   Qu as computeSimRuleDedupKey,
   xt as computeSimRuleWeight,
-  Fh as computeSimSnapshotHash,
+  Bh as computeSimSnapshotHash,
   Wt as containsPlaintextApiCredential,
-  Gh as createBlankStudioProject,
-  Hh as createInitialProject,
+  Hh as createBlankStudioProject,
+  jh as createInitialProject,
   w as createRationalTime,
-  Ah as createStandaloneProvider,
+  Th as createStandaloneProvider,
   V as createTimeRange,
-  Eh as createTimelineInProject,
+  Rh as createTimelineInProject,
   br as d,
-  Dh as decideAestheticRefinement,
-  Nh as deleteTimelineInProject,
-  $h as detectAiSlopMotionGraphic,
+  Lh as decideAestheticRefinement,
+  Oh as deleteTimelineInProject,
+  wh as detectAiSlopMotionGraphic,
   Ar as detectMathExplainerInjection,
-  Ph as detectPrimitiveHeroAbuse,
-  Rh as duplicateTimelineInProject,
+  $h as detectPrimitiveHeroAbuse,
+  xh as duplicateTimelineInProject,
   Sr as e,
   qu as evaluateAestheticReport,
-  wh as evaluateAestheticRubric,
+  Dh as evaluateAestheticRubric,
   Ls as evaluatePurityHardGate,
   wf as extractFallbackLocalMediaActionsFromReply,
   $m as extractRawMentionHandles,
@@ -13751,10 +13758,10 @@ export {
   Yp as getMathExplainerTemplate,
   dt as getProjectTimelines,
   Dl as h,
-  bh as hasRedLinesHeading,
-  kh as hasUnclosedCodeFence,
+  kh as hasRedLinesHeading,
+  yh as hasUnclosedCodeFence,
   Mf as i,
-  Oh as importTimelinesIntoProject,
+  Ph as importTimelinesIntoProject,
   ql as isBuiltinDirectorSkillId,
   un as isGroupProxySessionId,
   sa as isStrictCliIdentifier,
@@ -13765,24 +13772,25 @@ export {
   tn as m,
   $f as matchExplicitDirectorSkillIdInText,
   el as n,
+  qf as normalizeSessionChatId,
   Ju as normalizeSimDirective,
   wr as o,
-  Wf as orcaHistoryFingerprint,
+  Yf as orcaHistoryFingerprint,
   Xp as p,
   Vm as parseOrcaCreatorTurn,
   dm as parseOvsActionsFromReply,
-  Uh as pruneActiveCreativeSimRules,
+  Zh as pruneActiveCreativeSimRules,
   tl as q,
   uf as r,
-  Ch as reconstructRoleSoulMarkdown,
-  Mh as renameTimelineInProject,
-  Zh as retrieveTopCreativeSimRules,
+  Ah as reconstructRoleSoulMarkdown,
+  Nh as renameTimelineInProject,
+  Vh as retrieveTopCreativeSimRules,
   zf as routeRoomMessage,
   je as s,
-  Vh as smartMergeProjectDocuments,
-  yh as splitRoleSoulSections,
+  Gh as smartMergeProjectDocuments,
+  Ch as splitRoleSoulSections,
   rt as stripOrcaSessionPrefix,
-  xh as switchTimelineInProject,
+  Mh as switchTimelineInProject,
   Qe as syncActiveTimelineSnapshot,
   To as t,
   _n as trackParticipates,
