@@ -8,7 +8,7 @@
 //    saved in pre-rollback protective snapshot, linear-forward rollback commit, double-rollback recovery,
 //    untracked .mp4/.mov masters untouched, .gitignore preserved, mode 120000 symlink rejected with
 //    SANDBOX_VIOLATION, invalid targetSha rejected with INVALID_TARGET_SHA, actor="orca-plugin" guard)
-// 4. SKILL.md byte-exact parity, Core SHA pin 8c4bec6beb2e55b50112e6093a7c1cd97cdab3ae,
+// 4. SKILL.md byte-exact parity, Core SHA pin 0aea27525ac526634c1902172b4c0cefb8943f1b,
 //    11/11 vendor files (< 512,000 B incl. ovs-engines.js), 0 ghost exports & 0 duplicates, 0 B protected diff.
 // 5. Pillar 6: 5/5 skills/ovs-studio-operator/ manuals exist, non-empty, Core parity, all ovs_* refs in 50 live tools,
 //    MCP initialize.instructions + capabilities.resources + resources/list (5) + resources/read + error on traversal/unknown URIs.
@@ -46,7 +46,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(__dirname, '..')
 const SERVER_PATH = path.resolve(__dirname, 'mcp-server.mjs')
 const VENDOR_DIR = path.join(REPO_ROOT, 'src', 'editor', 'vendor')
-const PINNED_CORE_SHA = '8c4bec6beb2e55b50112e6093a7c1cd97cdab3ae'
+const PINNED_CORE_SHA = '0aea27525ac526634c1902172b4c0cefb8943f1b'
 const STRICT_500_KIB = 500 * 1024 // 512,000 B
 const SKILL_SHA256 = '0a467d11dcb03784ac302deefa602f946910fc7db15f0516528a0a01c6de2d06'
 
@@ -652,7 +652,7 @@ test('Item #1219 (3): ovs_git_version_control enforces history guards, clean che
   )
 })
 
-test('Item #1219 (4): SKILL.md parity, Core SHA pin 8c4bec6beb2e55b50112e6093a7c1cd97cdab3ae, 11/11 vendor < 512,000 B, 0 ghost exports, and 0 B protected diff', () => {
+test('Item #1219 (4): SKILL.md parity, Core SHA pin 0aea27525ac526634c1902172b4c0cefb8943f1b, 11/11 vendor < 512,000 B, 0 ghost exports, and 0 B protected diff', () => {
   const skillPath = path.join(REPO_ROOT, 'skills', 'ovs-cinematic-taste', 'SKILL.md')
   const skillBuf = fs.readFileSync(skillPath)
   const skillText = skillBuf.toString('utf8')

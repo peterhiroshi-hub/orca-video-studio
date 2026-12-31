@@ -1,4 +1,4 @@
-/* Bundled offline from IcestoneTech/video-studio-core@8c4bec6beb2e55b50112e6093a7c1cd97cdab3ae (@ovs/workbench-ui) */
+/* Bundled offline from IcestoneTech/video-studio-core@0aea27525ac526634c1902172b4c0cefb8943f1b (@ovs/workbench-ui) */
 :root {
   color-scheme: dark;
   --bg-app: #0c0e13;
@@ -8618,6 +8618,66 @@ button.ovs-team-live-item.ovs-team-live-item-active {
   background: rgba(239, 68, 68, 0.16);
   color: #fca5a5;
   font-size: 11px;
+}
+
+.ovs-chat-md-resolved-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 2px 2px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: rgba(30, 41, 59, 0.72);
+  color: #e2e8f0;
+  font-size: 11px;
+  line-height: 1.5;
+  vertical-align: middle;
+}
+
+.ovs-chat-md-resolved-chip-authorized {
+  border-color: rgba(56, 189, 248, 0.42);
+  background: rgba(14, 116, 144, 0.26);
+  color: #bae6fd;
+  cursor: pointer;
+}
+
+.ovs-chat-md-resolved-chip-authorized:hover {
+  background: rgba(14, 116, 144, 0.42);
+}
+
+.ovs-chat-md-resolved-chip-pending {
+  border-color: rgba(148, 163, 184, 0.35);
+  background: rgba(51, 65, 85, 0.55);
+  color: #cbd5e1;
+  cursor: pointer;
+}
+
+.ovs-chat-md-resolved-chip-unavailable {
+  border-color: rgba(100, 116, 139, 0.28);
+  background: rgba(15, 23, 42, 0.55);
+  color: #94a3b8;
+}
+
+.ovs-intermediate-media-unavailable {
+  justify-content: center;
+  min-height: 82px;
+  border-style: dashed;
+  border-color: rgba(148, 163, 184, 0.25);
+  background: rgba(15, 23, 42, 0.52);
+}
+
+.ovs-intermediate-media-unavailable-body {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 4px;
+}
+
+.ovs-intermediate-media-unavailable-icon {
+  font-size: 18px;
+  opacity: 0.75;
+  flex-shrink: 0;
 }
 
 .ovs-intermediate-media-gallery {

@@ -12,7 +12,7 @@
 // - Full SSRF matrix (localhost, 127.0.0.1, 169.254.169.254, RFC1918, CGNAT, ::1, ::ffff:*, http://, file://, :8443,
 //   user:pass@, DNS rebind, redirect-to-private -> ALL 403 SSRF_BLOCKED even with offlineHtmlFixture);
 // - Optional higgsfield adapter (8 models, 424 PROVIDER_REQUIRED unconfigured, allowlist enforced, 0B diff on universal-providers-mcp-core.mjs);
-// - 12/12 shared Core SHA-256 parity (8c4bec6b), 78/78 Core skills, 11/11 vendor < 512,000 B, worker/editor isolation.
+// - 12/12 shared Core SHA-256 parity (0aea2752), 78/78 Core skills, 11/11 vendor < 512,000 B, worker/editor isolation.
 
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
@@ -46,7 +46,7 @@ const REPO_ROOT = path.resolve(__dirname, '..')
 const SERVER_PATH = path.join(REPO_ROOT, 'src', 'mcp-server.mjs')
 const VENDOR_DIR = path.join(REPO_ROOT, 'src', 'editor', 'vendor')
 const CORE_ROOT = '/Users/mahao/orca/workspaces/video-studio-core/item-1477-akina-v22-core'
-const PINNED_CORE_SHA = '8c4bec6beb2e55b50112e6093a7c1cd97cdab3ae'
+const PINNED_CORE_SHA = '0aea27525ac526634c1902172b4c0cefb8943f1b'
 
 const EXPECTED_SHARED_12_SHA256 = {
   'src/akina-wave6-creative-memory-brandkit.mjs': 'ebeca1dbe82eed0691292e59aa006b98c1001929cef025b62b6f0eb51adee0da',
@@ -737,7 +737,7 @@ test('Item #1411 Wave 6 (6): Live Stdio MCP (61 tools incl. 4 Wave 6), 12/12 Cor
     assert.equal(src.includes('akina-wave6-creative-memory-brandkit'), false, `${editorFile} must not reference akina-wave6`)
   }
 
-  // Verify 11/11 vendor files pinned to 8c4bec6b & < 512,000 B & W3C SVG NS preserved
+  // Verify 11/11 vendor files pinned to 0aea2752 & < 512,000 B & W3C SVG NS preserved
   const provenance = JSON.parse(fs.readFileSync(path.join(VENDOR_DIR, 'provenance.json'), 'utf8'))
   assert.equal(provenance.sourceCommit, PINNED_CORE_SHA)
   assert.equal(provenance.pinnedCommit, PINNED_CORE_SHA)
