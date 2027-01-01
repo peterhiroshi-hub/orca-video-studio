@@ -1437,6 +1437,22 @@ declare module "*/vendor/workbench-ui.js" {
     readonly mcpInstallStatuses?: readonly BotMcpInstallStatus[]
   }
 
+  export interface TeamMemberLiveStatus {
+    readonly botId: string
+    readonly state: 'working' | 'waiting' | 'idle' | 'ready' | 'offline'
+    readonly activeSummary?: string
+    readonly activeChatId?: string
+    readonly activeChatIds?: readonly string[]
+    readonly lastActivityAtIso?: string
+    readonly activeSessionCount?: number
+  }
+
+  export interface TeamLiveStatusResult {
+    readonly members: readonly TeamMemberLiveStatus[]
+    readonly stale?: boolean
+    readonly partial?: boolean
+  }
+
   export interface WorkbenchUiHostAdapter {
     readonly hostKind: WorkbenchHostKind
     setPermissionMode?: (mode: ExecutionPermissionMode) => Promise<unknown> | void
@@ -1619,6 +1635,7 @@ declare module "*/vendor/workbench-ui.js" {
       stale?: boolean
       messages: readonly CollaborationRoomMessage[]
     }>
+    getTeamLiveStatus?: (input: { projectId: string }) => Promise<TeamLiveStatusResult>
     pollRoomReplies?: (input: { targets: readonly Record<string, unknown>[] }) => Promise<{
       ok: boolean
       replies: readonly Record<string, unknown>[]
@@ -2162,6 +2179,7 @@ declare module "*/vendor/workbench-ui.js" {
     ): boolean
     setProjectAspectRatio(width: number, height: number): boolean
     setActivePendingMessageIds(ids: ReadonlySet<string>): void
+    setTeamLiveStatus(members: readonly TeamMemberLiveStatus[]): void
     sanitizeProjectForSave(project: CoreProjectDocument, nowMs?: number): CoreProjectDocument
     reconcileOrphanedWorkingTurns(options: {
       readonly activePendingMessageIds: ReadonlySet<string>
@@ -2194,6 +2212,10 @@ declare module "*/vendor/workbench-ui.js" {
       nextValue: string | number | boolean
     ): boolean
     applyWave4Project(nextProject: CoreProjectDocument, label?: string): void
+    toggleTrackHidden(trackId: string): boolean
+    isolateTrackVisibility(trackId: string): boolean
+    showAllHiddenTracks(): boolean
+    toggleClipEnabled(clipId: string): boolean
     dispose?(): void
   }
 
@@ -3353,4 +3375,16 @@ declare module "*/vendor/core-schema.js" {
     scopeTag: string,
     topK?: number
   ): readonly CreativeSimRule[]
+
+  export const TrackSchema: {
+    parse(input: unknown): import("*/vendor/workbench-ui.js").CoreTrack
+    safeParse(input: unknown): { success: true; data: import("*/vendor/workbench-ui.js").CoreTrack } | { success: false; error: unknown }
+  }
+  export function isTrackHidden(
+    track: Pick<import("*/vendor/workbench-ui.js").CoreTrack, 'hidden' | 'enabled' | 'metadata'>
+  ): boolean
+  export function trackParticipates(track: import("*/vendor/workbench-ui.js").CoreTrack): boolean
+  export type TeamMemberLiveStatus = import("*/vendor/workbench-ui.js").TeamMemberLiveStatus
+  export type TeamLiveStatusResult = import("*/vendor/workbench-ui.js").TeamLiveStatusResult
+  export function normalizeSessionChatId(raw: string | undefined | null): string
 }

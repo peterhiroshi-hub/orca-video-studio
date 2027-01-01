@@ -3,7 +3,7 @@
  * Reproducible offline bundler for `@ovs/workbench-ui` (`IcestoneTech/video-studio-core`).
  *
  * Reads `video-studio-core` strictly read-only at pinned commit
- * `8c4bec6beb2e55b50112e6093a7c1cd97cdab3ae`, bundles `@ovs/workbench-ui` and its
+ * `852fbd6fbb6992e9f943d7f053594fe3bb56889e`, bundles `@ovs/workbench-ui` and its
  * pure browser dependencies into chunked production ESM files under `src/editor/vendor/`
  * with every single file strictly < 505 KiB (target < 500 KiB for UI component/modal chunks,
  * comfortably below the 512 KiB strict cap and Orca's 1 MiB hard limit),
@@ -23,8 +23,8 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { findForbiddenVendorPackage, forbiddenPackageModulePath, forbiddenPackageSpecifier } from './offline-vendor-license.mjs'
 
-const PINNED_CORE_SHA = '8c4bec6beb2e55b50112e6093a7c1cd97cdab3ae'
-const DEFAULT_CORE_DIR = '/Users/mahao/orca/workspaces/video-studio-core/item-1480-r3-core'
+const PINNED_CORE_SHA = '852fbd6fbb6992e9f943d7f053594fe3bb56889e'
+const DEFAULT_CORE_DIR = '/Users/mahao/orca/workspaces/video-studio-core/item-1532-akina-v27-core'
 const MAX_CHUNK_BYTES = 512 * 1024 // 512 KiB strict budget (< 1 MiB Orca hard limit)
 const PROACTIVE_CHUNK_BYTES = 505 * 1024 // 517,120 B proactive safety ceiling for every vendor file
 const COMPONENT_CHUNK_TARGET_BYTES = 500 * 1024 // 512,000 B target for workbench-components & workbench-modals
@@ -108,7 +108,11 @@ const REQUIRED_HEADLESS_EXPORTS = [
   'smartMergeProjectDocuments',
   'validateProjectInvariants',
   'ReadMemberSessionHistoryInputSchema',
-  'ReadMemberSessionHistoryResultSchema'
+  'ReadMemberSessionHistoryResultSchema',
+  'TrackSchema',
+  'isTrackHidden',
+  'trackParticipates',
+  'normalizeSessionChatId'
 ]
 
 const __filename = fileURLToPath(import.meta.url)
@@ -709,7 +713,7 @@ export type {
             return `${code}
               export * from "./mathExplainer.js";
               export { OvsChatActionSchema, ImportLocalMediaActionSchema, formatOvsChatContext, parseOvsActionsFromReply, extractFallbackLocalMediaActionsFromReply } from "./ovsChatActions.js";
-              export { orcaHistoryFingerprint, parseOrcaCreatorTurn } from "./orcaGroupHistory.js";
+              export { orcaHistoryFingerprint, parseOrcaCreatorTurn, normalizeSessionChatId } from "./orcaGroupHistory.js";
               export { BROADCAST_MENTION_ALIASES, routeRoomMessage, extractRawMentionHandles } from "./dualCarrierCollab.js";
               export * from "./orchestrationProvider.js";
               export * from "./directorSkillsCatalog.js";
@@ -723,7 +727,7 @@ export type {
               } from "./consistency.js";
               export { OVS_CINEMA_QUALITY_INVARIANT_ZH } from "./ovsChatActions.js";
               export { createRationalTime, createTimeRange } from "./rationalTime.js";
-              export { ClipSchema } from "./timeline.js";
+              export { ClipSchema, TrackSchema, isTrackHidden, trackParticipates } from "./timeline.js";
               export { ProviderBalanceStatusSchema, ProviderBalanceSnapshotSchema } from "./modelGatewayContracts.js";
               export * from "./multiTimeline.js";
               export * from "./aestheticRubric.js";

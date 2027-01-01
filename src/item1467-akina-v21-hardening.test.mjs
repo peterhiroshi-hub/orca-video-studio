@@ -12,7 +12,7 @@
 //     `ovs_generate_cover_variants` (`drawtextTmpDir`) & `ovs_extract_aesthetic_contact_sheet` pass cleanly without `ENOENT`;
 //   * Valid custom `TMPDIR` (e.g. `/tmp` and temp test dir) is preserved unchanged;
 // - Pillar 1 UI clean-canvas auto-fade CSS/component markers & Stage 2 parity (`13/13` shared files,
-//   `78/78` Core skills, `THIRD_PARTY_NOTICES.md`, `11/11` vendor files `< 512,000 B`, Core SHA `8c4bec6b`, `0 B` protected diff).
+//   `78/78` Core skills, `THIRD_PARTY_NOTICES.md`, `11/11` vendor files `< 512,000 B`, Core SHA `852fbd6f`, `0 B` protected diff).
 
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
@@ -44,13 +44,13 @@ const REPO_ROOT = path.resolve(__dirname, '..')
 const SERVER_PATH = path.join(REPO_ROOT, 'src', 'mcp-server.mjs')
 const VENDOR_DIR = path.join(REPO_ROOT, 'src', 'editor', 'vendor')
 const CORE_ROOT = '/Users/mahao/orca/workspaces/video-studio-core/item-1477-akina-v22-core'
-const PINNED_CORE_SHA = '8c4bec6beb2e55b50112e6093a7c1cd97cdab3ae'
+const PINNED_CORE_SHA = '852fbd6fbb6992e9f943d7f053594fe3bb56889e'
 const TRANSIENT_DELETED_TMPDIR = '/private/tmp/oacp-501/a511ef6b/run-geX21e-deleted'
 
 const EXPECTED_SHARED_13_SHA256 = {
-  'src/mcp-server.mjs': 'b9288fb09f17e9cae56b0a4d48fb92226077f51ae2750b9eca58919fb5b2aa4e',
+  'src/mcp-server.mjs': '770b72ffc251271382a6a2da91320d07bda993d97070dbfd1fafab06e8c0d6ca',
   'src/aesthetic-mcp-core.mjs': '7c740fd8f5d74a1e446fc0a627dc9a372b135fb1921e827e3b90d49dae99d7eb',
-  'src/wave3-bridge-core.mjs': '56352ea024ec05a54233f9a226d6b9bd06a02623e5d1a5ca71ef9d31797bad0c',
+  'src/wave3-bridge-core.mjs': '6fa31154adba80b72db26b68ca12c243a79849120cbd3dcb82c7a94ebbbdcdd0',
   'src/dual-carrier-runtime.mjs': '60606491b4a91b41deba13aa09cbb70956dcc56ca063ffc87e3f7b2ad936175c',
   'src/akina-wave4-local-intel.mjs': 'adebd65388b607498f73e2588e5e20eab927c13d53eb0ffec739db2ab512f5f5',
   'src/akina-wave5-editing-workflows.mjs': '5785ec2579a39e2dd3661fdc4528f1fac89fd77e2bb91b3f91305cfa5d77de5c',
@@ -886,7 +886,7 @@ test('Item #1467 R2 (1467-R1-P1-02): resolveHealthyTmpDir heals nested /oacp-*/s
   }
 })
 
-test('Item #1467 Pillar 1 & Stage 2 Parity: clean-canvas CSS/component markers, 13/13 shared SHA-256, 78/78 skills, 11/11 vendor < 512,000 B (8c4bec6b), 0 B protected diff', () => {
+test('Item #1467 Pillar 1 & Stage 2 Parity: clean-canvas CSS/component markers, 13/13 shared SHA-256, 78/78 skills, 11/11 vendor < 512,000 B (852fbd6f), 0 B protected diff', () => {
   // 1. Pillar 1 vendored UI clean-canvas auto-fade markers
   const css = fs.readFileSync(path.join(VENDOR_DIR, 'workbench-ui.css'), 'utf8')
   const stylesJs = fs.readFileSync(path.join(VENDOR_DIR, 'workbench-ui-styles.js'), 'utf8')
@@ -935,7 +935,7 @@ test('Item #1467 Pillar 1 & Stage 2 Parity: clean-canvas CSS/component markers, 
     )
   }
 
-  // 3. 11/11 vendor files pinned to 8c4bec6beb2e55b50112e6093a7c1cd97cdab3ae, 10/10 < 512,000 B, W3C SVG NS intact
+  // 3. 11/11 vendor files pinned to 852fbd6fbb6992e9f943d7f053594fe3bb56889e, 10/10 < 512,000 B, W3C SVG NS intact
   const provenance = JSON.parse(fs.readFileSync(path.join(VENDOR_DIR, 'provenance.json'), 'utf8'))
   assert.equal(provenance.sourceCommit, PINNED_CORE_SHA)
   assert.equal(provenance.pinnedCommit, PINNED_CORE_SHA)

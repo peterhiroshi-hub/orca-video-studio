@@ -1,4 +1,4 @@
-/* Bundled offline from IcestoneTech/video-studio-core@8c4bec6beb2e55b50112e6093a7c1cd97cdab3ae (@ovs/workbench-ui) */
+/* Bundled offline from IcestoneTech/video-studio-core@852fbd6fbb6992e9f943d7f053594fe3bb56889e (@ovs/workbench-ui) */
 :root {
   color-scheme: dark;
   --bg-app: #0c0e13;
@@ -2555,7 +2555,7 @@ body,
 
 .aio-ruler-row {
   display: grid;
-  grid-template-columns: 184px 1fr;
+  grid-template-columns: 212px 1fr;
   height: 24px;
   border-bottom: 1px solid #222d44;
   background: #0f1523;
@@ -2750,7 +2750,7 @@ body,
 
 .aio-track-row {
   display: grid;
-  grid-template-columns: 184px 1fr;
+  grid-template-columns: 212px 1fr;
   min-height: var(--aio-track-row-height, 52px);
   height: var(--aio-track-row-height, 52px);
   border-bottom: 1px solid #192133;
@@ -2825,6 +2825,56 @@ body,
   background: rgba(56, 189, 248, 0.2) !important;
   color: #7dd3fc !important;
   border-color: #38bdf8 !important;
+}
+
+.aio-eye-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 4px;
+  min-width: 20px;
+  height: 18px;
+}
+
+.aio-hidden-active {
+  background: rgba(245, 158, 11, 0.22) !important;
+  color: #fbbf24 !important;
+  border-color: rgba(245, 158, 11, 0.6) !important;
+}
+
+.aio-track-hidden-badge {
+  font-size: 9px;
+  font-weight: 600;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: rgba(245, 158, 11, 0.16);
+  border: 1px solid rgba(245, 158, 11, 0.4);
+  color: #fcd34d;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.aio-track-row.aio-track-hidden .aio-track-lane,
+.track-row.aio-track-hidden .track-lane {
+  opacity: 0.44;
+  filter: saturate(0.22);
+}
+
+.aio-unhide-all-btn {
+  background: rgba(245, 158, 11, 0.16) !important;
+  border-color: rgba(245, 158, 11, 0.45) !important;
+  color: #fde68a !important;
+}
+
+.aio-unhide-all-btn:hover {
+  background: rgba(245, 158, 11, 0.26) !important;
+  color: #ffffff !important;
+}
+
+.timeline-clip.aio-clip-disabled {
+  opacity: 0.38;
+  filter: grayscale(0.7);
+  border-style: dashed;
 }
 
 .aio-track-lane {
@@ -5027,6 +5077,11 @@ body,
   font-size: 11px;
 }
 
+.ovs-live-elapsed {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 .ovs-chat-live-dot {
   width: 7px;
   height: 7px;
@@ -6442,7 +6497,7 @@ button.ovs-team-live-item.ovs-team-live-item-active {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  overflow-anchor: none;
+  overflow-anchor: auto;
   padding: 10px 12px;
   display: flex;
   flex-direction: column;
@@ -6508,6 +6563,32 @@ button.ovs-team-live-item.ovs-team-live-item-active {
   min-width: 0;
   max-width: 100%;
   box-sizing: border-box;
+}
+
+.ovs-chat-jump-to-latest {
+  position: absolute;
+  right: 14px;
+  bottom: calc(100% + 8px);
+  z-index: 25;
+  appearance: none;
+  border: 1px solid rgba(99, 102, 241, 0.45);
+  background: rgba(15, 20, 32, 0.92);
+  color: #e2e8f0;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
+  padding: 6px 10px;
+  border-radius: 999px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+  cursor: pointer;
+  white-space: nowrap;
+  backdrop-filter: blur(8px);
+}
+
+.ovs-chat-jump-to-latest:hover {
+  border-color: #818cf8;
+  background: rgba(30, 41, 59, 0.96);
+  color: #ffffff;
 }
 
 .ovs-composer-upward-popover,
@@ -8324,6 +8405,7 @@ button.ovs-team-live-item.ovs-team-live-item-active {
   display: flex;
   flex-direction: column;
   align-self: start;
+  contain: layout paint;
   border-radius: 10px;
   border: 1px solid rgba(148, 163, 184, 0.2);
   background: rgba(15, 23, 42, 0.78);
@@ -8618,6 +8700,66 @@ button.ovs-team-live-item.ovs-team-live-item-active {
   background: rgba(239, 68, 68, 0.16);
   color: #fca5a5;
   font-size: 11px;
+}
+
+.ovs-chat-md-resolved-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 2px 2px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: rgba(30, 41, 59, 0.72);
+  color: #e2e8f0;
+  font-size: 11px;
+  line-height: 1.5;
+  vertical-align: middle;
+}
+
+.ovs-chat-md-resolved-chip-authorized {
+  border-color: rgba(56, 189, 248, 0.42);
+  background: rgba(14, 116, 144, 0.26);
+  color: #bae6fd;
+  cursor: pointer;
+}
+
+.ovs-chat-md-resolved-chip-authorized:hover {
+  background: rgba(14, 116, 144, 0.42);
+}
+
+.ovs-chat-md-resolved-chip-pending {
+  border-color: rgba(148, 163, 184, 0.35);
+  background: rgba(51, 65, 85, 0.55);
+  color: #cbd5e1;
+  cursor: pointer;
+}
+
+.ovs-chat-md-resolved-chip-unavailable {
+  border-color: rgba(100, 116, 139, 0.28);
+  background: rgba(15, 23, 42, 0.55);
+  color: #94a3b8;
+}
+
+.ovs-intermediate-media-unavailable {
+  justify-content: center;
+  min-height: 82px;
+  border-style: dashed;
+  border-color: rgba(148, 163, 184, 0.25);
+  background: rgba(15, 23, 42, 0.52);
+}
+
+.ovs-intermediate-media-unavailable-body {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 4px;
+}
+
+.ovs-intermediate-media-unavailable-icon {
+  font-size: 18px;
+  opacity: 0.75;
+  flex-shrink: 0;
 }
 
 .ovs-intermediate-media-gallery {

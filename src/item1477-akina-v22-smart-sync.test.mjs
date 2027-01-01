@@ -13,7 +13,7 @@
 // - Remote tree security pre-audit rejecting `120000` symlink, `160000` gitlink, dangerous `.gitattributes` (`SANDBOX_VIOLATION`),
 //   and `> 5 MiB` blob (`MEDIA_BINARY_TOO_LARGE`) BEFORE touching local worktree;
 // - Stage 2 parity: `14/14` shared files + `git-version-control.md` + `78/78` Core skills + `THIRD_PARTY_NOTICES.md`,
-//   `11/11` vendor files pinned to `8c4bec6b` (`10/10 < 512,000 B`), `0 B` protected diff vs `origin/main`.
+//   `11/11` vendor files pinned to `852fbd6f` (`10/10 < 512,000 B`), `0 B` protected diff vs `origin/main`.
 
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
@@ -53,15 +53,15 @@ const REPO_ROOT = path.resolve(__dirname, '..')
 const SERVER_PATH = path.join(REPO_ROOT, 'src', 'mcp-server.mjs')
 const VENDOR_DIR = path.join(REPO_ROOT, 'src', 'editor', 'vendor')
 const CORE_ROOT = '/Users/mahao/orca/workspaces/video-studio-core/item-1477-r2-core'
-const PINNED_CORE_SHA = '8c4bec6beb2e55b50112e6093a7c1cd97cdab3ae'
+const PINNED_CORE_SHA = '852fbd6fbb6992e9f943d7f053594fe3bb56889e'
 
 const REAL_GIT_BINARY = execFileSync('which', ['git'], { encoding: 'utf8' }).trim()
 
 const EXPECTED_SHARED_14_SHA256 = {
-  'src/mcp-server.mjs': 'b9288fb09f17e9cae56b0a4d48fb92226077f51ae2750b9eca58919fb5b2aa4e',
+  'src/mcp-server.mjs': '770b72ffc251271382a6a2da91320d07bda993d97070dbfd1fafab06e8c0d6ca',
   'src/github-sync.mjs': 'be46f6c07b88b19d3e79a145c697ce312837b01c10a8ad9ef93b63f27bc0570c',
   'src/aesthetic-mcp-core.mjs': '7c740fd8f5d74a1e446fc0a627dc9a372b135fb1921e827e3b90d49dae99d7eb',
-  'src/wave3-bridge-core.mjs': '56352ea024ec05a54233f9a226d6b9bd06a02623e5d1a5ca71ef9d31797bad0c',
+  'src/wave3-bridge-core.mjs': '6fa31154adba80b72db26b68ca12c243a79849120cbd3dcb82c7a94ebbbdcdd0',
   'src/dual-carrier-runtime.mjs': '60606491b4a91b41deba13aa09cbb70956dcc56ca063ffc87e3f7b2ad936175c',
   'src/akina-wave4-local-intel.mjs': 'adebd65388b607498f73e2588e5e20eab927c13d53eb0ffec739db2ab512f5f5',
   'src/akina-wave5-editing-workflows.mjs': '5785ec2579a39e2dd3661fdc4528f1fac89fd77e2bb91b3f91305cfa5d77de5c',
@@ -936,7 +936,7 @@ test('Item #1477 (5): remote tree security pre-audit blocks 120000 symlink, 1600
   }
 })
 
-test('Item #1477 (6): Stage 2 parity (14/14 shared + git-version-control.md + 78/78 skills + 11/11 vendor < 512,000 B pinned to 8c4bec6b + 0 B protected diff)', () => {
+test('Item #1477 (6): Stage 2 parity (14/14 shared + git-version-control.md + 78/78 skills + 11/11 vendor < 512,000 B pinned to 852fbd6f + 0 B protected diff)', () => {
   // 1. 14/14 shared files + git-version-control.md
   for (const [relPath, expectedSha] of Object.entries(EXPECTED_SHARED_14_SHA256)) {
     const pluginPath = path.join(REPO_ROOT, relPath)
@@ -971,7 +971,7 @@ test('Item #1477 (6): Stage 2 parity (14/14 shared + git-version-control.md + 78
     )
   }
 
-  // 2. 11/11 vendor files pinned to 8c4bec6b, 10/10 < 512,000 B, core-schema exports smartMergeProjectDocuments, W3C SVG NS intact
+  // 2. 11/11 vendor files pinned to 852fbd6f, 10/10 < 512,000 B, core-schema exports smartMergeProjectDocuments, W3C SVG NS intact
   const provenance = JSON.parse(fs.readFileSync(path.join(VENDOR_DIR, 'provenance.json'), 'utf8'))
   assert.equal(provenance.sourceCommit, PINNED_CORE_SHA)
   assert.equal(provenance.pinnedCommit, PINNED_CORE_SHA)
